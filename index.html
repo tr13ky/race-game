@@ -1,0 +1,1246 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>RACE prototype</title>
+<meta name="claude:search" content="A hot-seat browser prototype of RACE, a 2-4 player deck-building card game of area control and political satire. You sit at the bottom of a digital card table with opponents' face-down hands across from you, lay cards in three districts, vote for President and buy cards from a slide-out shop, racing to 10 victory points. Uses the real card art.">
+<style>
+  :root{--bg:#120f16;--felt:#1d1824;--panel:#241e2c;--line:#3a3245;--text:#eee9f4;--muted:#a59cb3;--gold:#e0b83a;--pop:#2a7de1;--atk:#d03a3a}
+  *{box-sizing:border-box;min-width:0}
+  body{margin:0;background:var(--bg);color:var(--text);font:14px/1.35 system-ui,-apple-system,Segoe UI,Roboto,sans-serif;overflow:hidden}
+  button{font:inherit;background:#3b3446;color:var(--text);border:1px solid #574e66;border-radius:6px;padding:6px 11px;cursor:pointer;min-height:32px}
+  button:hover:not(:disabled){background-color:#4b4259}
+  button:disabled{opacity:.4;cursor:default}
+  button:focus-visible{outline:2px solid var(--gold)}
+  button.primary{background:var(--gold);color:#1a1500;border-color:#f0cf5a;font-weight:700}
+  .muted{color:var(--muted)}
+  h2,h3{margin:.1em 0 .3em}
+  #setup{max-width:560px;margin:50px auto;background:var(--panel);padding:24px;border-radius:14px;border:1px solid var(--line);overflow:auto;max-height:90vh}
+  #setup input[type=text]{background:#14111a;color:var(--text);border:1px solid var(--line);border-radius:6px;padding:6px;width:180px;font-size:16px}
+  #setup .row{margin:8px 0;display:flex;gap:10px;align-items:center}
+  #game{height:100vh;display:grid;grid-template-rows:auto minmax(0,1fr) auto}
+  #game[hidden]{display:none}
+  #top{position:fixed;top:0;left:0;right:0;z-index:12;display:flex;gap:10px;align-items:flex-start;padding:6px 10px;pointer-events:none}
+  #top>*{pointer-events:auto}
+  #top>span:first-child{background:#0c0a0fd9;border:1px solid var(--line);border-radius:8px;padding:4px 8px;font-size:13px}
+  #top .sp{pointer-events:none}
+  #top .ph{font-weight:700;color:var(--gold)}
+  #top .sp{flex:1}
+  #opps{display:flex;gap:10px;justify-content:center;padding:6px;background:linear-gradient(#17131d,#1d1824);flex-wrap:wrap}
+  .seat{border:2px solid;border-radius:12px;padding:6px 10px;background:#1a1520;display:flex;flex-direction:column;align-items:center;gap:4px;min-width:200px}
+  .seat.active{box-shadow:0 0 0 3px var(--gold)}
+  #opps .seat{display:grid;grid-template-columns:auto auto;column-gap:14px;row-gap:2px;align-items:center;justify-items:center;padding:4px 10px}
+  #opps .seat>.piles{grid-column:2;grid-row:1/4;gap:6px}
+  #opps .seat .fan{height:44px}#opps .seat .fan .cb{width:31px;height:44px;margin-left:-16px}#opps .seat .fan .cb:first-child{margin-left:0}
+  #opps{padding:4px}
+  .fan{display:flex;justify-content:center;height:62px}
+  .fan .cb{width:44px;height:62px;border-radius:5px;background:url(cards/card-back.webp) center/cover;margin-left:-22px;border:1px solid #000;box-shadow:-2px 0 4px #0008}
+  .fan .cb:first-child{margin-left:0}
+  .stats{display:flex;gap:8px;align-items:center;flex-wrap:wrap;justify-content:center;font-size:12px}
+  .popb{background:var(--pop);color:#fff;font-weight:800;border-radius:14px;padding:3px 12px;font-size:15px}
+  .vpb{background:var(--gold);color:#1a1500;font-weight:800;border-radius:14px;padding:2px 10px;font-size:14px}
+  .pres{color:var(--gold);font-weight:700}
+  .cdrop{outline:2px dashed var(--gold);outline-offset:3px;border-radius:8px;cursor:pointer;background:#e0b83a14}
+  .ic{width:16px;height:16px;vertical-align:-3px;margin:0 1px}
+  .polbox{color:#222;border-radius:6px;padding:5px 8px;margin:4px 0;font-size:12.5px;font-weight:600;display:flex;justify-content:space-between;gap:8px;align-items:flex-end}
+  .polbox .py{white-space:nowrap;font-size:11px;background:#fff8;border-radius:8px;padding:1px 5px}
+  .slot{justify-content:flex-start!important;gap:4px}
+  .card .bv .ic{width:12px;height:12px}
+  .sheet{border-collapse:collapse;font-size:13px}.sheet th{text-align:left;color:var(--muted);font-weight:600;padding:2px 12px 2px 0}.sheet td{padding:2px 0}
+  @keyframes pulse{0%,100%{box-shadow:0 0 0 3px #3fe6d8,0 0 14px #3fe6d8}50%{box-shadow:0 0 0 3px #3fe6d8,0 0 2px #3fe6d8}}
+  .tgt{cursor:pointer!important;animation:pulse 1.2s infinite;border-color:#3fe6d8!important}
+  .district.tgt{background:#3fe6d81a}
+  #tbanner{position:fixed;top:52px;left:50%;transform:translateX(-50%);z-index:15;background:#0f2a2a;border:2px solid #3fe6d8;border-radius:12px;padding:8px 14px;display:flex;gap:12px;align-items:center;box-shadow:0 6px 24px #000a;max-width:92vw}
+  #tbanner[hidden]{display:none}
+  @media (prefers-reduced-motion:reduce){.tgt{animation:none;box-shadow:0 0 0 3px #3fe6d8}}
+  .pile{width:50px;height:70px;padding:0;border-radius:6px;border:2px solid #574e66;background:#14111a center/cover no-repeat;position:relative;display:grid;place-items:center;font-size:10px}
+  .pile.back{background-image:url(cards/card-back.webp)}
+  #me .pile{width:68px;height:95px}
+  .pile .pc{position:absolute;right:-6px;top:-6px;background:var(--gold);color:#000;font-weight:800;border-radius:10px;padding:0 6px;font-size:12px;border:1px solid #000}
+  .piles{display:flex;gap:10px}
+  .pw2{display:flex;flex-direction:column;align-items:center;gap:2px}
+  .pgrid{display:grid;grid-template-columns:repeat(auto-fill,104px);gap:8px;max-width:760px}
+  .pgrid .card{cursor:zoom-in}
+  .pgrid .card.big2{width:260px;height:364px;grid-column:span 2;grid-row:span 2}
+  .pbar{display:inline-flex;align-items:center;gap:8px;min-width:200px;padding-top:18px}
+  .pbar .gem{position:relative;flex:none;width:36px;height:36px;border-radius:50%;display:grid;place-items:center;font:800 17px/1 system-ui,sans-serif;color:#fff;text-shadow:0 1px 2px #000;border:2px solid #e8c66a;box-shadow:0 0 0 2px #0008,inset 0 -4px 8px #0006,0 0 10px #2a7de155;background:radial-gradient(circle at 35% 30%,#7fb6ff,#1f5fbf 60%,#123a78)}
+  .pbar .gem.neg{background:radial-gradient(circle at 35% 30%,#ff9b9b,#b83232 60%,#6e1616);box-shadow:0 0 0 2px #0008,inset 0 -4px 8px #0006,0 0 10px #b0303055}
+  .pbar .gem.g0{background:radial-gradient(circle at 35% 30%,#9d93ad,#4b4259 60%,#2b2335)}
+  .pbar .gem .ic{position:absolute;right:-5px;bottom:-5px;width:15px;height:15px}
+  .pbar .trk{position:relative;flex:1;height:6px;border-radius:3px;background:repeating-linear-gradient(90deg,transparent 0 calc(10% - 1px),#0007 calc(10% - 1px) 10%),linear-gradient(90deg,#b03030,#3a3245 50%,#2a7de1)}
+  .pbar .zero{position:absolute;left:50%;top:-2px;bottom:-2px;width:2px;margin-left:-1px;background:#fff8}
+  .pbar .st{position:absolute;top:-4px;bottom:-4px;width:3px;margin-left:-1.5px;border-radius:2px;background:#ffd34d;box-shadow:0 0 4px #ffd34d}
+  .pbar .th{position:absolute;bottom:100%;transform:translateX(-50%);margin-bottom:3px;display:flex;align-items:center;gap:2px;padding:1px 4px 1px 2px;border-radius:9px;font:700 11px/1 system-ui,sans-serif;color:#fff;border:1px solid #0008;white-space:nowrap}
+  .pbar .th::after{content:'';position:absolute;left:50%;top:100%;margin-left:-3px;border:3px solid transparent;border-top-color:inherit}
+  .pbar .th .ic{width:12px;height:12px}
+  .pbar .th.up{background:#245ea8;border-top-color:#245ea8}.pbar .th.dn{background:#a83232;border-top-color:#a83232}
+  .pbar .th.hit{opacity:.4;filter:grayscale(.6)}
+  .pbar .mk{position:absolute;top:50%;width:12px;height:12px;margin:-6px 0 0 -6px;border-radius:50%;background:#fff;border:2px solid #000;box-shadow:0 0 6px #fff8}
+  #board{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));grid-template-rows:minmax(0,1fr);gap:8px;padding:8px;overflow:hidden;min-height:0;background:radial-gradient(ellipse at center,#2a2234,#18131e)}
+  .district{border:1px solid var(--line);border-radius:12px;display:grid;grid-template-rows:minmax(0,1fr) auto minmax(0,1fr);min-height:0;overflow:hidden;background:#1c1723cc}
+  .half{padding:6px;display:flex;flex-direction:column;gap:4px;min-height:0;overflow:hidden;container-type:size}
+  .half .grp{flex-wrap:nowrap}
+  .half .card.s{height:min(190px,calc((100cqh - 12px)/var(--rows,1) - 6px),calc(((100cqw - 14px)/var(--n,1) - 4px)*1.4));width:auto;aspect-ratio:400/560}
+  .mid .polbox{height:44px;box-sizing:border-box;overflow:hidden;align-items:center}
+  .mid .polbox>span:first-child{display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;overflow:hidden;line-height:1.25}
+  .mid .slot{display:inline-flex;gap:3px;margin:-4px 0}
+  .mid .slot .card.s{width:22px;height:31px;border-width:1px}
+  #opps .seat .stats{margin-top:12px}
+  .pile.nopen{cursor:default}
+  .half.theirs>:first-child{margin-top:auto}
+  .half.drop{outline:2px dashed var(--gold);outline-offset:-4px;cursor:pointer;background:#e0b83a14}
+  .grp{display:flex;flex-wrap:wrap;gap:4px;align-items:flex-end;border-left:3px solid;padding-left:4px}
+  .mid{background:#2b2335;border-block:1px solid var(--line);padding:6px 8px;font-size:12px}
+  .mid .row{display:flex;justify-content:space-between;align-items:center;gap:6px;flex-wrap:wrap}
+  .mid b.dn{font-size:16px}
+  .pol{color:#d7b8ff}
+  .corp{width:24px;height:24px;border-radius:5px;display:inline-grid;place-items:center;font-weight:800;color:#000;border:2px solid #000;cursor:pointer;margin-right:3px}
+  .pw{display:inline-block;border-radius:4px;padding:0 5px;color:#000;font-weight:700;margin-right:3px}
+  #me{border-top:3px solid;background:#1a1520;padding:6px 10px;display:grid;grid-template-columns:auto 1fr;gap:12px;align-items:end;max-height:46vh;overflow:auto;position:relative}
+  #me .zone h4{margin:0 0 14px;font-size:12px;color:var(--muted);font-weight:600}
+  #hand{display:flex;gap:6px;flex-wrap:wrap;align-items:flex-end;min-height:150px}
+  #bar{grid-column:1/-1;display:flex;gap:8px;align-items:center;flex-wrap:wrap;border-top:1px solid var(--line);padding-top:6px}
+  #bar.compact{position:absolute;right:10px;bottom:8px;border:0;padding:0;z-index:3}
+  #bar.compact .msg{flex:none}
+  #hint{position:fixed;left:50%;transform:translateX(-50%);bottom:12px;z-index:16;background:#2b2335;border:2px solid var(--gold);border-radius:10px;padding:8px 12px;max-width:min(640px,80vw);font-size:13px;box-shadow:0 6px 24px #000a;display:flex;gap:10px;align-items:center}
+  #hint[hidden]{display:none}
+  #hint button{white-space:nowrap}
+  .res{display:flex;align-items:center;gap:6px;width:100%}
+  .res .pbar{flex:1;min-width:120px}
+  .res .pbar.gemw{flex:none;min-width:0;padding-top:0}
+  .res+.res{margin-top:2px}
+  .rb{display:inline-flex;align-items:center;gap:3px;height:30px;padding:0 8px;border-radius:15px;background:#2b2335;border:1px solid #574e66;font:800 16px/1 system-ui,sans-serif;color:#fff;white-space:nowrap}
+  .rb .ic{width:18px;height:18px}
+  .rb.vp{background:var(--gold);color:#1a1500;border-color:#8a6d16}.rb.vp small{font-size:10px;font-weight:800;margin-right:2px}
+  body{-webkit-user-select:none;user-select:none}
+  input,textarea,select,[contenteditable]{-webkit-user-select:text;user-select:text}
+  .dragover{outline:3px dashed var(--gold)!important;outline-offset:-4px;background:#e0b83a22!important}
+  #hand .card[draggable=true]{cursor:grab}
+  #bar .msg{flex:1}
+  .card{position:relative;border-radius:7px;background:#000 center/cover no-repeat;border:2px solid #000;flex:none;box-shadow:0 2px 6px #0009}
+  .card.h{width:104px;height:146px}
+  .card.s{width:68px;height:95px}
+  .card.click{cursor:pointer}
+  .card.click:hover{transform:translateY(-4px);border-color:var(--gold)}
+  .card.sel{transform:translateY(-10px);border-color:var(--gold);box-shadow:0 0 0 3px var(--gold)}
+  .card.back{background-image:url(cards/card-back.webp)}
+  .card.fd{opacity:.75;filter:grayscale(.4)}
+  .card .bd{position:absolute;font-weight:800;font-size:11px;border-radius:10px;padding:0 5px;border:1px solid #000;line-height:16px}
+  .card .ba{left:-3px;bottom:-3px;background:var(--atk);color:#fff}
+  .card .bv{right:-3px;bottom:-3px;background:#f0e6c8;color:#000}
+  .card .bt{left:0;right:0;top:40%;text-align:center;border-radius:0;background:#000b;color:#ffd76a;font-size:10px;border:0}
+  .card .own{position:absolute;top:-3px;right:-3px;width:12px;height:12px;border-radius:50%;border:2px solid #000}
+  .drawer{position:fixed;top:0;right:0;bottom:0;width:min(460px,92vw);background:#18131e;border-left:1px solid var(--line);z-index:5;transform:translateX(100%);transition:transform .2s;display:flex;flex-direction:column;box-shadow:-10px 0 30px #0008}
+  .drawer.open{transform:none}
+  .drawer header{display:flex;align-items:center;gap:8px;padding:10px;border-bottom:1px solid var(--line)}
+  .drawer header h3{flex:1;margin:0}
+  .drawer .body{overflow:auto;padding:10px}
+  #shopGrid{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:12px;justify-items:center}
+  .shopc.rsel .card{outline:4px solid #ff5a5a;outline-offset:2px}
+  #bullBar{display:flex;gap:6px;flex-wrap:wrap;align-items:center;margin:0 0 10px}
+  .shopc{display:flex;flex-direction:column;align-items:center;gap:3px;font-size:12px;text-align:center}
+  #logBody div{padding:3px 0;border-bottom:1px solid #26212c;font-size:12px}
+  @media (prefers-reduced-motion:reduce){.drawer{transition:none}.card.click:hover{transform:none}}
+  #zoom{position:fixed;left:10px;top:60px;width:300px;height:420px;border-radius:14px;background:center/cover;z-index:20;pointer-events:none;box-shadow:0 10px 40px #000;display:none;border:2px solid #000}
+  #modal{position:fixed;inset:0;background:rgba(0,0,0,.65);display:grid;place-items:center;z-index:30}
+  #modal.opaque{background:#0b090e}
+  #modal[hidden]{display:none}
+  .card.ghost{opacity:.55;border:2px dashed #ffd34d!important;cursor:pointer}
+  .card.resolving{transform:scale(1.25);z-index:6;box-shadow:0 0 0 3px #ffd34d,0 0 24px 6px #ffd34daa;transition:transform .15s}
+  .card.targeted{box-shadow:0 0 0 3px #ff5a5a,0 0 18px 4px #ff5a5a99}
+  #arrows{position:fixed;left:0;top:0;width:100vw;height:100vh;pointer-events:none;z-index:25;overflow:visible}
+  .card .hact{display:none;position:absolute;left:50%;bottom:6px;transform:translateX(-50%);z-index:3;padding:3px 10px;font-size:12px;border-radius:8px;background:#c9a227;color:#111;border:0;font-weight:700;cursor:pointer;box-shadow:0 2px 8px #000}
+  .card:hover .hact{display:block}
+  .card .hacts{display:none;position:absolute;left:3px;right:3px;bottom:4px;z-index:3;flex-direction:column;gap:3px}
+  .card:hover .hacts{display:flex}
+  .card .hacts .hact{display:block;position:static;transform:none;width:100%;font-size:10px;padding:3px 4px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+  #modal:not(.opaque){background:rgba(0,0,0,.12);place-items:end center;padding:0 10px 10px}
+  #modal:not(.opaque) .box{max-height:46vh;box-shadow:0 -6px 30px rgba(0,0,0,.6);border-color:#c9a227;max-width:min(980px,98vw)}
+  #modal:not(.opaque) .box h3{margin:0 0 6px}
+  #modal.center{background:rgba(0,0,0,.65);place-items:center;padding:0}
+  #modal.center .box{max-height:90vh;max-width:min(820px,95vw);box-shadow:none;border-color:var(--line)}
+  #modal.center .box.lab{max-width:min(1300px,97vw);width:97vw;max-height:95vh}
+  #modal .box.lab details div{columns:3!important}
+  #modal.anchored{background:transparent;pointer-events:none}
+  #modal.anchored .box{position:fixed;pointer-events:auto;max-width:320px;padding:12px}
+  #modal .opts{margin:6px 0 10px}
+  #modal .box{background:var(--panel);border:1px solid var(--line);border-radius:14px;padding:18px;max-width:min(820px,95vw);max-height:90vh;overflow:auto;min-width:300px}
+  #modal .opts{display:flex;flex-wrap:wrap;gap:6px;margin:6px 0 10px}
+  .insp{display:flex;gap:16px;flex-wrap:wrap}
+  .insp .big{width:260px;height:364px;border-radius:12px;background:center/cover;flex:none}
+  .tools{display:flex;flex-direction:column;gap:6px}
+  .policy{background:#2c2534;border:1px dashed #6b5d7c;border-radius:6px;padding:6px 8px;font-size:13px}
+  #notes li{margin:4px 0}
+  label.ck{display:flex;gap:6px;align-items:center;padding:2px 0}
+  .menuw{position:relative}
+  #gmenu{position:absolute;right:0;top:calc(100% + 4px);background:var(--panel);border:1px solid var(--line);border-radius:10px;padding:6px;display:flex;flex-direction:column;gap:4px;z-index:25;min-width:190px;box-shadow:0 8px 30px #000}
+  #gmenu[hidden]{display:none}
+  #gmenu button{text-align:left;background:none;border:0}
+  #gmenu button:hover{background:#3b3446}
+  #editor{position:fixed;inset:0;z-index:40;background:#120f16;display:grid;grid-template-rows:auto 1fr}
+  #editor[hidden]{display:none}
+  #editor>header{display:flex;gap:10px;align-items:center;padding:8px 12px;border-bottom:1px solid var(--line);background:#0c0a0f;flex-wrap:wrap}
+  #editor>header h2{margin:0}
+  #editor .sp{flex:1}
+  .edbody{display:grid;grid-template-columns:260px 1fr;min-height:0}
+  #edList{border-right:1px solid var(--line);display:grid;grid-template-rows:auto 1fr;min-height:0}
+  .edl-top{display:flex;flex-direction:column;gap:6px;padding:8px}
+  .edl-top input,.edl-top select{background:#14111a;color:var(--text);border:1px solid var(--line);border-radius:6px;padding:6px;font:inherit}
+  #edItems{overflow:auto;padding:0 6px 10px}
+  .edl-it{display:flex;gap:6px;align-items:center;width:100%;text-align:left;background:none;border:0;border-radius:6px;min-height:28px;padding:3px 8px}
+  .edl-it.on{background:#3b3446}
+  .edl-it .dot{width:9px;height:9px;border-radius:50%;flex:none}
+  .edited{font-size:10px;background:var(--gold);color:#000;border-radius:6px;padding:0 4px;margin-left:auto}
+  #edMain{overflow:auto;padding:12px 16px 40px}
+  .edhead{display:flex;gap:16px;flex-wrap:wrap}
+  .edhead .big{width:220px;height:308px;border-radius:12px;background:center/cover;flex:none}
+  .edinfo{flex:1;min-width:300px;display:flex;flex-direction:column;gap:8px}
+  .edinfo h2 .stat{font-size:12px;color:#000;border-radius:8px;padding:2px 8px;vertical-align:middle}
+  .printed{background:#241e2c;border-left:3px solid var(--gold);padding:8px 10px;border-radius:6px}
+  .small{font-size:12px}
+  .srow{display:flex;gap:6px;align-items:center;flex-wrap:wrap}
+  #editor select,#editor input[type=text],#editor input[type=number],#editor textarea{background:#14111a;color:var(--text);border:1px solid var(--line);border-radius:5px;padding:3px 5px;font:inherit;font-size:13px}
+  #editor input[type=number]{width:60px}
+  #editor textarea{width:100%;min-height:44px}
+  #editor label{font-size:13px;color:var(--muted);display:inline-flex;gap:4px;align-items:center}
+  #editor .ck2{font-size:12px}
+  #editor button{min-height:28px;padding:3px 9px}
+  .abil{border:1px solid var(--line);border-radius:10px;padding:8px;margin:8px 0;background:#1a1520}
+  .steps{margin:6px 0 0 8px;display:flex;flex-direction:column;gap:4px}
+  .step{border-left:3px solid #574e66;padding:4px 6px;background:#201a28;border-radius:0 6px 6px 0}
+  .sn{color:var(--gold);font-weight:700}
+  .nest{margin:6px 0 2px 14px;display:flex;flex-direction:column;gap:6px}
+  .opt{border:1px dashed #574e66;border-radius:8px;padding:6px}
+  .tgted{display:inline-flex;gap:4px;flex-wrap:wrap;align-items:center}
+  .rd{font-size:13px;margin-top:6px}
+  .addstep{align-self:flex-start}
+  #edIO{position:fixed;left:50%;top:50%;transform:translate(-50%,-50%);z-index:41;background:var(--panel);border:1px solid var(--line);border-radius:14px;padding:16px;width:min(720px,94vw);box-shadow:0 10px 50px #000}
+  #edIO[hidden]{display:none}
+  .zsel{display:inline-flex;gap:6px;flex-wrap:wrap;align-items:center;font-size:12px;color:var(--muted);border:1px dashed #574e66;border-radius:6px;padding:2px 6px}
+</style>
+</head>
+<body>
+
+<div id="setup">
+  <h1 style="margin-top:0">RACE <span class="muted" style="font-size:14px">prototype</span></h1>
+  <p class="muted">2-4 players at one screen. Any seat can be a human or an AI (Easy, Medium or Hard). With one human player you always sit at the bottom; in hot-seat games whoever is acting sits at the bottom, with everyone else across the table. The game runs card abilities from the Card editor. Pick "Automatic cards only" to play with just the cards whose effects run themselves.</p>
+  <div class="row"><label for="np">Players</label>
+    <select id="np"><option>2</option><option>3</option><option>4</option></select></div>
+  <div id="names"></div>
+  <div class="row"><label for="pool">Cards</label><select id="pool"><option value="all">All cards (some are applied by hand)</option><option value="auto" selected>Automatic cards only (every effect runs itself)</option></select></div>
+  <p class="muted" style="margin:0">AI players work best with "Automatic cards only". In "All cards", an AI skips the parts of a card that are done by hand.</p>
+  <div class="row"><label class="ck"><input type="checkbox" id="handoff" checked> Show "pass the device" screens between players</label></div>
+  <div class="row"><button class="primary" id="start">Start game</button><button onclick="openEditor()">Card editor</button><button onclick="openLab()">AI training lab</button></div>
+</div>
+
+<div id="game" hidden>
+  <header id="top"></header>
+  <section id="opps"></section>
+  <section id="board"></section>
+  <section id="me"></section>
+</div>
+
+<aside class="drawer" id="shopDrawer"><header><h3>Shop</h3><span id="shopInfo" class="muted"></span><button onclick="toggleDrawer('shopDrawer',false)">Close</button></header><div class="body"><div id="bullBar"></div><div id="shopGrid"></div></div></aside>
+<aside class="drawer" id="logDrawer"><header><h3>Game log</h3><button onclick="toggleDrawer('logDrawer',false)">Close</button></header><div class="body" id="logBody"></div></aside>
+<div id="zoom"></div>
+<div id="tbanner" hidden></div>
+<div id="hint" hidden></div>
+<div id="modal" hidden></div>
+<div id="editor" hidden role="dialog" aria-label="Card editor">
+  <header><h2>Card editor</h2><span class="muted">Changes save in this browser and apply right away, even mid-game.</span><span id="edMsg" class="muted"></span><span class="sp"></span>
+   <button onclick="edExport()">Export</button><button onclick="edImport()">Import</button><button onclick="edResetAll()">Reset all</button><button class="primary" onclick="closeEditor()">Close</button></header>
+  <div class="edbody"><nav id="edList"></nav><main id="edMain"></main></div>
+  <div id="edIO" hidden></div>
+</div>
+
+<script>
+"use strict";
+/* ============================================================
+   CARD DATA (transcribed from the card art)
+   name|pop|atk ('' = not a unit, * = variable)|cost|factions
+   ============================================================ */
+const RAW=`5G Tower|2||3|Conspiracy
+Adderall|2||1|Corporate Conspiracy
+Adrenochrome|-3||1|Conspiracy
+AI|-1|1||Foreigner Parasite
+AI Creative Cosiety|1||2|Corporate Progressive Conspiracy
+AI Polycule|0|1|1|Corporate Progressive
+Alcohol|1||1|Fascist Conspiracy
+Alien|-2|1|2|Foreigner Conspiracy
+All Natural Test|-2||3|Fascist
+Antifa|-3|3|1|Progressive Conspiracy
+Anunnaki|-3|3|3|Conspiracy
+Assassinate|-4||2|State
+Assassination Attempt|3||2|Fascist
+Asylum Seeker|1|2|1|Foreigner
+Auto Gecko|-3|3|1|Fascist
+Baby Rattler|-4|2|2|Fascist
+Ban Shrooms|-1||1|Fascist Conspiracy
+Bat|-3|2|2|Foreigner Conspiracy
+Battle Droid|-2|3|2|Corporate Foreigner Parasite
+Bear|-1|3|3|Corporate
+Black Bloc|0|0|1|Progressive
+Blonde|3|1|1|Fascist Conspiracy
+Book Worm|1|*|3|Fascist
+Brat|1|1|1|Progressive Foreigner
+Bull|3|3|3|Corporate
+Bureaucrat|-4|1|3|Corporate
+Cancel|-1||1|Progressive
+Chinese Businessman|-1|2|3|Corporate Foreigner
+Clockwork Elves|-2|2|5|Conspiracy
+Coyote|0|2|2|Foreigner
+Crisis Actor|1|1|1|Conspiracy Citizen
+Dark Money|-2||0|Corporate
+DD|2|2|2|Corporate Fascist
+Deepfake|-2||2|Child
+Dove|2|1|2|Progressive
+Drain the Swamp|1||3|Fascist
+Education Camp|-2||1|Fascist Foreigner
+Ex CEO|-3|1|3|Corporate Fascist Foreigner
+Exorcist|-1|2|3|Fascist
+Fast Food|-1||1|Corporate
+Feminist|0|2|1|Progressive Citizen
+Fentanyl|-2||1|Foreigner Conspiracy
+Fish Ins|-3|2|3|Foreigner Citizen
+Florida Man|2|1|1|Foreigner
+Foreign Aid|-2|*|3|Foreigner
+FOX|2|2|1|Fascist
+Freedom Fighter|3|4|3|Citizen
+Gay Frogs|1|2|1|Conspiracy
+Ghostly Grifter|0|2|2|Child
+Ghosts|-4|6|4|Fascist
+GOD|-7|7|5|Fascist Foreigner Conspiracy
+Hawk|-2|3|2|Fascist
+HOA|-1|2|0|Fascist
+Hollow Earth|-2||3|Conspiracy
+Houthi Pirates|-3|3|2|Progressive Foreigner
+Hyperstition|2||2|Conspiracy
+ICE|-3|2|3|State Fascist
+Illuminati Initiate|-1|2|2|Conspiracy
+Info Radio Host|-3|2|2|Corporate Fascist
+Intern|2|1|0|Foreigner
+Internet Forum Consultant|-1|2|3|Progressive
+Israel|1||2|Foreigner Conspiracy
+Lame Stream Media|-3||1|Corporate Progressive
+Lizard|-2|2|4|Conspiracy
+M.E.T.A|-3||3|Corporate
+Macro Plastics|-4||4|Corporate Conspiracy
+Mail in Voting|-15||2|Fascist Progressive
+Masons|-3|5|4|Conspiracy
+Master Debater|2|2|2|Fascist
+Migrant Worker|0|2|2|Foreigner Citizen
+MK Ultra|-3||2|State
+Molotov Cocktail|-2||1|Progressive
+Moon|3||1|Conspiracy
+Music Cultists|0|2|2|Progressive
+Old Enough to Vote|2|1|1|Child
+Operative|-2|3|2|State
+Operative Paperclip|-1|3|2|Conspiracy
+Panther|-3|3|4|Progressive
+Patriots|0|2|1|Fascist
+Phase End Police|-1|6|2|State
+Plane 2-4|2|1|2|Foreigner Conspiracy
+Popstar|-2|2|4|Progressive
+Post Birth Abortion|-2||2|Progressive Conspiracy
+Pride Boys|-1|2|1|Fascist
+Proletariat|1|2|1|Progressive Citizen
+Protestor|1|0|0|Citizen
+Proxy Pylon|0|2|2|Fascist
+Purity Tester|2|2|2|Child
+Q|-3|2|3|Conspiracy
+Rally|0|1|0|Progressive
+Real Fake News|-2||2|Corporate Conspiracy
+Red-40|-3||2|Corporate Conspiracy
+Redact|-2||1|Corporate Conspiracy
+Resentment|1||2|Cabal Parasite
+Round Earth|-4||4|Corporate Conspiracy
+Russain Bot FARM|-2||2|Foreigner
+Rust Belt Worker|2|2|2|Citizen
+Satan|6|6|6|Progressive Foreigner Conspiracy
+Seeing Stone|1||2|Corporate Conspiracy
+Self Insert|0|1|3|Child
+Semi-Auto Assault Rifle|-3||2|Fascist
+Shadow|2|1|0|Conspiracy
+Silence|-1||0|Cabal
+Space Laser|-2||2|Conspiracy
+State-Assigned Body|1|2|2|Child
+Student Activist|0|2|1|Progressive
+Subversive Socialist|0|2|2|Progressive
+Supreme Commander|-3|4|3|Fascist
+Synthetic Flock|0|0|2|Corporate Fascist Progressive
+T.A.R.O.T. W.I.T.C.H.|0|2|2|Progressive Conspiracy
+Tech Bro|0|1|1|Corporate Citizen
+Terrorist|-3|4|3|Foreigner
+Think Tank|-2|1|3|Child
+To the Moon|1||1|Corporate
+Trading Card Scalper|0|2|4|Foreigner
+Transition|-1||2|Progressive Conspiracy
+TV Ad|3||2|Corporate
+UFC Announcer|2|2|2|Corporate
+Unalive Vest|-2||1|Fascist Foreigner
+Unhoused|-4|2|2|Foreigner Citizen
+Union Worker|2|2|1|Corporate Citizen
+Vaccination Station|-1||2|Corporate Progressive
+Vampiric Recycler|0|2|2|Corporate Fascist
+Victim|-3|3|2|Progressive
+Victim Blamer|0|2|1|Child
+Viking|-3|3|3|Fascist
+Voter|1|1|0|Citizen
+Voter Fraud|-1||1|Fascist Conspiracy
+Voter ID|-2||2|Fascist
+Weather|3||1|Conspiracy
+Weed|1||1|Progressive Conspiracy
+Wiki Leaks|2|2|1|Conspiracy
+Mafia for Hire|0|3|2|Corporate
+Private Island Manager|-2|1|2|Corporate Conspiracy
+Monkey Chimera|1|2|1|Corporate Conspiracy
+Lobbyist|-2|2|1|Corporate
+Cartel|-4|2|4|Foreigner
+Black Squares Matter|0||1|Progressive
+Chemtrails|0||2|Conspiracy
+Deep State|-2||2|Conspiracy
+UFO|-2|3|4|Foreigner Conspiracy
+Inside Trader|-1|1|3|Corporate
+Pump and Dump|-2||1|Corporate`;
+
+const PCOLORS=['#e5533d','#3d8fe5','#3fc46c','#e5c33d'];
+const DISTRICT_NAMES=['Capital','Heartland','Coast']; // GUESS
+const slug=n=>n.toLowerCase().replace(/[^a-z0-9]+/g,'-').replace(/^-|-$/g,'');
+
+const CARDS={};
+RAW.split('\n').forEach(line=>{
+  const [name,pop,atk,cost,fac]=line.split('|');
+  CARDS[slug(name)]={name,pop:+pop,atk:atk===''?null:atk==='*'?'*':+atk,cost:cost===''?null:+cost,factions:fac.split(' '),img:`cards/${slug(name)}.webp`};
+});
+const C=id=>CARDS[id];
+
+/* Card abilities come from data/rules.js and the Card editor (engine.js). */
+const STARTER_IDS=['hoa','rally','dark-money','voter','protestor','intern','silence','shadow'];
+const STARTER=['hoa','rally','dark-money','voter','voter','protestor','intern','silence','shadow']; // from Colin
+const SHOP_POOL=Object.keys(CARDS).filter(k=>!STARTER_IDS.includes(k)&&k!=='ai');
+
+// The 28 real policies (from Colin's Canva). Colour = faction; colour sets what a sold corporation yields.
+const ICON={money:'icons/money.png',vote:'icons/vote.png',pop:'icons/pop.png',atk:'icons/atk.png',corp:'icons/corp.png'};
+const ic=k=>`<img class="ic" src="${ICON[k]}" alt="${k}">`;
+const VP_WIN=20; // VP needed to win (Colin: 20, was 10)
+const PFAC={Fascist:{bg:'#e9b3b3',yield:'atk'},Foreigner:{bg:'#b5ee8f',yield:'money'},Corporate:{bg:'#dedede',yield:'money'},Progressive:{bg:'#89c2e6',yield:'pop'},Conspiracy:{bg:'#dcaee6',yield:'half'}};
+const POLICIES=[
+  {f:"Corporate",yieldN:2,text:"No effect."},
+  {f:"Foreigner",startAI:true,text:"At the start of turn the player with the most VP plays an AI here."},
+  {f:"Foreigner",foreignEntrench:true,text:"Foreigner cards here have Entrenched."},
+  {f:"Foreigner",control:"purge",text:"Control: Purge a card you control from play or discard."},
+  {f:"Corporate",holdShop:1,freeShop:true,text:"Holds 1 shop card. Control: Buy the shop card here for free."},
+  {f:"Corporate",holdShop:2,text:"Holds 2 shop cards. Control: May buy shop cards here."},
+  {f:"Corporate",corpCash:true,text:"Corporate cards played here give 1 {money}."},
+  {f:"Fascist",fascistPurge:true,text:"Fascist cards here have Activate: Purge a card you control here."},
+  {f:"Fascist",playAtk:"all",text:"Units played here gain +1 {atk}."},
+  {f:"Fascist",noVotePick:true,text:"Players can't pick up {vote} here."},
+  {f:"Fascist",onePerTurn:true,text:"Each player may only play 1 card here a turn."},
+  {f:"Conspiracy",classifiedFree:true,text:"Classified cards played here do not cost {pop}."},
+  {f:"Conspiracy",addConspiracy:true,text:"Cards here have the Conspiracy type in addition to their other types."},
+  {f:"Conspiracy",control:"classify",text:"Control: Classify the top card of deck."},
+  {f:"Conspiracy",twiceLeast:true,text:"The player with the least VP may activate a card here twice."},
+  {f:"Conspiracy",control:"vote",text:"Control: Gain +1 {vote}."},
+  {f:"Progressive",playAtk:"Progressive",text:"Progressive units played here gain +1 {atk}."},
+  {f:"Progressive",control:"pop2",text:"Control: Gain 2 {pop}."},
+  {f:"Progressive",popControl:true,text:"Control of this District is determined by {pop} of the cards in it."},
+  {f:"Progressive",untargetable:true,text:"Cards here cannot be targeted."},
+  {f:"Progressive",noCorps:true,text:"No {corp} can be created or sold here."},
+  {f:"Corporate",control:"money1",text:"Control: Gain 1 {money}."},
+  {f:"Corporate",electionSwap:true,text:"Start of Election: each player may swap 1 of their cards here for the top card of their deck."},
+  {f:"Foreigner",othersGain:true,text:"Each player who does not control this District gains 1 {money}."},
+  {f:"Foreigner",phaseEndEntrench:true,text:"Phase end: The player with the least VP may choose a card here to gain Entrench 1."},
+  {f:"Fascist",noPlay:true,text:"Cards can not be played here."},
+  {f:"Fascist",control:"otherAtk",text:"Control: Other Districts +1 {atk}."},
+  {f:"Fascist",loseEntrench:true,text:"Cards here lose Entrench."},
+].map((p,i)=>({...p,id:i+1,name:`${p.f} policy ${i+1}`}));
+const fill=t=>t.replace(/\{(\w+)\}/g,(_,k)=>ic(k));
+function yieldText(p){const y=PFAC[p.f].yield,n=p.yieldN||1;return y==='half'?`1 ${ic('vote')}`:y==='pop'?`2 ${ic('pop')}`:`${n>1?n+' ':''}${ic(y)}`}
+function policyHTML(p){return `<div class="polbox" style="background:${PFAC[p.f].bg}" title="${esc(p.text.replace(/\{(\w+)\}/g,'$1'))}"><span>${fill(esc(p.text))}</span><span class="py" title="Corporation Activate here: gain this">${ic('corp')}→${yieldText(p)}</span></div>`}
+function policyText(p){return p.text.replace(/\{(\w+)\}/g,(_,k)=>({money:'$',vote:'votes',pop:'popularity',atk:'Attack',corp:'corporations'}[k]))}
+function rewardText(r){return Object.entries(r).map(([k,v])=>k==='money'?`$${v}`:`${v} ${k==='pop'?'popularity':k}`).join(', ')}
+const RES_NAME={money:'$',votes:'vote',pop:'popularity',draw:'card'};
+const polOf=d=>d>=0?G.districts[d].policy:{};
+let _facBusy=false;
+function factionsOf(c){if(hasAllTypes(c))return ALL_TYPES.slice();const f=[...def(c).factions];if(!c.silenced)[...(c.extraFac||[]),...(c.extraFacTurn||[])].forEach(x=>{if(!f.includes(x))f.push(x)});if(!_facBusy&&typeof persistList==='function'&&inPlay(c)){_facBusy=true;try{for(const [s,a] of persistList())if(a.mod==='gainFaction'&&pApplies(s,a,c)&&!f.includes(a.gfac||'Fascist'))f.push(a.gfac||'Fascist')}finally{_facBusy=false}}const d=districtOf(c);if(d>=0&&polOf(d).addConspiracy&&!f.includes('Conspiracy'))f.push('Conspiracy');return f}
+function leastVP(p){return p.vp===Math.min(...G.players.map(q=>q.vp))}
+
+const RULE_GUESSES=[
+  'Playing a card (Colin) means putting it in a District and activating it. Cards played by an effect, Classified cards and AIs activate right away. Cards revealed after the lay phase are activated by their owners in the Activate step.',
+  'Card abilities come from the Card editor. Cards marked "Runs automatically" are fully run by the game; "Partly by hand" and "By hand" cards show the parts you apply yourself with the card tools and the Tools button. My reading of each card is a guess you can change in the editor.',
+  'The shop has 1 copy of every card except the starting cards, the card back and the AI token.',
+  'Policies are the 28 from your Canva. Guesses: Entrench 1 lasts through the next clean up; "Control: Other Districts +1 Attack" places +1 Attack on your unit in each other district at phase end; "Holds 1 shop card" gives it to the controller at phase end; popularity control goes to the highest popularity among players with cards there; ties for most/least VP mean nobody (start-of-turn AI) or the first tied player in turn order (Entrench 1). Votes and Attack from policies and corporations go on your own cards in play. District names are still placeholders.',
+  'Everyone starts at 0 VP, $0 and 0 popularity. The first President is picked at random.',
+  'Activate goes one player at a time, starting with the President.',
+  'Classified cards can be revealed any time during your own Activate step.',
+  'Popularity runs from -10 to 10. The bonuses compare against your popularity at the start of the turn: the first time you are at start +3 or higher, place a vote; the first time you are at start -3 or lower, place an Attack. Both can happen in one turn, each once, even at the -10 or 10 cap. The tracker marks your start (gold line) and both thresholds (arrows).',
+  'Votes for President are committed in secret: one candidate and an amount (in a 2-player game you can only vote for yourself). The rest are held.',
+  'If nobody wins the presidency, the previous President stays in office but gains nothing.',
+  'After an overthrow there is no vote, but the overthrower gets the President rewards and local elections still happen.',
+  'Local elections draw 1 policy (the rules page says 1, the home page says 2).',
+  'Held votes are stored on your own cards in play (not opponents\' cards). Votes on cards that get discarded at clean up are lost.',
+  'In the Activate step you can move any card between hand, top of deck, discard, in play, purge pile, Classified and the shop: click it and pick Move to…. A card that enters play from anywhere else counts as played: its owner gains its popularity and it activates. Cards that stay in play (Entrenched) do not add popularity again. Cards taken from the shop go to the active player. Kill (keyword, like Manipulate) = a unit in play is put in its owner\'s discard pile; use Kill in the Tools menu. Unspent money carries over. Purge = remove from the game into your purge pile. Corporations max out at 3.',
+  'At clean up, the game asks which cards stay Entrenched, since most Entrenched conditions are read off the card.',
+  'The game ends at the end of the Election phase once anyone has '+VP_WIN+' VP; ties go to popularity.',
+];
+
+/* ============================================================
+   STATE + HELPERS
+   ============================================================ */
+let G=null,UID=0;
+const $=s=>document.querySelector(s);
+const rnd=n=>Math.floor(Math.random()*n);
+function shuffle(a){for(let i=a.length-1;i>0;i--){const j=rnd(i+1);[a[i],a[j]]=[a[j],a[i]]}return a}
+function esc(s){return String(s).replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]))}
+function mk(id,owner){return {uid:++UID,id,owner,atkMod:0,votes:0,silenced:false,activated:false,faceUp:false,fresh:false,keep:false}}
+const def=c=>CARDS[c.id];
+const isUnit=c=>def(c).atk!=null;
+function districtOf(c){return G.districts.findIndex(d=>d.cards.includes(c))}
+function inPlay(c){return districtOf(c)>=0}
+function baseAtk(c){const d=def(c);if(d.atkFn&&!c.silenced)return d.atkFn(c);return d.atk==='*'?0:d.atk}
+function atkOf(c){if(!isUnit(c))return 0;const d=districtOf(c);const pm=d>=0?(G.districts[d].policy.atk||0):0;const pa=persistAtk(c);let v=(pa.set!=null?pa.set:baseAtk(c))+(pa.noBonus&&c.atkMod>0?0:c.atkMod)+pm+pa.plus;if(pa.dbl)v*=2**pa.dbl;return Math.max(0,v)}
+function votesOn(c){return c.votes+staticVotes(c)}
+function isEverywhere(c){if(!c.faceUp||c.silenced)return false;const r=def(c).rule;return !!(r&&(r.abilities||[]).some(a=>a.on==='persistent'&&a.mod==='allDistricts'&&(!a.if||cond(a.if,{p:G.players[c.owner],card:c,d:districtOf(c)}))))}
+function cardsAt(d){const own=G.districts[d].cards;const extra=[];G.districts.forEach((x,i)=>{if(i!==d)x.cards.forEach(c=>{if(isEverywhere(c))extra.push(c)})});return extra.length?own.concat(extra):own}
+function power(d,pi){return cardsAt(d).filter(c=>c.owner===pi&&c.faceUp).reduce((s,c)=>s+atkOf(c),0)}
+// Popularity control: total printed popularity of a player's face-up cards in this District.
+function popAt(d,pi){return cardsAt(d).filter(c=>c.owner===pi&&c.faceUp).reduce((s,c)=>s+(def(c).pop||0),0)}
+function controller(d){
+  if(G.districts[d].policy.popControl){
+    const ps=G.players.filter(p=>cardsAt(d).some(c=>c.owner===p.idx&&c.faceUp));
+    if(!ps.length)return null;const sc=ps.map(p=>popAt(d,p.idx));const m=Math.max(...sc);const t=ps.filter((p,i)=>sc[i]===m);return t.length===1?t[0].idx:null}
+  let best=0,bp=null,tie=false;for(const p of G.players){const v=power(d,p.idx);if(v>best){best=v;bp=p.idx;tie=false}else if(v===best&&v>0)tie=true}return tie?null:bp}
+function order(start){const n=G.players.length;return Array.from({length:n},(_,i)=>G.players[(start+i)%n])}
+function log(m){G.log.unshift(m);if(G.sim){if(G.log.length>400)G.log.length=200;return}const b=$('#logBody');if(b)b.innerHTML=G.log.slice(0,300).map(x=>`<div>${esc(x)}</div>`).join('')}
+function cardLabel(c){const p=G.players[c.owner];const d=districtOf(c);
+  if(!c.faceUp&&d>=0)return `${p.name}'s face-down card in ${G.districts[d].name}`;
+  if(p.classified.includes(c))return `${p.name}'s Classified card`;
+  return `${p.name}'s ${def(c).name}${d>=0?' in '+G.districts[d].name:''}`}
+function autoEntrenched(c){const e=def(c).entrenched;return !!(e&&!c.silenced&&inPlay(c)&&c.faceUp&&e(c))}
+function staysEntrenched(c){
+  const d=districtOf(c);
+  if(d>=0&&polOf(d).loseEntrench)return false;
+  if(c.silenced)return false;
+  if(d>=0&&polOf(d).foreignEntrench&&c.faceUp&&factionsOf(c).includes('Foreigner'))return true;
+  return autoEntrenched(c)||((c.keep||c.entX>0)&&!c.silenced)||persistEntrench(c)}
+
+function topCard(p){if(!p.deck.length&&p.discard.length){p.deck=shuffle(p.discard);p.discard=[];log(`${p.name} shuffles their discard pile into a new deck.`)}return p.deck[p.deck.length-1]}
+function drawCards(p,n){let got=0;for(let i=0;i<n;i++){const c=topCard(p);if(!c)break;p.deck.pop();c.__from='deck';c.__sil=false;p.hand.push(c);zoneMoved(c,'hand');got++}return got}
+function removeCard(c){c.zgen=(c.zgen||0)+1;c.__from=zoneKey(c);c.__sil=!!c.silenced;if(G.limbo){const i=G.limbo.indexOf(c);if(i>=0){G.limbo.splice(i,1);return}}for(const d of G.districts){const i=d.cards.indexOf(c);if(i>=0){d.cards.splice(i,1);return}}const p=G.players[c.owner];for(const z of ['hand','classified','discard','deck','purged']){const i=p[z].indexOf(c);if(i>=0){p[z].splice(i,1);return}}}
+function resetCard(c){if(c.trueOwner!=null){c.owner=c.trueOwner;delete c.trueOwner;delete c.ctrlUntil}Object.assign(c,{cants:{},extraFac:[],extraFacTurn:[],atkMod:0,votes:0,silenced:false,activated:false,faceUp:false,fresh:false,keep:false,entX:0,acts:0,played:0})}
+function onPlayed(c,d){
+  const P=polOf(d);const o=G.players[c.owner];c.played=G.round;
+  const ex=entXOf(def(c).rule);if(ex)c.entX=Math.max(c.entX||0,ex);
+  fireEvent('played',c,c.owner);
+  if(c.__from==null)c.__from='hand';zoneMoved(c,'play');
+  if(isUnit(c)&&(P.playAtk==='all'||(P.playAtk==='Progressive'&&factionsOf(c).includes('Progressive')))){c.atkMod+=1;log(`${def(c).name} gains +1 Attack from the policy in ${G.districts[d].name}.`)}
+  if(P.corpCash&&factionsOf(c).includes('Corporate')){o.money+=1;log(`${o.name} gains $1 from the policy in ${G.districts[d].name}.`)}
+}
+function canPlayHere(p,d){const P=polOf(d);if(P.noPlay)return false;if(P.onePerTurn&&G.districts[d].cards.some(c=>c.owner===p.idx&&c.played===G.round))return false;return true}
+async function placeVotes(p,n,why){
+  const a0=G.actor;G.actor=p.idx;try{
+  for(let i=0;i<n;i++){
+    const t=await chooseCard(`${esc(p.name)}: place 1 vote${why?' ('+why+')':''} on one of your cards in play.`,c=>c.owner===p.idx&&c.faceUp);
+    if(t){t.votes++;log(`${p.name} places a vote on ${def(t).name}${why?' ('+why+')':''}.`)}else{log(`${p.name} has no card in play, so the vote${why?' ('+why+')':''} is lost.`);break}
+  }}finally{G.actor=a0}
+}
+async function placeAtk(p,n,why){
+  for(let i=0;i<n;i++){
+    const t=await chooseCard(`${esc(p.name)}: place +1 Attack${why?' ('+why+')':''} on one of your units in play.`,c=>c.owner===p.idx&&c.faceUp&&isUnit(c));
+    if(t){t.atkMod++;log(`${p.name} places +1 Attack on ${def(t).name}${why?' ('+why+')':''}.`)}else log(`${p.name} has no unit for the Attack.`);
+  }
+}
+function purge(c){if(inPlay(c)&&typeof hasCant==='function'&&hasCant(c,'leavePlay')){log(`${def(c).name} can't leave play.`);return}removeCard(c);resetCard(c);G.players[c.owner].purged.push(c);zoneMoved(c,'purge');log(`${def(c).name} is purged.`);fireEvent('purged',c,G.actor!=null?G.actor:c.owner);}
+function discardCard(c){removeCard(c);resetCard(c);G.players[c.owner].discard.push(c);zoneMoved(c,'discard')}
+async function discardFromHand(c){const t=def(c).onDiscard;discardCard(c);if(t)await t(c)}
+async function flushPending(){
+  for(;;){
+    if(G.pending.length){const q=G.pending.shift();await q.fn(q.c);render();continue}
+    if(G.popQ.length){const q=G.popQ.shift();await popBonus(q.p,q.kind);continue}
+    break;
+  }
+}
+function addPop(p,n){
+  if(!n)return;
+  if(p.popStart==null){p.popStart=p.pop;p.upop=p.pop}
+  p.pop=Math.max(-10,Math.min(10,p.pop+n));p.net+=n;
+  // Bonuses compare against the popularity this player had at the start of the turn (not the net change),
+  // using the uncapped running value so they still trigger at the -10/10 ends.
+  p.upop=(p.upop??p.popStart)+n;
+  if(p.upop>=p.popStart+3&&!p.upHit){p.upHit=true;G.popQ.push({p,kind:'up'})}
+  if(p.upop<=p.popStart-3&&!p.downHit){p.downHit=true;G.popQ.push({p,kind:'down'})}
+}
+async function popBonus(p,kind){
+  render();
+  if(kind==='up'){
+    const t=await chooseCard(`${esc(p.name)} is up 3 popularity this turn: place 1 vote on any card in play.`,c=>c.faceUp);
+    if(t){t.votes++;log(`${p.name} is up 3 popularity and places a vote on ${cardLabel(t)}.`)}else log(`${p.name} is up 3 popularity, but has no card in play for the vote, so it is lost.`)
+  }else{
+    const t=await chooseCard(`${esc(p.name)} is down 3 popularity this turn: place +1 Attack on any unit in play.`,c=>c.faceUp&&isUnit(c));
+    if(t){t.atkMod++;log(`${p.name} is down 3 popularity and gives +1 Attack to ${cardLabel(t)}.`)}else log(`${p.name} is down 3 popularity, but there is no unit in play.`);
+  }
+  render();
+}
+function createCorp(p,d){const D=G.districts[d];if(D.policy.noCorps){log(`No corporations can be created in ${D.name}.`);return}if(D.corps.length>=3){log(`${D.name} has no free corporation slot.`);return}D.corps.push({owner:p.idx,val:1,used:false});log(`${p.name} creates a corporation in ${D.name}.`);fireEvent('corpCreated',{__d:d},p.idx)}
+function give(p,r,why){for(const [k,v] of Object.entries(r)){if(k==='money')p.money+=v;else if(k==='votes')G.pending.push({c:null,fn:()=>placeVotes(p,v,why)});else if(k==='pop')addPop(p,v);else if(k==='draw')drawCards(p,v)}log(`${p.name} gains ${rewardText(r)}${why?' ('+why+')':''}.`)}
+function drawPolicy(){if(!G.policyDeck.length){G.policyDeck=shuffle(G.policyDiscard);G.policyDiscard=[]}return G.policyDeck.pop()}
+function drawShop(){if(!G.shopDeck.length){if(!G.shopDiscard.length)return null;G.shopDeck=shuffle(G.shopDiscard);G.shopDiscard=[]}return G.shopDeck.pop()}
+function refillShop(){G.shopDiscard.push(...G.shop);G.shop=[];const n=2*G.players.length;while(G.shop.length<n){const c=drawShop();if(!c)break;G.shop.push(c)}fillSlots()}
+function fillSlots(){if(!G.districts)return;G.districts.forEach(d=>{const h=d.policy&&d.policy.holdShop||0;d.slot=d.slot||[];while(d.slot.length>h)G.shopDiscard.push(d.slot.pop());while(d.slot.length<h){const c=drawShop();if(!c)break;d.slot.push(c)}})}
+function slotClick(d,i){const D=G.districts[d];const id=D.slot[i];
+  if(G.ui.mode==='buy'&&D.policy.holdShop===2&&!D.policy.freeShop&&controller(d)===G.ui.p&&C(id).cost<=curP().money)endStep({d,i});else showCard(id)}
+async function buyCard(p,i){const id=G.shop[i];const c=mk(id,p.idx);if(!(await payBuyCost(p,c)))return false;G.shop.splice(G.shop.indexOf(id),1);p.money-=C(id).cost;p.deck.push(c);c.__from='shop';zoneMoved(c,'top');log(`${p.name} buys ${C(id).name} for $${C(id).cost} (on top of deck).`);await afterBuy(p,c);fireEvent('bought',c,p.idx);return true}
+const bigImg=id=>`<div class="insp"><div class="big" style="background-image:url('${C(id).img}')"></div></div>`;
+
+/* ---------- modal helpers ---------- */
+function choose(title,options,{html='',opaque=false,pos=''}={}){
+  return new Promise(res=>{
+    const m=$('#modal');m.className=opaque?'opaque':pos;hideZoom();
+    m.innerHTML=`<div class="box"><h3>${title}</h3><div class="opts"></div><div class="mhtml">${html}</div></div>`;
+    const o=m.querySelector('.opts');
+    options.forEach(op=>{const b=document.createElement('button');b.innerHTML=op.label;if(op.primary)b.className='primary';b.disabled=!!op.disabled;b.onclick=()=>{m.hidden=true;m.innerHTML='';res(op.value)};o.append(b)});
+    m.hidden=false;
+    if(pos==='anchored'){const a=$('#myCls');const bx=m.querySelector('.box');if(a&&bx){const r=a.getBoundingClientRect();bx.style.left=Math.max(8,r.left)+'px';bx.style.bottom=Math.max(8,innerHeight-r.top+8)+'px'}}
+  });
+}
+const yesno=t=>choose(t,[{label:'Yes',value:true,primary:true},{label:'No',value:false}]);
+function chooseDistrict(t,f=()=>true){
+  const ok=new Set(G.districts.map((_,i)=>i).filter(f));
+  return new Promise(res=>{G.target={kind:'district',title:t,ok,cancel:false,res};hideZoom();render()});
+}
+function pickTarget(v){const t=G.target;if(!t)return;G.target=null;render();t.res(v)}
+function tgtCard(uid){const c=findCard(uid);if(c&&G.target&&G.target.kind==='card'&&G.target.ok.has(uid))pickTarget(c)}
+function tgtClassified(pi){
+  const t=G.target;if(!t)return;const cs=G.players[pi].classified.filter(c=>t.ok.has(c.uid));
+  if(cs.length===1){pickTarget(cs[0]);return}
+  const ov=t;G.target=null;
+  choose(`Which of ${esc(G.players[pi].name)}'s Classified cards?`,cs.map((c,i)=>({label:`Classified card ${i+1}`,value:c}))).then(c=>{G.target=ov;pickTarget(c)});
+}
+async function choosePlayer(t,f=()=>true){const ps=G.players.filter(f);if(!ps.length)return null;return choose(t,ps.map(p=>({label:esc(p.name),value:p})))}
+async function chooseCard(t,f,{classified=false,optional=false}={}){
+  let cs=G.districts.flatMap(d=>d.cards);if(classified)G.players.forEach(p=>cs.push(...p.classified));
+  cs=cs.filter(c=>{const d=districtOf(c);return !(d>=0&&polOf(d).untargetable)}).filter(f);if(!cs.length){log('No valid target.');return null}
+  return new Promise(res=>{G.target={kind:'card',title:t,ok:new Set(cs.map(c=>c.uid)),cancel:true,optional,res};hideZoom();render()});
+}
+async function manipulate(p,n){
+  let discarded=0,kept=0;topCard(p);
+  for(let i=0;i<n;i++){
+    const c=p.deck[p.deck.length-1-kept];if(!c)break;
+    const yes=await choose(`Manipulate: card ${i+1} from the top is <b>${esc(def(c).name)}</b>. Discard it?`,[{label:'Discard',value:true},{label:'Keep on top',value:false,primary:true}],{html:bigImg(c.id)});
+    if(yes){discardCard(c);discarded++;if(def(c).onDiscard)await def(c).onDiscard(c)}else kept++;
+  }
+  log(`${p.name} manipulates ${n}${discarded?` and discards ${discarded}`:''}.`);
+  return discarded;
+}
+async function kill(p,filter=()=>true){
+  const t=await chooseCard('Kill: choose a unit in play to put in its owner\'s discard pile.',c=>isUnit(c)&&c.faceUp&&filter(c));
+  if(!t)return null;
+  log(`${p.name} kills ${cardLabel(t)}.`);await toDiscardByEffect(t,true);
+  return t;
+}
+async function handoff(p,msg){
+  if(homeSeat()!=null){render();return}
+  G.viewer=null;G.seat=p.idx;render();
+  if(G.opts.handoff)await choose(`Pass to ${esc(p.name)}`,[{label:`I'm ${esc(p.name)}: show my cards`,value:1,primary:true}],{html:`<p>${msg}</p>`,opaque:true});
+  G.viewer=p.idx;render();
+}
+function step(mode,p,extra={}){return new Promise(res=>{G.ui={mode,p:p.idx,done:res,...extra};render()})}
+function endStep(v){if(G.busy)return;const d=G.ui.done;G.ui={mode:'idle'};d(v)}
+async function busy(fn){G.busy=true;render();try{await fn();await flushPending()}finally{G.busy=false;render()}}
+
+/* ============================================================
+   GAME FLOW
+   ============================================================ */
+function newGame(names,handoffOn,cfg={}){
+  UID=0;
+  G={players:names.map((n,i)=>({idx:i,name:n,color:PCOLORS[i],deck:shuffle(STARTER.map(id=>mk(id,i))),hand:[],discard:[],classified:[],purged:[],pop:0,net:0,popStart:0,upop:0,upHit:false,downHit:false,money:0,vp:0,bank:0})),
+     districts:DISTRICT_NAMES.map((n,i)=>({idx:i,name:n,policy:null,cards:[],corps:[]})),
+     policyDeck:shuffle(POLICIES.map(p=>({...p}))),policyDiscard:[],
+     shopDeck:shuffle(cfg.pool==='auto'?SHOP_POOL.filter(k=>CARDS[k].status==='auto'):[...SHOP_POOL]),shop:[],shopDiscard:[],pending:[],popQ:[],
+     president:rnd(names.length),round:0,sim:!!cfg.sim,pool:cfg.pool||'all',onOver:cfg.onOver||null,phase:'',log:[],ui:{mode:'idle'},target:null,viewer:null,seat:0,busy:false,opts:{handoff:handoffOn},over:false};
+  G.seat=G.president;
+  G.districts.forEach(d=>d.policy=drawPolicy());
+  refillShop();
+  (cfg.ai||[]).forEach((a,i)=>{if(a)G.players[i].ai=a});
+  if(!G.sim){$('#setup').hidden=true;$('#game').hidden=false}
+  log(`${G.players[G.president].name} is the first President (random).`);
+  loop();
+}
+async function loop(){const g=G;while(!g.over&&G===g){g.round++;await playRound();if(g.sim&&g.round>=40&&!g.over){g.over=true;g.winner=null;if(g.onOver)g.onOver(null)}}}
+
+async function playRound(){
+  const P=G.players;
+  G.phase='Upkeep';log(`— Turn ${G.round} —`);
+  P.forEach(p=>{drawCards(p,5);p.net=0;p.upHit=false;p.downHit=false;p.vpStart=p.vp;p.popStart=p.pop;p.upop=p.pop});
+  G.districts.forEach((d,i)=>{if(!d.policy.startAI)return;const m=Math.max(...P.map(p=>p.vp));const top=P.filter(p=>p.vp===m);if(top.length!==1){log(`${d.name}: players are tied for most VP, so nobody plays an AI.`);return}
+    const p=top[0];const c=mk('ai',p.idx);c.faceUp=true;d.cards.push(c);addPop(p,C('ai').pop);onPlayed(c,i);G.pending.push({c,fn:c=>activateNow(c,G.players[c.owner])});log(`${p.name} has the most VP and plays an AI in ${d.name}.`)});
+  await flushPending();
+  G.phase='Lay';
+  for(const p of order(G.president)){
+    await handoff(p,'Lay cards face down in districts, and up to 1 card in your Classified zone.');
+    await step('lay',p,{classifiedPlayed:false,sel:null});
+    G.districts.forEach(d=>d.cards.forEach(c=>c.fresh=false));p.classified.forEach(c=>c.fresh=false);
+  }
+  G.viewer=null;
+  G.phase='Reveal';
+  G.districts.forEach((d,di)=>d.cards.forEach(c=>{if(!c.faceUp){c.faceUp=true;addPop(P[c.owner],def(c).pop);onPlayed(c,di)}}));
+  P.forEach(p=>log(`${p.name}'s popularity: ${p.pop} (${fmtNet(p.net)} this turn).`));
+  render();await flushPending();
+  G.phase='Activate';
+  G.districts.forEach(d=>d.corps.forEach(k=>k.used=false));
+  for(const p of order(G.president)){
+    await handoff(p,'Activate your cards, corporations and Classified cards.');
+    await step('activate',p);
+    await forcedActivations(p);if(G.over)return;
+  }
+  G.viewer=null;
+  G.phase='Phase end';render();
+  await cardsPhaseEnd();
+  await policyPhaseEnd();
+  await flushPending();
+  await election();
+  if(G.over)return;
+  G.phase='Clean up';render();
+  await entrenchCosts();
+  await entrenchCheck();
+  for(const d of G.districts)for(const c of [...d.cards]){if(!staysEntrenched(c))discardCard(c);else{c.activated=false;c.acts=0;if(c.entX>0)c.entX--}}
+  for(const p of P){const list=p.skipDiscard&&p.hand.length?await chooseKeep(p):p.hand.slice();const n=list.length;p.money+=n;if(n)log(`${p.name} discards ${n} card(s) from hand for $${n}.`);if(p.hand.length>n)log(`${p.name} keeps ${p.hand.length-n} card(s) in hand.`);for(const c of list)await discardFromHand(c)}
+  P.forEach(p=>p.skipDiscard=false);
+  await flushPending();
+  P.forEach(p=>[...p.classified,...p.deck,...p.discard].forEach(c=>c.silenced=false));
+  G.districts.forEach(d=>d.cards.forEach(c=>{c.silenced=false;c.extraFacTurn=[];if(c.cants)for(const k in c.cants)if(c.cants[k]==='turn')delete c.cants[k]}));
+  G.districts.forEach(d=>d.cards.forEach(c=>{if(c.ctrlUntil==='turn'){log(`${def(c).name} returns to ${G.players[c.trueOwner].name}'s control.`);c.owner=c.trueOwner;delete c.trueOwner;delete c.ctrlUntil}}));
+  G.phase='Buy';
+  await buyPhase();
+  refillShop();render();
+}
+function fmtNet(n){return (n>0?'+':'')+n}
+
+async function entrenchCheck(){ /* Entrenched is decided automatically from each card's condition */ }
+
+async function policyPhaseEnd(){
+  const P=G.players;
+  for(const [i,d] of G.districts.entries()){
+    const pol=d.policy;const w=controller(i);const wp=w==null?null:P[w];const why=`controls ${d.name}`;
+    if(pol.othersGain)P.forEach(p=>{if(p.idx!==w){p.money+=1;log(`${p.name} gains $1 (does not control ${d.name}).`)}});
+    if(pol.phaseEndEntrench&&d.cards.some(c=>c.faceUp)){
+      const lp=order(G.president).find(leastVP);
+      G.actor=lp.idx;const t=await chooseCard(`${esc(lp.name)} has the least VP: choose a card in ${d.name} to gain Entrench 1 (or None).`,c=>c.faceUp&&districtOf(c)===i,{optional:true});
+      if(t){t.entX=Math.max(t.entX||0,1);log(`${lp.name} gives ${cardLabel(t)} Entrench 1.`)}
+    }
+    if(!wp||!pol.control&&!pol.freeShop)continue;
+    G.actor=w;
+    switch(pol.control){
+      case 'money1':wp.money+=1;log(`${wp.name} gains $1 (${why}).`);break;
+      case 'pop2':addPop(wp,2);log(`${wp.name} gains 2 popularity (${why}).`);break;
+      case 'vote':await placeVotes(wp,1,why);break;
+      case 'classify':{const c=topCard(wp);if(c&&wp.classified.length<2){removeCard(c);wp.classified.push(c);log(`${wp.name} classifies the top card of their deck (${why}).`)}break}
+      case 'purge':{const pool=[...G.districts.flatMap(x=>x.cards).filter(c=>c.owner===w&&c.faceUp),...wp.discard];if(pool.length){
+        const t=await choose(`${esc(wp.name)} ${why}: purge a card you control from play or discard.`,pool.map(c=>({label:esc(def(c).name)+(inPlay(c)?` (in ${G.districts[districtOf(c)].name})`:' (discard)'),value:c})));purge(t)}break}
+      case 'otherAtk':for(const [j,o] of G.districts.entries()){if(j===i)continue;const t=await chooseCard(`${esc(wp.name)} ${why}: place +1 Attack on your unit in ${o.name}.`,c=>c.owner===w&&c.faceUp&&isUnit(c)&&districtOf(c)===j);if(t){t.atkMod++;log(`${wp.name} places +1 Attack on ${def(t).name} in ${o.name}.`)}}break;
+    }
+    if(pol.freeShop&&d.slot&&d.slot.length){const id=d.slot.shift();wp.deck.push(mk(id,w));log(`${wp.name} takes ${C(id).name} free from ${d.name} (on top of deck).`)}
+    G.actor=null;await flushPending();render();
+  }
+  G.actor=null;
+}
+async function election(){
+  const P=G.players;G.phase='Election';render();
+  for(const [di,d] of G.districts.entries()){
+    if(!d.policy.electionSwap)continue;
+    for(const p of order(G.president)){
+      if(!d.cards.some(c=>c.owner===p.idx&&c.faceUp)||!topCard(p))continue;
+      G.actor=p.idx;if(!(await yesno(`${esc(p.name)}: swap one of your cards in ${d.name} for the top card of your deck?`)))continue;
+      const t=await chooseCard('Swap which card?',c=>c.owner===p.idx&&c.faceUp&&districtOf(c)===di);if(!t)continue;
+      const n=topCard(p);removeCard(n);removeCard(t);resetCard(t);p.deck.push(t);n.faceUp=true;d.cards.push(n);addPop(p,def(n).pop);onPlayed(n,di);
+      log(`${p.name} swaps ${def(t).name} for ${def(n).name} in ${d.name}.`);render();await flushPending();await activateNow(n,p);await flushPending();
+    }
+  }
+  const ctl=G.districts.map((_,i)=>controller(i));
+  const count=P.map(p=>ctl.filter(x=>x===p.idx).length);
+  let over=null;
+  for(const p of P){const others=Math.max(0,...P.filter(q=>q!==p).map(q=>count[q.idx]));if(count[p.idx]>=others+2)over=p}
+  const fist=P.map(p=>{
+    let v=0;
+    G.districts.forEach(d=>{if(d.policy.noVotePick)return;d.cards.forEach(c=>{if(c.owner===p.idx&&c.faceUp){v+=votesOn(c);c.votes=0}})});
+    if(p.pop<=-10){log(`${p.name} is at ${p.pop} popularity and cannot pick up votes.`);v=0}
+    v+=p.bank;p.bank=0;return v});
+  log(`Votes picked up: ${P.map(p=>`${p.name} ${fist[p.idx]}`).join(', ')}.`);
+  let winner=null;
+  if(over){winner=over;log(`${over.name} controls ${count[over.idx]} districts and OVERTHROWS the election!`)}
+  else{
+    const commits=[];
+    for(const p of order(G.president)){
+      await handoff(p,`Secretly commit votes for President. You have ${fist[p.idx]} vote(s).`);
+      commits[p.idx]=await step('vote',p,{fist:fist[p.idx],cand:p.idx,amt:fist[p.idx]});
+    }
+    G.viewer=null;
+    const tally=P.map(()=>0);
+    commits.forEach((c,i)=>{if(P.length===2)c.cand=i;if(c.amt>0){tally[c.cand]+=c.amt;fist[i]-=c.amt}});
+    log(`Votes for President: ${P.map(p=>`${p.name} ${tally[p.idx]}`).join(', ')}.`);
+    const max=Math.max(...tally);
+    let top=P.filter(p=>tally[p.idx]===max&&max>0);
+    if(top.length>1){const bp=Math.max(...top.map(p=>p.pop));top=top.filter(p=>p.pop===bp);if(top.length===1)log('Tie broken by popularity.')}
+    if(top.length===1)winner=top[0];else log('Nobody wins the presidency. The current President stays for turn order.');
+  }
+  if(winner){G.president=winner.idx;fireEvent('becamePresident',{__d:-1},winner.idx);winner.vp+=2;log(`${winner.name} becomes President and gains 2 VP.`);render();await offerPolicy(winner,null)}
+  // Held votes: each player spends them in any order on local elections (2 votes, once per District they control) or puts them on their cards in play.
+  for(const p of order(G.president)){
+    const held=new Set();
+    while(fist[p.idx]>0&&!G.over){
+      const mine=G.districts.flatMap(d=>d.cards).filter(c=>c.owner===p.idx&&c.faceUp);
+      const locs=G.districts.map((_,i)=>i).filter(i=>ctl[i]===p.idx&&!held.has(i)&&fist[p.idx]>=2);
+      if(!mine.length&&!locs.length){log(`${p.name} has nowhere to use ${fist[p.idx]} held vote(s), so they are lost.`);break}
+      const opts=locs.map(i=>({label:`Local election in ${G.districts[i].name} (2 votes: +1 VP, draw a policy)`,value:{loc:i},primary:true}))
+        .concat(mine.map(c=>({label:`Put 1 vote on ${esc(def(c).name)} in ${G.districts[districtOf(c)].name}${staysEntrenched(c)?' (Entrenched)':''}`,value:c})))
+        .concat([{label:'Drop the rest',value:null}]);
+      G.actor=p.idx;const t=await choose(`${esc(p.name)}: you have ${fist[p.idx]} held vote(s). Spend them on local elections or put them on your cards in play. (Votes on cards that are discarded at clean up are lost.)`,opts);
+      if(!t){log(`${p.name} drops ${fist[p.idx]} held vote(s).`);break}
+      if(t.loc!=null){const i=t.loc;held.add(i);fist[p.idx]-=2;p.vp+=1;log(`${p.name} wins a local election in ${G.districts[i].name}: +1 VP.`);render();await offerPolicy(p,i);continue}
+      t.votes++;fist[p.idx]--;log(`${p.name} stores a vote on ${def(t).name}.`);render();
+    }
+  }
+  G.actor=null;render();
+  const top=P.filter(p=>p.vp>=VP_WIN);
+  if(top.length){
+    const best=[...top].sort((a,b)=>b.vp-a.vp||b.pop-a.pop)[0];
+    G.over=true;G.phase='Game over';G.winner=best.idx;if(G.onOver)G.onOver(best);if(G.sim)return;render();
+    await choose(`${esc(best.name)} wins RACE!`,[{label:'New game',value:1,primary:true}],{html:`<p>${P.map(p=>`${esc(p.name)}: ${p.vp} VP, ${p.pop} popularity`).join('<br>')}</p>`});
+    toMain();return;
+  }
+}
+async function offerPolicy(p,district){
+  const pol=drawPolicy();
+  const opts=district==null?G.districts.map((d,i)=>({label:`Enact in ${d.name}`,value:i})).concat([{label:'Discard it',value:-1}]):[{label:`Enact in ${G.districts[district].name}`,value:district,primary:true},{label:'Discard it',value:-1}];
+  const html=`<p>New policy:</p>${policyHTML(pol)}<p class="muted">Current policies:</p>${G.districts.map(d=>`<div><b>${d.name}</b>${policyHTML(d.policy)}</div>`).join('')}`;
+  const v=await choose(`${esc(p.name)} draws a policy`,opts,{html});
+  if(v<0){G.policyDiscard.push(pol);log(`${p.name} discards the policy ${pol.name}.`);return}
+  const D=G.districts[v];G.policyDiscard.push(D.policy);D.policy=pol;fillSlots();log(`${p.name} enacts "${policyText(pol)}" in ${D.name}.`);render();
+}
+async function buyPhase(){
+  const seq=order((G.president+1)%G.players.length);
+  let passes=0,i=0;
+  toggleDrawer('shopDrawer',true);
+  while(passes<seq.length){
+    const p=seq[i%seq.length];i++;
+    const slotOk=G.districts.some((d,di)=>d.policy.holdShop===2&&controller(di)===p.idx&&(d.slot||[]).some(id=>C(id).cost<=p.money));
+    if(!G.shop.some(id=>C(id).cost<=p.money)&&!slotOk){passes++;continue}
+    G.viewer=p.idx;G.seat=p.idx;
+    const pick=await step('buy',p);
+    if(pick==null){passes++;log(`${p.name} passes.`);continue}
+    passes=0;
+    if(typeof pick==='object'){const D=G.districts[pick.d];const id=D.slot[pick.i];const c=mk(id,p.idx);if(await payBuyCost(p,c)){D.slot.splice(pick.i,1);p.money-=C(id).cost;p.deck.push(c);log(`${p.name} buys ${C(id).name} from ${D.name} for $${C(id).cost}.`);await afterBuy(p,c);fireEvent('bought',c,p.idx)}}
+    else await buyCard(p,pick);
+    await flushPending();render();
+  }
+  G.viewer=null;toggleDrawer('shopDrawer',false);
+}
+
+/* ============================================================
+   UI ACTIONS
+   ============================================================ */
+function curP(){return G.players[G.ui.p]}
+function findCard(uid){if(G.limbo){const c=G.limbo.find(c=>c.uid===uid);if(c)return c}for(const d of G.districts){const c=d.cards.find(c=>c.uid===uid);if(c)return c}for(const p of G.players)for(const z of ['hand','classified','discard','purged','deck']){const c=p[z].find(c=>c.uid===uid);if(c)return c}return null}
+function laySelect(uid){if(G.ui.mode!=='lay')return;G.ui.sel=G.ui.sel===uid?null:uid;render()}
+function layTo(target){if(G&&G.ui&&G.ui.mode==='lay'&&!curP().ai)setTimeout(()=>hintDone('lay'),0);
+  const p=curP();const c=p.hand.find(c=>c.uid===G.ui.sel);if(!c)return;
+  if(target!=='classified'&&!canPlayHere(p,target)){log(`You can't play another card in ${G.districts[target].name} (policy).`);return}
+  p.hand.splice(p.hand.indexOf(c),1);c.fresh=true;if(target!=='classified')c.played=G.round;
+  if(target==='classified'){if(G.ui.classifiedPlayed||p.classified.length>=2){p.hand.push(c);c.fresh=false;return}p.classified.push(c);G.ui.classifiedPlayed=true}else G.districts[target].cards.push(c);
+  G.ui.sel=null;render();
+}
+function layUndo(uid){
+  const p=curP();const c=findCard(uid);if(!c||!c.fresh||c.owner!==p.idx)return;
+  if(p.classified.includes(c))G.ui.classifiedPlayed=false;
+  removeCard(c);c.fresh=false;p.hand.push(c);render();
+}
+function cardClick(uid){
+  const u=G.ui;if(G.busy||G.target)return;
+  const c=findCard(uid);if(!c)return;
+  if(u.mode==='lay'&&c.owner===u.p){if(curP().hand.includes(c))laySelect(uid);else if(c.fresh)layUndo(uid);return}
+  if(u.mode==='activate'){inspect(c);return}
+  if(c.faceUp||c.owner===G.viewer)showCard(c.id);
+}
+function showCard(id){choose(esc(C(id).name),[{label:'Close',value:1}],{html:bigImg(id)})}
+
+// ---------- Inspector: activate + manual tools ----------
+function cardSheet(c){
+  const d=def(c);const o=G.players[c.owner];const ip=inPlay(c);
+  const atk=!isUnit(c)?'—':ip?`${atkOf(c)}${atkOf(c)!==baseAtk(c)?` <span class="muted">(printed ${d.atk})</span>`:''}`:d.atk;
+  const rows=[
+    ['Name',esc(d.name)],['Faction',factionsOf(c).join(', ')],['Unit',isUnit(c)?'Yes':'No'],
+    ['Popularity',(d.pop>0?'+':'')+d.pop],['Attack',atk],['Votes',ip?votesOn(c):(d.votes||0)],
+    ['Controller',`<b style="color:${o.color}">${esc(o.name)}</b>${c.trueOwner!=null?` (owner: ${esc(G.players[c.trueOwner].name)}, ${c.ctrlUntil==='turn'?'until end of turn':'until it leaves play'})`:''}`],['Zone',zoneName(c)],
+    ['Activated',c.activated?'Yes':'No'],['Entrenched X',c.entX>0?`${c.entX} more clean up${c.entX>1?'s':''}`:'No'],['Entrenched',staysEntrenched(c)?'Yes':'No'],
+  ];
+  if(c.silenced)rows.push(['Silenced','Yes, until end of turn']);
+  return `<table class="sheet">${rows.map(([k,v])=>`<tr><th>${k}</th><td>${v}</td></tr>`).join('')}</table>`;
+}
+function canQuickAct(c){if(!G||G.target||G.busy||!G.ui||G.ui.mode!=='activate'||!def(c).act)return false;const p=curP();if(!p||c.owner!==p.idx||!inPlay(c)||!c.faceUp||c.silenced)return false;
+  const dd=districtOf(c);const twice=dd>=0&&polOf(dd).twiceLeast&&leastVP(p)&&(c.acts||0)<2;return !c.activated||twice}
+function quickAct(uid,i){const c=findCard(uid);if(c&&canQuickAct(c)){hideZoom();if(i!=null)c.__actPick=i;busy(()=>applyTool(c,'act'))}}
+function actList(c){return ((def(c).rule&&def(c).rule.abilities)||[]).filter(a=>a.on==='activate')}
+function inspect(c){
+  const p=curP();const d=def(c);const mine=c.owner===p.idx;
+  if(!c.faceUp&&!mine)return;
+  const owner=G.players[c.owner];
+  const where=zoneName(c);
+  const dd=districtOf(c);const twice=dd>=0&&polOf(dd).twiceLeast&&leastVP(p)&&(c.acts||0)<2;
+  const can=mine&&inPlay(c)&&c.faceUp&&!c.silenced&&(!c.activated||twice)&&c.grantRound!==G.round;
+  const grants=mine&&inPlay(c)&&c.faceUp&&!c.activated&&G.ui.mode==='activate'?grantedActs(factionsOf(c)):[];
+  const fp=mine&&inPlay(c)&&c.faceUp&&!c.silenced&&!c.activated&&polOf(dd).fascistPurge&&factionsOf(c).includes('Fascist');
+  const html=`<div class="insp"><div class="big" style="background-image:url('${d.img}')"></div><div class="tools">
+    ${cardSheet(c)}
+    <div class="muted" style="max-width:300px"><b style="color:${STATUS_COL[d.status]}">${STATUS_LBL[d.status]}.</b> ${fill(esc(d.auto||'No abilities.'))}${d.status!=='auto'?' <i>Apply the by-hand parts with these buttons and the Tools button.</i>':''} <button onclick="$('#modal').hidden=true;$('#modal').innerHTML='';openEditor(${esc(JSON.stringify(d.name))})">Edit rules</button></div>
+  </div></div>`;
+  const o=[];
+  grants.forEach(([s,a],gi)=>o.push({label:`${esc(def(s).name)} grants: ${esc((a.do||[]).map(stepText).join(', then '))}`,value:'grant:'+gi,primary:true}));
+  if(can)o.push({label:(d.act?'Activate':'Mark activated')+(c.activated?' again (policy)':''),value:'act',primary:true});
+  if(fp)o.push({label:'Policy Activate: purge a card you control here',value:'fpurge'});
+  if(inPlay(c)&&c.faceUp){
+    if(isUnit(c))o.push({label:'+1 Attack',value:'a+'},{label:'−1 Attack',value:'a-'});
+    o.push({label:'+1 vote',value:'v+'},{label:'−1 vote',value:'v-'},{label:c.keep?'Unmark Entrenched':'Mark Entrenched',value:'keep'});
+  }
+  if(!mine&&inPlay(c)&&c.faceUp)o.push({label:'Take control until end of turn',value:'ctlT'},{label:'Take control until it leaves play',value:'ctlL'});
+  o.push({label:'Move to…',value:'moveto'});
+  o.push({label:'Close',value:null});
+  choose(esc(d.name),o,{html,pos:'center'}).then(v=>{if(v)busy(()=>applyTool(c,v)).then(()=>{if(!['act','commit','moveto','fpurge'].includes(v)&&!String(v).startsWith('grant:')&&findCard(c.uid))inspect(c)})});
+}
+async function playClassified(p,c){
+  const d=await chooseDistrict(`${esc(p.name)}: commit Classified ${esc(def(c).name)} to which district?`,i=>canPlayHere(p,i));if(d==null)return;
+  p.classified.splice(p.classified.indexOf(c),1);c.faceUp=true;c.fresh=false;c.played=G.round;G.districts[d].cards.push(c);
+  if(polOf(d).classifiedFree&&def(c).pop<0)log(`No popularity cost: Classified cards are free in ${G.districts[d].name}.`);else addPop(p,def(c).pop);onPlayed(c,d);
+  log(`${p.name} reveals Classified ${def(c).name} into ${G.districts[d].name}.`);fireEvent('classifiedPlayed',c,p.idx);
+  await flushPending();
+  if(!c.silenced&&def(c).act){c.activated=true;c.acts=(c.acts||0)+1;await def(c).act({p,card:c,d})}
+  else await responseWindow(def(c).name);
+}
+async function applyTool(c,v){
+  const p=curP();const owner=G.players[c.owner];
+  if(typeof v==='string'&&v.startsWith('grant:')){const g=grantedActs(factionsOf(c))[+v.slice(6)];if(g&&!c.activated)await useGranted(c,g[0],g[1],p);return}
+  switch(v){
+    case 'fpurge':{c.activated=true;c.acts=(c.acts||0)+1;const dd=districtOf(c);const t=await chooseCard('Purge which of your cards here?',x=>x.owner===p.idx&&districtOf(x)===dd);if(t)purge(t);break}
+    case 'act':if(!p.ai)hintDone('activate');c.activated=true;c.acts=(c.acts||0)+1;log(`${p.name} activates ${def(c).name}.`);fireEvent('activated',c,p.idx);if(def(c).act)await def(c).act({p,card:c,d:districtOf(c)});break;
+    case 'a+':c.atkMod++;log(`${cardLabel(c)}: +1 Attack.`);break;
+    case 'a-':c.atkMod--;log(`${cardLabel(c)}: -1 Attack.`);break;
+    case 'v+':c.votes++;log(`${cardLabel(c)}: +1 vote.`);break;
+    case 'v-':if(c.votes>0){c.votes--;log(`${cardLabel(c)}: -1 vote.`)}break;
+    case 'keep':c.keep=!c.keep;break;
+    case 'mv':{const d=await chooseDistrict('Move to which district?',i=>i!==districtOf(c));removeCard(c);G.districts[d].cards.push(c);log(`${def(c).name} moves to ${G.districts[d].name}.`);break}
+    case 'dis':log(`${cardLabel(c)} is discarded.`);discardCard(c);if(def(c).onDiscard)await def(c).onDiscard(c);break;
+    case 'pur':purge(c);break;
+    case 'hand':log(`${cardLabel(c)} returns to hand.`);removeCard(c);resetCard(c);G.players[c.owner].hand.push(c);zoneMoved(c,'hand');break;
+    case 'top':log(`${cardLabel(c)} goes on top of its owner's deck.`);removeCard(c);resetCard(c);G.players[c.owner].deck.push(c);zoneMoved(c,'top');break;
+    case 'cls':removeCard(c);resetCard(c);G.players[c.owner].classified.push(c);zoneMoved(c,'classified');log(`${owner.name} classifies ${def(c).name}.`);break;
+    case 'ctlT':case 'ctlL':takeControl(c,p,v==='ctlT'?'turn':'leaves');break;
+    case 'moveto':await moveMenu(c);break;
+    case 'hdis':log(`${p.name} discards ${def(c).name} from hand.`);await discardFromHand(c);break;
+  }
+}
+async function playerTools(){
+  const p=curP();
+  for(;;){
+    const v=await choose(`${esc(p.name)}: tools`,[
+      {label:'+1 popularity',value:'p+'},{label:'−1 popularity',value:'p-'},
+      {label:'+$1',value:'m+'},{label:'−$1',value:'m-'},
+      {label:'+1 VP',value:'vp+'},{label:'−1 VP',value:'vp-'},
+      {label:'Draw 1',value:'draw'},{label:'Manipulate 1',value:'man'},{label:'Kill a unit',value:'kill'},
+      {label:'Add AI to hand',value:'aih'},{label:'AI on top of deck',value:'aid'},{label:'Play an AI into a district',value:'aip'},
+      {label:'Create corporation',value:'corp'},
+      {label:'Done',value:null,primary:true}],{html:`<p>Pop <b>${p.pop}</b> · $<b>${p.money}</b> · VP <b>${p.vp}</b></p><p class="muted">Use these to apply card abilities the game doesn't run itself.</p>`});
+    if(!v)break;
+    switch(v){
+      case 'p+':addPop(p,1);break;case 'p-':addPop(p,-1);break;case 'm+':p.money++;break;case 'm-':p.money=Math.max(0,p.money-1);break;
+      case 'b+':p.bank++;break;case 'b-':p.bank=Math.max(0,p.bank-1);break;case 'vp+':p.vp++;break;case 'vp-':p.vp--;break;
+      case 'draw':drawCards(p,1);log(`${p.name} draws a card.`);break;
+      case 'man':await manipulate(p,1);break;
+      case 'kill':await kill(p);break;
+      case 'aih':p.hand.push(mk('ai',p.idx));log(`${p.name} adds an AI to their hand.`);break;
+      case 'aid':p.deck.push(mk('ai',p.idx));log(`${p.name} puts an AI on top of their deck.`);break;
+      case 'aip':{const d=await chooseDistrict('Play the AI into which district?');const c=mk('ai',p.idx);c.faceUp=true;G.districts[d].cards.push(c);addPop(p,C('ai').pop);onPlayed(c,d);log(`${p.name} plays an AI into ${G.districts[d].name}.`);await flushPending();await activateNow(c,p);break}
+      case 'corp':{const d=await chooseDistrict('Create a corporation in which district?');createCorp(p,d);break}
+    }
+    if(['p+','p-','m+','m-','b+','b-','vp+','vp-'].includes(v))log(`${p.name} adjusts: ${v.replace('+',' +1').replace('-',' -1').replace(/^p /,'popularity ').replace(/^m /,'$ ').replace(/^b /,'loose votes ').replace(/^vp /,'VP ')}.`);
+    await flushPending();render();
+  }
+}
+// Corporations (Colin): no selling. Each has "Activate: gain 1 of its District's resource" (once per turn, in your Activate step).
+async function corpActivate(p,D,k){if(k.used)return;k.used=true;log(`${p.name} activates a corporation in ${D.name}.`);await sellYield(p,D,1,true);await flushPending();render()}
+async function sellYield(p,D,val,income){if(!income)fireEvent('corpSold',{__d:D.idx},p.idx);
+  const P=D.policy;const y=PFAC[P.f].yield;const why=income?`${val} corporation${val>1?'s':''} in ${D.name}`:`sold a corporation in ${D.name}`;
+  if(y==='money'){const n=val*(P.yieldN||1);p.money+=n;log(`${p.name} gains $${n} (${why}).`)}
+  if(y==='pop'){addPop(p,2*val);log(`${p.name} gains ${2*val} popularity (${why}).`)}
+  if(y==='atk')await placeAtk(p,val,why);
+  if(y==='half')await placeVotes(p,val,why);
+}
+function corpClick(d,i){
+  if(G.ui.mode!=='activate'||G.busy)return;
+  const p=curP();const D=G.districts[d];const k=D.corps[i];if(!k||k.owner!==p.idx)return;
+  busy(async()=>{
+    const gr=grantedActs([D.policy.f]);
+    const v=await choose(`Corporation in ${D.name}`,[{label:`Activate: gain ${yieldText(D.policy)}`,value:'act',disabled:!!k.used,primary:true},...gr.map(([s,a],gi)=>({label:`${esc(def(s).name)} grants: ${esc((a.do||[]).map(stepText).join(', then '))}`,value:'grant:'+gi,disabled:k.used})),{label:'Destroy (remove from play)',value:'destroy'},{label:'Close',value:null}]);
+    if(typeof v==='string'&&v.startsWith('grant:')){const g=gr[+v.slice(6)];if(g&&!k.used){k.used=true;log(`${p.name} uses ${def(g[0]).name}'s granted Activate on a corporation in ${D.name}.`);await runAbility(g[0],{on:'activate',do:g[1].do},p,d)}}
+    if(v==='act')await corpActivate(p,D,k);
+    if(v==='destroy'){D.corps.splice(i,1);log(`${p.name} destroys a corporation in ${D.name}.`)}
+    if(v==='up'){k.val++;k.used=true;log(`${p.name} grows a corporation in ${D.name} to ${k.val}.`)}
+    if(v==='sell'){D.corps.splice(i,1);await sellYield(p,D,k.val)}
+  });
+}
+function bullCard(p){return allInPlay().find(c=>c.owner===p.idx&&c.faceUp&&!c.silenced&&(def(c).rule.abilities||[]).some(a=>a.on==='persistent'&&a.mod==='shopRefresh'))}
+function canBull(p){return G.ui.mode==='buy'&&p&&p.bullRound!==G.round&&!!bullCard(p)}
+function bullStart(){const p=curP();if(!canBull(p))return;G.ui.rsel=new Set();renderShop()}
+function bullCancel(){delete G.ui.rsel;renderShop()}
+function bullGo(){const p=curP();const sel=[...(G.ui.rsel||[])].sort((a,b)=>b-a);delete G.ui.rsel;if(!sel.length){renderShop();return}
+  p.bullRound=G.round;const names=[];for(const i of sel){const old=G.shop[i];G.shopDiscard.push(old);const n=drawShop();if(n)G.shop[i]=n;else G.shop.splice(i,1);names.push(C(old).name)}
+  log(`${p.name} uses ${def(bullCard(p)).name} to refresh ${sel.length} shop card(s): ${names.join(', ')}.`);render()}
+function buyClick(i){
+  if(G.ui.rsel){G.ui.rsel.has(i)?G.ui.rsel.delete(i):G.ui.rsel.add(i);renderShop();return}
+  if(G.ui.mode==='buy'&&C(G.shop[i]).cost<=curP().money)endStep(i);
+  else if(G.ui.mode==='activate'&&!G.busy)busy(()=>shopMenu(i));
+  else showCard(G.shop[i]);
+}
+function zoneName(c){const o=G.players[c.owner];
+  if(inPlay(c))return 'In play ('+G.districts[districtOf(c)].name+')';
+  if(o.hand.includes(c))return 'Hand';if(o.classified.includes(c))return 'Classified';if(o.discard.includes(c))return 'Discard pile';
+  if(o.purged.includes(c))return 'Purge pile';if(o.deck.includes(c))return o.deck[o.deck.length-1]===c?'Top of deck':'Deck';return ''}
+const ZONES=[['hand','Hand'],['top','Top of deck'],['discard','Discard pile'],['play','In play (pick a district)'],['purge','Purge pile'],['classified','Classified'],['shop','Shop']];
+async function moveMenu(c){
+  const o=G.players[c.owner];const cur=zoneName(c);
+  const z=await choose(`Move ${esc(def(c).name)} (now: ${cur}) to…`,ZONES.map(([k,l])=>({label:l,value:k,disabled:(k==='classified'&&o.classified.length>=2&&!o.classified.includes(c))})).concat([{label:'Cancel',value:null}]),{html:bigImg(c.id)+`<p class="muted">Cards stay with their owner (${esc(o.name)}).</p>`});
+  if(z)await moveTo(c,z);
+}
+async function moveTo(c,z){
+  let o=G.players[c.owner];const from=zoneName(c);const nm=def(c).name;
+  if(z==='play'){
+    const d=await chooseDistrict(`Put ${esc(nm)} into play in which district?`);
+    const was=inPlay(c);removeCard(c);if(!was)resetCard(c);c.faceUp=true;G.districts[d].cards.push(c);
+    log(`${o.name}'s ${nm} moves from ${from} into play in ${G.districts[d].name}${was?'':' (it is played)'}.`);
+    if(!was){addPop(o,def(c).pop);onPlayed(c,d);await flushPending();await activateNow(c,o)}
+    return;
+  }
+  if(z==='purge'){log(`${o.name}'s ${nm} moves from ${from} to the purge pile.`);purge(c);return}
+  removeCard(c);resetCard(c);o=G.players[c.owner];
+  if(z==='hand')o.hand.push(c);
+  if(z==='top')o.deck.push(c);
+  if(z==='classified')o.classified.push(c);
+  if(z==='discard'){o.discard.push(c);zoneMoved(c,'discard')}
+  if(z==='shop')G.shop.push(c.id);
+  log(`${o.name}'s ${nm} moves from ${from} to ${ZONES.find(x=>x[0]===z)[1]}.`);
+  if(z==='hand'||z==='top'||z==='classified')zoneMoved(c,z);
+}
+async function shopMenu(i){
+  const p=curP();const id=G.shop[i];
+  const z=await choose(`Move ${esc(C(id).name)} out of the shop to ${esc(p.name)}'s…`,ZONES.filter(x=>x[0]!=='shop').map(([k,l])=>({label:l,value:k,disabled:k==='classified'&&p.classified.length>=2})).concat([{label:'Shop discard (remove from shop)',value:'sdis'},{label:'Cancel',value:null}]),{html:bigImg(id)});
+  if(!z)return;
+  G.shop.splice(i,1);
+  if(z==='sdis'){G.shopDiscard.push(id);log(`${C(id).name} is removed from the shop.`);return}
+  const c=mk(id,p.idx);p.deck.push(c);log(`${p.name} takes ${C(id).name} from the shop.`);
+  await moveTo(c,z);
+}
+function pileCardClick(uid){
+  const c=findCard(uid);if(!c)return;
+  if(G.ui.mode==='activate'&&!G.busy){$('#modal').hidden=true;$('#modal').innerHTML='';inspect(c)}
+}
+
+/* ============================================================
+   RENDER
+   ============================================================ */
+function cardEl(c,size,{click=true,cls=''}={}){
+  const owner=G.players[c.owner];const own=owner.color;
+  const inHand=owner.hand.includes(c)||owner.classified.includes(c);
+  const hidden=(inHand&&c.owner!==G.viewer)||(inPlay(c)&&!c.faceUp&&c.owner!==G.viewer);
+  const T=G.target&&G.target.kind==='card'&&G.target.ok.has(c.uid);
+  if(hidden)return `<div class="card ${size} back ${T?'tgt':''}" style="border-color:${own}" ${T?`onclick="tgtCard(${c.uid})"`:''}><span class="own" style="background:${own}"></span></div>`;
+  const d=def(c);const b=[];
+  if(inPlay(c)&&c.faceUp&&isUnit(c))b.push(`<span class="bd ba" title="Attack">${atkOf(c)}</span>`);
+  if(inPlay(c)&&votesOn(c))b.push(`<span class="bd bv" title="Votes">${ic('vote')}${votesOn(c)}</span>`);
+  const st=[c.activated&&'used',c.silenced&&'silenced',staysEntrenched(c)&&'entrenched'].filter(Boolean);
+  if(st.length&&inPlay(c))b.push(`<span class="bd bt">${st.join(' · ')}</span>`);
+  const oc=T?`onclick="tgtCard(${c.uid})"`:click?`onclick="cardClick(${c.uid})"`:'';
+  if(!T&&canQuickAct(c)){const al=actList(c);if(al.length>1)b.push(`<div class="hacts">${al.map((a,i)=>{const t=abilityText(a);const sh=t.replace(/^(You must activate this\. |If [^,]*, you must activate this\. )?Activate:\s*/i,'');return `<button class="hact" title="${esc(t)}" onclick="event.stopPropagation();quickAct(${c.uid},${i})">${i+1}: ${esc(sh)}</button>`}).join('')}</div>`);else b.push(`<button class="hact" onclick="event.stopPropagation();quickAct(${c.uid})">Activate</button>`)}
+  const rs=G&&G.stack&&G.stack.some(e=>e.src===c.uid);const rt=G&&G.stack&&G.stack.some(e=>e.tg.includes(c.uid));
+  return `<div data-uid="${c.uid}" class="card ${size} ${click||T?'click':''} ${T?'tgt':''} ${rs?'resolving':''} ${rt?'targeted':''} ${!c.faceUp&&inPlay(c)?'fd':''} ${cls}" data-img="${d.img}" style="background-image:url('${d.img}');border-color:${inPlay(c)?own:'#000'}" ${oc}>${inPlay(c)?`<span class="own" style="background:${own}"></span>`:''}${b.join('')}</div>`;
+}
+// One-time how-to pop-ups: shown until you first do the thing (saved in this browser).
+const HINT_KEY='race-hints-v1';let HINTS_DONE={};try{HINTS_DONE=JSON.parse(localStorage.getItem(HINT_KEY)||'{}')}catch(e){}
+function hint(k,text){const h=$('#hint');if(HINTS_DONE[k]||G.sim){h.hidden=true;return}h.innerHTML=`<span>${text}</span><button onclick="hintDone('${k}')">Got it</button>`;h.hidden=false;h.dataset.k=k}
+function hintDone(k){HINTS_DONE[k]=1;try{localStorage.setItem(HINT_KEY,JSON.stringify(HINTS_DONE))}catch(e){}const h=$('#hint');if(h.dataset.k===k)h.hidden=true}
+function hideHint(){const h=$('#hint');if(h)h.hidden=true}
+function renderBanner(){
+  const b=$('#tbanner');const t=G.target;
+  if(!t){b.hidden=true;return}
+  b.hidden=false;
+  b.innerHTML=`<span>🎯 ${t.title} <span class="muted">${t.kind==='card'?'Click a highlighted card.':'Click a highlighted district.'}</span></span>${t.cancel?`<button onclick="pickTarget(null)">${t.optional?'None':'Cancel'}</button>`:''}`;
+}
+function homeSeat(){if(!G||!G.players)return null;const h=G.players.filter(p=>!p.ai);return h.length===1?h[0].idx:null}
+function render(){if(!G||G.sim)return;{const h=homeSeat();if(h!=null){G.seat=h;G.viewer=h}}renderBanner();renderTop();renderOpps();renderBoard();renderMe();renderShop();drawArrows()}
+function renderTop(){
+  const pr=G.players[G.president];
+  $('#top').innerHTML=`<span>Turn <b>${G.round}</b> · <span class="ph">${G.phase}</span> · President: <b style="color:${pr.color}">${esc(pr.name)}</b></span><span class="sp"></span>
+   <span class="menuw"><button onclick="toggleMenu(event)" aria-haspopup="true" aria-expanded="false" id="menuBtn">Menu ▾</button><div id="gmenu" hidden role="menu"><button role="menuitem" onclick="menuGo('main')">Back to main menu</button><button role="menuitem" onclick="menuGo('concede')">Concede…</button><button role="menuitem" onclick="menuGo('editor')">Card editor</button><button role="menuitem" onclick="menuGo('notes')">Rule guesses</button></div></span><button onclick="toggleDrawer('logDrawer')">Log</button><button class="primary" onclick="toggleDrawer('shopDrawer')">Shop (${G.shop.length})</button>`;
+}
+async function chooseKeep(p){
+  G.viewer=p.idx;G.seat=p.idx;render();
+  const m=$('#modal');hideZoom();
+  return new Promise(res=>{
+    m.className=G.opts.handoff?'opaque':'';m.innerHTML=`<div class="box"><h3>${esc(p.name)}: skip discarding</h3><p class="muted">You may skip discarding this clean up. Tick the cards to discard ($1 each). The rest stay in your hand for next turn.</p>${p.hand.map(c=>`<label class="ck"><input type="checkbox" data-u="${c.uid}"> ${esc(def(c).name)}</label>`).join('')}<div class="opts"><button class="primary" id="keepOk">Done</button></div></div>`;m.hidden=false;
+    $('#keepOk').onclick=()=>{const ids=[...m.querySelectorAll('input:checked')].map(i=>+i.dataset.u);m.hidden=true;m.innerHTML='';G.viewer=null;res(p.hand.filter(c=>ids.includes(c.uid)))};
+  });
+}
+function seatStats(p){
+  const onCards=G.districts.reduce((s,d)=>s+d.cards.filter(c=>c.owner===p.idx&&c.faceUp).reduce((a,c)=>a+votesOn(c),0),0);
+  return `<span class="rb vp" title="Victory points (first to ${VP_WIN} wins)"><small>VP</small>${p.vp}</span><span class="rb" title="Money">${ic('money')}${p.money}</span><span class="rb" title="Votes on your cards in play${''}">${ic('vote')}${onCards}${''}</span>${p.skipDiscard?'<span class="pw" style="background:#9fd8ff" title="Chooses which cards to discard at the next clean up">Skips discard</span>':''}`;
+}
+function popGem(p){return `<span class="pbar gemw" title="Popularity ${p.pop} (-10 to 10)"><span class="gem ${p.pop<0?'neg':p.pop===0?'g0':''}">${p.pop}${ic('pop')}</span></span>`}
+function resRow(p){return `<div class="res">${popGem(p)}${seatStats(p)}</div><div class="res">${popBar(p)}</div>`}
+
+function popBar(p){
+  const pos=v=>(Math.max(-10,Math.min(10,v))+10)*5;const st=p.popStart??p.pop;const up=st+3,dn=st-3;
+  const th=(v,cls,hit,lbl,k)=>`<span class="th ${cls} ${hit?'hit':''}" style="left:${pos(v)}%" title="${lbl}">${ic(k)}${v}${hit?' ✓':''}</span>`;
+  return `<span class="pbar" title="Popularity ${p.pop} (-10 to 10). Started this turn at ${st}. Reach ${up} or more at any time this turn: +1 vote. Reach ${dn} or less: +1 Attack. Each once per turn, even at the ends. At -10 you cannot pick up votes from cards."><span class="trk"><span class="zero"></span><span class="st" style="left:${pos(st)}%" title="Start of turn: ${st}"></span>${th(dn,'dn',p.downHit,'+1 Attack at '+dn+(p.downHit?' (claimed)':''),'atk')}${th(up,'up',p.upHit,'+1 vote at '+up+(p.upHit?' (claimed)':''),'vote')}<span class="mk" style="left:${pos(p.pop)}%"></span></span></span>`;
+}
+const PILE_NAME={discard:'Discard',purged:'Purged',classified:'Classified',deck:'Deck'};
+function pileBox(p,z,bare){
+  const cs=p[z];const top=cs[cs.length-1];
+  const face=(z==='classified'||z==='deck')?(cs.length?'back':''):'';
+  const bg=top&&z!=='classified'&&z!=='deck'?`background-image:url('${def(top).img}')`:'';
+  const T=z==='classified'&&G.target&&G.target.kind==='card'&&cs.some(c=>G.target.ok.has(c.uid));
+  const box=z==='deck'?`<div data-pile="${p.idx}-${z}" class="pile ${face} nopen" title="${esc(p.name)}'s ${PILE_NAME[z]}: ${cs.length} card(s)">${cs.length?`<span class="pc">${cs.length}</span>`:'<span class="muted">empty</span>'}</div>`:`<button data-pile="${p.idx}-${z}" class="pile ${face} ${T?'tgt':''}" style="${bg}" onclick="${T?`tgtClassified(${p.idx})`:`openPile(${p.idx},'${z}')`}" title="Open ${esc(p.name)}'s ${PILE_NAME[z]}">${cs.length?`<span class="pc">${cs.length}</span>`:'<span class="muted">empty</span>'}</button>`;
+  return bare?box:`<span class="pw2"><small class="muted">${PILE_NAME[z]}</small>${box}</span>`;
+}
+function openPile(pi,z){
+  const p=G.players[pi];
+  if(z==='deck'){choose(`${esc(p.name)}'s deck`,[{label:'Close',value:1}],{html:`<p>${p.deck.length} face-down card(s). Cards are drawn from the top; bought cards go on top.</p>`});return}
+  if(z==='classified'&&pi!==G.viewer){choose(`${esc(p.name)}'s Classified zone`,[{label:'Close',value:1}],{html:`<p>${p.classified.length} face-down card(s). Only ${esc(p.name)} can look at them.</p>`});return}
+  const cs=[...p[z]].reverse();
+  const html=cs.length?`<p class="muted">${z==='discard'?'Most recent first. ':''}${G.ui.mode==='activate'?'Click a card to move it to another zone.':'Click a card to enlarge it.'}</p><div class="pgrid">${cs.map(c=>`<div class="card h" style="background-image:url('${def(c).img}')" onclick="if(G.ui.mode==='activate')pileCardClick(${c.uid});else this.classList.toggle('big2')" title="${esc(def(c).name)}"></div>`).join('')}</div>`:'<p class="muted">Empty.</p>';
+  choose(`${esc(p.name)}'s ${PILE_NAME[z]} (${cs.length})`,[{label:'Close',value:1,primary:true}],{html});
+}
+function renderOpps(){
+  const me=G.seat;const n=G.players.length;
+  const opps=Array.from({length:n-1},(_,i)=>G.players[(me+1+i)%n]);
+  $('#opps').innerHTML=opps.map(p=>`<div data-pid="${p.idx}" class="seat ${G.ui.p===p.idx&&G.ui.mode!=='idle'?'active':''}" style="border-color:${p.color}">
+    <div><b style="color:${p.color}">${esc(p.name)}</b>${G.president===p.idx?' <span class="pres">★ President</span>':''}</div>
+    <div class="fan" title="${p.hand.length} cards in hand">${p.hand.map(()=>'<div class="cb"></div>').join('')||'<span class="muted" style="align-self:center">no cards in hand</span>'}</div>
+    <div class="piles" style="flex-direction:column;align-items:stretch;gap:2px">${resRow(p)}<div style="display:flex;gap:6px">${pileBox(p,'classified')}${pileBox(p,'deck')}${pileBox(p,'discard')}${pileBox(p,'purged')}</div></div></div>`).join('');
+}
+function renderBoard(){
+  const me=G.seat;const lay=G.ui.mode==='lay'&&G.ui.sel;
+  $('#board').innerHTML=G.districts.map((d,i)=>{
+    const w=controller(i);
+    const ghosts=cardsAt(i).filter(c=>!d.cards.includes(c));
+    const grp=p=>{const cs=d.cards.filter(c=>c.owner===p.idx);const gs=ghosts.filter(c=>c.owner===p.idx);if(!cs.length&&!gs.length)return '';return `<div class="grp" style="border-color:${p.color}">${cs.map(c=>cardEl(c,'s')).join('')}${gs.map(c=>`<div class="card s ghost" data-img="${def(c).img}" style="background-image:url('${def(c).img}')" title="${esc(def(c).name)} counts as being here too" onclick="cardClick(${c.uid})"><span class="bd bt">also here</span></div>`).join('')}</div>`};
+    const theirs=G.players.filter(p=>p.idx!==me).map(grp).join('');
+    const mine=grp(G.players[me]);
+    const cnt=p=>d.cards.filter(c=>c.owner===p.idx).length+ghosts.filter(c=>c.owner===p.idx).length;const tp=G.players.filter(p=>p.idx!==me&&cnt(p));
+    const vT=`--rows:${Math.max(1,tp.length)};--n:${Math.max(1,...tp.map(cnt))}`,vM=`--rows:1;--n:${Math.max(1,cnt(G.players[me]))}`;
+    const pw=G.players.map(p=>`<span class="pw" style="background:${p.color}" title="${esc(p.name)}'s Attack">${power(i,p.idx)}</span>`).join('');
+    const corps=d.corps.map((k,ki)=>`<span class="corp" style="background:${G.players[k.owner].color}" onclick="corpClick(${i},${ki})" title="${esc(G.players[k.owner].name)}'s corporation: click to Activate it">${k.used?"✓":"1"}</span>`).join('');
+    const DT=G.target&&G.target.kind==='district'&&G.target.ok.has(i);
+    return `<div data-di="${i}" class="district ${DT?'tgt':''}" ${DT?`onclick="pickTarget(${i})"`:''}>
+      <div class="half theirs" style="${vT}">${theirs}</div>
+      <div class="mid"><div class="row"><b class="dn">${d.name}</b>${d.slot&&d.slot.length?`<span class="slot" title="Held shop card${d.slot.length>1?'s':''}">${d.slot.map((id,si)=>`<span class="card s click" data-img="${C(id).img}" style="background-image:url('${C(id).img}')" onclick="slotClick(${i},${si})" title="Held shop card: ${esc(C(id).name)} $${C(id).cost}"></span>`).join('')}</span>`:''}<span class="sp" style="flex:1"></span><span>${w==null?'<span class="muted">No control</span>':`<b style="color:${G.players[w].color}">${esc(G.players[w].name)}</b> controls`}</span></div>
+        ${policyHTML(d.policy)}
+        <div class="row"><span>Attack ${pw}</span><span>Corps ${corps||'<span class="muted">none</span>'} <span class="muted">${d.corps.length}/3</span></span></div></div>
+      <div class="half mine ${lay&&canPlayHere(G.players[me],i)?'drop':''}" style="${vM}" ${lay&&canPlayHere(G.players[me],i)?`onclick="layTo(${i})"`:''}>${mine}${lay?(canPlayHere(G.players[me],i)?'<div class="muted">Click to place face down here</div>':'<div class="muted">The policy here blocks playing a card</div>'):''}</div>
+    </div>`}).join('');
+}
+function renderMe(){
+  const p=G.players[G.seat];const u=G.ui;const active=u.mode!=='idle'&&u.p===p.idx;const show=G.viewer===p.idx;
+  $('#me').style.borderColor=p.color;$('#me').dataset.pid=p.idx;
+  const canClass=u.mode==='lay'&&active&&!u.classifiedPlayed&&p.classified.length<2;
+  let msg='',btns='';
+  if(!(active&&show&&(u.mode==='lay'||u.mode==='activate')))hideHint();
+  if(!active||!show){msg=G.busy?'Resolving…':`<span class="muted">${G.phase}…</span>`}
+  else if(u.mode==='lay'){msg='';hint('lay','Drag a hand card onto your side of a district (bottom half) to place it face down, or onto your Classified zone to classify it. You can also click the card, then click where it goes. Click a placed card to take it back.');
+    btns=`${u.sel&&canClass?`<button onclick="layTo('classified')">Classify selected</button>`:''}<button class="primary" onclick="endStep()">Done laying</button>`}
+  else if(u.mode==='activate'){msg='';hint('activate','Hover a card in play and press Activate, or click any card (in play, hand, piles or shop) to adjust or move it. Click your corporations to Activate them for their District resource.');
+    btns=`<button onclick="busy(playerTools)" ${G.busy?'disabled':''}>Tools (pop, $, votes, AI…)</button><button class="primary" onclick="endStep()" ${G.busy?'disabled':''}>Done activating</button>`}
+  else if(u.mode==='vote'){msg=`You picked up <b>${u.fist}</b> vote(s). Choose how many to commit for President (0 to ${u.fist}). Any you don't commit can then go to local elections or onto your cards.
+    <span style="margin-left:8px">${G.players.length===2?'<b>for yourself</b>':G.players.map(q=>`<label><input type="radio" name="cand" ${u.cand===q.idx?'checked':''} onchange="G.ui.cand=${q.idx}"> <span style="color:${q.color}">${esc(q.name)}</span></label>`).join(' ')}</span>
+    <label>Commit <input id="amt" type="number" min="0" max="${u.fist}" value="${u.amt}" style="width:64px;font-size:16px" aria-label="Votes to commit"> of ${u.fist}</label> <button class="primary" onclick="endStep({cand:G.ui.cand,amt:Math.max(0,Math.min(${u.fist},parseInt($('#amt').value)||0))})">Commit votes</button>`;
+    btns=''}
+  else if(u.mode==='buy'){msg=`You have <b>$${p.money}</b>. Click a card in the shop to buy it (it goes on top of your deck), or pass.`;btns=`<button onclick="toggleDrawer('shopDrawer',true)">Open shop</button><button class="primary" onclick="endStep(null)">Pass</button>`}
+  $('#me').innerHTML=`
+    <div class="zone" style="display:flex;flex-direction:column;gap:8px"><div class="mypop">${resRow(p)}</div><div style="display:flex;gap:10px;align-items:flex-end">
+      <div id="myCls" class="${canClass&&u.sel?'cdrop':''}" ${canClass&&u.sel?`onclick="layTo('classified')" title="Click to classify the selected card"`:''}><h4>Classified (${p.classified.length}/2)</h4><div style="display:flex;gap:4px">${p.classified.map(c=>cardEl(c,'s')).join('')}${p.classified.length<2&&(canClass&&u.sel||!p.classified.length)?`<button class="pile" ${canClass&&u.sel?'':'disabled'}><span class="muted">${canClass&&u.sel?'Classify here':'empty'}</span></button>`:''}</div></div>
+      <div><h4>Deck (${p.deck.length})</h4>${pileBox(p,'deck',true)}</div>
+      <div><h4>Discard (${p.discard.length})</h4>${pileBox(p,'discard',true)}</div>
+      <div><h4>Purged (${p.purged.length})</h4>${pileBox(p,'purged',true)}</div></div></div>
+    <div class="zone"><h4>${esc(p.name)}'s hand ${G.president===p.idx?'<span class="pres">★ President</span>':''}</h4>
+      <div id="hand">${p.hand.map(c=>cardEl(c,'h',{cls:u.sel===c.uid?'sel':''})).join('')||'<span class="muted">no cards in hand</span>'}</div></div>
+    <div id="bar" class="${!active||!show||u.mode==='lay'||u.mode==='activate'?'compact':''}"><span class="msg">${msg}</span>${btns}</div>`;
+  if(active&&show&&u.mode==='lay'&&!p.ai)document.querySelectorAll('#hand .card').forEach(e=>e.draggable=true);
+}
+function renderShop(){
+  const buying=G.ui.mode==='buy';const p=buying?curP():null;
+  $('#shopInfo').textContent=buying?`${p.name} has $${p.money}`:`${G.shopDeck.length} left in shop deck`;
+  const bb=$('#bullBar');if(bb)bb.innerHTML=G.ui.rsel?`<b>Click shop cards to mark them for refresh (${G.ui.rsel.size} marked).</b><button class="primary" onclick="bullGo()">Refresh marked</button><button onclick="bullCancel()">Cancel</button>`:(buying&&canBull(p)?`<button class="primary" onclick="bullStart()">${esc(def(bullCard(p)).name)}: refresh shop cards</button>`:'');
+  $('#shopGrid').innerHTML=G.shop.map((id,i)=>{const ok=buying&&!G.ui.rsel&&C(id).cost<=p.money;
+    return `<div class="shopc ${G.ui.rsel&&G.ui.rsel.has(i)?'rsel':''}"><div class="card h click" data-img="${C(id).img}" style="background-image:url('${C(id).img}');${ok?'border-color:var(--gold)':''}" onclick="buyClick(${i})"></div><span>${esc(C(id).name)} · <b>$${C(id).cost}</b></span>${ok?`<button class="primary" onclick="buyClick(${i})">Buy</button>`:''}</div>`}).join('');
+}
+function toggleMenu(e){e.stopPropagation();const m=$('#gmenu');m.hidden=!m.hidden;$('#menuBtn').setAttribute('aria-expanded',String(!m.hidden))}
+document.addEventListener('click',()=>{const m=$('#gmenu');if(m&&!m.hidden){m.hidden=true;$('#menuBtn').setAttribute('aria-expanded','false')}});
+async function menuGo(k){
+  $('#gmenu').hidden=true;
+  if(k==='editor')return openEditor();
+  if(k==='notes')return showNotes();
+  if(k==='main'){if(!G.over&&!(await confirmBox('Leave this game and go back to the main menu? The game will be lost.')))return;return toMain()}
+  if(k==='concede'){
+    const p=await choose('Who concedes?',G.players.map(p=>({label:esc(p.name),value:p})).concat([{label:'Cancel',value:null}]),{html:'<p class="muted">The player who concedes loses. The leader among the others (most VP, then popularity) wins.</p>'});
+    if(!p)return;const rest=G.players.filter(q=>q!==p);const best=[...rest].sort((a,b)=>b.vp-a.vp||b.pop-a.pop)[0];
+    G.over=true;G.phase='Game over';log(`${p.name} concedes. ${best.name} wins.`);render();
+    const v=await choose(`${esc(p.name)} concedes. ${esc(best.name)} wins RACE!`,[{label:'Back to main menu',value:1,primary:true},{label:'Look at the table',value:0}],{html:`<p>${G.players.map(q=>`${esc(q.name)}: ${q.vp} VP, ${q.pop} popularity`).join('<br>')}</p>`});
+    if(v)toMain();
+  }
+}
+function confirmBox(t){const m=$('#modal');const wasOpen=!m.hidden;const prev=m.innerHTML,pc=m.className;return choose(t,[{label:'Yes',value:true,primary:true},{label:'No',value:false}]).then(v=>{if(wasOpen&&!v){m.innerHTML=prev;m.className=pc;m.hidden=false}return v})}
+function toMain(){hideHint();if(G)G.over=true;G=null;$('#modal').hidden=true;$('#modal').innerHTML='';$('#tbanner').hidden=true;['shopDrawer','logDrawer'].forEach(id=>$('#'+id).classList.remove('open'));$('#game').hidden=true;$('#setup').hidden=false}
+function toggleDrawer(id,open){if(G&&G.sim)return;$('#'+id).classList.toggle('open',open)}
+function showNotes(){choose('Rule guesses in this prototype',[{label:'Close',value:1}],{html:`<ul id="notes">${RULE_GUESSES.map(r=>`<li>${esc(r)}</li>`).join('')}</ul>`})}
+
+/* arrows from resolving cards to their targets */
+function drawArrows(){
+  let svg=document.getElementById('arrows');
+  if(!svg){svg=document.createElementNS('http://www.w3.org/2000/svg','svg');svg.id='arrows';svg.innerHTML='<defs><marker id="ah" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0,0 L10,5 L0,10 z" fill="#ff5a5a"/></marker></defs><g></g>';document.body.append(svg)}
+  const g=svg.querySelector('g');g.innerHTML='';if(!G||G.sim||!G.stack)return;
+  const at=uid=>{let el=typeof uid==='string'&&uid[0]==='p'?document.querySelector(`[data-pid="${uid.slice(1)}"]`):document.querySelector(`[data-uid="${uid}"]`);
+    if(!el&&typeof uid==='number'){const c=findCard(uid);const z=c&&zoneKey(c);const pz={discard:'discard',purge:'purged',classified:'classified',deck:'deck',top:'deck',hand:'hand'}[z];if(pz)el=document.querySelector(`[data-pile="${c.owner}-${pz}"]`)||document.querySelector(`[data-pid="${c.owner}"]`)}
+    if(!el)return null;const r=el.getBoundingClientRect();return r.width?[r.left+r.width/2,r.top+r.height/2]:null};
+  for(const e of G.stack){const a=at(e.src);if(!a)continue;for(const t of e.tg){if(t===e.src)continue;const b=at(t);if(!b)continue;
+    const mx=(a[0]+b[0])/2,my=(a[1]+b[1])/2-Math.min(120,Math.abs(a[0]-b[0])*.25+40);
+    const p=document.createElementNS('http://www.w3.org/2000/svg','path');p.setAttribute('d',`M${a[0]},${a[1]} Q${mx},${my} ${b[0]},${b[1]}`);
+    p.setAttribute('stroke','#ff5a5a');p.setAttribute('stroke-width','4');p.setAttribute('fill','none');p.setAttribute('stroke-linecap','round');p.setAttribute('marker-end','url(#ah)');p.setAttribute('opacity','.9');g.append(p)}}
+}
+/* drag a hand card onto your side of a district (or your Classified zone) to place it */
+let DRAG=null;
+function dropTarget(e){const cls=e.target.closest('#myCls');if(cls)return {t:'classified',el:cls};const d=e.target.closest('.district');if(!d)return null;const i=+d.dataset.di;const p=curP();if(!p||!canPlayHere(p,i))return null;return {t:i,el:d.querySelector('.half.mine')||d}}
+document.addEventListener('dragstart',e=>{const c=e.target.closest&&e.target.closest('#hand .card');if(!c||!G||G.ui.mode!=='lay'){return}DRAG=+c.dataset.uid;hideZoom();e.dataTransfer.effectAllowed='move';try{e.dataTransfer.setData('text/plain',String(DRAG))}catch(_){}});
+document.addEventListener('dragover',e=>{if(DRAG==null)return;const t=dropTarget(e);document.querySelectorAll('.dragover').forEach(x=>x.classList.remove('dragover'));if(t){e.preventDefault();e.dataTransfer.dropEffect='move';t.el.classList.add('dragover')}});
+document.addEventListener('drop',e=>{if(DRAG==null)return;const t=dropTarget(e);e.preventDefault();const uid=DRAG;DRAG=null;document.querySelectorAll('.dragover').forEach(x=>x.classList.remove('dragover'));if(t&&G.ui.mode==='lay'){G.ui.sel=uid;layTo(t.t)}});
+document.addEventListener('dragend',()=>{DRAG=null;document.querySelectorAll('.dragover').forEach(x=>x.classList.remove('dragover'))});
+
+/* zoom on hover */
+const Z=$('#zoom');
+function hideZoom(){Z.style.display='none'}
+document.addEventListener('mouseover',e=>{const t=e.target.closest('[data-img]');if(!t||!$('#modal').hidden){hideZoom();return}
+  Z.style.backgroundImage=`url('${t.dataset.img}')`;Z.style.display='block';
+  const r=t.getBoundingClientRect();Z.style.left=(r.left>innerWidth/2?Math.max(10,r.left-320):Math.min(innerWidth-310,r.right+12))+'px';Z.style.top=Math.max(10,Math.min(innerHeight-430,r.top-140))+'px'});
+
+/* setup */
+function drawNames(){const n=+$('#np').value;$('#names').innerHTML=Array.from({length:n},(_,i)=>`<div class="row"><span style="color:${PCOLORS[i]}">■</span><input type="text" value="${i===0?'Player 1':'Player '+(i+1)}" id="nm${i}" aria-label="Player ${i+1} name"><select id="who${i}" aria-label="Player ${i+1} is"><option value="">Human</option><option value="easy">AI: Easy</option><option value="medium">AI: Medium</option><option value="hard" ${i>0?'selected':''}>AI: Hard</option><option value="overthrow">AI: Hard (Overthrow)</option><option value="online">Online friend</option></select></div>`).join('')}
+$('#np').onchange=drawNames;drawNames();
+$('#start').onclick=()=>{const n=+$('#np').value;const kinds=Array.from({length:n},(_,i)=>$('#who'+i).value);const ai=kinds.map(k=>k&&k!=='online'?makeAI(k):null);
+  const names=Array.from({length:n},(_,i)=>$('#nm'+i).value.trim()||`Player ${i+1}`).map((nm,i)=>ai[i]&&/^Player \d$/.test(nm)?`AI ${i+1} (${ai[i].level})`:nm);
+  if(typeof netAssignSeats==='function'&&!netAssignSeats(kinds,names))return;
+  const humans=kinds.filter(k=>!k).length;newGame(names,$('#handoff').checked&&humans>1,{ai,pool:$('#pool').value});if(typeof netStartGuests==='function')netStartGuests()};
+</script>
+<script src="data/card-text.js"></script>
+<script src="data/rules.js"></script>
+<script src="engine.js"></script>
+<script src="data/ai-trained.js"></script>
+<script src="ai.js"></script>
+<script src="net.js"></script>
+</body>
+</html>

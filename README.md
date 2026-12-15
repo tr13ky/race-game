@@ -1,0 +1,20 @@
+# RACE
+
+A browser prototype of **RACE**, a 2-4 player political-satire deck-building card game of area control.
+
+Play it at the GitHub Pages address for this repository (Settings → Pages).
+
+## Ways to play
+- **Against AI:** pick AI seats (Easy, Medium, Hard, or Hard (Overthrow)) on the setup screen.
+- **Pass and play:** several human seats on one screen.
+- **Online with friends:** one player presses **Host online game** and shares the 4-letter code. Friends open the same page, press **Join online game** and type the code. The host sets a seat to **Online friend** for each friend and presses **Start game**. The host's browser runs the game, so keep that tab open.
+
+Online play connects browsers directly (WebRTC via the free PeerJS server). Add `?net=local` to the URL to test online play with two tabs of one browser.
+
+## Files
+- `index.html`: the game (rules, board, UI)
+- `engine.js`: card ability engine and card editor
+- `ai.js`: AI players and self-play training lab
+- `net.js`: online play
+- `data/`: card rules, card text, trained AI data
+- `cards/`, `icons/`: art

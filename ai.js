@@ -1,0 +1,313 @@
+"use strict";
+/* ============================================================
+   AI PLAYERS + SELF-PLAY TRAINING
+   An AI is a set of weights (how much it values Attack, votes,
+   popularity, abilities, money...) plus a randomness level.
+   Training: AIs with slightly different weights play each other;
+   the winners' weights survive and get mutated again.
+   ============================================================ */
+const AI_KEY='race-ai-v7';
+const W_DEFAULT={atk:1,vote:1.5,pop:0.3,act:0.8,persist:0.5,cost:0.25,buyMin:0.6,layMin:0.7,popFloor:-6,cls:0.4,grow:0.6,sellAt:3,local:0.7,yes:0.8,manipKeep:1.2,spread:0.4,bias:2,buyRate:1,buyMax:3,gOver:0.5,gPres:0.5,gShop:0.3,gLocal:0.5,sEco:0.4,sDef:0.4,sRush:0.4,syn:0.5,pairW:1,cv:{},fs:{}};
+const W_RANGE={atk:[0,3],vote:[0,4],pop:[-1,1.5],act:[0,3],persist:[0,2],cost:[0,1],buyMin:[-1,3],layMin:[-1,3],popFloor:[-10,4],cls:[0,1],grow:[0,1],sellAt:[1,3],local:[0,1],yes:[0,1],manipKeep:[-1,4],spread:[0,1],bias:[0,6],buyRate:[0.2,1],buyMax:[1,4],gOver:[0,1],gPres:[0,1],gShop:[0,1],gLocal:[0,1],sEco:[0,1],sDef:[0,1],sRush:[0,1],syn:[0,2],pairW:[0,4]};
+const FACS=['Progressive','Fascist','Foreigner','Corporate','Conspiracy','Citizen','Cabal','Parasite','Child'];
+let AI_DATA=(()=>{try{return JSON.parse(localStorage.getItem(AI_KEY)||'null')}catch(e){return null}})()||(typeof AI_TRAINED!=='undefined'?AI_TRAINED:null)||{w:{...W_DEFAULT},card:{},gens:0,games:0};
+const LEVELS={easy:{eps:0.45,trained:false},medium:{eps:0.15,trained:true},hard:{eps:0.02,trained:true},overthrow:{eps:0.02,trained:true,style:'over'}};
+function makeAI(level,w){const L=LEVELS[level]||LEVELS.medium;return {level,style:L.style,eps:L.eps,w:{...W_DEFAULT,...(w||(L.trained?AI_DATA.w:W_DEFAULT))},useBias:L.trained&&!w}}
+const rand=a=>a[Math.floor(Math.random()*a.length)];
+const isAI=p=>!!(p&&p.ai);
+function decider(){if(!G)return null;if(G.actor!=null)return G.players[G.actor];if(G.ui&&G.ui.mode&&G.ui.mode!=='idle'&&G.ui.p!=null)return G.players[G.ui.p];return null}
+
+/* ---------- evaluation ---------- */
+function ownedFactions(p){if(p._ofR===G.round&&p._of)return p._of;const all=[...p.deck,...p.discard,...p.hand,...p.classified,...G.districts.flatMap(d=>d.cards).filter(c=>c.owner===p.idx)];const o={};all.forEach(c=>def(c).factions.forEach(f=>o[f]=(o[f]||0)+1));Object.keys(o).forEach(f=>o[f]/=Math.max(1,all.length));p._of=o;p._ofR=G.round;return o}
+function ownedIds(p){if(p._oiR===G.round&&p._oi)return p._oi;const s=new Set([...p.deck,...p.discard,...p.hand,...p.classified,...G.districts.flatMap(d=>d.cards).filter(c=>c.owner===p.idx)].map(c=>c.id));p._oi=s;p._oiR=G.round;return s}
+/* ---------- turn strategies ----------
+   Each AI turn the AI picks one plan from the game state plus its own leanings (sEco/sDef/sRush genes):
+   Economy: lay fewer cards, keep Classified cards, skip the President race, at most 1 local election,
+            store votes on cards, buy more and purge weak starting cards.
+   Defense: stop the leader scoring: push units into Districts the opponent holds to overthrow them.
+   Rush:    go for VP now: lay everything, all votes to President, take every local election. */
+const STRATS={eco:'Economy',def:'Defense',rush:'Rush'};
+function pickStrat(p){
+  if(p.stratR===G.round&&p.strat)return p.strat;
+  if(p.ai.style==='over'){p.strat='def';p.stratR=G.round;return 'def'}const w=p.ai.w;const my=p.vp||0;const opp=Math.max(0,...G.players.filter(q=>q!==p).map(q=>q.vp||0));
+  const sc={eco:(w.sEco??0.4)+(G.round<=3?0.6:0)+(my<VP_WIN*0.4?0.3:0)-my/VP_WIN,
+            def:(w.sDef??0.4)+(opp>=VP_WIN*0.6?opp/VP_WIN*1.5:0)+(opp-my>=2?0.4:0),
+            rush:(w.sRush??0.4)+my/VP_WIN*1.2+(G.round>=6?0.4:0)+(my>=VP_WIN*0.8?1:0)};
+  let best='eco',bs=-1e9;for(const k in sc){const v=sc[k]+(Math.random()-0.5)*p.ai.eps*2;if(v>bs){bs=v;best=k}}
+  if(best!==p.strat&&!G.sim)log(`${p.name} plays for ${STRATS[best]} this turn.`);
+  p.strat=best;p.stratR=G.round;return best}
+function sMods(p){const w=p.ai.w;const m={popFloor:w.popFloor,layMin:w.layMin,cls:w.cls,gOver:w.gOver??0.5,gLocal:w.gLocal??0.5,gPres:w.gPres??0.5,buyMin:w.buyMin,buyMax:w.buyMax??3,buyRate:w.buyRate??1};
+  const st=p.stratR===G.round?p.strat:null;
+  if(st==='eco'){m.layMin+=0.6;m.cls=Math.max(m.cls,0.85);m.gPres*=0.2;m.gLocal=Math.max(m.gLocal,0.6);m.gOver*=0.6;m.buyMin-=0.6;m.buyMax+=1;m.buyRate=1}
+  if(st==='def'){m.gOver=Math.min(1.5,m.gOver+0.7);m.layMin-=0.3}
+  if(p.ai.style==='over'){m.gOver=1.5;m.gPres*=0.5;m.layMin-=0.6;m.popFloor=-10}
+  if(st==='rush'){m.layMin-=1.5;m.cls*=0.3;m.gPres=Math.min(1,m.gPres+0.4);m.gLocal=1;m.buyMin+=0.6}
+  return m}
+/* ---------- keyword synergy ----------
+   A card "makes" a keyword when its abilities cause it (purging, killing, corporations, Classified plays, money...)
+   and "pays off" a keyword when it triggers from it. Buying a payoff is worth more with makers in the deck, and the reverse. */
+const EV_TAG={purged:['purge'],killed:['kill'],killOrPurge:['purge','kill'],corpCreated:['corp'],corpSold:['corp'],classifiedPlayed:['cls'],gainMoney:['money'],activated:['act'],played:['play'],unitPlayed:['play'],bought:['buy']};
+let _kw=null;
+function kwTags(id){
+  if(!_kw)_kw={};if(_kw[id])return _kw[id];const r=(CARDS[id]&&CARDS[id].rule)||{abilities:[]};const js=JSON.stringify(r);const make=new Set(),pay=new Set();
+  (r.abilities||[]).forEach(a=>{if(a.on==='whenever'&&EV_TAG[a.event])EV_TAG[a.event].forEach(t=>pay.add(t))});
+  if(/"zone":"purge"|"a":"purge|againByPurge/.test(js))make.add('purge');
+  if(/"zone":"discard"|"a":"kill/.test(js))make.add('kill');
+  if(/"a":"corp|createCorp|"corp"/.test(js))make.add('corp');
+  if(/classif/i.test(js)&&!pay.has('cls'))make.add('cls');
+  if(/"a":"money|gainMoney/.test(js))make.add('money');
+  if((r.abilities||[]).some(a=>a.on==='activate'))make.add('act');
+  return _kw[id]={make,pay}}
+function synergy(id,p){const me=kwTags(id);if(!me.make.size&&!me.pay.size)return 0;let n=0;
+  for(const o of ownedIds(p)){if(o===id)continue;const t=kwTags(o);for(const k of me.pay)if(t.make.has(k)){n++;break}for(const k of me.make)if(t.pay.has(k)){n++;break}}
+  return Math.min(4,n)}
+// Learned pair data: win rate of decks that held both bought cards, compared with the average bought card.
+function pairScore(id,p){const P=AI_DATA.pair;if(!P||!G)return 0;let sum=0,cnt=0;
+  for(const o of ownedIds(p)){if(o===id||STARTER_IDS.includes(o))continue;const s=P[id<o?id+'|'+o:o+'|'+id];if(s&&s[1]>=5){sum+=s[0]/s[1]-cardAvg();cnt++}}
+  return cnt?sum/cnt*Math.min(1,cnt/2):0}
+function randomPair(){const ids=shopIds().concat(STARTER_IDS);let a=rand(ids),b=rand(ids);while(b===a)b=rand(ids);return [a,b,+(0.5+Math.random()*2.5).toFixed(2)]}
+// average win rate of bought cards: losers tend to own more cards, so this sits below 50% and is the fair baseline
+function cardAvg(){if(AI_DATA._avg!=null)return AI_DATA._avg;let a=0,b=0;for(const [k,[w,n]] of Object.entries(AI_DATA.card||{})){if(STARTER_IDS.includes(k))continue;a+=w;b+=n}return AI_DATA._avg=b?a/b:0.5}
+function cardValue(id,p){
+  const d=CARDS[id];const w=p.ai.w;const r=d.rule||{abilities:[]};
+  const ovr=p.ai.style==='over';const a0=typeof d.atk==='number'?d.atk:(d.atk==='*'?1.5:0);
+  // Overthrow plan: popularity doesn't matter, and high-Attack cards that cost popularity are exactly what it wants
+  let v=w.atk*a0*(ovr?1.4:1)+w.vote*(r.votes||0)*(0.5+(w.gPres??0.5))+(ovr?(d.pop<0&&a0>=2?0.25*a0:0):w.pop*d.pop);
+  if(r.abilities.some(a=>a.on==='activate'))v+=w.act;
+  if(r.abilities.some(a=>a.on==='whenever'||a.on==='persistent'||a.on==='zone'))v+=w.persist;
+  if(r.entrenched||r.entX)v+=0.3;
+  if(w.cv&&w.cv[id])v+=w.cv[id];
+  if(w.fs&&G){const mine=ownedFactions(p);for(const f of d.factions)v+=(w.fs[f]||0)*(mine[f]||0)*3}
+  // favourite 2-card pairings: a card is worth more when you already own its partner (and a bit more in general)
+  if(w.pairs&&w.pairs.length&&G){const own=ownedIds(p);for(const [a,b,pw] of w.pairs){if(id!==a&&id!==b)continue;const other=id===a?b:a;v+=own.has(other)?pw:pw*0.3}}
+  if(G&&!STARTER_IDS.includes(id)){v+=(w.syn??0.5)*synergy(id,p)*0.5;v+=(w.pairW??1)*pairScore(id,p)*4}
+  if(p.ai.useBias&&AI_DATA.card[id]){const [win,n]=AI_DATA.card[id];if(n>=4)v+=w.bias*(win/n-cardAvg())}
+  return v;
+}
+const strength=c=>(inPlay(c)?atkOf(c):(typeof def(c).atk==='number'?def(c).atk:0))+2*(inPlay(c)?votesOn(c):(def(c).rule.votes||0))+(def(c).act?1:0)+(staysEntrenched(c)?1:0);
+function oppPow(d,pi){return Math.max(0,...G.players.filter(q=>q.idx!==pi).map(q=>power(d,q.idx)))}
+function harmful(t){return /kill|purge|silence|lose|loses|remov|discard|−|-\d|take control|swap|classif/i.test(t)&&!/gain|gets \+|\+\d/i.test(t.replace(/lose[s]? \d+ popularity/,''))}
+
+/* ---------- hooks into the game's decision points ---------- */
+const _choose=choose;
+choose=function(title,options,opts){const p=decider();if(isAI(p)&&!/concede|wins RACE|Pass to/i.test(title))return Promise.resolve(aiChoose(p,title,options));return _choose(title,options,opts)};
+const _chooseCard=chooseCard;
+chooseCard=async function(t,f,o){const p=decider();const pr=_chooseCard(t,f,o);if(isAI(p)&&G.target&&G.target.kind==='card'){const ok=[...G.target.ok].map(findCard).filter(Boolean);pickTarget(aiPickCard(p,t,ok,G.target.optional))}return pr};
+const _chooseDistrict=chooseDistrict;
+chooseDistrict=function(t,f){const p=decider();const pr=_chooseDistrict(t,f);if(isAI(p)&&G.target&&G.target.kind==='district'){pickTarget(aiPickDistrict(p,t,[...G.target.ok]))}return pr};
+const _handoff=handoff;
+handoff=async function(p,msg){if(isAI(p)||G.sim){G.seat=p.idx;G.viewer=G.players.some(q=>!q.ai)?null:p.idx;render();return}return _handoff(p,msg)};
+const _chooseKeep=chooseKeep;
+chooseKeep=async function(p){if(!isAI(p))return _chooseKeep(p);return p.hand.filter(c=>cardValue(c.id,p)<p.ai.w.layMin+1)};
+const _entrench=entrenchCheck;
+entrenchCheck=async function(){if(G.players.every(q=>q.ai))return;return _entrench()};
+for(const fn of ['popBonus','placeVotes','placeAtk','manipulate','offerPolicy','payBuyCost']){
+  const orig=window[fn];window[fn]=async function(p,...a){const prev=G.actor;G.actor=p.idx;try{return await orig(p,...a)}finally{G.actor=prev}};
+}
+const _step=step;
+step=function(mode,p,extra={}){const pr=_step(mode,p,extra);if(isAI(p)){const go=()=>aiStep(mode,p).catch(e=>{console.error('AI error',e);if(G.ui.mode===mode)endStep(mode==='vote'?{cand:p.idx,amt:extra.fist||0}:null)});if(G.sim)Promise.resolve().then(go);else setTimeout(go,350)}return pr};
+const pause=()=>G.sim?null:new Promise(r=>setTimeout(r,180));
+
+/* ---------- choices ---------- */
+function aiChoose(p,title,options){
+  const w=p.ai.w;const ok=options.filter(o=>!o.disabled);if(!ok.length)return options[0]&&options[0].value;
+  if(Math.random()<p.ai.eps)return rand(ok).value;
+  const vals=ok.map(o=>o.value);
+  if(/with a Classified card\?/.test(title)){const cs=vals.filter(v=>v&&v.uid);if(!cs.length||Math.random()<0.5)return null;cs.sort((a,b)=>cardValue(b.id,p)-cardValue(a.id,p));return cs[0]}
+  if(/^Manipulate/.test(title)){const m=title.match(/<b>(.*?)<\/b>/);const d=m&&Object.values(CARDS).find(c=>esc(c.name)===m[1]);const keep=d?cardValue(slug(d.name),p)>=w.manipKeep:true;return ok.find(o=>o.value===!keep)?!keep:ok[0].value}
+  if(/held vote\(s\)\. Spend them/.test(title)){const loc=vals.find(v=>v&&v.loc!=null);const st=p.stratR===G.round?p.strat:null;if(p._locR!==G.round){p._locR=G.round;p._locN=0}
+    const takeLoc=loc&&(st==='rush'||(st==='eco'?p._locN<1:Math.random()<(w.gLocal??w.local)));if(takeLoc){p._locN++;return loc}const cs=vals.filter(v=>v&&v.uid);return cs.find(c=>staysEntrenched(c))||cs[0]||loc||null}
+  if(/local election/.test(title))return Math.random()<(w.gLocal??w.local);
+  if(/Store one on which/.test(title)){const cs=vals.filter(v=>v&&v.uid);const e=cs.find(c=>staysEntrenched(c));return e||cs[0]||null}
+  if(/draws a policy/.test(title)){const mine=vals.filter(v=>v>=0&&controller(v)===p.idx);return mine.length?mine[0]:rand(vals.filter(v=>v>=0))}
+  if(/Buy which card/.test(title)){const m=sMods(p);const bc=p._buyR===G.round?p._buyN:0;if(bc>=Math.round(m.buyMax)||Math.random()>m.buyRate)return null;let best=null,bs=-1e9;ok.forEach(o=>{if(o.value==null)return;const id=G.shop[o.value];const s=cardValue(id,p)-w.cost*C(id).cost;if(s>bs){bs=s;best=o.value}});if(bs>=m.buyMin){p._buyN=(p._buyR===G.round?p._buyN:0)+1;p._buyR=G.round;return best}return null}
+  if(/Refresh which/.test(title)){let worst=null,ws=1e9;ok.forEach(o=>{const s=cardValue(G.shop[o.value],p);if(s<ws){ws=s;worst=o.value}});return worst}
+  // players
+  if(vals.some(v=>v&&v.hand&&v.idx!=null)){const ps=vals.filter(v=>v&&v.idx!=null);const bad=/lose|discard|deck into|purge/i.test(title);if(bad){const o=ps.filter(q=>q!==p).sort((a,b)=>b.vp-a.vp);return o[0]||ps[0]}return ps.find(q=>q===p)||ps[0]}
+  // cards in a list
+  const cards=vals.filter(v=>v&&v.uid);
+  if(cards.length){
+    if(p.strat==='eco'&&p.stratR===G.round&&/purge/i.test(title)){const st=cards.filter(c=>c.owner===p.idx&&STARTER_IDS.includes(c.id)&&!inPlay(c)).sort((a,b)=>cardValue(a.id,p)-cardValue(b.id,p));if(st.length&&!cards.some(c=>c.owner!==p.idx))return st[0]}
+    if(/from your hand/.test(title)&&/discard|purge/.test(title)){const low=cards.slice().sort((a,b)=>cardValue(a.id,p)-cardValue(b.id,p))[0];return cardValue(low.id,p)<w.layMin+1.5?low:(vals.includes(null)?null:low)}
+    if(/play which card/.test(title)){const hi=cards.slice().sort((a,b)=>cardValue(b.id,p)-cardValue(a.id,p))[0];return cardValue(hi.id,p)>=w.layMin?hi:(vals.includes(null)?null:hi)}
+    return aiPickCard(p,title,cards,vals.includes(null));
+  }
+  if(vals.every(v=>typeof v==='boolean'))return Math.random()<w.yes;
+  const prim=ok.find(o=>o.primary);return (prim||rand(ok)).value;
+}
+const DISRUPT=/"a":"(toZone|kill|purge|move|silence|control|removeVote|moveVotes|destroyCorp|unentrench|swap)"/;
+function disrupts(c){const r=def(c).rule;return !!r&&DISRUPT.test(JSON.stringify(r.abilities||[]))}
+function clsScore(c){const d=def(c);const a=typeof d.atk==='number'?d.atk:0;return (isUnit(c)?a:0)+(disrupts(c)?3:0)+(d.act?0.5:0)+(d.pop<0?0.5:0)}
+// How much hurting an opponent's card helps: votes it holds, whether losing its Attack flips the District to us, plus its general value.
+function denyValue(t,p){if(!inPlay(t))return strength(t);const d=districtOf(t);const a=isUnit(t)?atkOf(t):0;let v=strength(t)+votesOn(t)*2.5;
+  const mine=power(d,p.idx),opp=power(d,t.owner);
+  if(a>0&&controller(d)!==p.idx){if(mine>opp-a)v+=6;else if(mine>=opp-a)v+=3}else if(a>0&&controller(d)===t.owner)v+=1;
+  return v}
+function aiPickCard(p,title,cards,optional){
+  if(!cards.length)return null;if(Math.random()<p.ai.eps)return rand(cards);
+  const bad=harmful(title);
+  if(p.strat==='eco'&&p.stratR===G.round&&/purge/i.test(title)&&!cards.some(c=>c.owner!==p.idx)){const st=cards.filter(c=>c.owner===p.idx&&STARTER_IDS.includes(c.id)).sort((a,b)=>cardValue(a.id,p)-cardValue(b.id,p));if(st.length)return st[0]}
+  const mine=cards.filter(c=>c.owner===p.idx),theirs=cards.filter(c=>c.owner!==p.idx);
+  const by=(l,dir)=>l.slice().sort((a,b)=>dir*(strength(b)-strength(a)))[0];
+  if(bad){if(theirs.length)return theirs.slice().sort((a,b)=>denyValue(b,p)-denyValue(a,p))[0];if(optional)return null;return by(mine,-1)}
+  if(mine.length)return by(mine,1);if(optional)return null;return by(theirs,-1);
+}
+function aiPickDistrict(p,title,ds){
+  if(Math.random()<p.ai.eps)return rand(ds);
+  if(/kill all|-\d|−/i.test(title)){return ds.slice().sort((a,b)=>(oppPow(b,p.idx)-power(b,p.idx))-(oppPow(a,p.idx)-power(a,p.idx)))[0]}
+  let best=ds[0],bs=-1e9;for(const d of ds){const gap=oppPow(d,p.idx)-power(d,p.idx);const s=(gap>=0?3-gap*0.5:1-p.ai.w.spread*Math.min(3,-gap))+Math.random()*0.3;if(s>bs){bs=s;best=d}}return best;
+}
+
+/* ---------- turn steps ---------- */
+async function aiStep(mode,p){
+  const prev=G.actor;G.actor=p.idx;
+  try{
+    if(mode==='lay')await aiLay(p);
+    else if(mode==='activate')await aiActivate(p);
+    else if(mode==='vote'){const f=G.ui.fist||0;pickStrat(p);const w={...p.ai.w,...sMods(p)};let keep=0;if(p.strat==='eco'){G.actor=prev;endStep({cand:p.idx,amt:0});return}if(f>=2&&G.districts.some((_,i)=>controller(i)===p.idx)&&Math.random()<(w.gLocal??w.local))keep=2*Math.max(1,Math.round(Math.floor(f/2)*(w.gLocal??0.5)*(1-(w.gPres??0.5)*0.5)));G.actor=prev;endStep({cand:p.idx,amt:Math.max(0,f-keep)});return}
+    else if(mode==='buy'){G.actor=prev;endStep(aiBuy(p));return}
+  }finally{G.actor=prev}
+  if(G.ui.mode===mode&&G.ui.p===p.idx)endStep();
+}
+async function aiLay(p){
+  pickStrat(p);const w={...p.ai.w,...sMods(p)};const plan=G.districts.map((_,d)=>power(d,p.idx));
+  const hand=p.hand.slice().sort((a,b)=>cardValue(b.id,p)-cardValue(a.id,p));let pop=p.pop;
+  if(p.classified.length<2&&hand.length>2){const best=hand.slice().sort((a,b)=>clsScore(b)-clsScore(a))[0];const sc=best?clsScore(best):0;
+    // high-Attack and disruption cards (kill, purge, move, silence, take control...) make the best Classified surprises
+    const c=(sc>=2&&Math.random()<Math.min(0.95,w.cls+0.35))||(sc>0&&Math.random()<w.cls)?best:null;if(c){G.ui.sel=c.uid;layTo('classified');hand.splice(hand.indexOf(c),1);await pause()}}
+  for(const c of hand){
+    const vts=def(c).rule&&def(c).rule.votes||0;const v=cardValue(c.id,p);if(Math.random()>=p.ai.eps&&v<w.layMin+(w.gShop??0)*1.5-vts*(w.gPres??0))continue;
+    if(def(c).pop<0&&pop+def(c).pop<w.popFloor)continue;
+    const ds=G.districts.map((_,i)=>i).filter(i=>canPlayHere(p,i));if(!ds.length)break;
+    const a=isUnit(c)?(typeof def(c).atk==='number'?def(c).atk:1):0;let best=ds[0],bs=-1e9;
+    for(const d of ds){const gap=oppPow(d,p.idx)-plan[d];let s;
+      if(a>0)s=(gap>=0&&a>gap?3:gap>=0?1-gap/(a+1):1-w.spread*Math.min(3,-gap));else s=plan[d]>=oppPow(d,p.idx)?1.5:0.5;
+      const hold=plan[d]>=oppPow(d,p.idx);
+      if(a>0&&gap>=0&&a>gap&&controller(d)!==p.idx)s+=(w.gOver??0.5)*2;   // overthrow: take districts you don't control
+      if(hold)s+=(w.gLocal??0.5);                                          // local elections: build up districts you hold
+      if(vts>0)s+=(w.gPres??0.5)*(hold?1.5:0.3);                           // president: put votes where they're safe
+      s+=Math.random()*(0.3+p.ai.eps*3);if(s>bs){bs=s;best=d}}
+    G.ui.sel=c.uid;layTo(best);if(!p.hand.includes(c)){plan[best]+=a;pop+=def(c).pop}
+    await pause();
+  }
+}
+async function aiActivate(p){
+  const w=p.ai.w;
+  for(let guard=0;guard<30;guard++){
+    const cs=G.districts.flatMap(d=>d.cards).filter(c=>c.owner===p.idx&&c.faceUp&&!c.activated&&!c.silenced&&def(c).act);
+    if(!cs.length)break;const c=rand(cs);
+    const pay=(def(c).rule.abilities.find(a=>a.on==='activate'&&a.pay)||{}).pay;
+    if(pay&&((pay.pop&&p.pop-pay.pop<w.popFloor)||(pay.money&&p.money<pay.money))){c.activated=true;continue}
+    await applyTool(c,'act');await flushPending();await pause();if(G.over)return;
+  }
+  // corporations: Activate each for its District's resource
+  for(const D of G.districts)for(const k of D.corps.slice())if(k.owner===p.idx&&!k.used&&D.corps.includes(k)){await corpActivate(p,D,k);await pause();if(G.over)return}
+}
+function aiBuy(p){
+  const w={...p.ai.w,...sMods(p)};let best=null,bs=-1e9;
+  G.shop.forEach((id,i)=>{if(C(id).cost>p.money)return;const s=cardValue(id,p)-w.cost*C(id).cost+(Math.random()-0.5)*p.ai.eps*4;if(s>bs){bs=s;best=i}});
+  return best!=null&&bs>=w.buyMin?best:null;
+}
+
+/* ---------- self-play ---------- */
+function simGame(ais,pool='auto'){
+  return new Promise(res=>{
+    const names=ais.map((_,i)=>'AI '+(i+1));
+    let done=false;
+    newGame(names,false,{ai:ais,pool,sim:true,onOver:best=>{if(done)return;done=true;const g=G;setTimeout(()=>res({winner:best?best.idx:null,players:g.players,inPlay:g.districts.flatMap(d=>d.cards)}),0)}});
+    const g0=G;setTimeout(()=>{if(done)return;done=true;g0.over=true;simGame.hangs=(simGame.hangs||0)+1;res({winner:null,players:g0.players,hung:true})},15000);
+  });
+}
+/* ---------- genetic training ----------
+   A genome = global weights + a value for individual cards (cv) + how much it likes
+   building around each faction (fs) + how often / how many cards it buys.
+   Each generation every AI plays every other. AIs that win nothing are dropped and
+   don't pass on their genes. Winners breed (children mix genes from two winning parents,
+   with small mutations), the best few survive unchanged, and some brand-new random
+   strategies join each generation. */
+const shopIds=()=>Object.keys(CARDS).filter(k=>!STARTER_IDS.includes(k)&&k!=='card-back'&&k!=='ai');
+const clampK=(k,v)=>{const [lo,hi]=W_RANGE[k];return Math.min(hi,Math.max(lo,v))};
+const randIn=([lo,hi])=>lo+Math.random()*(hi-lo);
+function normG(w){return {...W_DEFAULT,...w,cv:{...(w&&w.cv||{})},fs:{...(w&&w.fs||{})},pairs:((w&&w.pairs)||[]).map(q=>q.slice())}}
+function randomGenome(){const o={...W_DEFAULT};for(const k of Object.keys(W_RANGE))o[k]=randIn(W_RANGE[k]);
+  o.cv={};const ids=shopIds();for(let i=0;i<30;i++){const id=rand(ids);o.cv[id]=+(Math.random()*4-2).toFixed(2)}
+  o.fs={};FACS.forEach(f=>{if(Math.random()<0.5)o.fs[f]=+(Math.random()*4-2).toFixed(2)});
+  o.pairs=Array.from({length:2+(Math.random()<0.5?1:0)},randomPair);return o}
+function mutate(w,s){const o=normG(w);for(const k of Object.keys(W_RANGE)){if(Math.random()<0.3){const [lo,hi]=W_RANGE[k];o[k]=clampK(k,o[k]+(Math.random()*2-1)*s*(hi-lo))}}
+  const ids=shopIds();for(let i=0;i<6;i++){const id=rand(ids);o.cv[id]=+Math.min(3,Math.max(-3,(o.cv[id]||0)+(Math.random()*2-1)*s*4)).toFixed(2)}
+  FACS.forEach(f=>{if(Math.random()<0.2)o.fs[f]=+Math.min(2,Math.max(-2,(o.fs[f]||0)+(Math.random()*2-1)*s*3)).toFixed(2)});
+  o.pairs=o.pairs.map(q=>q.slice());if(!o.pairs.length||Math.random()<0.15){const i=Math.floor(Math.random()*3);o.pairs[Math.min(i,o.pairs.length)]=randomPair()}o.pairs=o.pairs.slice(0,3);
+  o.pairs.forEach(q=>{if(Math.random()<0.3)q[2]=+Math.min(3,Math.max(0,q[2]+(Math.random()*2-1)*s*3)).toFixed(2)});return o}
+function crossover(a,b){a=normG(a);b=normG(b);const o={...W_DEFAULT};
+  for(const k of Object.keys(W_RANGE))o[k]=Math.random()<0.5?a[k]:b[k];
+  o.cv={};new Set([...Object.keys(a.cv),...Object.keys(b.cv)]).forEach(id=>{const src=Math.random()<0.5?a:b;if(src.cv[id]!=null)o.cv[id]=src.cv[id]});
+  o.fs={};FACS.forEach(f=>{const src=Math.random()<0.5?a:b;if(src.fs[f]!=null)o.fs[f]=src.fs[f]});
+  o.pairs=shuffle([...a.pairs,...b.pairs].map(q=>q.slice())).filter((q,i,l)=>l.findIndex(r=>r[0]===q[0]&&r[1]===q[1])===i).slice(0,3);return o}
+function pickWeighted(list){const tot=list.reduce((t,x)=>t+x[0],0);let r=Math.random()*tot;for(const x of list){r-=x[0];if(r<=0)return x[1]}return list[0][1]}
+async function trainAI({gens=5,popSize=24,rounds=8,benchGames=4,immigrants=0.2,onProgress=()=>{} }={}){
+  let pop=(AI_DATA.pop&&AI_DATA.pop.length?AI_DATA.pop:[AI_DATA.w]).map(normG);
+  while(pop.length<popSize)pop.push(Math.random()<0.5?mutate(rand(pop),0.25):randomGenome());
+  pop=pop.slice(0,popSize);
+  const cardStats=AI_DATA.card||{};const pairStats=AI_DATA.pair||{};let played=0;const hist=AI_DATA.hist||[];
+  for(let g=0;g<gens;g++){
+    const wins=pop.map(()=>0);const genCard={};
+    // random pairings: every strategy plays `rounds` games against random opponents
+    const matches=[];for(let r=0;r<rounds;r++){const idx=shuffle(pop.map((_,i)=>i));for(let k=0;k+1<idx.length;k+=2)matches.push([idx[k],idx[k+1]])}
+    for(const seats of matches){
+      const out=await simGame(seats.map(k=>({level:'train',eps:0.05,w:pop[k],useBias:false})));played++;
+      if(out.winner!=null)wins[seats[out.winner]]++;
+      // card stats: every card a player owns at the end, including cards in play; games with no winner are skipped
+      if(out.winner!=null)out.players.forEach((pl,k)=>{const ids=new Set([...pl.deck,...pl.discard,...pl.hand,...pl.purged,...pl.classified,...(out.inPlay||[]).filter(c=>c.owner===k)].map(c=>c.id));ids.forEach(id=>{const s=cardStats[id]||(cardStats[id]=[0,0]);s[1]++;if(out.winner===k)s[0]++;const q=genCard[id]||(genCard[id]=[0,0]);q[1]++;if(out.winner===k)q[0]++});
+        // pair stats: every pair of bought cards that ended up in the same deck
+        const b=[...ids].filter(id=>!STARTER_IDS.includes(id)&&id!=='ai').sort();for(let i=0;i<b.length;i++)for(let j=i+1;j<b.length;j++){const s=pairStats[b[i]+'|'+b[j]]||(pairStats[b[i]+'|'+b[j]]=[0,0]);s[1]++;if(out.winner===k)s[0]++}});
+      onProgress({gen:g+1,gens,played,wins:wins.slice()});
+    }
+    // a few games each against the standing champions, so progress is measured against something fixed
+    const bench=[normG(typeof AI_TRAINED!=='undefined'?AI_TRAINED.w:W_DEFAULT),W_DEFAULT];
+    for(let i=0;i<pop.length;i++)for(let r=0;r<benchGames;r++){const bw=bench[r%bench.length];const me=r%2;const seats=me?[bw,pop[i]]:[pop[i],bw];
+      const out=await simGame(seats.map(w=>({level:'train',eps:0.05,w,useBias:false})));played++;if(out.winner===me)wins[i]++}
+    const ranked=pop.map((w,i)=>[wins[i],w]).sort((a,b)=>b[0]-a[0]);
+    const winners=ranked.filter(x=>x[0]>0);const parents=winners.length>=2?winners:ranked.slice(0,2).map(x=>[x[0]||1,x[1]]);
+    const dropped=pop.length-winners.length;
+    const next=ranked.slice(0,3).map(x=>x[1]);
+    const nImm=Math.round(popSize*immigrants);
+    while(next.length<popSize-nImm){const a=pickWeighted(parents),b=pickWeighted(parents);next.push(mutate(crossover(a,b),0.08))}
+    while(next.length<popSize)next.push(randomGenome());
+    const per=rounds+benchGames;hist.push({gen:(AI_DATA.gens||0)+1,best:ranked[0][0],games:rounds,per,avg:+(wins.reduce((a,b)=>a+b,0)/wins.length).toFixed(2),winners:winners.length,dropped});
+    AI_DATA={w:ranked[0][1],pop:next,card:cardStats,pair:pairStats,genCard,genWins:ranked.map(x=>x[0]),hist:hist.slice(-200),gens:(AI_DATA.gens||0)+1,games:(AI_DATA.games||0)+played};played=0;
+    pop=next;
+    try{localStorage.setItem(AI_KEY,JSON.stringify(AI_DATA))}catch(e){}
+  }
+  return AI_DATA;
+}
+// Win rate of A over decided games only (ties and unfinished games are left out). evalVs.last holds the counts.
+async function evalVs(wA,wB,n=20){let a=0,b=0,t=0;for(let r=0;r<n;r++){const seats=r%2?[wB,wA]:[wA,wB];const out=await simGame(seats.map(w=>({level:'t',eps:0.02,w,useBias:false})));const ai=r%2?1:0;if(out.winner===ai)a++;else if(out.winner==null)t++;else b++}evalVs.last={wins:a,losses:b,ties:t};return a+b?a/(a+b):0.5}
+
+/* ---------- training lab UI ---------- */
+function openLab(){
+  const m=$('#modal');const top=Object.entries(AI_DATA.card||{}).filter(([,s])=>s[1]>=6).map(([id,s])=>[id,s[0]/s[1],s[1]]).sort((a,b)=>b[1]-a[1]);
+  const gtop=Object.entries(AI_DATA.genCard||{}).filter(([id,s])=>s[1]>=3&&!STARTER_IDS.includes(id)).map(([id,s])=>[id,s[0]/s[1],s[1]]).sort((a,b)=>b[1]-a[1]);
+  const h=(AI_DATA.hist||[])[(AI_DATA.hist||[]).length-1];const per=h&&(h.per||12);
+  const nm=id=>esc(CARDS[id]?CARDS[id].name:id);
+  const prs=Object.entries(AI_DATA.pair||{}).filter(([,s])=>s[1]>=15).map(([k,s])=>[k.split('|'),s[0]/s[1],s[1]]).sort((a,b)=>b[1]-a[1]);
+  const prRow=([[a,b],r,n])=>`${nm(a)} + ${nm(b)}: ${(r*100).toFixed(0)}% <span class="muted">(${n})</span>`;
+  const latest=h?`<p><b>Latest generation (${h.gen}):</b> best strategy won ${h.best} of ${per} games (${Math.round(100*h.best/per)}%). Average strategy ${h.avg!=null?Math.round(100*h.avg/per)+'%':'?'}. ${h.winners} of ${(AI_DATA.genWins||[]).length||24} strategies won at least once.${AI_DATA.genWins?'<br><span class="muted">Each strategy this generation: '+AI_DATA.genWins.map(w=>Math.round(100*w/per)+'%').join(', ')+'</span>':''}</p>`:'';
+  m.className='center';m.innerHTML=`<div class="box lab"><h3>AI training lab</h3>
+   <p class="muted">A population of AI strategies plays the "Automatic cards only" version. Each strategy has genes for how it values each card and faction combos, how often it buys, and its goal mix (overthrow, president, shop, local elections). Strategies that win no games are dropped. Winners breed: children mix genes from two winners with small mutations, the top 3 survive unchanged, and 20% brand-new random strategies join each generation. Medium and Hard AIs use the best one. Trained so far: ${AI_DATA.gens||0} generations, ${AI_DATA.games||0} games.</p>
+   <div class="srow"><label>Generations <select id="labG">${[1,3,5,10,20].map(n=>`<option ${n===5?'selected':''}>${n}</option>`).join('')}</select></label> <button class="primary" id="labGo">Train</button> <button id="labReset">Reset training</button> <button id="labClose">Close</button></div>
+   <p id="labOut" class="muted"></p>${latest}
+   <details><summary>Current weights</summary><pre style="white-space:pre-wrap;font-size:12px">${esc(Object.entries(AI_DATA.w).filter(([,v])=>typeof v==='number').map(([k,v])=>`${k}: ${(+v).toFixed(2)}`).join('   '))}
+Goal mix: overthrow ${((AI_DATA.w.gOver??0)*100).toFixed(0)}%, president ${((AI_DATA.w.gPres??0)*100).toFixed(0)}%, shop ${((AI_DATA.w.gShop??0)*100).toFixed(0)}%, local ${((AI_DATA.w.gLocal??0)*100).toFixed(0)}%
+Favourite card pairs: ${esc((AI_DATA.w.pairs||[]).map(([a,b])=>(CARDS[a]?CARDS[a].name:a)+' + '+(CARDS[b]?CARDS[b].name:b)).join(', ')||'none')}
+Favorite cards: ${esc(Object.entries(AI_DATA.w.cv||{}).sort((a,b)=>b[1]-a[1]).slice(0,8).map(([id,v])=>(CARDS[id]?CARDS[id].name:id)+' +'+v).join(', '))}
+Avoided cards: ${esc(Object.entries(AI_DATA.w.cv||{}).sort((a,b)=>a[1]-b[1]).slice(0,8).map(([id,v])=>(CARDS[id]?CARDS[id].name:id)+' '+v).join(', '))}</pre></details>
+   ${gtop.length?`<details><summary>Card win rates, latest generation only (3+ games)</summary><div style="font-size:12px;columns:2">${gtop.map(([id,r,n])=>`${nm(id)}: ${(r*100).toFixed(0)}% <span class="muted">(${n})</span>`).join('<br>')}</div></details>`:''}
+   <details><summary>Card pair win rates (bought cards in the same deck, 15+ games)</summary><div style="font-size:12px">${prs.length?`<b>Best</b><div style="columns:2">${prs.slice(0,30).map(prRow).join('<br>')}</div><b>Worst</b><div style="columns:2">${prs.slice(-20).reverse().map(prRow).join('<br>')}</div>`:'No data yet.'}</div></details>
+   <details><summary>Card win rates from self-play, all games (6+ games)</summary><div style="font-size:12px;columns:2">${top.map(([id,r,n])=>`${esc(C(id).name)}: ${(r*100).toFixed(0)}% <span class="muted">(${n})</span>`).join('<br>')||'No data yet.'}</div></details></div>`;
+  m.hidden=false;
+  $('#labClose').onclick=()=>{m.hidden=true;m.innerHTML=''};
+  $('#labReset').onclick=()=>{AI_DATA=typeof AI_TRAINED!=='undefined'?JSON.parse(JSON.stringify(AI_TRAINED)):{w:{...W_DEFAULT},card:{},gens:0,games:0};localStorage.removeItem(AI_KEY);openLab()};
+  $('#labGo').onclick=async()=>{const gens=+$('#labG').value;$('#labGo').disabled=true;const t0=Date.now();
+    for(let g=0;g<gens;g++){await trainAI({gens:1,onProgress:s=>{$('#labOut').textContent=`Generation ${g+1}/${gens}: ${s.played} games (${((Date.now()-t0)/1000).toFixed(0)}s).`}});const h=AI_DATA.hist[AI_DATA.hist.length-1];$('#labOut').textContent=`Generation ${g+1}/${gens}: ${h.winners} strategies won games, ${h.dropped} dropped.`;await new Promise(r=>setTimeout(r,0))}
+    G=null;openLab();$('#labOut').textContent=`Done: ${gens} generation(s) in ${((Date.now()-t0)/1000).toFixed(0)}s. Saved in this browser.`};
+}
