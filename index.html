@@ -709,6 +709,7 @@ async function playRound(){
   P.forEach(p=>p.skipDiscard=false);
   await flushPending();
   P.forEach(p=>[...p.classified,...p.deck,...p.discard].forEach(c=>c.silenced=false));
+  G.noTgtUnits=false;
   G.districts.forEach(d=>d.cards.forEach(c=>{c.silenced=false;c.extraFacTurn=[];if(c.cants)for(const k in c.cants)if(c.cants[k]==='turn')delete c.cants[k]}));
   G.districts.forEach(d=>d.cards.forEach(c=>{if(c.ctrlUntil==='turn'){log(`${def(c).name} returns to ${G.players[c.trueOwner].name}'s control.`);c.owner=c.trueOwner;delete c.trueOwner;delete c.ctrlUntil}}));
   G.phase='Buy';
