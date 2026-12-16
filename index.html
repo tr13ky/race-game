@@ -781,9 +781,11 @@ async function election(){
   G.overthrew=over?{p:over.idx,round:G.round}:null;
   const fist=P.map(p=>{
     let v=0;
-    G.districts.forEach(d=>{if(d.policy.noVotePick)return;d.cards.forEach(c=>{if(c.owner===p.idx&&c.faceUp){v+=votesOn(c);c.votes=0}})});
+    G.districts.forEach(d=>{if(d.policy.noVotePick)return;d.cards.forEach(c=>{if(c.owner===p.idx&&c.faceUp)v+=votesOn(c)})});
     if(p.pop<=-10){log(`${p.name} is at ${p.pop} popularity and cannot pick up votes.`);v=0}
     v+=p.bank;p.bank=0;return v});
+  // Every vote comes off every card once they are picked up (printed "Has X votes" count again next turn).
+  G.districts.forEach(d=>d.cards.forEach(c=>{c.votes=0;c.vSpent=G.round}));
   log(`Votes picked up: ${P.map(p=>`${p.name} ${fist[p.idx]}`).join(', ')}.`);
   let winner=null;
   if(over){winner=over;log(`${over.name} controls ${count[over.idx]} districts and OVERTHROWS the election!`)}
