@@ -425,7 +425,9 @@ const SHOP_POOL=Object.keys(CARDS).filter(k=>!STARTER_IDS.includes(k)&&k!=='ai')
 const ICON={money:'icons/money.png',vote:'icons/vote.png',pop:'icons/pop.png',atk:'icons/atk.png',corp:'icons/corp.png'};
 const ic=k=>`<img class="ic" src="${ICON[k]}" alt="${k}">`;
 const VP_WIN=20; // VP needed to win (Colin: 20, was 10)
-const PFAC={Fascist:{bg:'#e9b3b3',yield:'atk'},Foreigner:{bg:'#b5ee8f',yield:'money'},Corporate:{bg:'#dedede',yield:'money'},Progressive:{bg:'#89c2e6',yield:'pop'},Conspiracy:{bg:'#dcaee6',yield:'half'}};
+const PFAC={Fascist:{bg:'#e9b3b3',yield:'atk'},Foreigner:{bg:'#b5ee8f',yield:'money'},Corporate:{bg:'#dedede',yield:'money'},Progressive:{bg:'#89c2e6',yield:'pop'},Conspiracy:{bg:'#dcaee6',yield:'half'},None:{bg:'#f1eee6',yield:null}};
+// Colin: a game starts with 1 policy in play; the other Districts have none until a policy is enacted there.
+const NO_POLICY={f:'None',none:true,text:'No policy yet.'};
 const POLICIES=[
   {f:"Corporate",yieldN:2,text:"No effect."},
   {f:"Foreigner",startAI:true,text:"At the start of turn the player with the most VP plays an AI here."},
@@ -457,7 +459,7 @@ const POLICIES=[
   {f:"Fascist",loseEntrench:true,text:"Cards here lose Entrench."},
 ].map((p,i)=>({...p,id:i+1,name:`${p.f} policy ${i+1}`}));
 const fill=t=>t.replace(/\{(\w+)\}/g,(_,k)=>ic(k));
-function yieldText(p){const y=PFAC[p.f].yield,n=p.yieldN||1;return y==='half'?`1 ${ic('vote')}`:y==='pop'?`2 ${ic('pop')}`:`${n>1?n+' ':''}${ic(y)}`}
+function yieldText(p){if(!PFAC[p.f].yield)return '—';const y=PFAC[p.f].yield,n=p.yieldN||1;return y==='half'?`1 ${ic('vote')}`:y==='pop'?`2 ${ic('pop')}`:`${n>1?n+' ':''}${ic(y)}`}
 function policyHTML(p){return `<div class="polbox" style="background:${PFAC[p.f].bg}" title="${esc(p.text.replace(/\{(\w+)\}/g,'$1'))}"><span>${fill(esc(p.text))}</span><span class="py" title="Corporation Activate here: gain this">${ic('corp')}→${yieldText(p)}</span></div>`}
 function policyText(p){return p.text.replace(/\{(\w+)\}/g,(_,k)=>({money:'$',vote:'votes',pop:'popularity',atk:'Attack',corp:'corporations'}[k]))}
 function rewardText(r){return Object.entries(r).map(([k,v])=>k==='money'?`$${v}`:`${v} ${k==='pop'?'popularity':k}`).join(', ')}
@@ -676,7 +678,7 @@ function newGame(names,handoffOn,cfg={}){
      shopDeck:shuffle(cfg.pool==='auto'?SHOP_POOL.filter(k=>CARDS[k].status==='auto'):[...SHOP_POOL]),shop:[],shopDiscard:[],pending:[],popQ:[],
      president:rnd(names.length),round:0,sim:!!cfg.sim,pool:cfg.pool||'all',onOver:cfg.onOver||null,phase:'',log:[],ui:{mode:'idle'},target:null,viewer:null,seat:0,busy:false,opts:{handoff:handoffOn},over:false};
   G.seat=G.president;
-  G.districts.forEach(d=>d.policy=drawPolicy());
+  {const one=rnd(G.districts.length);G.districts.forEach((d,i)=>d.policy=i===one?drawPolicy():{...NO_POLICY})}
   refillShop();
   (cfg.ai||[]).forEach((a,i)=>{if(a)G.players[i].ai=a});
   if(!G.sim){$('#setup').hidden=true;$('#game').hidden=false}
@@ -840,7 +842,7 @@ async function offerPolicy(p,district){
   const html=`<p>New policy:</p>${policyHTML(pol)}<p class="muted">Current policies:</p>${G.districts.map(d=>`<div><b>${d.name}</b>${policyHTML(d.policy)}</div>`).join('')}`;
   const v=await choose(`${esc(p.name)} draws a policy`,opts,{html});
   if(v<0){G.policyDiscard.push(pol);log(`${p.name} discards the policy ${pol.name}.`);return}
-  const D=G.districts[v];G.policyDiscard.push(D.policy);D.policy=pol;fillSlots();log(`${p.name} enacts "${policyText(pol)}" in ${D.name}.`);render();
+  const D=G.districts[v];if(!D.policy.none)G.policyDiscard.push(D.policy);D.policy=pol;fillSlots();log(`${p.name} enacts "${policyText(pol)}" in ${D.name}.`);render();
 }
 async function buyPhase(){
   const seq=order((G.president+1)%G.players.length);
@@ -996,7 +998,7 @@ async function playerTools(){
 // Corporations (Colin): no selling. Each has "Activate: gain 1 of its District's resource" (once per turn, in your Activate step).
 async function corpActivate(p,D,k){if(k.used)return;k.used=true;log(`${p.name} activates a corporation in ${D.name}.`);await sellYield(p,D,1,true);await flushPending();render()}
 async function sellYield(p,D,val,income){if(!income)fireEvent('corpSold',{__d:D.idx},p.idx);
-  const P=D.policy;const y=PFAC[P.f].yield;const why=income?`${val} corporation${val>1?'s':''} in ${D.name}`:`sold a corporation in ${D.name}`;
+  const P=D.policy;const y=PFAC[P.f].yield;if(!y){log(`${D.name} has no policy, so its corporations give nothing.`);return}const why=income?`${val} corporation${val>1?'s':''} in ${D.name}`:`sold a corporation in ${D.name}`;
   if(y==='money'){const n=val*(P.yieldN||1);p.money+=n;log(`${p.name} gains $${n} (${why}).`);if(n>0)fireEvent('gainMoney',{__d:D.idx},p.idx)}
   if(y==='pop'){addPop(p,2*val);log(`${p.name} gains ${2*val} popularity (${why}).`)}
   if(y==='atk')await placeAtk(p,val,why);
