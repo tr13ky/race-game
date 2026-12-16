@@ -539,8 +539,8 @@ function staysEntrenched(c){
 function topCard(p){if(!p.deck.length&&p.discard.length){p.deck=shuffle(p.discard);p.discard=[];log(`${p.name} shuffles their discard pile into a new deck.`)}return p.deck[p.deck.length-1]}
 function drawCards(p,n){let got=0;for(let i=0;i<n;i++){const c=topCard(p);if(!c)break;p.deck.pop();c.__from='deck';c.__sil=false;p.hand.push(c);zoneMoved(c,'hand');got++}return got}
 // When a card leaves play it remembers its state (c.prev), so later effects can use it (e.g. Master Debater's votes).
-function removeCard(c){c.zgen=(c.zgen||0)+1;c.__from=zoneKey(c);c.rev=null;if(c.__from==='play')c.prev={votes:votesOn(c),atk:atkOf(c),atkMod:c.atkMod||0,factions:factionsOf(c),district:districtOf(c),entrenched:typeof staysEntrenched==='function'?!!staysEntrenched(c):false,activated:!!c.activated,owner:c.owner,round:G.round};c.__sil=!!c.silenced;if(G.limbo){const i=G.limbo.indexOf(c);if(i>=0){G.limbo.splice(i,1);return}}for(const d of G.districts){const i=d.cards.indexOf(c);if(i>=0){d.cards.splice(i,1);return}}const p=G.players[c.owner];for(const z of ['hand','classified','discard','deck','purged']){const i=p[z].indexOf(c);if(i>=0){p[z].splice(i,1);return}}}
-function resetCard(c){if(c.trueOwner!=null){c.owner=c.trueOwner;delete c.trueOwner;delete c.ctrlUntil}Object.assign(c,{vSpent:false,entGiven:false,chosenType:null,cants:{},extraFac:[],extraFacTurn:[],atkMod:0,votes:0,silenced:false,activated:false,faceUp:false,fresh:false,keep:false,entX:0,acts:0,played:0})}
+function removeCard(c){c.zgen=(c.zgen||0)+1;c.__from=zoneKey(c);c.rev=null;c.leftAtk=c.__from==='play'?atkOf(c):null;if(c.__from==='play')c.prev={votes:votesOn(c),atk:atkOf(c),atkMod:c.atkMod||0,factions:factionsOf(c),district:districtOf(c),entrenched:typeof staysEntrenched==='function'?!!staysEntrenched(c):false,activated:!!c.activated,owner:c.owner,round:G.round};c.__sil=!!c.silenced;if(G.limbo){const i=G.limbo.indexOf(c);if(i>=0){G.limbo.splice(i,1);return}}for(const d of G.districts){const i=d.cards.indexOf(c);if(i>=0){d.cards.splice(i,1);return}}const p=G.players[c.owner];for(const z of ['hand','classified','discard','deck','purged']){const i=p[z].indexOf(c);if(i>=0){p[z].splice(i,1);return}}}
+function resetCard(c){if(c.trueOwner!=null){c.owner=c.trueOwner;delete c.trueOwner;delete c.ctrlUntil}Object.assign(c,{vSpent:false,entGiven:false,entGrant:null,chosenType:null,cants:{},extraFac:[],extraFacTurn:[],atkMod:0,votes:0,silenced:false,activated:false,faceUp:false,fresh:false,keep:false,entX:0,acts:0,played:0})}
 function onPlayed(c,d){
   const P=polOf(d);const o=G.players[c.owner];c.played=G.round;
   const ex=entXOf(def(c).rule);if(ex)c.entX=Math.max(c.entX||0,ex);if(typeof applyEntrenchGrants==='function')applyEntrenchGrants();
@@ -726,11 +726,12 @@ async function playRound(){
   applyEntrenchGrants();
   await entrenchCosts();
   await entrenchCheck();
+  applyEntrenchGrants();
   for(const d of G.districts)for(const c of [...d.cards]){if(!staysEntrenched(c))discardCard(c);else{c.activated=false;c.acts=0;if(c.entX>0)c.entX--}}
-  for(const p of P){const list=p.skipDiscard&&p.hand.length?await chooseKeep(p):p.hand.slice();const n=list.length;p.money+=n;if(n)log(`${p.name} discards ${n} card(s) from hand for $${n}.`);if(p.hand.length>n)log(`${p.name} keeps ${p.hand.length-n} card(s) in hand.`);for(const c of list)await discardFromHand(c)}
+  for(const p of P){const list=(p.skipDiscard||skipDiscardMod(p))&&p.hand.length?await chooseKeep(p):p.hand.slice();const n=list.length;p.money+=n;if(n)log(`${p.name} discards ${n} card(s) from hand for $${n}.`);if(p.hand.length>n)log(`${p.name} keeps ${p.hand.length-n} card(s) in hand.`);for(const c of list)await discardFromHand(c)}
   P.forEach(p=>p.skipDiscard=false);
   await flushPending();
-  P.forEach(p=>[...p.classified,...p.deck,...p.discard].forEach(c=>c.silenced=false));
+  P.forEach(p=>[...p.classified,...p.hand,...p.deck,...p.discard,...p.purged].forEach(c=>c.silenced=false));
   G.noTgtUnits=false;
   const allCards=[...G.districts.flatMap(d=>d.cards),...P.flatMap(p=>[...p.hand,...p.classified,...p.deck,...p.discard,...p.purged])];allCards.forEach(c=>{if(c.rev&&c.rev.until==='turn')c.rev=null});
   G.districts.forEach(d=>d.cards.forEach(c=>{c.silenced=false;c.extraFacTurn=[];if(c.cants)for(const k in c.cants)if(c.cants[k]==='turn')delete c.cants[k]}));
@@ -760,7 +761,7 @@ async function policyPhaseEnd(){
       case 'money1':wp.money+=1;log(`${wp.name} gains $1 (${why}).`);break;
       case 'pop2':addPop(wp,2);log(`${wp.name} gains 2 popularity (${why}).`);break;
       case 'vote':await placeVotes(wp,1,why);break;
-      case 'classify':{const c=topCard(wp);if(c&&wp.classified.length<2){removeCard(c);wp.classified.push(c);log(`${wp.name} classifies the top card of their deck (${why}).`)}break}
+      case 'classify':{const c=topCard(wp);if(c&&wp.classified.length<2&&hasCant(c,'classify'))log(`${def(c).name} can't be Classified (${why}).`);else if(c&&wp.classified.length<2){removeCard(c);wp.classified.push(c);log(`${wp.name} classifies the top card of their deck (${why}).`)}break}
       case 'purge':{const pool=[...G.districts.flatMap(x=>x.cards).filter(c=>c.owner===w&&c.faceUp),...wp.discard];if(pool.length){
         const t=await choose(`${esc(wp.name)} ${why}: purge a card you control from play or discard.`,pool.map(c=>({label:esc(def(c).name)+(inPlay(c)?` (in ${G.districts[districtOf(c)].name})`:' (discard)'),value:c})));purge(t)}break}
       case 'otherAtk':for(const [j,o] of G.districts.entries()){if(j===i)continue;const t=await chooseCard(`${esc(wp.name)} ${why}: place +1 Attack on your unit in ${o.name}.`,c=>c.owner===w&&c.faceUp&&isUnit(c)&&districtOf(c)===j);if(t){t.atkMod++;log(`${wp.name} places +1 Attack on ${def(t).name} in ${o.name}.`)}}break;
@@ -874,6 +875,7 @@ function laySelect(uid){if(G.ui.mode!=='lay')return;G.ui.sel=G.ui.sel===uid?null
 function layTo(target){if(G&&G.ui&&G.ui.mode==='lay'&&!curP().ai)setTimeout(()=>hintDone('lay'),0);
   const p=curP();const c=p.hand.find(c=>c.uid===G.ui.sel);if(!c)return;
   if(target!=='classified'&&!canPlayHere(p,target)){log(`You can't play another card in ${G.districts[target].name} (policy).`);return}
+  if(target==='classified'&&hasCant(c,'classify')){log(`${def(c).name} can't be Classified.`);return}
   p.hand.splice(p.hand.indexOf(c),1);c.fresh=true;if(target!=='classified')c.played=G.round;
   if(target==='classified'){if(G.ui.classifiedPlayed||p.classified.length>=2){p.hand.push(c);c.fresh=false;return}p.classified.push(c);G.ui.classifiedPlayed=true}else G.districts[target].cards.push(c);
   G.ui.sel=null;render();
@@ -1125,6 +1127,7 @@ function renderTop(){
   $('#top').innerHTML=`<span>Turn <b>${G.round}</b> · <span class="ph">${G.phase}</span> · President: <b style="color:${pr.color}">${esc(pr.name)}</b></span><span class="sp"></span>
    <span class="menuw"><button onclick="toggleMenu(event)" aria-haspopup="true" aria-expanded="false" id="menuBtn">Menu ▾</button><div id="gmenu" hidden role="menu"><button role="menuitem" onclick="menuGo('main')">Back to main menu</button><button role="menuitem" onclick="menuGo('concede')">Concede…</button>${G.pool==='auto'?'':`<button role="menuitem" onclick="menuGo('editor')">Card editor</button>`}<button role="menuitem" onclick="menuGo('notes')">Rule guesses</button></div></span><button onclick="toggleDrawer('logDrawer')">Log</button><button class="primary" onclick="toggleDrawer('shopDrawer')">Shop (${G.shop.length})</button>`;
 }
+function skipDiscardMod(p){return allInPlay().some(c=>c.owner===p.idx&&c.faceUp&&selfMod(c,'skipDiscard'))}
 async function chooseKeep(p){
   G.viewer=p.idx;G.seat=p.idx;render();
   const m=$('#modal');hideZoom();
@@ -1135,7 +1138,7 @@ async function chooseKeep(p){
 }
 function seatStats(p){
   const onCards=G.districts.reduce((s,d)=>s+d.cards.filter(c=>c.owner===p.idx&&c.faceUp).reduce((a,c)=>a+votesOn(c),0),0);
-  return `<span class="rb vp" title="Victory points (first to ${vpWin()} wins)"><small>VP</small>${p.vp}</span><span class="rb" title="Money">${ic('money')}${p.money}</span>${(()=>{const pk=(G.fist&&G.fist[p.idx])||0;return `<span class="rb" title="${pk?`${onCards} on cards in play + ${pk} picked up`:'Votes on cards in play'}">${ic('vote')}${onCards+pk}</span>`})()}${p.skipDiscard?'<span class="pw" style="background:#9fd8ff" title="Chooses which cards to discard at the next clean up">Skips discard</span>':''}`;
+  return `<span class="rb vp" title="Victory points (first to ${vpWin()} wins)"><small>VP</small>${p.vp}</span><span class="rb" title="Money">${ic('money')}${p.money}</span>${(()=>{const pk=(G.fist&&G.fist[p.idx])||0;return `<span class="rb" title="${pk?`${onCards} on cards in play + ${pk} picked up`:'Votes on cards in play'}">${ic('vote')}${onCards+pk}</span>`})()}${(p.skipDiscard||skipDiscardMod(p))?'<span class="pw" style="background:#9fd8ff" title="Chooses which cards to discard at the next clean up">Skips discard</span>':''}`;
 }
 function popGem(p){return `<span class="pbar gemw" title="Popularity ${p.pop} (-10 to 10)"><span class="gem ${p.pop<0?'neg':p.pop===0?'g0':''}">${p.pop}${ic('pop')}</span></span>`}
 function resRow(p){return `<div class="res">${popGem(p)}${seatStats(p)}</div><div class="res">${popBar(p)}</div>`}
