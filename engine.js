@@ -118,16 +118,17 @@ const ACTIONS={
     for(const d of ds)for(let i=0;i<n;i++)createCorp(x.p,d);x.did=true}},
   playAI:{label:'Play an AI (it activates)',params:[P_WHO],run:async(x,s)=>{for(const q of await whoList(x,s.who,'plays an AI')){const d=await chooseDistrict(`${esc(q.name)} plays an AI: which District?`,i=>canPlayHere(q,i));const c=mk('ai',q.idx);c.faceUp=true;G.districts[d].cards.push(c);addPop(q,def(c).pop);onPlayed(c,d);log(`${q.name} plays an AI in ${G.districts[d].name} (${cn(x)}).`);await activateNow(c,q)}x.did=true}},
   kill:{label:'Kill target unit (put a unit in play into its discard)',params:[P_TGT],run:async(x,s)=>{const t=await pickT(x,{kind:'unit',...(s.tgt||{})},'is killed');x.did=!!t;if(t){x.last=t;x.lastOwner={c:t,o:t.owner};log(`${cn(x)} kills ${cardLabel(t)}.`);await toDiscardByEffect(t,true)}}},
-  killEach:{label:'Kill one unit of each player',params:[],run:async(x,s)=>{x.did=false;for(const q of order(x.p.idx)){const t=await pickT(x,{kind:'unit',where:'any',owner:'any'},`is killed (${esc(q.name)}'s unit)`,c=>c.owner===q.idx);if(t){x.did=true;x.last=t;await killOrPurge(x,t,'discard')}}}},
+  killEach:{label:'Kill one unit of each player',params:[],run:async(x,s)=>{x.did=false;const pre=x.preEach&&x.preEach.get(s);if(pre){x.preEach.delete(s);for(const r of pre){if(!r)continue;if(!findCard(r.c.uid)||zoneKey(r.c)!==r.z||districtOf(r.c)!==r.d||!inPlay(r.c)){log(`${cn(x)}: ${def(r.c).name} moved before the ability resolved, so that effect is canceled.`);continue}x.did=true;x.last=r.c;await killOrPurge(x,r.c,'discard')}return}
+    for(const q of order(x.p.idx)){const t=await pickT(x,{kind:'unit',where:'any',owner:'any'},`is killed (${esc(q.name)}'s unit)`,c=>c.owner===q.idx);if(t){x.did=true;x.last=t;await killOrPurge(x,t,'discard')}}}},
   killAll:{label:'Kill all units in a District you choose',params:[],run:async(x,s)=>{const d=await chooseDistrict(`${cn(x)}: kill all units in which District?`);x.dSel=d;const cs=G.districts[d].cards.filter(c=>c.faceUp&&isUnit(c));log(`${cn(x)} kills all units in ${G.districts[d].name}.`);for(const c of cs)if(inPlay(c))await killOrPurge(x,c,'discard');x.did=cs.length>0}},
   killStrongest:{label:'Kill the unit with the most Attack here',params:[],run:async(x,s)=>{const us=hereCards(x).filter(isUnit);if(!us.length){x.did=false;return}const m=Math.max(...us.map(atkOf));const top=us.filter(c=>atkOf(c)===m);const t=top.length===1?top[0]:await chooseCard(`${cn(x)}: tied for most Attack, kill which?`,c=>top.includes(c));if(t)await killOrPurge(x,t,'discard');x.did=!!t}},
   purge:{label:'Purge target card',params:[P_TGT],run:async(x,s)=>{const t=await pickT(x,s.tgt,'is purged');x.did=!!t;if(t){x.val=inPlay(t)?atkOf(t):0;x.last=t;purge(t)}}},
-  play:{label:'Play a card: put it in a District and activate it (choose the zones it comes from)',params:[P_TGT,P_N,['each','check','Once for each player, from their own cards'],['where','wherePlay','Into'],['ctl','ctl','Under whose control'],['needCorp','check','Only into a District with a corporation']],run:async(x,s)=>{
+  play:{label:'Play a card: put it in a District and activate it (choose the zones it comes from)',params:[P_TGT,P_N,['each','check','Once for each player, from their own cards'],['where','wherePlay','Into'],['ctl','ctl','Under whose control'],['needCorp','check','Only into a District with a corporation'],['force','check','Must play every card it can (no stopping early)']],run:async(x,s)=>{
     x.did=false;const t0=s.tgt||'self';const n=num(x,s.n??1)||1;const players=s.each?order(x.p.idx):[null];
     for(const q of players){for(let i=0;i<n;i++){
       if(typeof t0==='object'&&zonesOf(t0).includes('top'))(q?[q]:G.players).forEach(pp=>topCard(pp));
       const lo=typeof t0==='object'&&t0.owner==='lastOwner'&&x.last?lastCtl(x):null;const sa=G.actor;if(lo!=null)G.actor=lo;
-      const t=await pickT(x,t0,'is played',c=>!inPlay(c)&&(!q||c.owner===q.idx));if(!t){G.actor=sa;break}
+      const t=await pickT(x,t0,'is played',c=>!inPlay(c)&&(!q||c.owner===q.idx)&&(!s.force||G.districts.some((_,k)=>canPlayHere(s.ctl==='you'?x.p:G.players[c.owner],k)&&(!s.needCorp||G.districts[k].corps.length>0))),s.force?{force:true}:{});if(!t){G.actor=sa;break}
       const o=G.players[t.owner];
       const ctlP=s.ctl==='you'?x.p:o;
       const okD=k=>canPlayHere(ctlP,k)&&(!s.needCorp||G.districts[k].corps.length>0);if(!G.districts.some((_,k)=>okD(k))){log(`${def(t).name}: no District it can be played into.`);G.actor=sa;break}
@@ -140,9 +141,9 @@ const ACTIONS={
   purgeTop:{label:'Purge the top cards of your deck',params:[P_N],run:async(x,s)=>{let k=0;for(let i=0;i<num(x,s.n);i++){const c=topCard(x.p);if(!c)break;purge(c);k++}x.did=k>0}},
   purgeHand:{label:'Purge cards from your hand',params:[P_N],run:async(x,s)=>{x.did=false;for(let i=0;i<num(x,s.n);i++){if(!x.p.hand.length)break;const c=await choose(`${cn(x)}: purge which card from your hand?`,x.p.hand.map(c=>({label:esc(def(c).name),value:c})).concat([{label:'None',value:null}]));if(!c)break;purge(c);x.did=true}}},
   discardHand:{label:'Discard cards from your hand',params:[P_N],run:async(x,s)=>{x.did=false;for(let i=0;i<num(x,s.n);i++){if(!x.p.hand.length)break;const c=await choose(`${cn(x)}: discard which card from your hand?`,x.p.hand.map(c=>({label:esc(def(c).name),value:c})).concat([{label:'None',value:null}]));if(!c)break;log(`${x.p.name} discards ${def(c).name} (${cn(x)}).`);await discardFromHand(c);x.did=true}}},
-  toZone:{label:'Put target card into a zone',params:[P_TGT,['zone','zone','Zone'],['each','check','Each player does it with a card of their own (if they have one)']],run:async(x,s)=>{
+  toZone:{label:'Put target card into a zone',params:[P_TGT,['zone','zone','Zone'],['each','check','Each player does it with a card of their own (if they have one)'],['force','check','Must choose a card if able (no None)']],run:async(x,s)=>{
     if(s.each&&!x.__each){let any=false;const a0=G.actor;for(const q of order(x.p.idx)){const y={...x,__each:true,__q:q};G.actor=q.idx;await ACTIONS.toZone.run(y,s);any=any||y.did;x.last=y.last||x.last}G.actor=a0;x.did=any;return}
-    const t=await pickT(x,s.tgt,'moves',x.__q?c=>c.owner===x.__q.idx:null);x.did=!!t;if(!t)return;x.last=t;const o=G.players[t.owner];
+    const t=await pickT(x,s.tgt,'moves',x.__q?c=>c.owner===x.__q.idx:null,s.force?{force:true}:{});x.did=!!t;if(!t)return;x.last=t;const o=G.players[t.owner];
     if(!(await sendTo(x,t,s.zone||'hand')))x.did=false;return;
     const lbl=cardLabel(t);removeCard(t);resetCard(t);const o2=G.players[t.owner];({hand:o2.hand,top:o2.deck,classified:o2.classified})[s.zone].push(t);zoneMoved(t,s.zone);log(`${lbl} goes to ${ZONE_TO[s.zone]} (${cn(x)}).`)}},
   move:{label:'Move target card to another District',params:[P_TGT],run:async(x,s)=>{const t=await pickT(x,s.tgt,'moves');x.did=!!t;if(!t||!inPlay(t))return;x.last=t;const from=districtOf(t);const d=await chooseDistrict(`${cn(x)}: move ${esc(def(t).name)} to which District?`,i=>i!==from);x.dSel=d;removeCard(t);G.districts[d].cards.push(t);log(`${cardLabel(t)} moves (${cn(x)}).`);movedInPlay(t)}},
@@ -151,6 +152,7 @@ const ACTIONS={
   silence:{label:'Target card loses all abilities and Entrenched until end of turn (keeps its votes and extra Attack)',params:[P_TGT],run:async(x,s)=>{const ai=G.players[G.actor!=null?G.actor:x.p.idx]?.ai;const t=await pickT(x,s.tgt,'is silenced',ai?silenceable:null);x.did=!!t;if(t){x.last=t;t.silenced=true;log(`${cardLabel(t)} loses all abilities and Entrenched until end of turn (${cn(x)}).`)}}},
   removeVote:{label:'Remove votes from target card',params:[P_N,P_TGT,['each','check','Each player does it with a card of their own (if they have one)']],run:async(x,s)=>{
     if(s.each&&!x.__each){let any=false;const a0=G.actor;for(const q of order(x.p.idx)){const y={...x,__each:true,__q:q};G.actor=q.idx;await ACTIONS.removeVote.run(y,s);any=any||y.did}G.actor=a0;x.did=any;return}
+    if(s.each){x.did=false;for(let i=0;i<num(x,s.n);i++){const t=await pickT(x,s.tgt,'loses a vote',c=>votesOn(c)>0&&c.owner===x.__q.idx);if(!t)break;t.votes-=1;x.did=true;log(`${cardLabel(t)} loses 1 vote (${cn(x)}).`)}return}
     const t=await pickT(x,s.tgt,'loses votes',c=>votesOn(c)>0&&(!x.__q||c.owner===x.__q.idx));x.did=!!t;if(t){const k=Math.min(num(x,s.n),votesOn(t));t.votes-=k;log(`${cardLabel(t)} loses ${k} vote(s) (${cn(x)}).`)}}},
   classifyTop:{label:'Classify the top cards of your deck',params:[P_N],run:async(x,s)=>{let k=0;for(let i=0;i<num(x,s.n);i++){const c=topCard(x.p);if(!c)break;removeCard(c);x.p.classified.push(c);zoneMoved(c,'classified');k++}log(`${x.p.name} classifies ${k} card(s) from the top of their deck (${cn(x)}).`);x.did=k>0}},
   deckToDiscard:{label:"Put a player's whole deck into their discard",params:[P_WHO],run:async(x,s)=>{for(const q of await whoList(x,s.who,'puts their deck into their discard')){const moved=q.deck.splice(0);q.discard.push(...moved);moved.forEach(c=>{c.__from='deck';zoneMoved(c,'discard')});log(`${q.name}'s deck goes into their discard (${cn(x)}).`)}x.did=true}},
@@ -164,8 +166,9 @@ const ACTIONS={
     if(s.copy){log(`${cn(x)} copies the Activate of ${cardLabel(t)}.`);await def(t).act({p:x.p,card:t,d:districtOf(t)});return}
     const o=G.players[t.owner];t.activated=true;t.acts=(t.acts||0)+1;log(`${cn(x)} activates ${cardLabel(t)}${s.reuse?' (even if used)':''}.`);fireEvent('activated',t,x.p.idx);
     await def(t).act({p:o,card:t,d:districtOf(t)})}},
-  trigPE:{label:"Trigger target card's Phase End abilities",params:[P_TGT,['reuse','check','Even if they already triggered this turn']],run:async(x,s)=>{
-    const t=await pickT(x,s.tgt,'triggers its Phase End',c=>inPlay(c)&&def(c).rule.abilities.some(a=>a.on==='phaseEnd')&&(s.reuse||c.peRound!==G.round));x.did=!!t;if(!t)return;x.last=t;
+  trigPE:{label:"Trigger target card's Phase End abilities",params:[P_TGT,['reuse','check','Even if they already triggered this turn'],['copy','check','Copy it: you control the effect, with this card\'s District as "here"']],run:async(x,s)=>{
+    const t=await pickT(x,s.tgt,'triggers its Phase End',c=>inPlay(c)&&!c.silenced&&def(c).rule.abilities.some(a=>a.on==='phaseEnd')&&(s.reuse||s.copy||c.peRound!==G.round));x.did=!!t;if(!t)return;x.last=t;
+    if(s.copy){log(`${cn(x)} copies the Phase End of ${cardLabel(t)}.`);const d=x.d>=0?x.d:districtOf(t);for(const ab of def(t).rule.abilities.filter(a=>a.on==='phaseEnd'))await runAbility(t,ab,x.p,d);return}
     log(`${cn(x)} triggers the Phase End of ${cardLabel(t)}${s.reuse?' (even if already triggered)':''}.`);await runTrigger(t,'phaseEnd')}},
   control:{label:'Take control of target card',params:[P_TGT,['until','until','Until']],run:async(x,s)=>{const t=await pickT(x,s.tgt,'switches to your side',c=>inPlay(c)&&c.owner!==x.p.idx);x.did=!!t;if(t){x.last=t;takeControl(t,x.p,s.until||'turn')}}},
   destroyCorp:{label:'Destroy target corporation (removed from play)',params:[['where','whereCorpT','Where'],['owner','ownerCorp','Whose']],run:async(x,s)=>{
@@ -302,6 +305,7 @@ function tgtFilter(x,t,extra,mass){
     if(t.owner==='president'&&c.owner!==G.president)return false;
     if(t.owner==='lastOwner'&&(!x.last||c.owner!==lastCtl(x)))return false;
     if(t.notLast&&c===x.last)return false;
+    if(t.distinct&&x.chosenD&&x.chosenD.includes(c))return false;
     if(t.faction&&!factionsOf(c).includes(resF(t.faction,x.card)))return false;
     if(t.notFaction&&factionsOf(c).includes(resF(t.notFaction,x.card)))return false;
     if(t.nonUnit&&isUnit(c))return false;
@@ -321,7 +325,7 @@ function tgtFilter(x,t,extra,mass){
 const TZONES={play:'In play',hand:'Hand',top:'Top of deck',deck:'Anywhere in deck',classified:'Classified',discard:'Discard',purge:'Purge pile',shop:'Shop'};
 function zonesOf(t){if(!t||typeof t!=='object')return ['play'];if(t.zones&&t.zones.length)return t.zones;const z=[];if(t.inPlay!==false)z.push('play');if(t.anyZone)z.push('classified');if(t.discard)z.push('discard');return z.length?z:['play']}
 const PRE_ACTS=new Set(['target','kill','purge','toZone','move','gainFaction','silence','removeVote','control','entrench','unentrench','moveVotes','untap','copyCard']);
-function preTargetable(s){if(s.if||s.may)return false;const t=s.tgt;const tgtStep=PRE_ACTS.has(s.a)||((s.a==='votes'||s.a==='atk')&&s.on==='target');
+function preTargetable(s){if(s.if||s.may||s.noPre||s.each)return false;const t=s.tgt;const tgtStep=PRE_ACTS.has(s.a)||((s.a==='votes'||s.a==='atk')&&s.on==='target');
   return tgtStep&&t&&typeof t==='object'&&t.owner!=='lastOwner'&&!t.notLast&&zonesOf(t).every(z=>z==='play')}
 let _respBusy=0;
 async function responseWindow(src){
@@ -366,9 +370,10 @@ async function pickT(x,t,what,extra,opts={}){
     }
     if(zs.includes('shop'))G.shop.forEach((id,i)=>{const c=mk(id,x.p.idx);c.shopIdx=i;if(f(c))pool.push([c,'shop'])});
     if(!pool.length){log('No valid target.');return null}
-    if(pool.length===1&&zs.length===1&&zs[0]==='top')r=pool[0][0];else r=await choose(`${cn(x)}: which card ${what}?`,pool.map(([c,w])=>({label:`${esc(def(c).name)} <span class="muted">(${w})</span>`,value:c})).concat([{label:'None',value:null}]));
+    if((pool.length===1&&zs.length===1&&zs[0]==='top')||(opts.force&&pool.length===1))r=pool[0][0];else r=await choose(`${cn(x)}: which card ${what}?`,pool.map(([c,w])=>({label:`${esc(def(c).name)} <span class="muted">(${w})</span>`,value:c})).concat(opts.force?[]:[{label:'None',value:null}]));
     if(r&&r.shopIdx!=null){G.shop.splice(G.shop.indexOf(r.id),1);delete r.shopIdx;(G.limbo=G.limbo||[]).push(r);log(`${def(r).name} is taken from the shop.`)}
   }
+  if(r&&t.distinct)(x.chosenD=x.chosenD||[]).push(r);
   if(r){if(opts.search)showTarget(x,r.uid);else await onTargeted(x,r)}return r;
 }
 // Everything that happens when a card is chosen as a target: arrow, targeting costs, "when targeted" triggers.
@@ -445,8 +450,9 @@ async function runAbility(c,ab,p,d,extra){
   if(ab.on==='activate'||ab.on==='phaseEnd'){
     // Targets are chosen before the ability resolves, then any player may respond with Classified cards.
     x.stk={src:c.uid,tg:[]};(G.stack=G.stack||[]).push(x.stk);render();
-    x.pre=new Map();
-    for(const s of ab.do||[])if(preTargetable(s)){const t=await pickT(x,s.a==='kill'?{kind:'unit',...s.tgt}:s.tgt,'is targeted',s.a==='silence'&&x.p.ai?silenceable:null);x.pre.set(s,t?{c:t,z:zoneKey(t),d:districtOf(t)}:null);if(t){x.stk.tg.push(t.uid);render()}if(G.over)return}
+    x.pre=new Map();x.preEach=new Map();
+    for(const s of ab.do||[])if(s.a==='killEach'&&!s.if&&!s.may){const L=[];const sa=G.actor;for(const q of order(x.p.idx)){const t=await pickT(x,{kind:'unit',where:'any',owner:'any'},`is killed (${esc(q.name)}'s unit)`,c=>c.owner===q.idx);if(t){L.push({c:t,z:zoneKey(t),d:districtOf(t)});x.stk.tg.push(t.uid);render()}if(G.over)return}G.actor=sa;x.preEach.set(s,L)}
+    else if(preTargetable(s)){const t=await pickT(x,s.a==='kill'?{kind:'unit',...s.tgt}:s.tgt,'is targeted',s.a==='silence'&&x.p.ai?silenceable:null);x.pre.set(s,t?{c:t,z:zoneKey(t),d:districtOf(t)}:null);if(t){x.stk.tg.push(t.uid);render()}if(G.over)return}
     const z0=zoneKey(c),d0=districtOf(c),g0=c.zgen||0;
     await responseWindow(def(c).name);
     if(G.over)return;
@@ -557,7 +563,7 @@ function normSteps(list){(list||[]).forEach(s=>{
   if(s.a==='kill'){s.a='toZone';s.zone='discard';s.tgt=typeof s.tgt==='string'?s.tgt:{kind:'unit',...(s.tgt||{where:'any',owner:'any'}),kind:'unit'}}
   if(s.a==='playSelf'){s.a='play';s.tgt='self';s.where='choose'}
   if(s.a==='playFromHand'){s.a='play';s.tgt={kind:'card',where:'any',owner:'me',zones:['hand']};s.where='choose'}
-  if(s.a==='playTop'){const w=s.who||'me';s.a='play';s.tgt={kind:'card',where:'any',owner:w==='me'?'me':w==='opponents'?'opp':'any',zones:['top']};if(w==='each'||w==='opponents')s.each=true;if(w==='opponents')s.tgt.owner='opp';s.where='here';s.ctl=s.ctl||'owner';delete s.who}
+  if(s.a==='playTop'){const w=s.who||'me';s.a='play';s.tgt={kind:'card',where:'any',owner:w==='me'?'me':w==='opponents'?'opp':'any',zones:['top']};if(w==='each'||w==='opponents')s.each=true;if(w==='opponents')s.tgt.owner='opp';s.where=s.where||'choose';s.ctl=s.ctl||'owner';delete s.who}
   if((s.a==='votes'||s.a==='atk')&&(s.on||'self')==='self'){s.on='target';s.tgt='self'}
   (s.options||[]).forEach(o=>normSteps(o.do));['A','B','C'].forEach(k=>s[k]&&normSteps(s[k]));if(s.do)normSteps(s.do);
 });return list}
@@ -657,7 +663,7 @@ function stepText(s){
     case 'destroyCorp':t=`destroy ${({any:'target',me:'target',opp:'target'})[s.owner||'any']} ${s.owner==='me'?'corporation you own':s.owner==='opp'?"opponent's corporation":'corporation'}${s.where==='here'?' here':''}`;break;
     case 'control':t=`take control of ${tgtText(s.tgt)} until ${s.until==='leaves'?'it leaves play':'end of turn'}`;break;
     case 'trigAct':t=s.copy?`copy the Activate of ${tgtText(s.tgt)} (even if it was already activated)`:`activate ${tgtText(s.tgt)}${s.reuse?' (even if already activated)':''}`;break;
-    case 'trigPE':t=`trigger the Phase End abilities of ${tgtText(s.tgt)}${s.reuse?' (even if already triggered)':''}`;break;
+    case 'trigPE':t=s.copy?`copy the Phase End of ${tgtText(s.tgt)}`:`trigger the Phase End abilities of ${tgtText(s.tgt)}${s.reuse?' (even if already triggered)':''}`;break;
     case 'gainFaction':t=`${tgtText(s.tgt||'self')} gains ${s.gfac==='choose'?'the faction type of your choice':'the '+(s.gfac||'Fascist')+' faction type'}${s.dur==='perm'?' while in play':' until end of turn'}`;break;
     case 'manual':t=`(by hand) ${(s.text||'').replace(/\.$/,'')}`;break;
     case 'playFromHand':t=s.n===99?'play any number of cards from your hand':`play ${n} card${n==='1'?'':'s'} from your hand`;break;
@@ -738,7 +744,7 @@ function tgtEditor(sid,t){
   if(mode==='pick'){const tid=reg(t);
     h+=sel(tid,'kind',TGT_KIND,t.kind||'card')+sel(tid,'where',TGT_WHERE,t.where||'any')+sel(tid,'owner',TGT_OWNER,t.owner||'any')+
       `<select onchange="edSet(${tid},'faction',this.value)" title="Only this faction">${[...FACTIONS,'chosen'].map(f=>`<option value="${f}" ${(t.faction||'')===f?'selected':''}>${f?'Only '+facL(f):'Any faction'}</option>`).join('')}</select>`+
-      [['notSelf','not this card'],['hasVotes','with votes on it'],['notLast','not that card'],['weaker','with less Attack than this']].map(([k,l])=>`<label class="ck2"><input type="checkbox" ${t[k]?'checked':''} onchange="edSet(${tid},'${k}',this.checked)"> ${l}</label>`).join('')+
+      [['notSelf','not this card'],['hasVotes','with votes on it'],['notLast','not that card'],['distinct','not already chosen by this ability'],['weaker','with less Attack than this']].map(([k,l])=>`<label class="ck2"><input type="checkbox" ${t[k]?'checked':''} onchange="edSet(${tid},'${k}',this.checked)"> ${l}</label>`).join('')+
       `<label class="ck2">cost $<input type="number" min="0" max="9" style="width:44px" value="${t.costMin??''}" onchange="edSet(${tid},'costMin',this.value===''?null:+this.value)" title="Minimum shop cost (blank = any)"> to $<input type="number" min="0" max="9" style="width:44px" value="${t.costMax??''}" onchange="edSet(${tid},'costMax',this.value===''?null:+this.value)" title="Maximum shop cost (blank = any)"></label>`+
       `<span class="zsel">Zones: ${Object.entries(TZONES).map(([z,l])=>`<label class="ck2"><input type="checkbox" ${zonesOf(t).includes(z)?'checked':''} onchange="edZone(${tid},'${z}',this.checked)"> ${l}</label>`).join('')}</span>`;}
   return `<span class="tgted">${h}</span>`;
