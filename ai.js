@@ -6,7 +6,7 @@
    Training: AIs with slightly different weights play each other;
    the winners' weights survive and get mutated again.
    ============================================================ */
-const AI_KEY='race-ai-v8';
+const AI_KEY='race-ai-v9';
 const W_DEFAULT={atk:1,vote:1.5,pop:0.3,act:0.8,persist:0.5,cost:0.25,buyMin:0.6,layMin:0.7,popFloor:-6,cls:0.4,grow:0.6,sellAt:3,local:0.7,yes:0.8,manipKeep:1.2,spread:0.4,bias:2,buyRate:1,buyMax:3,gOver:0.5,gPres:0.5,gShop:0.3,gLocal:0.5,sEco:0.4,sDef:0.4,sRush:0.4,syn:0.5,pairW:1,cv:{},fs:{}};
 const W_RANGE={atk:[0,3],vote:[0,4],pop:[-1,1.5],act:[0,3],persist:[0,2],cost:[0,1],buyMin:[-1,3],layMin:[-1,3],popFloor:[-10,4],cls:[0,1],grow:[0,1],sellAt:[1,3],local:[0,1],yes:[0,1],manipKeep:[-1,4],spread:[0,1],bias:[0,6],buyRate:[0.2,1],buyMax:[1,4],gOver:[0,1],gPres:[0,1],gShop:[0,1],gLocal:[0,1],sEco:[0,1],sDef:[0,1],sRush:[0,1],syn:[0,2],pairW:[0,4]};
 const FACS=['Progressive','Fascist','Foreigner','Corporate','Conspiracy','Citizen','Cabal','Parasite','Child'];
