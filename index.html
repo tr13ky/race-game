@@ -480,7 +480,7 @@ const RULE_GUESSES=[
   'If nobody wins the presidency, the previous President stays in office but gains nothing.',
   'After an overthrow there is no vote, but the overthrower gets the President rewards and local elections still happen.',
   'Local elections draw 1 policy (the rules page says 1, the home page says 2).',
-  'Votes can only be placed on Entrenched cards in play. Held votes go on your own Entrenched cards (not opponents\' cards).',
+  'Leftover votes after the election can only be stored on your own Entrenched cards in play.',
   'In the Activate step you can move any card between hand, top of deck, discard, in play, purge pile, Classified and the shop: click it and pick Move to…. A card that enters play from anywhere else counts as played: its owner gains its popularity and it activates. Cards that stay in play (Entrenched) do not add popularity again. Cards taken from the shop go to the active player. Kill (keyword, like Manipulate) = a unit in play is put in its owner\'s discard pile; use Kill in the Tools menu. Unspent money carries over. Purge = remove from the game into your purge pile. Corporations max out at 3.',
   'At clean up, the game asks which cards stay Entrenched, since most Entrenched conditions are read off the card.',
   'The game ends at the end of the Election phase once anyone has '+VP_WIN+' VP; ties go to popularity.',
@@ -550,8 +550,8 @@ function canPlayHere(p,d){const P=polOf(d);if(P.noPlay)return false;if(P.onePerT
 async function placeVotes(p,n,why){
   const a0=G.actor;G.actor=p.idx;try{
   for(let i=0;i<n;i++){
-    const t=await chooseCard(`${esc(p.name)}: place 1 vote${why?' ('+why+')':''} on one of your Entrenched cards in play.`,c=>c.owner===p.idx&&c.faceUp&&staysEntrenched(c));
-    if(t){t.votes++;log(`${p.name} places a vote on ${def(t).name}${why?' ('+why+')':''}.`)}else{log(`${p.name} has no Entrenched card in play, so the vote${why?' ('+why+')':''} is lost.`);break}
+    const t=await chooseCard(`${esc(p.name)}: place 1 vote${why?' ('+why+')':''} on one of your cards in play.`,c=>c.owner===p.idx&&c.faceUp);
+    if(t){t.votes++;log(`${p.name} places a vote on ${def(t).name}${why?' ('+why+')':''}.`)}else{log(`${p.name} has no card in play, so the vote${why?' ('+why+')':''} is lost.`);break}
   }}finally{G.actor=a0}
 }
 async function placeAtk(p,n,why){
@@ -583,8 +583,8 @@ function addPop(p,n){
 async function popBonus(p,kind){
   render();
   if(kind==='up'){
-    const t=await chooseCard(`${esc(p.name)} is up 3 popularity this turn: place 1 vote on any Entrenched card in play.`,c=>c.faceUp&&staysEntrenched(c));
-    if(t){t.votes++;log(`${p.name} is up 3 popularity and places a vote on ${cardLabel(t)}.`)}else log(`${p.name} is up 3 popularity, but there is no Entrenched card in play for the vote, so it is lost.`)
+    const t=await chooseCard(`${esc(p.name)} is up 3 popularity this turn: place 1 vote on any card in play.`,c=>c.faceUp);
+    if(t){t.votes++;log(`${p.name} is up 3 popularity and places a vote on ${cardLabel(t)}.`)}else log(`${p.name} is up 3 popularity, but has no card in play for the vote, so it is lost.`)
   }else{
     const t=await chooseCard(`${esc(p.name)} is down 3 popularity this turn: place +1 Attack on any unit in play.`,c=>c.faceUp&&isUnit(c));
     if(t){t.atkMod++;log(`${p.name} is down 3 popularity and gives +1 Attack to ${cardLabel(t)}.`)}else log(`${p.name} is down 3 popularity, but there is no unit in play.`);
