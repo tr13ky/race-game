@@ -233,29 +233,6 @@
   .avbox .avf{position:absolute;inset:0;width:100%;height:100%;display:block}
   .avbox .avf2{opacity:0}
   @keyframes avToggle{0%,49%{opacity:0}50%,100%{opacity:1}}
-  @media (max-width: 768px) {
-    #game{height:100dvh}
-    #setup{margin:10px auto;padding:14px;max-width:calc(100vw - 20px)}
-    #setup .row{flex-wrap:wrap}
-    #setup input[type=text]{width:100%;max-width:240px}
-    #top{flex-wrap:wrap;gap:6px;padding:4px 6px}
-    #opps{flex-wrap:nowrap;overflow-x:auto;justify-content:flex-start;padding:4px 6px;-webkit-overflow-scrolling:touch}
-    #opps .seat{min-width:165px;flex:0 0 auto;padding:4px 8px}
-    #board{grid-template-columns:1fr;grid-template-rows:none;overflow-y:auto;gap:8px;padding:6px}
-    .district{min-height:220px}
-    #me{grid-template-columns:1fr;gap:8px;padding:6px 8px;max-height:44dvh}
-    #hand{display:flex;gap:6px;overflow-x:auto;padding-bottom:4px;-webkit-overflow-scrolling:touch}
-    .card.h{width:82px;height:115px}
-    .card.s{width:54px;height:76px}
-    #me .pile{width:52px;height:73px}
-    #zoom{display:none!important}
-    .edbody{grid-template-columns:1fr;grid-template-rows:200px 1fr}
-    #edList{border-right:0;border-bottom:1px solid var(--line)}
-    .edinfo{min-width:0}
-    #modal .box{min-width:0;width:96vw;padding:12px}
-    .insp .big{width:160px;height:224px}
-    button{min-height:38px}
-  }
   @keyframes avToggleOff{0%,49%{opacity:1}50%,100%{opacity:0}}
   @keyframes avBob{0%,49%{transform:translateY(0)}50%,100%{transform:translateY(-2px)}}
   @keyframes avJump{0%,49%{transform:translateY(0)}50%,100%{transform:translateY(-4px)}}
