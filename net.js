@@ -88,7 +88,7 @@ function netAsk(p,title,options,html,fallback){
     netSend(NET.seatPeer[p.idx],{t:'ask',id,title:String(title),html:String(html||''),options:options.map(o=>({label:String(o.label),disabled:!!o.disabled,primary:!!o.primary}))});
     netSnapSoon()});
 }
-const NET_ACTS=['layTo','endStep','cardClick','buyClick','slotClick','tgtCard','pickTarget','tgtClassified','corpClick','quickAct','bullStart','bullGo','bullCancel','pileCardClick','playerTools'];
+const NET_ACTS=['layTo','endStep','cardClick','buyClick','slotClick','tgtCard','pickTarget','tgtClassified','corpClick','quickAct','shopRefreshStart','shopRefreshGo','shopRefreshCancel','pileCardClick','playerTools'];
 function netHostMsg(id,m){
   const seat=+Object.keys(NET.seatPeer).find(k=>NET.seatPeer[k]===id);if(isNaN(seat)||!G)return;
   if(m.t==='ans'){const a=NET.asks[m.id];if(!a||a.seat!==seat)return;const o=a.options[m.i|0];if(!o||o.disabled)return;delete NET.asks[m.id];a.res(o.value==='__text'?{__text:String(m.txt||'').slice(0,60)}:o.value);return}

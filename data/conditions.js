@@ -1,7 +1,7 @@
 // EXPRESSIONS: pure data. Every amount ("n") and condition ("if") in a rule is an expression; engine.js (cx/num/cond) evaluates them.
 //   number | {v:'path'} | {count:{owner,where,kind,faction,notFaction,notSelf,corps,zone,sum}} | {cmp:[a,op,b]} | {eq:[a,b]} | {and:[..]} | {or:[..]} | {not:e}
 //   | {rank:'me.vp',is:'lowest'|'highest',ties:true} | {fac:'Citizen',of:'last'|'this'}      (any value object may add: atLeast, atMost, mul, div, add)
-//   paths ({v:..}): me.money/pop/vp/net/vpGained/idx/handN/controlled/president/wouldOverthrow/canOverthrow/overthrew, opp.vp/vpGained (sum), oppMax.pop,
+//   paths ({v:..}): me.money/pop/vp/net/vpGained/idx/handN/hasTop (you have a card on top of your deck; reshuffles your discard pile first if the deck is empty)/controlled/president/wouldOverthrow/canOverthrow/overthrew, opp.vp/vpGained (sum), oppMax.pop,
 //   game.round/president/districts, here.ctl, this.votes/atk/acts/entrenched/leftAtk/printedAtk/prev.votes/prev.atk/prev.since, last.name/prev.votes, val, did, var:<name>.
 //   count: owner me|opp|any; where any|here|hereOnly|there; kind card|unit; faction/notFaction may be 'var:<name>'; corps true = cards and corporations, 'only' = corporations;
 //   zone play|hand|deck|discard|purge|classified (your own piles); sum:'val' adds up corporation sizes.
