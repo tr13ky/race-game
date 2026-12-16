@@ -132,7 +132,7 @@ const R={
 'Self Insert':{abilities:[ALLT,act(st('massZone',{tgt:T('card','any','any',{notSelf:true}),zone:'hand',to:'controller'})),pe(st('pop',{n:-3,who:'me'}))]},
 'Semi-Auto Assault Rifle':{abilities:[act(st('kill',{tgt:T('unit'),if:'controlHere'}),st('atk',{n:3,on:'target',tgt:T('unit','any','any',{faction:'Fascist'}),if:'notControlHere'}))]},
 'Shadow':{abilities:[act(st('manipulate',{n:1}))]},
-'Silence':{abilities:[act(st('silence',{tgt:T('card','any','any',{anyZone:true,notSelf:true})}),st('purgeSelf',{}))]},
+'Silence':{abilities:[act(st('silence',{tgt:T('card','any','opp',{zones:['play','discard','purge']})}),st('purgeSelf',{}))]},
 'Space Laser':{abilities:[act(pick(['Move',st('move',{tgt:T('card')})],['Classify',st('toZone',{tgt:T('card'),zone:'classified'})],["Top of controller's deck",st('toZone',{tgt:T('card'),zone:'top',to:'controller'})],["Controller's hand",st('toZone',{tgt:T('card'),zone:'hand',to:'controller'})]))]},
 'State-Assigned Body':{abilities:[ALLT,act(st('playTop',{where:'choose'}))]},
 'Student Activist':{abilities:[grant('Progressive',st('pop',{n:2,who:'me'}))]},

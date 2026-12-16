@@ -183,7 +183,7 @@ const PILE={ // moves of whole piles / the top of a deck / cards of a hand (from
   'shop>play':{run:async(x,s,q)=>{
     let v=s.pile;if(v==='choose')v=await choose(`${cn(x)}: play the top card of which shop deck?`,[{label:'The $1 pile',value:1},{label:'The $2 pile',value:2},{label:'The $3+ pile',value:3},{label:'The main shop deck',value:0}]);
     const id=v?drawShopCost(v):drawShop();if(id==null){log('That shop deck is empty.');x.did=false;return}
-    const c=mk(id,q.idx);const d=await chooseDistrict(`${esc(def(c).name)}: play it in which District?`,i=>canPlayHere(q,i));c.faceUp=true;G.districts[d].cards.push(c);c.__from='shop';addPop(q,def(c).pop);onPlayed(c,d);
+    const c=mk(id,q.idx);const d=await chooseDistrictCard(c,`${cn(x)}: play <b>${esc(def(c).name)}</b>, the top card of that shop deck, in which District?`,i=>canPlayHere(q,i));c.faceUp=true;G.districts[d].cards.push(c);c.__from='shop';addPop(q,def(c).pop);onPlayed(c,d);
     log(`${q.name} plays ${def(c).name} from the shop into ${G.districts[d].name} (${cn(x)}).`);x.last=c;x.did=true;await activateNow(c,q)}}
 };
 async function movePile(x,s){const op=PILE[s.from+'>'+s.to];if(!op){log(`${cn(x)}: nothing to move.`);x.did=false;return}
@@ -252,7 +252,7 @@ PRIM.play={cat:'zone',label:'Play a card: put it in a District and activate it (
       const o=G.players[t.owner];
       const ctlP=s.ctl==='you'?x.p:o;
       const okD=k=>canPlayHere(ctlP,k)&&(!s.needCorp||G.districts[k].corps.length>0);if(!G.districts.some((_,k)=>okD(k))){log(`${def(t).name}: no District it can be played into.`);G.actor=sa;break}
-      const d=s.where==='here'&&x.d>=0&&okD(x.d)?x.d:await chooseDistrict(`${esc(def(t).name)}: play it in which District?`,okD);
+      const d=s.where==='here'&&x.d>=0&&okD(x.d)?x.d:await (typeof t0==='object'&&zonesOf(t0).includes('top')?chooseDistrictCard(t,`${cn(x)}: play <b>${esc(def(t).name)}</b>, the top card of ${t.owner===x.p.idx?'your':esc(G.players[t.owner].name)+"'s"} deck, in which District?`,okD):chooseDistrict(`${esc(def(t).name)}: play it in which District?`,okD));
       removeCard(t);resetCard(t);t.faceUp=true;G.districts[d].cards.push(t);if(ctlP!==o)takeControl(t,ctlP,'leaves');addPop(ctlP,def(t).pop);onPlayed(t,d);
       G.actor=sa;log(`${def(t).name} (${o.name}'s) is played into ${G.districts[d].name}${ctlP!==o?' under '+ctlP.name+"'s control":''} (${cn(x)}).`);x.last=t;x.did=true;await activateNow(t,ctlP);
       if(t0==='self'||t0==='last')break;}}
@@ -469,6 +469,18 @@ async function responseWindow(src){
   if(G.over)return;
   if(G.seat!==seat0&&seat0!=null){const p0=G.players[seat0];if(view0===seat0)await handoff(p0,'Back to your turn.');else{G.seat=seat0;G.viewer=view0;render()}}
 }
+// One-word prompt for card-sourced target choices (compact banner): derived from the primitive being run.
+const KW_WORD={silenced:'Silence',entrenched:'Entrench',discard:'Discard',purge:'Purge',hand:'Return',deck:'Deck',top:'Deck',classified:'Classify',district:'Move',atk:'Attack',votes:'Vote',entX:'Entrench'};
+function kwOf(pr){
+  if(!pr)return 'Target';
+  const cap=w=>{w=String(w||'target');return w.charAt(0).toUpperCase()+w.slice(1)};
+  switch(pr.a){
+    case 'moveZone':{const to=pr.to||'hand';if(to==='discard'&&pr.tgt&&typeof pr.tgt==='object'&&pr.tgt.kind==='unit')return 'Kill';return KW_WORD[to]||cap(to)}
+    case 'setStatus':return KW_WORD[pr.status]||cap(pr.status);
+    case 'modify':{if(pr.stat==='atk'){const n=typeof pr.n==='number'?pr.n:null;return n==null?'Attack':(n<0?'':'+')+n+' Attack'}if(pr.stat==='votes')return pr.remove?'Remove vote':'Vote';return KW_WORD[pr.stat]||cap(pr.stat)}
+    case 'play':return 'Play';case 'swap':return 'Swap';case 'control':return 'Control';case 'target':return 'Target';
+    default:return cap(pr.a)}
+}
 async function pickT(x,t,what,extra,opts={}){
   if(x.pre&&x.curStep&&x.pre.has(x.curStep)&&t!=='self'&&t!=='last'){const r=x.pre.get(x.curStep);x.pre.delete(x.curStep);if(!r)return null;
     if(!findCard(r.c.uid)||zoneKey(r.c)!==r.z||districtOf(r.c)!==r.d){log(`${cn(x)}: ${def(r.c).name} moved before the ability resolved, so that effect is canceled.`);return null}return r.c}
@@ -480,7 +492,7 @@ async function pickT(x,t,what,extra,opts={}){
   if(!opts.search){const f0=f;const must=replacers('chooseTarget',{by:x.p.idx}).filter(([c,a])=>a.restrict==='self'&&f0(c)).map(([c])=>c);if(must.length){f=c=>must.includes(c);log(`${must.map(c=>def(c).name).join(', ')}: all targets must target it if possible.`)}}
   const zs=zonesOf(t);let r;
   if(t.auto&&zs.every(z=>z==='play')&&allInPlay().filter(f).length===1)r=allInPlay().filter(f)[0];
-  else if(zs.every(z=>z==='play'||z==='classified')){r=await chooseCard(`${cn(x)}: choose a target that ${what}.`,zs.includes('play')?f:(c=>!inPlay(c)&&f(c)),{classified:zs.includes('classified'),optional:!!t.optional,ai:aiDesc(x,what)});if(r&&!zs.includes('play')&&inPlay(r))r=null}
+  else if(zs.every(z=>z==='play'||z==='classified')){r=await chooseCard(`${cn(x)}: choose a target that ${what}.`,zs.includes('play')?f:(c=>!inPlay(c)&&f(c)),{classified:zs.includes('classified'),optional:!!t.optional,ai:aiDesc(x,what),...(x.card&&x.card.kind==='policy'?{bare:true,district:x.card.district}:x.card&&x.card.uid!=null?{bare:true,src:x.card.uid,kw:kwOf(x.prim)}:{})});if(r&&!zs.includes('play')&&inPlay(r))r=null}
   else{
     const pool=[];
     if(zs.includes('play'))allInPlay().filter(f).forEach(c=>pool.push([c,`in play, ${G.districts[districtOf(c)].name}, ${c.owner===x.p.idx?'yours':esc(G.players[c.owner].name)+"'s"}`]));
@@ -494,7 +506,7 @@ async function pickT(x,t,what,extra,opts={}){
     }
     if(zs.includes('shop'))G.shop.forEach((id,i)=>{const c=mk(id,x.p.idx);c.shopIdx=i;if(f(c))pool.push([c,'shop'])});
     if(!pool.length){log('No valid target.');return null}
-    if((pool.length===1&&zs.length===1&&zs[0]==='top')||(opts.force&&pool.length===1))r=pool[0][0];else r=await choose(`${cn(x)}: which card ${what}?`,pool.map(([c,w])=>({label:`${esc(def(c).name)} <span class="muted">(${w})</span>`,value:c})).concat(opts.force?[]:[{label:'None',value:null}]),{ai:aiDesc(x,what),...(zs.includes('shop')?{}:{pick:{cards:pool.map(e=>e[0])}})});
+    if((pool.length===1&&zs.length===1&&zs[0]==='top')||(opts.force&&pool.length===1))r=pool[0][0];else r=await choose(`${cn(x)}: which card ${what}?`,pool.map(([c,w])=>({label:`${esc(def(c).name)} <span class="muted">(${w})</span>`,value:c})).concat(opts.force?[]:[{label:'None',value:null}]),{ai:aiDesc(x,what),...(zs.includes('shop')?{}:{pick:{cards:pool.map(e=>e[0]),...(x.card&&x.card.kind!=='policy'&&x.card.uid!=null?{src:x.card.uid}:{})}})});
     if(r&&r.shopIdx!=null){G.shop.splice(G.shop.indexOf(r.id),1);delete r.shopIdx;(G.limbo=G.limbo||[]).push(r);log(`${def(r).name} is taken from the shop.`)}
   }
   if(r&&t.distinct)(x.chosenD=x.chosenD||[]).push(r);
@@ -593,7 +605,7 @@ async function runSteps(x,steps){
   }
 }
 // Run one step: keywords and old action names are expanded into primitive steps first.
-async function runPrims(x,s){for(const rs of resolveStep(s)){if(G.over)return;if(rs.if&&!cond(rs.if,x))continue;const P=PRIM[rs.a];if(P){x.prim=rs;await P.run(x,rs)}}}
+async function runPrims(x,s){for(const rs of resolveStep(s)){if(G.over)return;if(rs.if&&!cond(rs.if,x))continue;const P=PRIM[rs.a];if(P){x.prim=rs;const pv=window.CURSRC,pk=window.CURKW;window.CURSRC=x.card&&x.card.kind!=='policy'&&x.card.uid!=null?x.card.uid:null;window.CURKW=kwOf(rs);try{await P.run(x,rs)}finally{window.CURSRC=pv;window.CURKW=pk}}}}
 async function runAbility(c,ab,p,d,extra){
   const x={p:p||G.players[c.owner],card:c,d:d==null?districtOf(c):d,ab,did:true,__run:true,vars:{},...(extra||{})};const prevActor=G.actor;G.actor=x.p.idx;G.abDepth=(G.abDepth||0)+1;try{
   if(ab.if&&!cond(ab.if,x)){log(`${cn(x)}: condition not met (${condLabel(ab.if)}).`);return}
@@ -683,7 +695,7 @@ function discardDoublers(pi){if(!G||!G.districts||pi==null)return 0;return new S
 // One event payload for every event: ev = {card|null, corp?, d, owner, by, src?, from?, to?, amount?}. (Old form fireEvent(name,card,by) is still accepted: tests/coverage.cjs uses it.)
 function fireEvent(name,ev,by){
   if(!G||!G.districts)return;if(ev&&ev.uid!=null)ev={card:ev,by};else{ev=ev||{};if(by!==undefined&&ev.by==null)ev.by=by}
-  if(!G.sim&&typeof botTalk==='function')botTalk(name,ev);
+  if(!G.sim&&typeof sfxEvent==='function')sfxEvent(name);if(!G.sim&&typeof botTalk==='function')botTalk(name,ev);
   const card=ev.card||null;if(card){if(ev.owner==null)ev.owner=card.owner;const dd=districtOf(card);if(dd>=0)ev.d=dd;else if(ev.d==null)ev.d=-1}else if(ev.d==null)ev.d=-1;
   const now=Date.now();if(!G.evT||now-G.evT>3000){G.evT=now;G.evCount=0}if(++G.evCount>300)return;
   const evs=[name];if(name==='killed'||name==='purged')evs.push('killOrPurge');if(name==='played'&&card&&isUnit(card))evs.push('unitPlayed');
@@ -799,6 +811,7 @@ async function runDistrictTrigger(d,on,p){
         if(on==='phaseEnd'&&ab.on==='phaseEnd'&&s.kind!=='policy')continue; // cards' own Phase End runs in cardsPhaseEnd
         const q=ab.on==='controllerPhaseEnd'?wp:s.kind==='policy'?(p||G.players[G.president]):G.players[s.owner];
         if(ab.on==='controllerPhaseEnd'){ran=true;G.actor=q.idx}
+        if(s.kind==='policy'&&typeof polGlow==='function')polGlow(d);
         await runAbility(s,ab,q,d)}}}
   return ran}
 /* ---------- compile rules into card definitions ---------- */
