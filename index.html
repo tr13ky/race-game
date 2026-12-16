@@ -687,8 +687,9 @@ async function playRound(){
   const P=G.players;
   G.phase='Upkeep';log(`— Turn ${G.round} —`);
   P.forEach(p=>{drawCards(p,5);p.net=0;p.upHit=false;p.downHit=false;p.vpStart=p.vp;p.popStart=p.pop;p.upop=p.pop});
-  G.districts.forEach((d,i)=>{if(!d.policy.startAI)return;const m=Math.max(...P.map(p=>p.vp));const top=P.filter(p=>p.vp===m);if(top.length!==1){log(`${d.name}: players are tied for most VP, so nobody plays an AI.`);return}
-    const p=top[0];const c=mk('ai',p.idx);c.faceUp=true;d.cards.push(c);addPop(p,C('ai').pop);onPlayed(c,i);G.pending.push({c,fn:c=>activateNow(c,G.players[c.owner])});log(`${p.name} has the most VP and plays an AI in ${d.name}.`)});
+  G.districts.forEach((d,i)=>{if(!d.policy.startAI)return;const m=Math.max(...P.map(p=>p.vp));const top=P.filter(p=>p.vp===m);
+    // Colin: every player tied for the most VP counts
+    for(const p of top){const c=mk('ai',p.idx);c.faceUp=true;d.cards.push(c);addPop(p,C('ai').pop);onPlayed(c,i);G.pending.push({c,fn:c=>activateNow(c,G.players[c.owner])});log(`${p.name} ${top.length>1?'is tied for':'has'} the most VP and plays an AI in ${d.name}.`)}});
   await flushPending();
   G.phase='Lay';
   for(const p of order(G.president)){
@@ -742,9 +743,10 @@ async function policyPhaseEnd(){
     const pol=d.policy;const w=controller(i);const wp=w==null?null:P[w];const why=`controls ${d.name}`;
     if(pol.othersGain)P.forEach(p=>{if(p.idx!==w){p.money+=1;log(`${p.name} gains $1 (does not control ${d.name}).`)}});
     if(pol.phaseEndEntrench&&d.cards.some(c=>c.faceUp)){
-      const lp=order(G.president).find(leastVP);
-      G.actor=lp.idx;const t=await chooseCard(`${esc(lp.name)} has the least VP: choose a card in ${d.name} to gain Entrench 1 (or None).`,c=>c.faceUp&&districtOf(c)===i,{optional:true});
-      if(t){t.entX=Math.max(t.entX||0,1);log(`${lp.name} gives ${cardLabel(t)} Entrench 1.`)}
+      // Colin: every player tied for the least VP counts
+      for(const lp of order(G.president).filter(leastVP)){
+        G.actor=lp.idx;const t=await chooseCard(`${esc(lp.name)} has the least VP: choose a card in ${d.name} to gain Entrench 1 (or None).`,c=>c.faceUp&&districtOf(c)===i,{optional:true});
+        if(t){t.entX=Math.max(t.entX||0,1);log(`${lp.name} gives ${cardLabel(t)} Entrench 1.`)}}
     }
     if(!wp||!pol.control&&!pol.freeShop)continue;
     G.actor=w;
