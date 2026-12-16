@@ -1,0 +1,9 @@
+{
+  "name": "race-rl-rollout",
+  "private": true,
+  "version": "1.0.0",
+  "description": "Headless-browser rollout worker for RACE RL training",
+  "dependencies": {
+    "playwright": "^1.48.0"
+  }
+}
