@@ -164,7 +164,7 @@ async function aiStep(mode,p){
   try{
     if(mode==='lay')await aiLay(p);
     else if(mode==='activate')await aiActivate(p);
-    else if(mode==='vote'){const f=G.ui.fist||0;pickStrat(p);const w={...p.ai.w,...sMods(p)};let keep=0;if(p.strat==='eco'){G.actor=prev;endStep({cand:p.idx,amt:0});return}if(f>=2&&G.districts.some((_,i)=>controller(i)===p.idx)&&Math.random()<(w.gLocal??w.local))keep=2*Math.max(1,Math.round(Math.floor(f/2)*(w.gLocal??0.5)*(1-(w.gPres??0.5)*0.5)));G.actor=prev;endStep({cand:p.idx,amt:Math.max(0,f-keep)});return}
+    else if(mode==='vote'){const f=G.ui.fist||0;pickStrat(p);const w={...p.ai.w,...sMods(p)};let keep=0;if(p.strat==='eco'){G.actor=prev;endStep({cand:p.idx,amt:0});return}{const gt=presCommit(p,f);if(gt!=null){G.actor=prev;endStep({cand:p.idx,amt:gt});return}}if(f>=2&&G.districts.some((_,i)=>controller(i)===p.idx)&&Math.random()<(w.gLocal??w.local))keep=2*Math.max(1,Math.round(Math.floor(f/2)*(w.gLocal??0.5)*(1-(w.gPres??0.5)*0.5)));G.actor=prev;endStep({cand:p.idx,amt:Math.max(0,f-keep)});return}
     else if(mode==='buy'){G.actor=prev;endStep(aiBuy(p));return}
   }finally{G.actor=prev}
   if(G.ui.mode===mode&&G.ui.p===p.idx)endStep();
@@ -312,4 +312,25 @@ Avoided cards: ${esc(Object.entries(AI_DATA.w.cv||{}).sort((a,b)=>a[1]-b[1]).sli
   $('#labGo').onclick=async()=>{const gens=+$('#labG').value;$('#labGo').disabled=true;const t0=Date.now();
     for(let g=0;g<gens;g++){await trainAI({gens:1,onProgress:s=>{$('#labOut').textContent=`Generation ${g+1}/${gens}: ${s.played} games (${((Date.now()-t0)/1000).toFixed(0)}s).`}});const h=AI_DATA.hist[AI_DATA.hist.length-1];$('#labOut').textContent=`Generation ${g+1}/${gens}: ${h.winners} strategies won games, ${h.dropped} dropped.`;await new Promise(r=>setTimeout(r,0))}
     G=null;openLab();$('#labOut').textContent=`Done: ${gens} generation(s) in ${((Date.now()-t0)/1000).toFixed(0)}s. Saved in this browser.`};
+}
+
+// President commit as a small zero-sum game against the opponent with the most picked-up votes:
+// each side splits its votes between President (2 VP to the higher total, ties by popularity) and
+// local elections (2 votes = 1 VP, once per District it controls). Solved by fictitious play; the AI
+// samples its commit from the resulting mixed strategy, so it sometimes holds votes back for locals.
+function presCommit(p,f){
+  if(!G.fist||f<=0)return null;
+  const ctlN=i=>G.districts.filter((_,d)=>controller(d)===i).length;
+  const opps=G.players.filter(q=>q.idx!==p.idx);if(!opps.length)return f;
+  const o=opps.reduce((a,b)=>(G.fist[b.idx]||0)>(G.fist[a.idx]||0)?b:a);
+  const g=G.fist[o.idx]||0,mc=ctlN(p.idx),oc=ctlN(o.idx);
+  const loc=(n,c)=>Math.min(Math.floor(n/2),c);
+  const pay=(a,b)=>{let v=loc(f-a,mc)-loc(g-b,oc);
+    if(a>b||(a===b&&a>0&&p.pop>o.pop))v+=2;else if(b>a||(a===b&&b>0&&o.pop>p.pop))v-=2;
+    return v};
+  const A=f+1,B=g+1,ca=Array(A).fill(0),cb=Array(B).fill(0);let ia=f,ib=g;
+  for(let t=0;t<400;t++){ca[ia]++;cb[ib]++;
+    let best=-1e9;for(let a=A-1;a>=0;a--){let s2=0;for(let b=0;b<B;b++)s2+=cb[b]*pay(a,b);if(s2>best+1e-9){best=s2;ia=a}}
+    let worst=1e9;for(let b=B-1;b>=0;b--){let s2=0;for(let a=0;a<A;a++)s2+=ca[a]*pay(a,b);if(s2<worst-1e-9){worst=s2;ib=b}}}
+  let r=Math.random()*ca.reduce((x,y)=>x+y,0);for(let a=0;a<A;a++){r-=ca[a];if(r<0)return a}return f;
 }
