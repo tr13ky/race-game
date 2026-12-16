@@ -970,7 +970,7 @@ async function playerTools(){
 async function corpActivate(p,D,k){if(k.used)return;k.used=true;log(`${p.name} activates a corporation in ${D.name}.`);await sellYield(p,D,1,true);await flushPending();render()}
 async function sellYield(p,D,val,income){if(!income)fireEvent('corpSold',{__d:D.idx},p.idx);
   const P=D.policy;const y=PFAC[P.f].yield;const why=income?`${val} corporation${val>1?'s':''} in ${D.name}`:`sold a corporation in ${D.name}`;
-  if(y==='money'){const n=val*(P.yieldN||1);p.money+=n;log(`${p.name} gains $${n} (${why}).`)}
+  if(y==='money'){const n=val*(P.yieldN||1);p.money+=n;log(`${p.name} gains $${n} (${why}).`);if(n>0)fireEvent('gainMoney',{__d:D.idx},p.idx)}
   if(y==='pop'){addPop(p,2*val);log(`${p.name} gains ${2*val} popularity (${why}).`)}
   if(y==='atk')await placeAtk(p,val,why);
   if(y==='half')await placeVotes(p,val,why);
