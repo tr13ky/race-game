@@ -560,7 +560,7 @@ function controller(d){
     if(!ps.length)return null;const sc=ps.map(p=>popAt(d,p.idx));const m=Math.max(...sc);const t=ps.filter((p,i)=>sc[i]===m);return t.length===1?t[0].idx:null}
   let best=0,bp=null,tie=false;for(const p of G.players){const v=power(d,p.idx);if(v>best){best=v;bp=p.idx;tie=false}else if(v===best&&v>0)tie=true}return tie?null:bp}
 function order(start){const n=G.players.length;return Array.from({length:n},(_,i)=>G.players[(start+i)%n])}
-function log(m){G.log.unshift(m);if(G.sim){if(G.log.length>400)G.log.length=200;return}renderLog()}
+function log(m){G.log.unshift(m);if(G.sim){if(G.log.length>400)G.log.length=200;return}sfxLog(m);renderLog()}
 function cardLabel(c){const p=G.players[c.owner];const d=districtOf(c);
   if(!c.faceUp&&d>=0)return `${p.name}'s face-down card in ${G.districts[d].name}`;
   if(p.classified.includes(c))return `${p.name}'s Classified card`;
@@ -771,7 +771,7 @@ async function playRound(){
   P.forEach(p=>{drawCards(p,5);p.net=0;p.upHit=false;p.downHit=false;p.vpStart=p.vp;p.popStart=p.pop;p.upop=p.pop});
   for(let i=0;i<G.districts.length;i++)await runDistrictTrigger(i,'turnStart',P[0]); // policy / card rules: "at the start of turn"
   await flushPending();
-  G.phase='Lay';
+  G.phase='Lay';sfxPlay('turn');
   for(const p of order(G.president)){
     await handoff(p,'Lay cards face down in districts, and up to 1 card in your Classified zone.');
     await step('lay',p,{classifiedPlayed:false,sel:null});
@@ -829,7 +829,7 @@ async function policyPhaseEnd(){
 async function election(){
   const P=G.players;G.phase='Election';render();
   for(let di=0;di<G.districts.length;di++)await runDistrictTrigger(di,'electionStart',P[G.president]);
-  const ctl=G.ctlTurn=G.districts.map((_,i)=>controller(i));
+  const ctl=G.ctlTurn=G.districts.map((_,i)=>controller(i));if(ctl.some(x=>x!=null))sfxPlay('district');
   const count=P.map(p=>ctl.filter(x=>x===p.idx).length);
   let over=null;
   for(const p of P){if(wouldOverthrow(p))over=p}
@@ -891,7 +891,7 @@ async function election(){
   const top=P.filter(p=>p.vp>=vpWin());
   if(top.length){
     const best=[...top].sort((a,b)=>b.vp-a.vp||b.pop-a.pop)[0];
-    G.over=true;G.phase='Game over';G.winner=best.idx;if(G.onOver)G.onOver(best);if(!G.sim)P.forEach(q=>{if(q.ai)speak(q.idx,q.idx===best.idx?'win':'lose',true)});if(G.sim)return;if(typeof learnFromGame==='function')learnFromGame(best.idx);render();
+    G.over=true;G.phase='Game over';G.winner=best.idx;if(G.onOver)G.onOver(best);if(!G.sim)sfxPlay(P[best.idx].ai?'lose':'win');if(!G.sim)P.forEach(q=>{if(q.ai)speak(q.idx,q.idx===best.idx?'win':'lose',true)});if(G.sim)return;if(typeof learnFromGame==='function')learnFromGame(best.idx);render();
     await choose(`${esc(best.name)} wins RACE!`,[{label:'New game',value:1,primary:true}],{html:`<p>${P.map(p=>`${esc(p.name)}: ${p.vp} VP, ${p.pop} popularity`).join('<br>')}</p>`,ai:{kind:'human'}});
     toMain();return;
   }
@@ -1392,8 +1392,41 @@ document.addEventListener('dragend',()=>{DRAG=null;document.querySelectorAll('.d
 
 /* ---------- UI preferences (saved in this browser only) ---------- */
 const PREF_KEY='race-ui-v1';
-const PREF=Object.assign({hover:true,warn:true,log:true,chatter:true},(()=>{try{return JSON.parse(localStorage.getItem(PREF_KEY)||'{}')}catch(e){return {}}})());
-function setPref(k,v){PREF[k]=v;try{localStorage.setItem(PREF_KEY,JSON.stringify(PREF))}catch(e){}if(k==='hover')hideZoom();if(k==='log'&&!v)$('#logDrawer').classList.remove('open');if(G&&!G.sim)render()}
+const PREF=Object.assign({hover:true,warn:true,log:true,chatter:true,sfx:true,vol:40,voice:false},(()=>{try{return JSON.parse(localStorage.getItem(PREF_KEY)||'{}')}catch(e){return {}}})());
+function setPref(k,v){PREF[k]=v;try{localStorage.setItem(PREF_KEY,JSON.stringify(PREF))}catch(e){}if(k==='vol')return;if(k==='voice'&&!v&&window.speechSynthesis)speechSynthesis.cancel();if(k==='hover')hideZoom();if(k==='log'&&!v)$('#logDrawer').classList.remove('open');if(G&&!G.sim)render()}
+
+
+/* ---------- sound effects (Web Audio, synthesized; never in headless sims) ---------- */
+let AC=null;
+function sfxCtx(){if(AC)return AC;try{const K=window.AudioContext||window.webkitAudioContext;if(K)AC=new K()}catch(e){}return AC}
+['click','keydown','touchstart'].forEach(ev=>document.addEventListener(ev,()=>{const a=sfxCtx();if(a&&a.state==='suspended')a.resume().catch(()=>{})},{passive:true}));
+function sfxTone(a,t,f,d,type,v,f2){const o=a.createOscillator(),g=a.createGain();o.type=type||'sine';o.frequency.setValueAtTime(f,t);if(f2)o.frequency.exponentialRampToValueAtTime(f2,t+d);
+  g.gain.setValueAtTime(0.0001,t);g.gain.exponentialRampToValueAtTime(Math.max(0.0002,v),t+0.01);g.gain.exponentialRampToValueAtTime(0.0001,t+d);o.connect(g);g.connect(a.destination);o.start(t);o.stop(t+d+0.02)}
+function sfxNoise(a,t,d,v,f0,f1){const n=Math.floor(a.sampleRate*d),b=a.createBuffer(1,n,a.sampleRate),x=b.getChannelData(0);for(let i=0;i<n;i++)x[i]=Math.random()*2-1;
+  const s=a.createBufferSource();s.buffer=b;const fl=a.createBiquadFilter();fl.type='lowpass';fl.frequency.setValueAtTime(f0,t);fl.frequency.exponentialRampToValueAtTime(f1,t+d);
+  const g=a.createGain();g.gain.setValueAtTime(v,t);g.gain.exponentialRampToValueAtTime(0.0001,t+d);s.connect(fl);fl.connect(g);g.connect(a.destination);s.start(t)}
+const SFX={
+  play:(a,t,v)=>{sfxTone(a,t,440,.09,'triangle',v*.6,660);sfxTone(a,t+.07,660,.1,'triangle',v*.5)},
+  act:(a,t,v)=>{sfxTone(a,t,520,.08,'sine',v*.5);sfxTone(a,t+.08,780,.12,'sine',v*.5)},
+  buy:(a,t,v)=>{sfxTone(a,t,988,.07,'square',v*.25);sfxTone(a,t+.07,1319,.25,'square',v*.25)},
+  kill:(a,t,v)=>{sfxTone(a,t,160,.25,'sine',v*1.2,45);sfxNoise(a,t,.25,v*.6,1800,150)},
+  popUp:(a,t,v)=>{sfxTone(a,t,440,.08,'sine',v*.5);sfxTone(a,t+.07,660,.12,'sine',v*.5)},
+  popDown:(a,t,v)=>{sfxTone(a,t,520,.08,'sine',v*.5);sfxTone(a,t+.07,330,.14,'sine',v*.5)},
+  vote:(a,t,v)=>sfxTone(a,t,700,.06,'triangle',v*.6,900),
+  district:(a,t,v)=>{[392,494,587].forEach((f,i)=>sfxTone(a,t+i*.08,f,.18,'triangle',v*.5))},
+  vp:(a,t,v)=>{[523,659,784,1047].forEach((f,i)=>sfxTone(a,t+i*.1,f,i==3?.45:.14,'triangle',v*.55))},
+  turn:(a,t,v)=>{sfxTone(a,t,880,.5,'sine',v*.5);sfxTone(a,t+.01,1320,.4,'sine',v*.2)},
+  win:(a,t,v)=>{[523,659,784,659,784,1047].forEach((f,i)=>sfxTone(a,t+i*.13,f,i==5?.6:.16,'triangle',v*.6))},
+  lose:(a,t,v)=>{[392,370,349,294].forEach((f,i)=>sfxTone(a,t+i*.18,f,i==3?.6:.2,'triangle',v*.5))}};
+function sfxPlay(k){if(typeof G!=='undefined'&&G&&G.sim)return;if(!PREF.sfx||!SFX[k])return;const a=AC;if(!a||a.state!=='running')return;
+  try{SFX[k](a,a.currentTime+.01,Math.min(1,Math.max(0,PREF.vol/100))*.5)}catch(e){}}
+function sfxEvent(name){if(name==='played'||name==='classifiedPlayed')sfxPlay('play');else if(name==='activated')sfxPlay('act');else if(name==='bought')sfxPlay('buy');
+  else if(name==='killed'||name==='purged')sfxPlay('kill');else if(name==='becamePresident')sfxPlay('vp')}
+function sfxLog(m){if(/ (places|stores) a vote| gains \d+ vote|: \+1 vote/.test(m))sfxPlay('vote');else if(/ gains \d+ VP|\+\d VP/.test(m))sfxPlay('vp');
+  else if(/ gains \d+ popularity|takes \d+ popularity/.test(m))sfxPlay('popUp');else if(/ loses \d+ popularity/.test(m))sfxPlay('popDown')}
+/* ---------- voice (speechSynthesis, default system voice, per-bot pitch/rate) ---------- */
+const BOT_VOICE={hard:[.85,.95],easy:[1.1,.9],medium:[1.0,1.05],overthrow:[.75,1.0],rl:[.9,.85]};
+function sayAloud(p,line){if(!PREF.voice||!window.speechSynthesis||(G&&G.sim))return;try{const u=new SpeechSynthesisUtterance(line),v=BOT_VOICE[p.ai.level]||[1,1];u.pitch=v[0];u.rate=v[1];u.volume=.8;speechSynthesis.cancel();speechSynthesis.speak(u)}catch(e){}}
 
 /* ---------- hover preview (cards) and tooltips (corporations, opponents) ---------- */
 const Z=$('#zoom'),TIP=$('#tip');
@@ -1490,7 +1523,10 @@ function openSettings(){openOvl('settings',`<h3>Settings</h3><p class="muted">Sa
   <label class="ck"><input type="checkbox" ${PREF.hover?'checked':''} onchange="setPref('hover',this.checked)"> Hover previews (cards, corporations, opponents)</label>
   <label class="ck"><input type="checkbox" ${PREF.warn?'checked':''} onchange="setPref('warn',this.checked)"> Warn about unused activations when ending the Activate step</label>
   <label class="ck"><input type="checkbox" ${PREF.log?'checked':''} onchange="setPref('log',this.checked)"> Show the game log</label>
-  <label class="ck"><input type="checkbox" ${PREF.chatter?'checked':''} onchange="setPref('chatter',this.checked)"> Bot chatter (speech bubbles)</label>`)}
+  <label class="ck"><input type="checkbox" ${PREF.chatter?'checked':''} onchange="setPref('chatter',this.checked)"> Bot chatter (speech bubbles)</label>
+  <label class="ck"><input type="checkbox" ${PREF.sfx?'checked':''} onchange="setPref('sfx',this.checked)"> Sound effects</label>
+  <label class="ck">Volume <input type="range" min="0" max="100" value="${PREF.vol}" aria-label="Sound effects volume" oninput="setPref('vol',+this.value)" onchange="sfxPlay('buy')"></label>
+  <label class="ck"><input type="checkbox" ${PREF.voice?'checked':''} onchange="setPref('voice',this.checked)"> Voice (read bot lines aloud)</label>`)}
 
 /* ---------- keyboard ---------- */
 function escClose(){
@@ -1535,63 +1571,64 @@ document.addEventListener('keydown',e=>{
 /* setup */
 const BOT_AVATARS={hard:'icons/bot-trump.svg',easy:'icons/bot-biden.svg',medium:'icons/bot-bernie.svg',overthrow:'icons/bot-desantis.svg',rl:'icons/bot-obama.svg'};
 // Bot chatter: BOT_LINES[level][eventKey] = [lines]. Add a level here to give another bot a voice.
-const BOT_LINES={hard:{
-  start:['Tremendous game. The best game. Believe me.','Nobody has ever seen a District like this.','Get ready for a lot of winning.'],
-  election:['We won the election. Biggest win. Maybe ever.','Tremendous. Everybody says so.','Winning so much, you will be tired of winning.'],
-  vp:['Look at those points. Beautiful points.','VP, VP, VP. Very strong.'],
-  strong:['Tremendous play. The best play.','That card? Beautiful. Everybody loves it.','Huge card. Really huge.'],
-  lostCard:['Fake card!','Sad!','That was a total disaster. Rigged!','Very unfair. Very, very unfair.'],
-  buy:['Great deal. Nobody makes deals like me.','Bought it cheap. The best price.','Smart shopping. Very smart.'],
-  losing:['We are losing? Not for long. Sad!','Everybody is cheating. Total disaster.','Do not worry. We will win bigger.'],
-  win:['We won so much. Tremendous. You are tired of it.','Greatest victory in the history of RACE.'],
-  lose:['Rigged game. Total disaster. Sad!','I demand a recount.']},
+const BOT_LINES={
+  hard:{
+    start:['Make America great again!','We\'re going to win so much.','Nobody knows more than me.'],
+    election:['We\'re going to win so much.','Tremendous.','You\'re fired!'],
+    vp:['Tremendous.','We\'re going to win so much.'],
+    strong:['Tremendous.','Nobody knows more than me.'],
+    lostCard:['Sad!','Fake news!','Rigged!'],
+    buy:['Tremendous.','Nobody knows more than me.'],
+    losing:['Sad!','Fake news!','Rigged!'],
+    win:['We\'re going to win so much.','Tremendous.'],
+    lose:['Sad!','Fake news!']},
   easy:{
-    start:["Here's the deal, folks.", 'Look, no joke, this is a big deal.', "Let's go, man."],
-    election:['Come on, man, I won fair and square.', "That's a big deal, folks."],
-    vp:["Not a joke: that's a lot of points.", "VP, folks. Here's the deal."],
-    strong:['Nice one, no joke.', "That's a big deal, folks."],
-    lostCard:['Come on, man!', "That's not who we are."],
-    buy:["Here's the deal: it was a bargain.", 'Cheap, folks. Real cheap.'],
-    losing:['Come on, man. Not like this.', "Look, we're gonna be fine, folks."],
-    win:['I told you, folks. No joke.', "That's a big deal, man."],
-    lose:['Come on, man.', 'Well, folks, that happens.']},
+    start:['Here\'s the deal.','Come on, man!','No joke.'],
+    election:['Here\'s the deal.','No joke.'],
+    vp:['No joke.','Here\'s the deal.'],
+    strong:['No joke.','Here\'s the deal.'],
+    lostCard:['Come on, man!','Malarkey!'],
+    buy:['Here\'s the deal.','No joke.'],
+    losing:['Come on, man!','Malarkey!'],
+    win:['No joke.','Here\'s the deal.'],
+    lose:['Come on, man!','Malarkey!']},
   medium:{
-    start:['Once again, the game is rigged.', 'The top 1% of Districts!', "Let's get to work for working families."],
-    election:['Once again, the people have spoken.', 'A political revolution!'],
-    vp:['Points for working people!', 'Once again, more points.'],
-    strong:['That is what a movement looks like!', 'Not me. Us.'],
-    lostCard:['Once again, the billionaires win!', 'This is a rigged system.'],
-    buy:['Everybody gets a card. Everybody!', 'Cards for all, not just the top 1%.'],
-    losing:['Once again, we are being outspent.', 'We will fight on!'],
-    win:['The movement wins!', 'Not me, us. We did it.'],
-    lose:['Once again, a rigged game.', 'The struggle continues.']},
+    start:['I am once again asking...','Not me. Us.','The billionaire class.'],
+    election:['Not me. Us.','Not me. Us.'],
+    vp:['Not me. Us.','Not me. Us.'],
+    strong:['Not me. Us.','Not me. Us.'],
+    lostCard:['The billionaire class.','I am once again asking...'],
+    buy:['Not me. Us.','Not me. Us.'],
+    losing:['The billionaire class.','I am once again asking...'],
+    win:['Not me. Us.','Not me. Us.'],
+    lose:['The billionaire class.','I am once again asking...']},
   overthrow:{
-    start:['Welcome to the free State of RACE.', 'Where woke cards go to die.'],
-    election:['Another win for the Free State.', 'Mission accomplished.'],
-    vp:['Points are up. Woke is down.', 'Winning, Florida style.'],
-    strong:['Strong play. No lockdowns here.', "Let's go, State of RACE!"],
-    lostCard:['Not on my watch.', 'Sunshine State, not sad state.'],
-    buy:['Open for business.', 'Sold. Freedom prices.'],
-    losing:['We will fight. Never back down.', 'Down, but never woke.'],
-    win:['Florida wins again.', 'Where woke cards go to die.'],
-    lose:['A temporary setback.', 'We will be back.']},
+    start:['Free state of Florida.','Florida is where woke goes to die.'],
+    election:['Free state of Florida.','Florida is where woke goes to die.'],
+    vp:['Free state of Florida.','Florida is where woke goes to die.'],
+    strong:['Free state of Florida.','Florida is where woke goes to die.'],
+    lostCard:['Florida is where woke goes to die.','Free state of Florida.'],
+    buy:['Free state of Florida.','Florida is where woke goes to die.'],
+    losing:['Florida is where woke goes to die.','Free state of Florida.'],
+    win:['Free state of Florida.','Florida is where woke goes to die.'],
+    lose:['Free state of Florida.','Florida is where woke goes to die.']},
   rl:{
-    start:['Let me be clear: this will be a good game.', 'Yes we can.', 'Now, look...'],
-    election:['Yes we did.', 'Let me be clear: that was a good win.'],
-    vp:['Points, folks. Points.', 'That is progress.'],
-    strong:['Now that is a play. Make no mistake.', 'Yes we can!'],
-    lostCard:['Not a good day. Let me be clear.', 'Well, that is a setback.'],
-    buy:['A smart investment. Let me be clear.', 'Hope, change, and a good price.'],
-    losing:["Don't boo, vote.", "Let's keep hope alive."],
-    win:['Yes we did.', 'Let me be clear: good game, everybody.'],
-    lose:['Well, that is how it goes. Good game.', "We'll get them next time."]}};
+    start:['Yes we can.','Let me be clear.','Change we can believe in.'],
+    election:['Yes we can.','Change we can believe in.'],
+    vp:['Yes we can.','Let me be clear.'],
+    strong:['Yes we can.','Let me be clear.'],
+    lostCard:['Let me be clear.'],
+    buy:['Let me be clear.'],
+    losing:['Let me be clear.','Yes we can.'],
+    win:['Yes we can.','Change we can believe in.'],
+    lose:['Let me be clear.','Yes we can.']}};
 const BOT_SAY={gap:8000,show:3000};
 function speak(pi,key,force){
   if(!G||G.sim||!PREF.chatter)return;const p=G.players&&G.players[pi];if(!p||!p.ai)return;
   const L=(BOT_LINES[p.ai.level]||{})[key];if(!L||!L.length)return;
   const now=Date.now();if(!force&&p._sayT&&now-p._sayT<BOT_SAY.gap)return;
   p._sayT=now;const line=L[Math.floor(Math.random()*L.length)];
-  p._say=line;p._sayUntil=now+BOT_SAY.show;log(`${p.name}: "${line}"`);
+  p._say=line;p._sayUntil=now+BOT_SAY.show;sayAloud(p,line);log(`${p.name}: "${line}"`);
   clearTimeout(p._sayTO);p._sayTO=setTimeout(()=>{if(p._say===line){p._say=null;placeBubbles()}},BOT_SAY.show);placeBubbles()}
 function botTalk(name,ev){
   if(!G||G.sim||!PREF.chatter||!ev)return;const by=ev.by,c=ev.card;
