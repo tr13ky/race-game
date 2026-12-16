@@ -120,7 +120,7 @@ const R={
 'Russain Bot FARM':{entrenched:'always',abilities:[act(st('playAI',{who:'choose'}))]},
 'Rust Belt Worker':{abilities:[act(st('purgeHand',{n:1}),st('money',{n:2,who:'me',if:'did'}))]},
 'Satan':{entrenched:'always',abilities:[when('activated','here',[st('draw',{n:1,who:'lastOwner'})],{notSelf:false})]},
-'Seeing Stone':{abilities:[note("You may look at Classified cards and the top of players' decks."),act(corp())]},
+'Seeing Stone':{abilities:[pers('seeHidden','self'),act(corp())]},
 'Self Insert':{abilities:[ALLT,act(st('massZone',{tgt:T('card','any','any',{notSelf:true}),zone:'hand'})),pe(st('pop',{n:-3,who:'me'}))]},
 'Semi-Auto Assault Rifle':{abilities:[act(st('kill',{tgt:T('unit'),if:'controlHere'}),st('atk',{n:3,on:'target',tgt:T('unit','any','any',{faction:'Fascist'}),if:'notControlHere'}))]},
 'Shadow':{abilities:[act(st('manipulate',{n:1}))]},

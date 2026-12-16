@@ -535,7 +535,7 @@ function staysEntrenched(c){
 function topCard(p){if(!p.deck.length&&p.discard.length){p.deck=shuffle(p.discard);p.discard=[];log(`${p.name} shuffles their discard pile into a new deck.`)}return p.deck[p.deck.length-1]}
 function drawCards(p,n){let got=0;for(let i=0;i<n;i++){const c=topCard(p);if(!c)break;p.deck.pop();c.__from='deck';c.__sil=false;p.hand.push(c);zoneMoved(c,'hand');got++}return got}
 // When a card leaves play it remembers its state (c.prev), so later effects can use it (e.g. Master Debater's votes).
-function removeCard(c){c.zgen=(c.zgen||0)+1;c.__from=zoneKey(c);if(c.__from==='play')c.prev={votes:votesOn(c),atk:atkOf(c),atkMod:c.atkMod||0,factions:factionsOf(c),district:districtOf(c),entrenched:typeof staysEntrenched==='function'?!!staysEntrenched(c):false,activated:!!c.activated,owner:c.owner,round:G.round};c.__sil=!!c.silenced;if(G.limbo){const i=G.limbo.indexOf(c);if(i>=0){G.limbo.splice(i,1);return}}for(const d of G.districts){const i=d.cards.indexOf(c);if(i>=0){d.cards.splice(i,1);return}}const p=G.players[c.owner];for(const z of ['hand','classified','discard','deck','purged']){const i=p[z].indexOf(c);if(i>=0){p[z].splice(i,1);return}}}
+function removeCard(c){c.zgen=(c.zgen||0)+1;c.__from=zoneKey(c);c.rev=null;if(c.__from==='play')c.prev={votes:votesOn(c),atk:atkOf(c),atkMod:c.atkMod||0,factions:factionsOf(c),district:districtOf(c),entrenched:typeof staysEntrenched==='function'?!!staysEntrenched(c):false,activated:!!c.activated,owner:c.owner,round:G.round};c.__sil=!!c.silenced;if(G.limbo){const i=G.limbo.indexOf(c);if(i>=0){G.limbo.splice(i,1);return}}for(const d of G.districts){const i=d.cards.indexOf(c);if(i>=0){d.cards.splice(i,1);return}}const p=G.players[c.owner];for(const z of ['hand','classified','discard','deck','purged']){const i=p[z].indexOf(c);if(i>=0){p[z].splice(i,1);return}}}
 function resetCard(c){if(c.trueOwner!=null){c.owner=c.trueOwner;delete c.trueOwner;delete c.ctrlUntil}Object.assign(c,{entGiven:false,chosenType:null,cants:{},extraFac:[],extraFacTurn:[],atkMod:0,votes:0,silenced:false,activated:false,faceUp:false,fresh:false,keep:false,entX:0,acts:0,played:0})}
 function onPlayed(c,d){
   const P=polOf(d);const o=G.players[c.owner];c.played=G.round;
@@ -725,6 +725,7 @@ async function playRound(){
   await flushPending();
   P.forEach(p=>[...p.classified,...p.deck,...p.discard].forEach(c=>c.silenced=false));
   G.noTgtUnits=false;
+  const allCards=[...G.districts.flatMap(d=>d.cards),...P.flatMap(p=>[...p.hand,...p.classified,...p.deck,...p.discard,...p.purged])];allCards.forEach(c=>{if(c.rev&&c.rev.until==='turn')c.rev=null});
   G.districts.forEach(d=>d.cards.forEach(c=>{c.silenced=false;c.extraFacTurn=[];if(c.cants)for(const k in c.cants)if(c.cants[k]==='turn')delete c.cants[k]}));
   G.districts.forEach(d=>d.cards.forEach(c=>{if(c.ctrlUntil==='turn'){log(`${def(c).name} returns to ${G.players[c.trueOwner].name}'s control.`);c.owner=c.trueOwner;delete c.trueOwner;delete c.ctrlUntil}}));
   G.phase='Buy';
@@ -1069,7 +1070,7 @@ function pileCardClick(uid){
 function cardEl(c,size,{click=true,cls=''}={}){
   const owner=G.players[c.owner];const own=owner.color;
   const inHand=owner.hand.includes(c)||owner.classified.includes(c);
-  const hidden=(inHand&&c.owner!==G.viewer)||(inPlay(c)&&!c.faceUp&&c.owner!==G.viewer);
+  const hidden=(inHand&&!canSee(c,G.viewer))||(inPlay(c)&&!c.faceUp&&!canSee(c,G.viewer));
   const T=G.target&&G.target.kind==='card'&&G.target.ok.has(c.uid);
   if(hidden)return `<div class="card ${size} back ${T?'tgt':''}" style="border-color:${own}" ${T?`onclick="tgtCard(${c.uid})"`:''}><span class="own" style="background:${own}"></span></div>`;
   const d=def(c);const b=[];
@@ -1127,13 +1128,14 @@ function pileBox(p,z,bare){
   const face=(z==='classified'||z==='deck')?(cs.length?'back':''):'';
   const bg=top&&z!=='classified'&&z!=='deck'?`background-image:url('${def(top).img}')`:'';
   const T=z==='classified'&&G.target&&G.target.kind==='card'&&cs.some(c=>G.target.ok.has(c.uid));
-  const box=z==='deck'?`<div data-pile="${p.idx}-${z}" class="pile ${face} nopen" title="${esc(p.name)}'s ${PILE_NAME[z]}: ${cs.length} card(s)">${cs.length?`<span class="pc">${cs.length}</span>`:'<span class="muted">empty</span>'}</div>`:`<button data-pile="${p.idx}-${z}" class="pile ${face} ${T?'tgt':''}" style="${bg}" onclick="${T?`tgtClassified(${p.idx})`:`openPile(${p.idx},'${z}')`}" title="Open ${esc(p.name)}'s ${PILE_NAME[z]}">${cs.length?`<span class="pc">${cs.length}</span>`:'<span class="muted">empty</span>'}</button>`;
+  const seeTop=z==='deck'&&top&&canSee(top,G.viewer)&&(top.owner!==G.viewer||(top.rev&&top.rev.all)||seesHidden(G.viewer));
+  const box=z==='deck'?`<div data-pile="${p.idx}-${z}" class="pile ${seeTop?'':face} nopen" ${seeTop?`style="background-image:url('${def(top).img}');cursor:pointer" onclick="showCard('${top.id}')"`:''} title="${esc(p.name)}'s ${PILE_NAME[z]}: ${cs.length} card(s)${seeTop?'. Top card (visible to you): '+esc(def(top).name):''}">${cs.length?`<span class="pc">${cs.length}</span>`:'<span class="muted">empty</span>'}</div>`:`<button data-pile="${p.idx}-${z}" class="pile ${face} ${T?'tgt':''}" style="${bg}" onclick="${T?`tgtClassified(${p.idx})`:`openPile(${p.idx},'${z}')`}" title="Open ${esc(p.name)}'s ${PILE_NAME[z]}">${cs.length?`<span class="pc">${cs.length}</span>`:'<span class="muted">empty</span>'}</button>`;
   return bare?box:`<span class="pw2"><small class="muted">${PILE_NAME[z]}</small>${box}</span>`;
 }
 function openPile(pi,z){
   const p=G.players[pi];
   if(z==='deck'){choose(`${esc(p.name)}'s deck`,[{label:'Close',value:1}],{html:`<p>${p.deck.length} face-down card(s). Cards are drawn from the top; bought cards go on top.</p>`});return}
-  if(z==='classified'&&pi!==G.viewer){choose(`${esc(p.name)}'s Classified zone`,[{label:'Close',value:1}],{html:`<p>${p.classified.length} face-down card(s). Only ${esc(p.name)} can look at them.</p>`});return}
+  if(z==='classified'&&pi!==G.viewer){const vis=p.classified.filter(c=>canSee(c,G.viewer));choose(`${esc(p.name)}'s Classified zone`,[{label:'Close',value:1}],{html:`<p>${p.classified.length} face-down card(s).${vis.length?' You can see:':` Only ${esc(p.name)} can look at them.`}</p>${vis.length?`<div class="pgrid">${vis.map(c=>`<div class="card h" style="background-image:url('${def(c).img}')" onclick="this.classList.toggle('big2')" title="${esc(def(c).name)}"></div>`).join('')}</div>`:''}`});return}
   const cs=[...p[z]].reverse();
   const html=cs.length?`<p class="muted">${z==='discard'?'Most recent first. ':''}${G.ui.mode==='activate'?'Click a card to move it to another zone.':'Click a card to enlarge it.'}</p><div class="pgrid">${cs.map(c=>`<div class="card h" style="background-image:url('${def(c).img}')" onclick="if(G.ui.mode==='activate')pileCardClick(${c.uid});else this.classList.toggle('big2')" title="${esc(def(c).name)}"></div>`).join('')}</div>`:'<p class="muted">Empty.</p>';
   choose(`${esc(p.name)}'s ${PILE_NAME[z]} (${cs.length})`,[{label:'Close',value:1,primary:true}],{html});
@@ -1143,7 +1145,7 @@ function renderOpps(){
   const opps=Array.from({length:n-1},(_,i)=>G.players[(me+1+i)%n]);
   $('#opps').innerHTML=opps.map(p=>`<div data-pid="${p.idx}" class="seat ${G.ui.p===p.idx&&G.ui.mode!=='idle'?'active':''}" style="border-color:${p.color}">
     <div><b style="color:${p.color}">${esc(p.name)}</b>${G.president===p.idx?' <span class="pres">★ President</span>':''}</div>
-    <div class="fan" title="${p.hand.length} cards in hand">${p.hand.map(()=>'<div class="cb"></div>').join('')||'<span class="muted" style="align-self:center">no cards in hand</span>'}</div>
+    <div class="fan" title="${p.hand.length} cards in hand">${p.hand.map(c=>canSee(c,G.viewer)?`<div class="cb" style="background-image:url('${def(c).img}');cursor:pointer" title="${esc(def(c).name)} (revealed)" onclick="showCard('${c.id}')"></div>`:'<div class="cb"></div>').join('')||'<span class="muted" style="align-self:center">no cards in hand</span>'}</div>
     <div class="piles" style="flex-direction:column;align-items:stretch;gap:2px">${resRow(p)}<div style="display:flex;gap:6px">${pileBox(p,'classified')}${pileBox(p,'deck')}${pileBox(p,'discard')}${pileBox(p,'purged')}</div></div></div>`).join('');
 }
 function renderBoard(){
