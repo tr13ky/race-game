@@ -931,7 +931,7 @@ function inspect(c){
   const fp=mine&&inPlay(c)&&c.faceUp&&!c.silenced&&!c.activated&&polOf(dd).fascistPurge&&factionsOf(c).includes('Fascist');
   const html=`<div class="insp"><div class="big" style="background-image:url('${d.img}')"></div><div class="tools">
     ${cardSheet(c)}
-    <div class="muted" style="max-width:300px"><b style="color:${STATUS_COL[d.status]}">${STATUS_LBL[d.status]}.</b> ${fill(esc(d.auto||'No abilities.'))}${d.status!=='auto'?' <i>Apply the by-hand parts with these buttons and the Tools button.</i>':''} ${G.pool==='auto'?'':`<button onclick="$('#modal').hidden=true;$('#modal').innerHTML='';openEditor(${esc(JSON.stringify(d.name))})">Edit rules</button>`}</div>
+    <div class="muted" style="max-width:300px"><b style="color:${STATUS_COL[d.status]}">${STATUS_LBL[d.status]}.</b> ${fill(esc(d.auto||'No abilities.'))}${cardCategories(c.id).length?`<br><span title="What this card's abilities do, by primitive category">Categories: ${cardCategories(c.id).map(k=>esc(CATS[k])).join(', ')}</span>`:''}${d.status!=='auto'?' <i>Apply the by-hand parts with these buttons and the Tools button.</i>':''} ${G.pool==='auto'?'':`<button onclick="$('#modal').hidden=true;$('#modal').innerHTML='';openEditor(${esc(JSON.stringify(d.name))})">Edit rules</button>`}</div>
   </div></div>`;
   const o=[];
   grants.forEach(([s,a],gi)=>o.push({label:`${esc(def(s).name)} grants: ${esc((a.do||[]).map(stepText).join(', then '))}`,value:'grant:'+gi,primary:true}));

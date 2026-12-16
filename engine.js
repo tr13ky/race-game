@@ -748,6 +748,11 @@ function abilityText2(a){
   let h=TRIGGERS[a.on];if(a.on==='zoneAct')h=`Activate (while in your ${(a.zones||['discard']).map(z=>ZKEYS[z].toLowerCase()).join(' or ')}, once per turn)`;if(a.on==='targeted'&&a.by==='opp')h='When this card is targeted by an opponent';if(a.once)h+=' (once per turn)';if(a.pay)h+=` (pay ${a.pay.money?'$'+a.pay.money:a.pay.pop+' popularity'})`;if(a.if)h+=` if ${CONDS[a.if].toLowerCase()}`;
   return `${h}: ${(a.do||[]).map(stepText).join(', then ')||'nothing'}.`;
 }
+// Categories (PRIM/KEYWORDS registry) of everything a card's abilities do: cardCategories('hoa') -> ['resource','zone',...]; cardTags gives the finer ai.tags.
+function stepsOf(list,out=[]){for(const s of list||[]){out.push(s);stepsOf(s.do,out);(s.options||[]).forEach(o=>stepsOf(o.do,out));['A','B','C'].forEach(k=>stepsOf(s[k],out))}return out}
+function cardSteps(id){const r=CARDS[id]&&CARDS[id].rule;return r?stepsOf([...(r.abilities||[]).flatMap(a=>a.do||[]),...(r.entCost||[])]).flatMap(s=>resolveStep(s)):[]}
+function cardCategories(id){const have=new Set(cardSteps(id).map(s=>PRIM[s.a]&&PRIM[s.a].cat).filter(Boolean));return Object.keys(CATS).filter(c=>have.has(c))}
+function cardTags(id){return [...new Set(cardSteps(id).flatMap(s=>(PRIM[s.a]&&PRIM[s.a].ai&&PRIM[s.a].ai.tags)||[]))]}
 function describeRule(r){
   const out=[];
   if(r.votes)out.push(`Has ${r.votes} vote${r.votes>1?'s':''}${r.votesIf?' if '+CONDS[r.votesIf].toLowerCase():''}.`);
@@ -870,6 +875,7 @@ function edRender(){
     <label>Attack <input type="text" size="3" value="${d.atk==null?'':d.atk}" placeholder="not a unit" onchange="edStat(${sid},'atk',this.value)"></label>
     <label>Cost $<input type="number" min="0" max="20" value="${d.cost==null?'':d.cost}" onchange="edStat(${sid},'cost',this.value)"></label>
     <span class="zsel">Factions: ${FACTIONS.filter(Boolean).map(f=>`<label class="ck2"><input type="checkbox" ${d.factions.includes(f)?'checked':''} onchange="edFac(${sid},'${f}',this.checked)"> ${f}</label>`).join('')}</span></div>
+   <div class="muted small">Categories: ${cardCategories(slug(d.name)).map(k=>esc(CATS[k])).join(', ')||'none'}${cardTags(slug(d.name)).length?' ('+cardTags(slug(d.name)).join(', ')+')':''}</div>
    <div class="muted small">Printed: popularity ${pr.pop}, Attack ${pr.atk==null?'none':pr.atk}, cost ${pr.cost==null?'none':'$'+pr.cost}, ${pr.factions.join(' ')}. Attack blank = not a unit.</div>
    <div class="srow wrap"><label>Has votes ${numIn(rid,'votes',r.votes||0)}</label><label>only ${condSel(rid,'votesIf',r.votesIf||'')}</label>
     <label>Attack ${sel(rid,'atkPlus',ATKPLUS,r.atkPlus||'')}</label>
