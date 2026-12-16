@@ -336,6 +336,16 @@
   #edIO{position:fixed;left:50%;top:50%;transform:translate(-50%,-50%);z-index:41;background:var(--panel);border:1px solid var(--line);border-radius:14px;padding:16px;width:min(720px,94vw);box-shadow:0 10px 50px #000}
   #edIO[hidden]{display:none}
   .zsel{display:inline-flex;gap:6px;flex-wrap:wrap;align-items:center;font-size:12px;color:var(--muted);border:1px dashed #574e66;border-radius:6px;padding:2px 6px}
+  #voiceToast{position:fixed;left:50%;transform:translateX(-50%);top:54px;z-index:22;background:#1b1523ee;border:1px solid var(--gold);border-radius:10px;padding:7px 14px;max-width:min(680px,92vw);font-size:13px;box-shadow:0 6px 24px #000a;pointer-events:none;text-align:center}
+  #voiceToast[hidden]{display:none}
+  .vrow{border:1px solid var(--line);border-radius:8px;padding:8px 10px;margin:6px 0;background:#1a1521}
+  .vitem{display:flex;gap:8px;align-items:flex-start;justify-content:space-between;padding:4px 0;border-top:1px solid #2b2335}
+  .vitem:first-of-type{border-top:0}
+  .htabs{display:flex;gap:6px;border-bottom:1px solid var(--line);padding-bottom:8px;margin-bottom:10px}
+  .htab{background:#1a1520;border:1px solid var(--line);color:var(--muted);padding:6px 14px;border-radius:8px;cursor:pointer;font-weight:700}
+  .htab.on{background:var(--gold);color:#1a1500;border-color:#f0cf5a}
+  .hsec{background:#1a1520;border:1px solid var(--line);border-radius:10px;padding:10px 12px;margin:8px 0}
+  .hsec h4{margin:0 0 4px;color:var(--gold)}
 </style>
 </head>
 <body>
@@ -351,7 +361,7 @@
   <div class="row"><label for="pool">Cards</label><select id="pool"><option value="all">All cards (some are applied by hand)</option><option value="auto" selected>Automatic cards only (every effect runs itself)</option></select></div>
   <p class="muted" style="margin:0">AI players work best with "Automatic cards only". In "All cards", an AI skips the parts of a card that are done by hand.</p>
   <div class="row"><label class="ck"><input type="checkbox" id="handoff" checked> Show "pass the device" screens between players</label></div>
-  <div class="row"><button class="primary" id="start">Start game</button><button onclick="openEditor()">Card editor</button></div>
+  <div class="row"><button class="primary" id="start">Start game</button><button onclick="openGuide('tutorial')">Tutorial</button><button onclick="openGuide('rules')">Rules</button><button onclick="openEditor()">Card editor</button><button onclick="openVoices()">Voice lines</button></div>
 </div>
 
 <div id="game" hidden>
@@ -368,6 +378,7 @@
 <div id="ovl" hidden></div>
 <div id="tbanner" hidden></div>
 <div id="hint" hidden></div>
+<div id="voiceToast" hidden></div>
 <div id="modal" hidden></div>
 <div id="pview" hidden></div>
 <div id="editor" hidden role="dialog" aria-label="Card editor">
@@ -889,7 +900,7 @@ async function playRound(){
   }
   G.viewer=null;
   G.phase='Reveal';
-  G.districts.forEach((d,di)=>d.cards.forEach(c=>{if(!c.faceUp){c.faceUp=true;addPop(P[c.owner],def(c).pop);onPlayed(c,di)}}));
+  G.districts.forEach((d,di)=>d.cards.forEach(c=>{if(!c.faceUp){c.faceUp=true;addPop(P[c.owner],def(c).pop);onPlayed(c,di);if(typeof playCardVoice==='function'&&!G.sim)playCardVoice(def(c).name)}}));
   P.forEach(p=>log(`${p.name}'s popularity: ${p.pop} (${fmtNet(p.net)} this turn).`));
   render();await flushPending();
   G.phase='Activate';
@@ -1122,7 +1133,7 @@ function inspect(c){
 }
 async function playClassified(p,c){
   const d=await chooseDistrict(`${esc(p.name)}: commit Classified ${esc(def(c).name)} to which district?`,i=>canPlayHere(p,i));if(d==null)return;
-  p.classified.splice(p.classified.indexOf(c),1);c.faceUp=true;c.fresh=false;c.played=G.round;G.districts[d].cards.push(c);
+  p.classified.splice(p.classified.indexOf(c),1);c.faceUp=true;c.fresh=false;c.played=G.round;G.districts[d].cards.push(c);if(typeof playCardVoice==='function'&&!G.sim)playCardVoice(def(c).name);
   if(popCostWaived(d)&&def(c).pop<0)log(`No popularity cost: Classified cards are free in ${G.districts[d].name}.`);else addPop(p,def(c).pop);onPlayed(c,d);
   log(`${p.name} reveals Classified ${def(c).name} into ${G.districts[d].name}.`);fireEvent('classifiedPlayed',{card:c,by:p.idx});
   await flushPending();
@@ -1323,7 +1334,7 @@ function render(){if(!G||G.sim)return;setTimeout(handHoverSync,0);setTimeout(pla
 function renderTop(){
   const pr=G.players[G.president];
   $('#top').innerHTML=`<span>Turn <b>${G.round}</b> · <span class="ph">${G.phase}</span> · President: <b style="color:${pr.color}">${esc(pr.name)}</b></span><span class="sp"></span>
-   <span class="menuw"><button onclick="toggleMenu(event)" aria-haspopup="true" aria-expanded="false" id="menuBtn">Menu ▾</button><div id="gmenu" hidden role="menu"><button role="menuitem" onclick="menuGo('main')">Back to main menu</button><button role="menuitem" onclick="menuGo('concede')">Concede…</button>${G.pool==='auto'?'':`<button role="menuitem" onclick="menuGo('editor')">Card editor</button>`}<button role="menuitem" onclick="menuGo('notes')">Rule guesses</button><button role="menuitem" onclick="menuGo('settings')">Settings</button><button role="menuitem" onclick="menuGo('help')">Help (?)</button></div></span>${PREF.log?`<button onclick="toggleDrawer('logDrawer')" title="Game log (L)">Log</button>`:''}${G.campaign&&G.campaign.noShop?'':`<button class="primary" onclick="toggleDrawer('shopDrawer')" title="Shop (S)">Shop (${G.shop.length})</button>`}`;/* CAMPAIGN HOOK: hide Shop button */
+   <span class="menuw"><button onclick="toggleMenu(event)" aria-haspopup="true" aria-expanded="false" id="menuBtn">Menu ▾</button><div id="gmenu" hidden role="menu"><button role="menuitem" onclick="menuGo('main')">Back to main menu</button><button role="menuitem" onclick="menuGo('concede')">Concede…</button>${G.pool==='auto'?'':`<button role="menuitem" onclick="menuGo('editor')">Card editor</button>`}<button role="menuitem" onclick="menuGo('tutorial')">Tutorial</button><button role="menuitem" onclick="menuGo('rules')">Rules</button><button role="menuitem" onclick="menuGo('voices')">Voice lines</button><button role="menuitem" onclick="menuGo('notes')">Rule guesses</button><button role="menuitem" onclick="menuGo('settings')">Settings</button><button role="menuitem" onclick="menuGo('help')">Shortcuts (?)</button></div></span>${PREF.log?`<button onclick="toggleDrawer('logDrawer')" title="Game log (L)">Log</button>`:''}<button class="primary" onclick="toggleDrawer('shopDrawer')" title="Shop (S)">Shop (${G.shop.length})</button>`;
 }
 function skipDiscardMod(p){return allInPlay().some(c=>c.owner===p.idx&&selfHook(c,'skipDiscard'))}
 async function chooseKeep(p){
@@ -1472,10 +1483,12 @@ document.addEventListener('click',()=>{const m=$('#gmenu');if(m&&!m.hidden){m.hi
 async function menuGo(k){
   $('#gmenu').hidden=true;
   if(k==='editor'){if(G&&G.pool==='auto')return;return openEditor()}
+  if(k==='tutorial')return openGuide('tutorial');
+  if(k==='rules')return openGuide('rules');
+  if(k==='voices')return openVoices();
   if(k==='settings')return openSettings();
   if(k==='help')return openHelp();
   if(k==='notes')return showNotes();
-  if(G&&G.campaign&&(k==='main'||k==='concede'))return campaignMenuLeave(); // CAMPAIGN HOOK
   if(k==='main'){if(!G.over&&!(await confirmBox('Leave this game and go back to the main menu? The game will be lost.')))return;return toMain()}
   if(k==='concede'){
     const p=await choose('Who concedes?',G.players.map(p=>({label:esc(p.name),value:p})).concat([{label:'Cancel',value:null}]),{ai:{kind:'human'},html:'<p class="muted">The player who concedes loses. The leader among the others (most VP, then popularity) wins.</p>'});
@@ -1488,7 +1501,47 @@ async function menuGo(k){
 function confirmBox(t){const m=$('#modal');const wasOpen=!m.hidden;const prev=m.innerHTML,pc=m.className;return choose(t,[{label:'Yes',value:true,primary:true},{label:'No',value:false}]).then(v=>{if(wasOpen&&!v){m.innerHTML=prev;m.className=pc;m.hidden=false}return v})}
 function toMain(){hideHint();if(G)G.over=true;G=null;$('#modal').hidden=true;$('#modal').innerHTML='';$('#tbanner').hidden=true;['shopDrawer','logDrawer'].forEach(id=>$('#'+id).classList.remove('open'));$('#game').hidden=true;$('#setup').hidden=false}
 function toggleDrawer(id,open){if(G&&G.sim)return;if(id==='shopDrawer'&&G&&G.campaign&&G.campaign.noShop)return; /* CAMPAIGN HOOK */ if(id==='logDrawer'&&!PREF.log)return;const d=$('#'+id);d.classList.toggle('open',open);if(id==='logDrawer'&&d.classList.contains('open')){renderLog();const b=$('#logBody');b.scrollTop=b.scrollHeight}}
-function showNotes(){choose('Rule guesses in this prototype',[{label:'Close',value:1}],{html:`<ul id="notes">${RULE_GUESSES.map(r=>`<li>${esc(r)}</li>`).join('')}</ul>`})}
+function showNotes(){openGuide('rules')}
+function openGuide(tab){
+  tab=tab==='rules'?'rules':'tutorial';
+  const m=$('#modal');m.className='center';m.hidden=false;
+  const tutHtml=`
+    <div class="hsec"><h4>1. Objective</h4><p>Race to <b>${typeof vpWin==='function'?vpWin():VP_DEFAULT} Victory Points (VP)</b> by winning Presidential and Local Elections across 3 Districts.</p></div>
+    <div class="hsec"><h4>2. Lay &amp; Classify</h4><p>In your <b>Lay</b> step, click or drag a card in hand to place it face-down into a District, or place up to <b>1 card</b> face-down in your <b>Classified</b> zone.</p></div>
+    <div class="hsec"><h4>3. Reveal &amp; Popularity</h4><p>All District cards flip face-up in <b>Reveal</b>. Each card shifts your Popularity (<b>-10 to +10</b>). Reaching <b>+3</b> above your turn start places <b>+1 Vote</b>; hitting <b>-3</b> below places <b>+1 Attack</b>.</p></div>
+    <div class="hsec"><h4>4. Activate &amp; Corporations</h4><p>Starting with the President, activate your cards in play, trigger Corporations (each yields <b>$</b>, <b>Attack</b>, <b>Popularity</b>, or <b>Votes</b> based on that District's Policy), or reveal Classified cards.</p></div>
+    <div class="hsec"><h4>5. Elections &amp; Overthrow</h4><p>Highest Attack controls each District (unless a Policy uses Popularity). Secretly commit Votes for President (<b>+2 VP</b> + Policy), spend held Votes on Local Elections in controlled Districts (<b>2 Votes = +1 VP</b>), or <b>Overthrow</b> automatically by controlling <b>2+ more Districts</b> than anyone else.</p></div>
+    <div class="hsec"><h4>6. Clean Up &amp; Buy</h4><p>Non-Entrenched cards discard; remaining cards in hand discard for <b>$1 each</b>. Then spend money in the <b>Shop</b>—bought cards go on top of your deck.</p></div>`;
+  const rulesHtml=`
+    <div class="hsec"><h4>Turn Phases</h4><ol style="margin:4px 0;padding-left:20px">
+      <li><b>Upkeep:</b> Draw 5 cards; mark turn-start Popularity.</li>
+      <li><b>Lay:</b> Play cards face-down in Districts and up to 1 Classified card.</li>
+      <li><b>Reveal:</b> Flip District cards face-up, adjust Popularity, run played triggers.</li>
+      <li><b>Activate:</b> Starting with the President, activate cards, Corporations, and Classified cards.</li>
+      <li><b>Phase End:</b> Resolve Phase End card abilities and District Policy control bonuses.</li>
+      <li><b>Election:</b> Tally District control, pick up Votes, resolve President/Overthrow (+2 VP) and Local Elections (2 Votes = +1 VP). At <b>-10 Popularity</b>, you cannot pick up Votes.</li>
+      <li><b>Clean Up:</b> Discard non-Entrenched cards in play; discard hand for $1 each.</li>
+      <li><b>Buy:</b> Starting left of the President, buy Shop cards onto top of deck.</li>
+    </ol></div>
+    <div class="hsec"><h4>Corporations &amp; Ties</h4><p>Max <b>3 Corporations</b> per District. Corporations activate once per turn for resources matching the District's Policy faction. Election and game-end VP ties are broken by highest <b>Popularity</b>.</p></div>
+    <div class="hsec"><h4>Prototype Rule Details</h4><ul id="notes" style="margin:4px 0;padding-left:18px">${RULE_GUESSES.map(r=>`<li>${esc(r)}</li>`).join('')}</ul></div>`;
+  const renderModal=()=>{
+    m.innerHTML=`<div class="box" style="width:min(820px,95vw)">
+      <div style="display:flex;gap:8px;align-items:center;margin-bottom:8px">
+        <h3 style="margin:0;flex:1">How to Play RACE</h3>
+        <button class="primary" id="hClose">Close</button>
+      </div>
+      <div class="htabs">
+        <button class="htab ${tab==='tutorial'?'on':''}" data-htab="tutorial">Tutorial</button>
+        <button class="htab ${tab==='rules'?'on':''}" data-htab="rules">Rules</button>
+      </div>
+      <div>${tab==='tutorial'?tutHtml:rulesHtml}</div>
+    </div>`;
+    $('#hClose').onclick=()=>{m.hidden=true;m.innerHTML=''};
+    m.querySelectorAll('[data-htab]').forEach(b=>b.onclick=()=>{tab=b.dataset.htab;renderModal()});
+  };
+  renderModal();
+}
 
 /* arrows from resolving cards to their targets */
 function drawArrows(){
@@ -1860,6 +1913,7 @@ $('#start').onclick=()=>{const n=+$('#np').value;const kinds=Array.from({length:
 <script src="net.js"></script>
 <script src="data/rl-weights.js"></script>
 <script src="rl.js"></script>
-<script src="campaign.js"></script><!-- CAMPAIGN HOOK: campaign mode (adds a Campaign button to the setup screen) -->
+<script src="data/voice-lines.js"></script>
+<script src="voice-lines-ui.js"></script>
 </body>
 </html>
