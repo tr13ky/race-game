@@ -90,7 +90,7 @@ const R={
 'Macro Plastics':{abilities:[act(corp(1,'each'))]},
 'Mail in Voting':{votes:10,abilities:[]},
 'Masons':{abilities:[act(st('forEachDistrict',{do:[byD([st('manipulate',{n:5,if:'units3Here'})],[st('corp',{n:1,where:'here',if:'units3Here'})],[st('classifyTop',{n:2,if:'units3Here'})])]}))]},
-'Master Debater':{abilities:[{on:'killed',do:[st('playSelf',{}),st('votes',{n:1,on:'self'}),man('Also put back the votes it had before it was killed.')]},{on:'purge',do:[st('playSelf',{}),st('votes',{n:1,on:'self'}),man('Also put back the votes it had before it was purged.')]}]},
+'Master Debater':{abilities:[{on:'killed',do:[st('playSelf',{}),st('votes',{n:'prevVotes',on:'self'}),st('votes',{n:1,on:'self'})]},{on:'purge',do:[st('playSelf',{}),st('votes',{n:'prevVotes',on:'self'}),st('votes',{n:1,on:'self'})]}]},
 'Migrant Worker':{abilities:[act(st('draw',{n:1,who:'me'})),note('You may play this unit from your discard into a District with a corporation.')]},
 'MK Ultra':{abilities:[actIf('president',st('control',{tgt:T('unit','any','opp'),until:'turn'}))]},
 'Molotov Cocktail':{abilities:[act(pick(['Kill the unit with the most Attack here',st('killStrongest',{})],['Target Progressive gains +2 Attack',st('atk',{n:2,on:'target',tgt:T('unit','any','any',{faction:'Progressive'})})]))]},

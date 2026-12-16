@@ -527,7 +527,8 @@ function staysEntrenched(c){
 
 function topCard(p){if(!p.deck.length&&p.discard.length){p.deck=shuffle(p.discard);p.discard=[];log(`${p.name} shuffles their discard pile into a new deck.`)}return p.deck[p.deck.length-1]}
 function drawCards(p,n){let got=0;for(let i=0;i<n;i++){const c=topCard(p);if(!c)break;p.deck.pop();c.__from='deck';c.__sil=false;p.hand.push(c);zoneMoved(c,'hand');got++}return got}
-function removeCard(c){c.zgen=(c.zgen||0)+1;c.__from=zoneKey(c);c.__sil=!!c.silenced;if(G.limbo){const i=G.limbo.indexOf(c);if(i>=0){G.limbo.splice(i,1);return}}for(const d of G.districts){const i=d.cards.indexOf(c);if(i>=0){d.cards.splice(i,1);return}}const p=G.players[c.owner];for(const z of ['hand','classified','discard','deck','purged']){const i=p[z].indexOf(c);if(i>=0){p[z].splice(i,1);return}}}
+// When a card leaves play it remembers its state (c.prev), so later effects can use it (e.g. Master Debater's votes).
+function removeCard(c){c.zgen=(c.zgen||0)+1;c.__from=zoneKey(c);if(c.__from==='play')c.prev={votes:votesOn(c),atk:atkOf(c),atkMod:c.atkMod||0,factions:factionsOf(c),district:districtOf(c),entrenched:typeof staysEntrenched==='function'?!!staysEntrenched(c):false,activated:!!c.activated,owner:c.owner,round:G.round};c.__sil=!!c.silenced;if(G.limbo){const i=G.limbo.indexOf(c);if(i>=0){G.limbo.splice(i,1);return}}for(const d of G.districts){const i=d.cards.indexOf(c);if(i>=0){d.cards.splice(i,1);return}}const p=G.players[c.owner];for(const z of ['hand','classified','discard','deck','purged']){const i=p[z].indexOf(c);if(i>=0){p[z].splice(i,1);return}}}
 function resetCard(c){if(c.trueOwner!=null){c.owner=c.trueOwner;delete c.trueOwner;delete c.ctrlUntil}Object.assign(c,{chosenType:null,cants:{},extraFac:[],extraFacTurn:[],atkMod:0,votes:0,silenced:false,activated:false,faceUp:false,fresh:false,keep:false,entX:0,acts:0,played:0})}
 function onPlayed(c,d){
   const P=polOf(d);const o=G.players[c.owner];c.played=G.round;
@@ -877,7 +878,7 @@ function cardSheet(c){
   const rows=[
     ['Name',esc(d.name)],['Faction',factionsOf(c).join(', ')],['Unit',isUnit(c)?'Yes':'No'],
     ['Popularity',(d.pop>0?'+':'')+d.pop],['Attack',atk],['Votes',ip?votesOn(c):(d.votes||0)],
-    ['Controller',`<b style="color:${o.color}">${esc(o.name)}</b>${c.trueOwner!=null?` (owner: ${esc(G.players[c.trueOwner].name)}, ${c.ctrlUntil==='turn'?'until end of turn':'until it leaves play'})`:''}`],['Zone',zoneName(c)],
+    ['Controller',`<b style="color:${o.color}">${esc(o.name)}</b>${c.trueOwner!=null?` (owner: ${esc(G.players[c.trueOwner].name)}, ${c.ctrlUntil==='turn'?'until end of turn':'until it leaves play'})`:''}`],['Zone',zoneName(c)],...(c.prev?[['Last left play',`turn ${c.prev.round}, with ${c.prev.votes} vote(s) and ${c.prev.atk} Attack${c.prev.district>=0?' in '+esc(G.districts[c.prev.district].name):''}`]]:[]),
     ['Activated',c.activated?'Yes':'No'],['Entrenched X',c.entX>0?`${c.entX} more clean up${c.entX>1?'s':''}`:'No'],['Entrenched',staysEntrenched(c)?'Yes':'No'],
   ];
   if(c.silenced)rows.push(['Silenced','Yes, until end of turn']);
