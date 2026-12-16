@@ -601,8 +601,10 @@ function drawShopCost(cost){const f=()=>{for(let i=G.shopDeck.length-1;i>=0;i--)
 // The shop always has a $1, a $2 and a $3+ card (when any are left); the other slots are random.
 function refillShop(){G.shopDiscard.push(...G.shop);G.shop=[];const n=2*G.players.length;for(const k of [1,2,3]){const c=drawShopCost(k);if(c!=null)G.shop.push(c)}while(G.shop.length<n){const c=drawShop();if(!c)break;G.shop.push(c)}fillSlots()}
 function fillSlots(){if(!G.districts)return;G.districts.forEach(d=>{const h=d.policy&&d.policy.holdShop||0;d.slot=d.slot||[];while(d.slot.length>h)G.shopDiscard.push(d.slot.pop());while(d.slot.length<h){const c=drawShop();if(!c)break;d.slot.push(c)}})}
+// Who may buy from a District's held shop cards: its controller at this turn's election (clean up empties Districts before Buy).
+function slotCtl(d){return G.ctlTurn&&G.ctlTurn[d]!==undefined?G.ctlTurn[d]:controller(d)}
 function slotClick(d,i){const D=G.districts[d];const id=D.slot[i];
-  if(G.ui.mode==='buy'&&D.policy.holdShop===2&&!D.policy.freeShop&&controller(d)===G.ui.p&&C(id).cost<=curP().money)endStep({d,i});else showCard(id)}
+  if(G.ui.mode==='buy'&&D.policy.holdShop===2&&!D.policy.freeShop&&slotCtl(d)===G.ui.p&&C(id).cost<=curP().money)endStep({d,i});else showCard(id)}
 async function buyCard(p,i){const id=G.shop[i];const c=mk(id,p.idx);if(!(await payBuyCost(p,c)))return false;G.shop.splice(G.shop.indexOf(id),1);p.money-=C(id).cost;p.deck.push(c);c.__from='shop';zoneMoved(c,'top');log(`${p.name} buys ${C(id).name} for $${C(id).cost} (on top of deck).`);await afterBuy(p,c);fireEvent('bought',c,p.idx);return true}
 const bigImg=id=>`<div class="insp"><div class="big" style="background-image:url('${C(id).img}')"></div></div>`;
 
@@ -776,7 +778,7 @@ async function election(){
       log(`${p.name} swaps ${def(t).name} for ${def(n).name} in ${d.name}.`);render();await flushPending();await activateNow(n,p);await flushPending();
     }
   }
-  const ctl=G.districts.map((_,i)=>controller(i));
+  const ctl=G.ctlTurn=G.districts.map((_,i)=>controller(i));
   const count=P.map(p=>ctl.filter(x=>x===p.idx).length);
   let over=null;
   for(const p of P){if(wouldOverthrow(p))over=p}
@@ -846,7 +848,7 @@ async function buyPhase(){
   toggleDrawer('shopDrawer',true);
   while(passes<seq.length){
     const p=seq[i%seq.length];i++;
-    const slotOk=G.districts.some((d,di)=>d.policy.holdShop===2&&controller(di)===p.idx&&(d.slot||[]).some(id=>C(id).cost<=p.money));
+    const slotOk=G.districts.some((d,di)=>d.policy.holdShop===2&&slotCtl(di)===p.idx&&(d.slot||[]).some(id=>C(id).cost<=p.money));
     if(!G.shop.some(id=>C(id).cost<=p.money)&&!slotOk){passes++;continue}
     G.viewer=p.idx;G.seat=p.idx;
     const pick=await step('buy',p);
@@ -953,7 +955,7 @@ async function applyTool(c,v){
     case 'v+':c.votes++;log(`${cardLabel(c)}: +1 vote.`);break;
     case 'v-':if(c.votes>0){c.votes--;log(`${cardLabel(c)}: -1 vote.`)}break;
     case 'keep':c.keep=!c.keep;break;
-    case 'mv':{const d=await chooseDistrict('Move to which district?',i=>i!==districtOf(c));removeCard(c);G.districts[d].cards.push(c);log(`${def(c).name} moves to ${G.districts[d].name}.`);break}
+    case 'mv':{const d=await chooseDistrict('Move to which district?',i=>i!==districtOf(c));removeCard(c);G.districts[d].cards.push(c);log(`${def(c).name} moves to ${G.districts[d].name}.`);movedInPlay(c);await flushPending();break}
     case 'dis':log(`${cardLabel(c)} is discarded.`);discardCard(c);if(def(c).onDiscard)await def(c).onDiscard(c);break;
     case 'pur':purge(c);break;
     case 'hand':log(`${cardLabel(c)} returns to hand.`);removeCard(c);resetCard(c);G.players[c.owner].hand.push(c);zoneMoved(c,'hand');break;
@@ -1042,7 +1044,7 @@ async function moveTo(c,z){
     const d=await chooseDistrict(`Put ${esc(nm)} into play in which district?`);
     const was=inPlay(c);removeCard(c);if(!was)resetCard(c);c.faceUp=true;G.districts[d].cards.push(c);
     log(`${o.name}'s ${nm} moves from ${from} into play in ${G.districts[d].name}${was?'':' (it is played)'}.`);
-    if(!was){addPop(o,def(c).pop);onPlayed(c,d);await flushPending();await activateNow(c,o)}
+    if(!was){addPop(o,def(c).pop);onPlayed(c,d);await flushPending();await activateNow(c,o)}else{movedInPlay(c);await flushPending()}
     return;
   }
   if(z==='purge'){log(`${o.name}'s ${nm} moves from ${from} to the purge pile.`);purge(c);return}

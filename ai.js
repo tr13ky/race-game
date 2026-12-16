@@ -298,6 +298,8 @@ async function aiActivate(p){
 function aiBuy(p){
   const w={...p.ai.w,...sMods(p)};let best=null,bs=-1e9;
   G.shop.forEach((id,i)=>{if(C(id).cost>p.money||(p._nbR===G.round&&(p._noBuy||[]).includes(id)))return;const s=cardValue(id,p)-w.cost*C(id).cost+(Math.random()-0.5)*p.ai.eps*4;if(s>bs){bs=s;best=i}});
+  // held shop cards in a "Holds 2 shop cards" District this player controls
+  G.districts.forEach((D,d)=>{if(D.policy.holdShop!==2||D.policy.freeShop||slotCtl(d)!==p.idx)return;(D.slot||[]).forEach((id,i)=>{if(C(id).cost>p.money)return;const s=cardValue(id,p)-w.cost*C(id).cost+(Math.random()-0.5)*p.ai.eps*4;if(s>bs){bs=s;best={d,i}}})});
   return best!=null&&bs>=w.buyMin?best:null;
 }
 
