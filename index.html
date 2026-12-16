@@ -603,7 +603,7 @@ async function buyCard(p,i){const id=G.shop[i];const c=mk(id,p.idx);if(!(await p
 const bigImg=id=>`<div class="insp"><div class="big" style="background-image:url('${C(id).img}')"></div></div>`;
 
 /* ---------- modal helpers ---------- */
-function choose(title,options,{html='',opaque=false,pos=''}={}){
+function choose(title,options,{html='',opaque=false,pos='',ai=null}={}){// ai: descriptor for the AI players ({kind, harm, ...}); ignored for humans
   // Never replace a prompt that is still open: its promise would never resolve and the game would freeze
   // (e.g. clicking a card to look at it while "Activate / Not now" is up). Wait until the open one is closed.
   return new Promise(res=>{const open=()=>{const m=$('#modal');if(m&&!m.hidden){setTimeout(open,60);return}show(res)};open()});
@@ -618,7 +618,7 @@ function choose(title,options,{html='',opaque=false,pos=''}={}){
     }
 }
 const yesno=t=>choose(t,[{label:'Yes',value:true,primary:true},{label:'No',value:false}]);
-function chooseDistrict(t,f=()=>true){
+function chooseDistrict(t,f=()=>true,ai=null){// ai: {kind:'district',harm} for AI players
   const ok=new Set(G.districts.map((_,i)=>i).filter(f));
   return new Promise(res=>{G.target={kind:'district',title:t,ok,cancel:false,res};hideZoom();render()});
 }
@@ -630,8 +630,8 @@ function tgtClassified(pi){
   const ov=t;G.target=null;
   choose(`Which of ${esc(G.players[pi].name)}'s Classified cards?`,cs.map((c,i)=>({label:`Classified card ${i+1}`,value:c}))).then(c=>{G.target=ov;pickTarget(c)});
 }
-async function choosePlayer(t,f=()=>true){const ps=G.players.filter(f);if(!ps.length)return null;return choose(t,ps.map(p=>({label:esc(p.name),value:p})))}
-async function chooseCard(t,f,{classified=false,optional=false}={}){
+async function choosePlayer(t,f=()=>true,ai=null){const ps=G.players.filter(f);if(!ps.length)return null;return choose(t,ps.map(p=>({label:esc(p.name),value:p})),{ai:ai||{kind:'player',harm:0}})}
+async function chooseCard(t,f,{classified=false,optional=false,ai=null}={}){// ai: {kind:'target',harm,verb} for AI players
   let cs=G.districts.flatMap(d=>d.cards);if(classified)G.players.forEach(p=>cs.push(...p.classified));
   {const hid=noChoose();cs=cs.filter(c=>!hid(c))}cs=cs.filter(f);if(!cs.length){log('No valid target.');return null}
   return new Promise(res=>{G.target={kind:'card',title:t,ok:new Set(cs.map(c=>c.uid)),cancel:true,optional,res};hideZoom();render()});
@@ -640,14 +640,14 @@ async function manipulate(p,n){
   let discarded=0,kept=0;topCard(p);
   for(let i=0;i<n;i++){
     const c=p.deck[p.deck.length-1-kept];if(!c)break;
-    const yes=await choose(`Manipulate: card ${i+1} from the top is <b>${esc(def(c).name)}</b>. Discard it?`,[{label:'Discard',value:true},{label:'Keep on top',value:false,primary:true}],{html:bigImg(c.id)});
+    const yes=await choose(`Manipulate: card ${i+1} from the top is <b>${esc(def(c).name)}</b>. Discard it?`,[{label:'Discard',value:true},{label:'Keep on top',value:false,primary:true}],{html:bigImg(c.id),ai:{kind:'manipulate',card:c.id}});
     if(yes){discardCard(c);discarded++;if(def(c).onDiscard)await def(c).onDiscard(c)}else kept++;
   }
   log(`${p.name} manipulates ${n}${discarded?` and discards ${discarded}`:''}.`);
   return discarded;
 }
 async function kill(p,filter=()=>true){
-  const t=await chooseCard('Kill: choose a unit in play to put in its owner\'s discard pile.',c=>isUnit(c)&&c.faceUp&&filter(c));
+  const t=await chooseCard('Kill: choose a unit in play to put in its owner\'s discard pile.',c=>isUnit(c)&&c.faceUp&&filter(c),{ai:{kind:'target',harm:1,verb:'discard'}});
   if(!t)return null;
   log(`${p.name} kills ${cardLabel(t)}.`);await toDiscardByEffect(t,true);
   return t;
@@ -655,7 +655,7 @@ async function kill(p,filter=()=>true){
 async function handoff(p,msg){
   if(homeSeat()!=null){render();return}
   G.viewer=null;G.seat=p.idx;render();
-  if(G.opts.handoff)await choose(`Pass to ${esc(p.name)}`,[{label:`I'm ${esc(p.name)}: show my cards`,value:1,primary:true}],{html:`<p>${msg}</p>`,opaque:true});
+  if(G.opts.handoff)await choose(`Pass to ${esc(p.name)}`,[{label:`I'm ${esc(p.name)}: show my cards`,value:1,primary:true}],{html:`<p>${msg}</p>`,opaque:true,ai:{kind:'human'}});
   G.viewer=p.idx;render();
 }
 function step(mode,p,extra={}){return new Promise(res=>{G.ui={mode,p:p.idx,done:res,...extra};render()})}
@@ -786,7 +786,7 @@ async function election(){
       const opts=locs.map(i=>({label:`Local election in ${G.districts[i].name} (2 votes: +1 VP, draw a policy)`,value:{loc:i},primary:true}))
         .concat(mine.map(c=>({label:`Put 1 vote on ${esc(def(c).name)} in ${G.districts[districtOf(c)].name} (Entrenched)`,value:c})))
         .concat([{label:'Drop the rest',value:null}]);
-      G.actor=p.idx;const t=await choose(`${esc(p.name)}: you have ${fist[p.idx]} held vote(s). Spend them on local elections or put them on your Entrenched cards in play.`,opts);
+      G.actor=p.idx;const t=await choose(`${esc(p.name)}: you have ${fist[p.idx]} held vote(s). Spend them on local elections or put them on your Entrenched cards in play.`,opts,{ai:{kind:'voteSpend'}});
       if(!t){log(`${p.name} drops ${fist[p.idx]} held vote(s).`);break}
       if(t.loc!=null){const i=t.loc;held.add(i);fist[p.idx]-=2;p.vp+=1;log(`${p.name} wins a local election in ${G.districts[i].name}: +1 VP.`);render();await offerPolicy(p,i);continue}
       t.votes++;fist[p.idx]--;log(`${p.name} stores a vote on ${def(t).name}.`);render();
@@ -797,7 +797,7 @@ async function election(){
   if(top.length){
     const best=[...top].sort((a,b)=>b.vp-a.vp||b.pop-a.pop)[0];
     G.over=true;G.phase='Game over';G.winner=best.idx;if(G.onOver)G.onOver(best);if(G.sim)return;if(typeof learnFromGame==='function')learnFromGame(best.idx);render();
-    await choose(`${esc(best.name)} wins RACE!`,[{label:'New game',value:1,primary:true}],{html:`<p>${P.map(p=>`${esc(p.name)}: ${p.vp} VP, ${p.pop} popularity`).join('<br>')}</p>`});
+    await choose(`${esc(best.name)} wins RACE!`,[{label:'New game',value:1,primary:true}],{html:`<p>${P.map(p=>`${esc(p.name)}: ${p.vp} VP, ${p.pop} popularity`).join('<br>')}</p>`,ai:{kind:'human'}});
     toMain();return;
   }
 }
@@ -805,7 +805,7 @@ async function offerPolicy(p,district){
   const pol=drawPolicy();
   const opts=district==null?G.districts.map((d,i)=>({label:`Enact in ${d.name}`,value:i})).concat([{label:'Discard it',value:-1}]):[{label:`Enact in ${G.districts[district].name}`,value:district,primary:true},{label:'Discard it',value:-1}];
   const html=`<p>New policy:</p>${policyHTML(pol)}<p class="muted">Current policies:</p>${G.districts.map(d=>`<div><b>${d.name}</b>${policyHTML(d.policy)}</div>`).join('')}`;
-  const v=await choose(`${esc(p.name)} draws a policy`,opts,{html});
+  const v=await choose(`${esc(p.name)} draws a policy`,opts,{html,ai:{kind:'policy'}});
   if(v<0){G.policyDiscard.push(pol);log(`${p.name} discards the policy ${pol.name}.`);return}
   const D=G.districts[v];if(!D.policy.none)G.policyDiscard.push(D.policy);D.policy=pol;fillSlots();log(`${p.name} enacts "${policyText(pol)}" in ${D.name}.`);render();
 }
@@ -1223,10 +1223,10 @@ async function menuGo(k){
   if(k==='notes')return showNotes();
   if(k==='main'){if(!G.over&&!(await confirmBox('Leave this game and go back to the main menu? The game will be lost.')))return;return toMain()}
   if(k==='concede'){
-    const p=await choose('Who concedes?',G.players.map(p=>({label:esc(p.name),value:p})).concat([{label:'Cancel',value:null}]),{html:'<p class="muted">The player who concedes loses. The leader among the others (most VP, then popularity) wins.</p>'});
+    const p=await choose('Who concedes?',G.players.map(p=>({label:esc(p.name),value:p})).concat([{label:'Cancel',value:null}]),{ai:{kind:'human'},html:'<p class="muted">The player who concedes loses. The leader among the others (most VP, then popularity) wins.</p>'});
     if(!p)return;const rest=G.players.filter(q=>q!==p);const best=[...rest].sort((a,b)=>b.vp-a.vp||b.pop-a.pop)[0];
     G.over=true;G.phase='Game over';log(`${p.name} concedes. ${best.name} wins.`);render();
-    const v=await choose(`${esc(p.name)} concedes. ${esc(best.name)} wins RACE!`,[{label:'Back to main menu',value:1,primary:true},{label:'Look at the table',value:0}],{html:`<p>${G.players.map(q=>`${esc(q.name)}: ${q.vp} VP, ${q.pop} popularity`).join('<br>')}</p>`});
+    const v=await choose(`${esc(p.name)} concedes. ${esc(best.name)} wins RACE!`,[{label:'Back to main menu',value:1,primary:true},{label:'Look at the table',value:0}],{ai:{kind:'human'},html:`<p>${G.players.map(q=>`${esc(q.name)}: ${q.vp} VP, ${q.pop} popularity`).join('<br>')}</p>`});
     if(v)toMain();
   }
 }
