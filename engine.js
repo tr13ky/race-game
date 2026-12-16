@@ -694,7 +694,7 @@ function describeRule(r){
   if(entXOf(r))out.push(`Entrenched ${entXOf(r)} (stays through ${entXOf(r)} clean up${entXOf(r)>1?'s':''} after it is played).`);
   return out.join(' ');
 }
-function staticVotes(c){if(c.vSpent===G.round)return 0;const r=def(c).rule;const pv=persistVotes(c);if(!r.votes)return pv;if(r.votesIf&&!cond(r.votesIf,{p:G.players[c.owner],card:c,d:districtOf(c)}))return pv;return r.votes+pv}
+function staticVotes(c){if(c.vSpent)return 0;const r=def(c).rule;const pv=persistVotes(c);if(!r.votes)return pv;if(r.votesIf&&!cond(r.votesIf,{p:G.players[c.owner],card:c,d:districtOf(c)}))return pv;return r.votes+pv}
 
 /* ============================================================
    CARD EDITOR
