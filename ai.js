@@ -137,6 +137,14 @@ function aiChoose(p,title,options){
 }
 const DISRUPT=/"a":"(toZone|kill|purge|move|silence|control|removeVote|moveVotes|destroyCorp|unentrench|swap)"/;
 function disrupts(c){const r=def(c).rule;return !!r&&DISRUPT.test(JSON.stringify(r.abilities||[]))}
+// Classified choice in context: surprise Attack that would flip a District an opponent holds, disruption with a good target
+// now, and negative-popularity cards that would otherwise pull us under the +3 popularity threshold.
+function clsCtx(c,p){let v=clsScore(c);const d0=def(c);const a=isUnit(c)&&typeof d0.atk==='number'?d0.atk:0;
+  if(a>0&&G.districts.some((_,d)=>controller(d)!=null&&controller(d)!==p.idx&&oppPow(d,p.idx)-power(d,p.idx)<a))v+=1.5;
+  if(disrupts(c)){const ab=(d0.rule.abilities||[]).find(x=>x.on==='activate');const b=ab?bestTargetValue(c,p,ab):null;if(b!=null&&b>3)v+=1}
+  if(d0.pop<0&&!p.upHit&&p.ai.style!=='over'){const st=p.popStart??p.pop;const pos=p.hand.filter(x=>x!==c&&def(x).pop>0).reduce((s2,x)=>s2+def(x).pop,0);if((p.upop??p.pop)+pos>=st+3&&(p.upop??p.pop)+pos+d0.pop<st+3)v+=2}
+  if(cardValue(c.id,p)<p.ai.w.layMin&&!disrupts(c)&&!a)v-=1.5;
+  return v}
 function clsScore(c){const d=def(c);const a=typeof d.atk==='number'?d.atk:0;return (isUnit(c)?a:0)+(disrupts(c)?3:0)+(d.act?0.5:0)+(d.pop<0?0.5:0)}
 // How much hurting an opponent's card helps: votes it holds, whether losing its Attack flips the District to us, plus its general value.
 function denyValue(t,p){if(!inPlay(t))return strength(t);const d=districtOf(t);const a=isUnit(t)?atkOf(t):0;let v=strength(t)+votesOn(t)*2.5;
@@ -157,7 +165,26 @@ function purgeCost(c,p,avg){
   return v}
 // Should the AI use this Activate? Abilities that only purge its own cards (HOA) are used only when some purge helps.
 function selfPurgeOnly(ab){const st=(ab&&ab.do)||[];return st.length>0&&st.every(s2=>(s2.a==='purge'||(s2.a==='toZone'&&s2.zone==='purge'))&&s2.tgt&&s2.tgt.owner==='me')}
+// Targeted harmful abilities (Silence, kill, purge, move...): worth using only if some legal target is worth hitting.
+// Opponents' cards score by denyValue; our own cards count as a loss. Abilities that also do something else are always used.
+const HARM_A=new Set(['kill','purge','toZone','move','silence','removeVote','control','unentrench','moveVotes','swap','destroyCorp']);
+function bestTargetValue(c,p,ab){
+  const st=ab.do||[];const s0=st.find(x=>x.tgt&&typeof x.tgt==='object'&&(HARM_A.has(x.a)||x.a==='target'));if(!s0)return null;
+  const x={p,card:c,d:districtOf(c)};let f;try{f=tgtFilter(x,s0.tgt)}catch(e){return null}
+  const zs=zonesOf(s0.tgt);const pool=[];
+  if(zs.includes('play'))G.districts.forEach(d=>d.cards.forEach(t=>{if(t!==c||!s0.tgt.notSelf)pool.push(t)}));
+  for(const q of G.players){if(zs.includes('hand'))pool.push(...q.hand);if(zs.includes('discard'))pool.push(...q.discard);if(zs.includes('classified'))pool.push(...q.classified);if(zs.includes('deck'))pool.push(...q.deck)}
+  const avg=deckAvg(p);let best=-1e9;
+  for(const t of pool){let ok=false;try{ok=f(t)}catch(e){}if(!ok)continue;
+    let v;if(s0.a==='silence'){v=silenceable(t)?(t.owner===p.idx?-2:denyValue(t,p)*0.6+(inPlay(t)&&!t.activated&&def(t).act?2:0)):-0.5}
+    else v=t.owner===p.idx?-Math.max(0.5,purgeCost(t,p,avg)):denyValue(t,p);
+    if(v>best)best=v}
+  return best}
 function aiWantsActivate(c,p){
+  if(!p.ai.oldTgt){const ab0=(def(c).rule.abilities||[]).find(a=>a.on==='activate');
+    if(ab0&&!selfPurgeOnly(ab0)&&(!ab0.if||cond(ab0.if,{p,card:c,d:districtOf(c)}))){
+      const st=ab0.do||[];const other=st.filter(x=>!HARM_A.has(x.a)&&x.a!=='target'&&x.a!=='purgeSelf'&&!(x.tgt==='last'||x.tgt==='self'));
+      if(!other.length){const b=bestTargetValue(c,p,ab0);const thin=st.some(x=>x.a==='purgeSelf')?Math.max(0,-purgeCost(c,p)):0;if(b!=null)return b+thin>0}}}
   const ab=(def(c).rule.abilities||[]).find(a=>a.on==='activate');if(!ab||!selfPurgeOnly(ab))return true;
   if(ab.if&&!cond(ab.if,{p,card:c,d:districtOf(c)}))return true;
   const zs=zonesOf(ab.do[0].tgt),Z={play:G.districts.flatMap(d=>d.cards).filter(x=>x.owner===p.idx&&x.faceUp),hand:p.hand,discard:p.discard,deck:p.deck,classified:p.classified,top:p.deck.slice(-1)};
@@ -170,7 +197,7 @@ function aiPickCard(p,title,cards,optional){
   const mine=cards.filter(c=>c.owner===p.idx),theirs=cards.filter(c=>c.owner!==p.idx);
   const by=(l,dir)=>l.slice().sort((a,b)=>dir*(strength(b)-strength(a)))[0];
   if(bad){if(theirs.length)return theirs.slice().sort((a,b)=>denyValue(b,p)-denyValue(a,p))[0];
-    if(/purge/i.test(title)){const avg=deckAvg(p);const best=mine.slice().sort((a,b)=>purgeCost(a,p,avg)-purgeCost(b,p,avg))[0];if(optional&&purgeCost(best,p,avg)>0)return null;return best}
+    {const avg=deckAvg(p);const best=mine.slice().sort((a,b)=>purgeCost(a,p,avg)-purgeCost(b,p,avg))[0];if(optional&&purgeCost(best,p,avg)>0)return null;return best}
     if(optional)return null;return by(mine,-1)}
   if(mine.length)return by(mine,1);if(optional)return null;return by(theirs,-1);
 }
@@ -197,11 +224,12 @@ async function aiLay(p){
   const hand=p.hand.slice().sort((a,b)=>cardValue(b.id,p)-cardValue(a.id,p));let pop=p.pop;
   if(p.classified.length<2&&hand.length>2){const best=hand.slice().sort((a,b)=>clsScore(b)-clsScore(a))[0];const sc=best?clsScore(best):0;
     // high-Attack and disruption cards (kill, purge, move, silence, take control...) make the best Classified surprises
-    const c=(sc>=2&&Math.random()<Math.min(0.95,w.cls+0.35))||(sc>0&&Math.random()<w.cls)?best:null;if(c){G.ui.sel=c.uid;layTo('classified');hand.splice(hand.indexOf(c),1);await pause()}}
-  for(const c of hand){
-    const vts=def(c).rule&&def(c).rule.votes||0;const v=cardValue(c.id,p);if(Math.random()>=p.ai.eps&&v<w.layMin+(w.gShop??0)*1.5-vts*(w.gPres??0))continue;
-    if(def(c).pop<0&&pop+def(c).pop<w.popFloor)continue;
-    const ds=G.districts.map((_,i)=>i).filter(i=>canPlayHere(p,i));if(!ds.length)break;
+    let c=(sc>=2&&Math.random()<Math.min(0.95,w.cls+0.35))||(sc>0&&Math.random()<w.cls)?best:null;
+    if(!p.ai.oldCls){const b2=hand.slice().sort((x,y)=>clsCtx(y,p)-clsCtx(x,p))[0];c=b2&&clsCtx(b2,p)>=3.2-(w.cls??0.5)*1.5?b2:null}if(c){G.ui.sel=c.uid;layTo('classified');hand.splice(hand.indexOf(c),1);await pause()}}
+  // 1. decide which cards to lay where (nothing is laid yet)
+  const want=[],held=[];
+  const pickD=(c)=>{const vts=def(c).rule&&def(c).rule.votes||0;
+    const ds=G.districts.map((_,i)=>i).filter(i=>canPlayHere(p,i));if(!ds.length)return null;
     const a=isUnit(c)?(typeof def(c).atk==='number'?def(c).atk:1):0;let best=ds[0],bs=-1e9;
     for(const d of ds){const gap=oppPow(d,p.idx)-plan[d];let s;
       if(a>0)s=(gap>=0&&a>gap?3:gap>=0?1-gap/(a+1):1-w.spread*Math.min(3,-gap));else s=plan[d]>=oppPow(d,p.idx)?1.5:0.5;
@@ -210,9 +238,26 @@ async function aiLay(p){
       if(hold)s+=(w.gLocal??0.5);                                          // local elections: build up districts you hold
       if(vts>0)s+=(w.gPres??0.5)*(hold?1.5:0.3);                           // president: put votes where they're safe
       s+=Math.random()*(0.3+p.ai.eps*3);if(s>bs){bs=s;best=d}}
-    G.ui.sel=c.uid;layTo(best);if(!p.hand.includes(c)){plan[best]+=a;pop+=def(c).pop}
-    await pause();
+    return {c,d:best,a}};
+  for(const c of hand){
+    const vts=def(c).rule&&def(c).rule.votes||0;const v=cardValue(c.id,p);
+    if(Math.random()>=p.ai.eps&&v<w.layMin+(w.gShop??0)*1.5-vts*(w.gPres??0)){held.push(c);continue}
+    if(def(c).pop<0&&pop+def(c).pop<w.popFloor){held.push(c);continue}
+    const pk=pickD(c);if(!pk)break;want.push(pk);plan[pk.d]+=pk.a;pop+=def(c).pop}
+  // 2. popularity thresholds: cards are revealed District by District in lay order, and reaching start+3 gives a vote,
+  //    start-3 an Attack. Try keeping one card back or adding one held card, and keep the plan that scores best.
+  if(!p.ai.oldLay){
+    const st=p.popStart??p.pop;let cur=p.upop??p.pop;const VUP=3,VDN=p.ai.style==='over'?3:1.5;
+    const order=l=>l.slice().sort((x,y)=>x.d-y.d||(def(y.c).pop>0)-(def(x.c).pop>0));
+    const score=l=>{let u=cur,up=!!p.upHit,dn=!!p.downHit,val=0;for(const x of order(l)){u+=def(x.c).pop;if(u>=st+3)up=true;if(u<=st-3)dn=true;val+=cardValue(x.c.id,p)-w.layMin}
+      return val*0.5+(up&&!p.upHit?VUP:0)+(dn&&!p.downHit?VDN:0)+(p.ai.style==='over'?0:(u-cur)*0.15*(w.pop??1))};
+    let bestL=want,bv=score(want);
+    for(let k=0;k<want.length;k++){const l=want.filter((_,i)=>i!==k);const v2=score(l);if(v2>bv+0.2){bv=v2;bestL=l}}
+    for(const c of held){if(!def(c).pop)continue;const pk=pickD(c);if(!pk)continue;const l=[...want,pk];const v2=score(l);if(v2>bv+0.2){bv=v2;bestL=l}}
+    want.splice(0,want.length,...order(bestL));
   }
+  // 3. lay them (positive-popularity cards first within a District, since reveals go in lay order)
+  for(const {c,d} of want){if(!p.hand.includes(c))continue;G.ui.sel=c.uid;layTo(d);await pause()}
 }
 async function aiActivate(p){
   const w=p.ai.w;
