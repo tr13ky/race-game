@@ -327,8 +327,9 @@ async function aiActivate(p){
   for(const D of G.districts)for(const k of D.corps.slice())if(k.owner===p.idx&&!k.used&&D.corps.includes(k)){await corpActivate(p,D,k);await pause();if(G.over)return}
 }
 function aiBuy(p){
+  if(G.sandbox){const n=p._sbR===G.round?p._sbN:0;if(n>=Math.max(1,Math.round(sMods(p).buyMax)))return null;p._sbR=G.round;p._sbN=n+1}
   const w={...p.ai.w,...sMods(p)};let best=null,bs=-1e9;
-  G.shop.forEach((id,i)=>{if(C(id).cost>p.money||(p._nbR===G.round&&(p._noBuy||[]).includes(id)))return;const s=cardValue(id,p)-w.cost*C(id).cost+(Math.random()-0.5)*p.ai.eps*4;if(s>bs){bs=s;best=i}});
+  G.shop.forEach((id,i)=>{if(shopCost(id)>p.money||(p._nbR===G.round&&(p._noBuy||[]).includes(id)))return;const s=cardValue(id,p)-w.cost*shopCost(id)+(Math.random()-0.5)*p.ai.eps*4;if(s>bs){bs=s;best=i}});
   // held shop cards in a "Holds 2 shop cards" District this player controls
   G.districts.forEach((D,d)=>{if(!slotRule(d).buy||slotCtl(d)!==p.idx)return;(D.slot||[]).forEach((id,i)=>{if(C(id).cost>p.money||(p._nbR===G.round&&(p._noBuy||[]).includes(id)))return;const s=cardValue(id,p)-w.cost*C(id).cost+(Math.random()-0.5)*p.ai.eps*4;if(s>bs){bs=s;best={d,i}}})});
   return best!=null&&bs>=w.buyMin?best:null;
