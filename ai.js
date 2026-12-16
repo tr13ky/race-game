@@ -105,7 +105,7 @@ for(const fn of ['popBonus','placeVotes','placeAtk','manipulate','offerPolicy','
   const orig=window[fn];window[fn]=async function(p,...a){const prev=G.actor;G.actor=p.idx;try{return await orig(p,...a)}finally{G.actor=prev}};
 }
 const _step=step;
-step=function(mode,p,extra={}){const pr=_step(mode,p,extra);if(isAI(p)){const go=()=>aiStep(mode,p).catch(e=>{console.error('AI error',e);if(G.ui.mode===mode)endStep(mode==='vote'?{cand:p.idx,amt:extra.fist||0}:null)});if(G.sim)Promise.resolve().then(go);else setTimeout(go,350)}return pr};
+step=function(mode,p,extra={}){if(!isAI(p)&&G.actor!=null&&isAI(G.players[G.actor]))G.actor=null;const pr=_step(mode,p,extra);if(isAI(p)){const g0=G,go=()=>G!==g0||!G||G.over?null:aiStep(mode,p).catch(e=>{console.error('AI error',e);if(G.ui.mode===mode)endStep(mode==='vote'?{cand:p.idx,amt:extra.fist||0}:null)});if(G.sim)Promise.resolve().then(go);else setTimeout(go,350)}return pr};
 const pause=()=>G.sim?null:new Promise(r=>setTimeout(r,180));
 
 /* ---------- choices ---------- */
@@ -160,7 +160,8 @@ function aiPickDistrict(p,title,ds){
 
 /* ---------- turn steps ---------- */
 async function aiStep(mode,p){
-  const prev=G.actor;G.actor=p.idx;
+  // an earlier AI step can still be finishing; never restore the actor to this AI, or a human step after it freezes
+  const prev=G.actor===p.idx?null:G.actor;G.actor=p.idx;
   try{
     if(mode==='lay')await aiLay(p);
     else if(mode==='activate')await aiActivate(p);

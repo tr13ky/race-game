@@ -714,7 +714,7 @@ async function playRound(){
   await policyPhaseEnd();
   await flushPending();
   await election();
-  if(G.over)return;
+  if(!G||G.over)return;
   G.phase='Clean up';render();
   applyEntrenchGrants();
   await entrenchCosts();
@@ -913,19 +913,20 @@ function inspect(c){
   const fp=mine&&inPlay(c)&&c.faceUp&&!c.silenced&&!c.activated&&polOf(dd).fascistPurge&&factionsOf(c).includes('Fascist');
   const html=`<div class="insp"><div class="big" style="background-image:url('${d.img}')"></div><div class="tools">
     ${cardSheet(c)}
-    <div class="muted" style="max-width:300px"><b style="color:${STATUS_COL[d.status]}">${STATUS_LBL[d.status]}.</b> ${fill(esc(d.auto||'No abilities.'))}${d.status!=='auto'?' <i>Apply the by-hand parts with these buttons and the Tools button.</i>':''} <button onclick="$('#modal').hidden=true;$('#modal').innerHTML='';openEditor(${esc(JSON.stringify(d.name))})">Edit rules</button></div>
+    <div class="muted" style="max-width:300px"><b style="color:${STATUS_COL[d.status]}">${STATUS_LBL[d.status]}.</b> ${fill(esc(d.auto||'No abilities.'))}${d.status!=='auto'?' <i>Apply the by-hand parts with these buttons and the Tools button.</i>':''} ${G.pool==='auto'?'':`<button onclick="$('#modal').hidden=true;$('#modal').innerHTML='';openEditor(${esc(JSON.stringify(d.name))})">Edit rules</button>`}</div>
   </div></div>`;
   const o=[];
   grants.forEach(([s,a],gi)=>o.push({label:`${esc(def(s).name)} grants: ${esc((a.do||[]).map(stepText).join(', then '))}`,value:'grant:'+gi,primary:true}));
   zacts.forEach((a,i)=>o.push({label:`Activate from ${esc(ZKEYS[zoneKey(c)].toLowerCase())}: ${esc((a.do||[]).map(stepText).join(', then '))}`,value:'zact:'+i,primary:true}));
   if(can)o.push({label:(d.act?'Activate':'Mark activated')+(c.activated?' again (policy)':''),value:'act',primary:true});
   if(fp)o.push({label:'Policy Activate: purge a card you control here',value:'fpurge'});
-  if(inPlay(c)&&c.faceUp){
+  const manual=G.pool!=='auto';// "Runs automatically" games: no hand edits of stats, control or zones
+  if(manual&&inPlay(c)&&c.faceUp){
     if(isUnit(c))o.push({label:'+1 Attack',value:'a+'},{label:'−1 Attack',value:'a-'});
     o.push({label:'+1 vote',value:'v+'},{label:'−1 vote',value:'v-'},{label:c.keep?'Unmark Entrenched':'Mark Entrenched',value:'keep'});
   }
-  if(!mine&&inPlay(c)&&c.faceUp)o.push({label:'Take control until end of turn',value:'ctlT'},{label:'Take control until it leaves play',value:'ctlL'});
-  o.push({label:'Move to…',value:'moveto'});
+  if(manual&&!mine&&inPlay(c)&&c.faceUp)o.push({label:'Take control until end of turn',value:'ctlT'},{label:'Take control until it leaves play',value:'ctlL'});
+  if(manual)o.push({label:'Move to…',value:'moveto'});
   o.push({label:'Close',value:null});
   choose(esc(d.name),o,{html,pos:'center'}).then(v=>{if(v)busy(()=>applyTool(c,v)).then(()=>{if(!['act','commit','moveto','fpurge'].includes(v)&&!String(v).startsWith('grant:')&&!String(v).startsWith('zact:')&&findCard(c.uid))inspect(c)})});
 }
@@ -1114,7 +1115,7 @@ function render(){if(!G||G.sim)return;setTimeout(autoPassCheck,0);{const h=homeS
 function renderTop(){
   const pr=G.players[G.president];
   $('#top').innerHTML=`<span>Turn <b>${G.round}</b> · <span class="ph">${G.phase}</span> · President: <b style="color:${pr.color}">${esc(pr.name)}</b></span><span class="sp"></span>
-   <span class="menuw"><button onclick="toggleMenu(event)" aria-haspopup="true" aria-expanded="false" id="menuBtn">Menu ▾</button><div id="gmenu" hidden role="menu"><button role="menuitem" onclick="menuGo('main')">Back to main menu</button><button role="menuitem" onclick="menuGo('concede')">Concede…</button><button role="menuitem" onclick="menuGo('editor')">Card editor</button><button role="menuitem" onclick="menuGo('notes')">Rule guesses</button></div></span><button onclick="toggleDrawer('logDrawer')">Log</button><button class="primary" onclick="toggleDrawer('shopDrawer')">Shop (${G.shop.length})</button>`;
+   <span class="menuw"><button onclick="toggleMenu(event)" aria-haspopup="true" aria-expanded="false" id="menuBtn">Menu ▾</button><div id="gmenu" hidden role="menu"><button role="menuitem" onclick="menuGo('main')">Back to main menu</button><button role="menuitem" onclick="menuGo('concede')">Concede…</button>${G.pool==='auto'?'':`<button role="menuitem" onclick="menuGo('editor')">Card editor</button>`}<button role="menuitem" onclick="menuGo('notes')">Rule guesses</button></div></span><button onclick="toggleDrawer('logDrawer')">Log</button><button class="primary" onclick="toggleDrawer('shopDrawer')">Shop (${G.shop.length})</button>`;
 }
 async function chooseKeep(p){
   G.viewer=p.idx;G.seat=p.idx;render();
@@ -1193,7 +1194,7 @@ function renderMe(){
   else if(u.mode==='lay'){msg='';hint('lay','Drag a hand card onto your side of a district (bottom half) to place it face down, or onto your Classified zone to classify it. You can also click the card, then click where it goes. Click a placed card to take it back.');
     btns=`${u.sel&&canClass?`<button onclick="layTo('classified')">Classify selected</button>`:''}<button class="primary" onclick="endStep()">Done laying</button>`}
   else if(u.mode==='activate'){msg='';hint('activate','Hover a card in play and press Activate, or click any card (in play, hand, piles or shop) to adjust or move it. Click your corporations to Activate them for their District resource.');
-    btns=`<button onclick="busy(playerTools)" ${G.busy?'disabled':''}>Tools (pop, $, votes, AI…)</button><button class="primary" onclick="endStep()" ${G.busy?'disabled':''}>Done activating</button>`}
+    btns=`${G.pool==='auto'?'':`<button onclick="busy(playerTools)" ${G.busy?'disabled':''}>Tools (pop, $, votes, AI…)</button>`}<button class="primary" onclick="endStep()" ${G.busy?'disabled':''}>Done activating</button>`}
   else if(u.mode==='vote'){msg=`You picked up <b>${u.fist}</b> vote(s). Choose how many to commit for President (0 to ${u.fist}). Any you don't commit can then go to local elections or onto your cards.
     <span style="margin-left:8px">${G.players.length===2?'<b>for yourself</b>':G.players.map(q=>`<label><input type="radio" name="cand" ${u.cand===q.idx?'checked':''} onchange="G.ui.cand=${q.idx}"> <span style="color:${q.color}">${esc(q.name)}</span></label>`).join(' ')}</span>
     <label>Commit <input id="amt" type="number" min="0" max="${u.fist}" value="${u.amt}" style="width:64px;font-size:16px" aria-label="Votes to commit"> of ${u.fist}</label> <button class="primary" onclick="endStep({cand:G.ui.cand,amt:Math.max(0,Math.min(${u.fist},parseInt($('#amt').value)||0))})">Commit votes</button>`;
@@ -1221,7 +1222,7 @@ function toggleMenu(e){e.stopPropagation();const m=$('#gmenu');m.hidden=!m.hidde
 document.addEventListener('click',()=>{const m=$('#gmenu');if(m&&!m.hidden){m.hidden=true;$('#menuBtn').setAttribute('aria-expanded','false')}});
 async function menuGo(k){
   $('#gmenu').hidden=true;
-  if(k==='editor')return openEditor();
+  if(k==='editor'){if(G&&G.pool==='auto')return;return openEditor()}
   if(k==='notes')return showNotes();
   if(k==='main'){if(!G.over&&!(await confirmBox('Leave this game and go back to the main menu? The game will be lost.')))return;return toMain()}
   if(k==='concede'){
