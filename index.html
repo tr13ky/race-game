@@ -804,7 +804,7 @@ async function election(){
     commits.forEach((c,i)=>{if(P.length===2)c.cand=i;if(c.amt>0){tally[c.cand]+=c.amt;fist[i]-=c.amt}});
     log(`Votes for President: ${P.map(p=>`${p.name} ${tally[p.idx]}`).join(', ')}.`);
     const max=Math.max(...tally);
-    let top=P.filter(p=>tally[p.idx]===max&&max>0);
+    let top=P.filter(p=>tally[p.idx]===max);// Colin: ties, even at 0 votes, go to total popularity
     if(top.length>1){const bp=Math.max(...top.map(p=>p.pop));top=top.filter(p=>p.pop===bp);if(top.length===1)log('Tie broken by popularity.')}
     if(top.length===1)winner=top[0];else log('Nobody wins the presidency. The current President stays for turn order.');
   }

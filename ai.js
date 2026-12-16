@@ -418,7 +418,7 @@ function presCommit(p,f){
   const g=G.fist[o.idx]||0,mc=ctlN(p.idx),oc=ctlN(o.idx);
   const loc=(n,c)=>Math.min(Math.floor(n/2),c);
   const pay=(a,b)=>{let v=loc(f-a,mc)-loc(g-b,oc);
-    if(a>b||(a===b&&a>0&&p.pop>o.pop))v+=2;else if(b>a||(a===b&&b>0&&o.pop>p.pop))v-=2;
+    if(a>b||(a===b&&p.pop>o.pop))v+=2;else if(b>a||(a===b&&o.pop>p.pop))v-=2;
     return v};
   const A=f+1,B=g+1,ca=Array(A).fill(0),cb=Array(B).fill(0);let ia=f,ib=g;
   for(let t=0;t<400;t++){ca[ia]++;cb[ib]++;
