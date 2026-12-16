@@ -67,7 +67,7 @@ function resolveChrome() {
 }
 
 async function init() {
-  const opts = { args: ['--allow-file-access-from-files'] };
+  const opts = { args: ['--allow-file-access-from-files', '--blink-settings=imagesEnabled=false'] };
   const exe = resolveChrome();
   if (exe) opts.executablePath = exe;
   browser = await chromium.launch(opts);
