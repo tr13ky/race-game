@@ -113,7 +113,9 @@ function aiChoose(p,title,options){
   const w=p.ai.w;const ok=options.filter(o=>!o.disabled);if(!ok.length)return options[0]&&options[0].value;
   if(Math.random()<p.ai.eps)return rand(ok).value;
   const vals=ok.map(o=>o.value);
-  if(/with a Classified card\?/.test(title)){const cs=vals.filter(v=>v&&v.uid);if(!cs.length||Math.random()<0.5)return null;cs.sort((a,b)=>cardValue(b.id,p)-cardValue(a.id,p));return cs[0]}
+  if(/with a Classified card\?/.test(title)){const cs=vals.filter(v=>v&&v.uid);if(!cs.length)return null;
+    if(p.ai.oldReveal){if(Math.random()<0.5)return null;cs.sort((a,b)=>cardValue(b.id,p)-cardValue(a.id,p));return cs[0]}
+    return clsRevealPick(p,cs)}
   if(/^Manipulate/.test(title)){const m=title.match(/<b>(.*?)<\/b>/);const d=m&&Object.values(CARDS).find(c=>esc(c.name)===m[1]);const keep=d?cardValue(slug(d.name),p)>=w.manipKeep:true;return ok.find(o=>o.value===!keep)?!keep:ok[0].value}
   if(/held vote\(s\)\. Spend them/.test(title)){const loc=vals.find(v=>v&&v.loc!=null);const st=p.stratR===G.round?p.strat:null;if(p._locR!==G.round){p._locR=G.round;p._locN=0}
     const takeLoc=!!loc;/* a local election (2 votes = 1 VP now) always beats storing 2 votes */if(takeLoc){p._locN++;return loc}const cs=vals.filter(v=>v&&v.uid);return cs.find(c=>staysEntrenched(c))||cs[0]||loc||null}
@@ -145,6 +147,25 @@ function clsCtx(c,p){let v=clsScore(c);const d0=def(c);const a=isUnit(c)&&typeof
   if(d0.pop<0&&!p.upHit&&p.ai.style!=='over'){const st=p.popStart??p.pop;const pos=p.hand.filter(x=>x!==c&&def(x).pop>0).reduce((s2,x)=>s2+def(x).pop,0);if((p.upop??p.pop)+pos>=st+3&&(p.upop??p.pop)+pos+d0.pop<st+3)v+=2}
   if(cardValue(c.id,p)<p.ai.w.layMin&&!disrupts(c)&&!a)v-=1.5;
   return v}
+// When to reveal a Classified card: hold it until revealing pays. Worth it now if a unit's Attack flips a District,
+// if it can silence or move an opponent's card that is about to hit ours (that cancels the ability), or if a
+// disruption card has a strong target. Late in the Activate phase (last player's step, or Phase End) smaller gains are enough.
+function clsRevealValue(c,p){const d0=def(c);let v=0;
+  const a=isUnit(c)&&typeof d0.atk==='number'?d0.atk:0;
+  if(a>0)for(let d=0;d<G.districts.length;d++){if(!canPlayHere(p,d))continue;const mine=power(d,p.idx),opp=oppPow(d,p.idx);
+    if(controller(d)!==p.idx&&opp-mine<a)v=Math.max(v,5+(G.districts.filter((_,i)=>controller(i)===p.idx).length>=1?1:0));
+    else if(controller(d)===p.idx&&opp>=mine-1)v=Math.max(v,2.5)}
+  const ab=(d0.rule.abilities||[]).find(x=>x.on==='activate');
+  if(ab&&disrupts(c)){const b=bestTargetValue(c,p,ab);if(b!=null)v=Math.max(v,b*0.8);
+    const top=(G.stack||[])[(G.stack||[]).length-1];if(top){const src=findCard(top.src);const hit=(top.tg||[]).map(findCard).filter(t=>t&&t.owner===p.idx);
+      if(src&&src.owner!==p.idx&&hit.length)v=Math.max(v,3+hit.reduce((s2,t)=>s2+strength(t)*0.5+votesOn(t)*2,0))}}
+  return v}
+function clsLate(){if(G.phase==='Phase end')return true;if(G.phase!=='Activate'||!G.ui||G.ui.p==null)return false;const o=order(G.president);return o[o.length-1].idx===G.ui.p}
+function clsRevealPick(p,cs){let best=null,bv=-1e9;for(const c of cs){const v=clsRevealValue(c,p);if(v>bv){bv=v;best=c}}
+  if(bv>=5)return best;if(!clsLate())return null;
+  if(bv>=1)return best;
+  // late and nothing situational: play a card that has waited since an earlier turn rather than sit on it
+  const old=cs.filter(c=>c.played!==G.round&&(c.__clsR??G.round)<G.round&&cardValue(c.id,p)>(p.ai.w.layMin||0));return old[0]||null}
 function clsScore(c){const d=def(c);const a=typeof d.atk==='number'?d.atk:0;return (isUnit(c)?a:0)+(disrupts(c)?3:0)+(d.act?0.5:0)+(d.pop<0?0.5:0)}
 // How much hurting an opponent's card helps: votes it holds, whether losing its Attack flips the District to us, plus its general value.
 function denyValue(t,p){if(!inPlay(t))return strength(t);const d=districtOf(t);const a=isUnit(t)?atkOf(t):0;let v=strength(t)+votesOn(t)*2.5;
@@ -225,7 +246,7 @@ async function aiLay(p){
   if(p.classified.length<2&&hand.length>2){const best=hand.slice().sort((a,b)=>clsScore(b)-clsScore(a))[0];const sc=best?clsScore(best):0;
     // high-Attack and disruption cards (kill, purge, move, silence, take control...) make the best Classified surprises
     let c=(sc>=2&&Math.random()<Math.min(0.95,w.cls+0.35))||(sc>0&&Math.random()<w.cls)?best:null;
-    if(!p.ai.oldCls){const b2=hand.slice().sort((x,y)=>clsCtx(y,p)-clsCtx(x,p))[0];c=b2&&clsCtx(b2,p)>=3.2-(w.cls??0.5)*1.5?b2:null}if(c){G.ui.sel=c.uid;layTo('classified');hand.splice(hand.indexOf(c),1);await pause()}}
+    if(!p.ai.oldCls){const b2=hand.slice().sort((x,y)=>clsCtx(y,p)-clsCtx(x,p))[0];c=b2&&clsCtx(b2,p)>=3.2-(w.cls??0.5)*1.5?b2:null}if(c){c.__clsR=G.round;G.ui.sel=c.uid;layTo('classified');hand.splice(hand.indexOf(c),1);await pause()}}
   // 1. decide which cards to lay where (nothing is laid yet)
   const want=[],held=[];
   const pickD=(c)=>{const vts=def(c).rule&&def(c).rule.votes||0;
