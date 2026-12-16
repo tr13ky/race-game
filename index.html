@@ -506,12 +506,22 @@ function inPlay(c){return districtOf(c)>=0}
 function baseAtk(c){const d=def(c);if(d.atkFn&&!c.silenced)return d.atkFn(c);return d.atk==='*'?0:d.atk}
 function atkOf(c){if(!isUnit(c))return 0;const d=districtOf(c);const pm=d>=0?(G.districts[d].policy.atk||0):0;const pa=persistAtk(c);let v=(pa.set!=null?pa.set:baseAtk(c))+(pa.noBonus&&c.atkMod>0?0:c.atkMod)+pm+pa.plus;if(pa.dbl)v*=2**pa.dbl;return Math.max(0,v)}
 function votesOn(c){return c.votes+staticVotes(c)}
-function isEverywhere(c){if(!c.faceUp||c.silenced)return false;const r=def(c).rule;return !!(r&&(r.abilities||[]).some(a=>a.on==='persistent'&&a.mod==='allDistricts'&&(!a.if||cond(a.if,{p:G.players[c.owner],card:c,d:districtOf(c)}))))}
-function cardsAt(d){const own=G.districts[d].cards;const extra=[];G.districts.forEach((x,i)=>{if(i!==d)x.cards.forEach(c=>{if(isEverywhere(c))extra.push(c)})});return extra.length?own.concat(extra):own}
+const _ruleFlags=new WeakMap();
+function _rFlags(r){
+  if(!r||!r.abilities)return null;
+  let f=_ruleFlags.get(r);if(f)return f;
+  let ev=false,ae=false,pr=false;
+  for(let i=0;i<r.abilities.length;i++){const a=r.abilities[i];if(a.on==='persistent'){pr=true;if(a.mod==='allDistricts')ev=true;else if(a.mod==='atkElsewhere')ae=true}}
+  f={ev,ae,pr};_ruleFlags.set(r,f);return f;
+}
+function isEverywhere(c){if(!c.faceUp||c.silenced)return false;const f=_rFlags(def(c).rule);if(!f||!f.ev)return false;const abs=def(c).rule.abilities;for(let i=0;i<abs.length;i++){const a=abs[i];if(a.on==='persistent'&&a.mod==='allDistricts'&&(!a.if||cond(a.if,{p:G.players[c.owner],card:c,d:districtOf(c)})))return true}return false}
+function cardsAt(d){const ds=G.districts,own=ds[d].cards;let extra=null;for(let i=0;i<ds.length;i++){if(i===d)continue;const cs=ds[i].cards;for(let j=0;j<cs.length;j++)if(isEverywhere(cs[j])){(extra||(extra=[])).push(cs[j])}}return extra?own.concat(extra):own}
 // Attack that counts toward this District. Proxy Pylon-style cards (persistent "atkElsewhere") count in every other District instead of their own.
-function atkElsewhere(c){if(!c.faceUp||c.silenced)return false;const r=def(c).rule;return !!(r&&(r.abilities||[]).some(a=>a.on==='persistent'&&a.mod==='atkElsewhere'&&(!a.if||cond(a.if,{p:G.players[c.owner],card:c,d:districtOf(c)}))))}
-function power(d,pi){let v=cardsAt(d).filter(c=>c.owner===pi&&c.faceUp&&!atkElsewhere(c)).reduce((s,c)=>s+atkOf(c),0);
-  G.districts.forEach((D,i)=>{if(i!==d)D.cards.forEach(c=>{if(c.owner===pi&&atkElsewhere(c))v+=atkOf(c)})});return v}
+function atkElsewhere(c){if(!c.faceUp||c.silenced)return false;const f=_rFlags(def(c).rule);if(!f||!f.ae)return false;const abs=def(c).rule.abilities;for(let i=0;i<abs.length;i++){const a=abs[i];if(a.on==='persistent'&&a.mod==='atkElsewhere'&&(!a.if||cond(a.if,{p:G.players[c.owner],card:c,d:districtOf(c)})))return true}return false}
+function power(d,pi){let v=0;const ds=G.districts,ca=cardsAt(d);
+  for(let i=0;i<ca.length;i++){const c=ca[i];if(c.owner===pi&&c.faceUp&&!atkElsewhere(c))v+=atkOf(c)}
+  for(let i=0;i<ds.length;i++){if(i===d)continue;const cs=ds[i].cards;for(let j=0;j<cs.length;j++){const c=cs[j];if(c.owner===pi&&atkElsewhere(c))v+=atkOf(c)}}
+  return v}
 // Popularity control: total printed popularity of a player's face-up cards in this District.
 function popAt(d,pi){return cardsAt(d).filter(c=>c.owner===pi&&c.faceUp).reduce((s,c)=>s+(def(c).pop||0),0)}
 // Overthrow: control 2+ more Districts than anyone else, unless something says you can't (Phase End Police).
@@ -523,7 +533,7 @@ function controller(d){
     if(!ps.length)return null;const sc=ps.map(p=>popAt(d,p.idx));const m=Math.max(...sc);const t=ps.filter((p,i)=>sc[i]===m);return t.length===1?t[0].idx:null}
   let best=0,bp=null,tie=false;for(const p of G.players){const v=power(d,p.idx);if(v>best){best=v;bp=p.idx;tie=false}else if(v===best&&v>0)tie=true}return tie?null:bp}
 function order(start){const n=G.players.length;return Array.from({length:n},(_,i)=>G.players[(start+i)%n])}
-function log(m){G.log.unshift(m);if(G.sim){if(G.log.length>400)G.log.length=200;return}const b=$('#logBody');if(b)b.innerHTML=G.log.slice(0,300).map(x=>`<div>${esc(x)}</div>`).join('')}
+function log(m){if(G&&G.sim)return;G.log.unshift(m);const b=$('#logBody');if(b)b.innerHTML=G.log.slice(0,300).map(x=>`<div>${esc(x)}</div>`).join('')}
 function cardLabel(c){const p=G.players[c.owner];const d=districtOf(c);
   if(!c.faceUp&&d>=0)return `${p.name}'s face-down card in ${G.districts[d].name}`;
   if(p.classified.includes(c))return `${p.name}'s Classified card`;

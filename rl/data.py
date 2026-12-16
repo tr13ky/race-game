@@ -28,6 +28,20 @@ def load_shard(prefix):
     return out
 
 
+def _merge_stats(dst, src):
+    for k, v in src.items():
+        if isinstance(v, list):
+            dst[k] = [a + b for a, b in zip(dst.get(k, [0] * len(v)), v)]
+        elif isinstance(v, dict):
+            sub = dst.get(k)
+            if not isinstance(sub, dict):
+                sub = {}
+            _merge_stats(sub, v)
+            dst[k] = sub
+        else:
+            dst[k] = dst.get(k, 0) + v
+
+
 def merge(shards):
     """Concatenate shards (fixing option offsets, making GIDs unique per shard)."""
     shards = [s for s in shards if s["N"] > 0]
@@ -47,11 +61,7 @@ def merge(shards):
     d["N"], d["M"] = N, M
     st = {}
     for s in shards:
-        for k, v in s["stats"].items():
-            if isinstance(v, list):
-                st[k] = [a + b for a, b in zip(st.get(k, [0] * len(v)), v)]
-            else:
-                st[k] = st.get(k, 0) + v
+        _merge_stats(st, s["stats"])
     d["stats"] = st
     return d
 

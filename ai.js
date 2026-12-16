@@ -7,8 +7,9 @@
    the winners' weights survive and get mutated again.
    ============================================================ */
 const AI_KEY='race-ai-v9';
-const W_DEFAULT={atk:1,vote:1.5,pop:0.3,act:0.8,persist:0.5,cost:0.25,buyMin:0.6,layMin:0.7,popFloor:-6,cls:0.4,grow:0.6,sellAt:3,local:0.7,yes:0.8,manipKeep:1.2,spread:0.4,bias:2,buyRate:1,buyMax:3,gOver:0.5,gPres:0.5,gShop:0.3,gLocal:0.5,sEco:0.4,sDef:0.4,sRush:0.4,syn:0.5,pairW:1,eff:0.6,build:0.5,cv:{},fs:{}};
-const W_RANGE={atk:[0,3],vote:[0,4],pop:[-1,1.5],act:[0,3],persist:[0,2],cost:[0,1],buyMin:[-1,3],layMin:[-1,3],popFloor:[-10,4],cls:[0,1],grow:[0,1],sellAt:[1,3],local:[0,1],yes:[0,1],manipKeep:[-1,4],spread:[0,1],bias:[0,6],buyRate:[0.2,1],buyMax:[1,4],gOver:[0,1],gPres:[0,1],gShop:[0,1],gLocal:[0,1],sEco:[0,1],sDef:[0,1],sRush:[0,1],syn:[0,2],pairW:[0,4],eff:[0,2],build:[0,2]};
+const W_DEFAULT={atk:1,vote:1.5,pop:0.3,act:0.8,persist:0.5,cost:0.25,buyMin:0.6,layMin:0.7,popFloor:-6,cls:0.4,grow:0.6,sellAt:3,local:0.7,yes:0.8,manipKeep:1.2,spread:0.4,bias:2,buyRate:1,buyMax:3,gOver:0.5,gPres:0.5,gShop:0.3,gLocal:0.5,sEco:0.4,sDef:0.4,sRush:0.4,syn:0.5,pairW:1,eff:0.6,build:0.5,threatW:0,tempoW:0,comboW:0,lookahead:0,vpPush:0,shopLookW:0,deckOrderW:0,corpW:0,extraVars:false,cv:{},fs:{}};
+const W_RANGE={atk:[0,3],vote:[0,4],pop:[-1,1.5],act:[0,3],persist:[0,2],cost:[0,1],buyMin:[-1,3],layMin:[-1,3],popFloor:[-10,4],cls:[0,1],grow:[0,1],sellAt:[1,3],local:[0,1],yes:[0,1],manipKeep:[-1,4],spread:[0,1],bias:[0,6],buyRate:[0.2,1],buyMax:[1,4],gOver:[0,1],gPres:[0,1],gShop:[0,1],gLocal:[0,1],sEco:[0,1],sDef:[0,1],sRush:[0,1],syn:[0,2],pairW:[0,4],eff:[0,2],build:[0,2],threatW:[0,2],tempoW:[0,2],comboW:[0,2],lookahead:[0,2],vpPush:[0,2],shopLookW:[0,2],deckOrderW:[0,2],corpW:[0,2]};
+const EXTRA_KEYS=['threatW','tempoW','comboW','lookahead','vpPush','shopLookW','deckOrderW','corpW'];
 const FACS=['Progressive','Fascist','Foreigner','Corporate','Conspiracy','Citizen','Cabal','Parasite','Child'];
 let AI_DATA=(()=>{try{return JSON.parse(localStorage.getItem(AI_KEY)||'null')}catch(e){return null}})()||(typeof AI_TRAINED!=='undefined'?AI_TRAINED:null)||{w:{...W_DEFAULT},card:{},gens:0,games:0};
 const LEVELS={easy:{eps:0.45,trained:false},medium:{eps:0.15,trained:true},hard:{eps:0.02,trained:true,champ:true},overthrow:{eps:0.02,trained:true,style:'over'}};
@@ -105,6 +106,75 @@ function buildBonus(id,p){if(!G||!p)return 0;const d=CARDS[id];let v=0;
   // this card enables payoffs we own
   let n=0;for(const o of ownedIds(p)){if(o===id)continue;for(const f of d.factions)if(facRefs(o).has(f)){n++;break}}
   return v+Math.min(3,n*0.6)}
+// Situational tags for a card given the current board, score, and deck composition.
+function playerSituations(p){
+  if(!G)return ['mid','tied','noCtl'];
+  const VW=Math.max(1,vpWin());let maxOpp=0,ctl=0;
+  for(let i=0;i<G.players.length;i++){const q=G.players[i];if(q!==p&&q.vp>maxOpp)maxOpp=q.vp}
+  for(let d=0;d<G.districts.length;d++)if(controller(d)===p.idx)ctl++;
+  const tags=[G.round<=3?'early':(G.round>=6||maxOpp>=VW*0.65?'late':'mid'),p.vp>maxOpp?'ahead':(p.vp<maxOpp?'behind':'tied'),ctl>0?'ctl':'noCtl'];
+  if(G.districts.some(D=>D.policy&&D.policy.popControl))tags.push('pol:pop');
+  if(G.districts.some(D=>D.policy&&!D.policy.noCorps))tags.push('pol:corp');
+  return tags;
+}
+function cardSituations(id,p){
+  const tags=playerSituations(p);const d=CARDS[id];if(!d||!G)return tags;
+  const mine=ownedFactions(p);let matched=false;
+  for(const f of d.factions||[])if((mine[f]||0)>=0.15){tags.push('fac:'+f);matched=true}
+  if(!matched&&(d.factions||[]).length)tags.push('nofac');
+  return tags;
+}
+function liveSituationalFit(id,p,tags){
+  const d=CARDS[id];if(!d||!G)return 0;const r=d.rule||{abilities:[]};
+  const a=typeof d.atk==='number'?d.atk:(d.atk==='*'?1.5:0),vts=r.votes||0,t=_ruleTags({id});
+  let s=0;
+  if(tags.includes('behind')||tags.includes('noCtl')){s+=0.10*a;if(t&&t.disrupt)s+=0.30}
+  if(tags.includes('ctl')||tags.includes('late')||tags.includes('ahead')){s+=0.22*vts;if(r.entrenched||r.entX)s+=0.18}
+  if(tags.includes('early')){if(t&&(t.corp||t.vpPlus))s+=0.20;if((d.cost||0)<=2)s+=0.08}
+  if(tags.includes('pol:pop'))s+=Math.max(-0.25,Math.min(0.35,(d.pop||0)*0.15));
+  if(tags.some(x=>x.startsWith('fac:')))s+=0.22;else if(tags.includes('nofac'))s-=0.10;
+  return s;
+}
+function stateWinProb(p){
+  if(typeof RL!=='undefined'&&RL.net&&RL.net.V1&&typeof rlWP==='function'&&typeof rlState==='function')return rlWP(RL.net,rlState(p));
+  if(!G)return 0.5;
+  const VW=Math.max(1,vpWin());let maxOpp=0,myCtl=0,oppCtl=0;
+  for(let i=0;i<G.players.length;i++){const q=G.players[i];if(q!==p&&q.vp>maxOpp)maxOpp=q.vp}
+  for(let d=0;d<G.districts.length;d++){const c=controller(d);if(c===p.idx)myCtl++;else if(c!=null)oppCtl++}
+  return Math.max(0,Math.min(1,0.5+0.45*((p.vp-maxOpp)/VW)+0.12*(myCtl-oppCtl)));
+}
+function situationalCardBias(id,p){
+  const tags=cardSituations(id,p);let sum=0,wt=0;
+  const sc=AI_DATA.sitCard&&AI_DATA.sitCard[id],sb=AI_DATA.sitBase||{};
+  if(sc)for(const tag of tags){
+    const rec=sc[tag];if(!rec||rec[1]<4)continue;
+    const br=sb[tag],base=(br&&br[1]>=10)?(br[0]/br[1]):0.5;
+    const c=Math.min(1,rec[1]/12);
+    sum+=(rec[0]/rec[1]-base)*c;wt+=c;
+  }
+  const histLift=wt?sum/wt:0;
+  const wc=AI_DATA.wpaCard&&AI_DATA.wpaCard[id];
+  const wpaLift=(wc&&wc[1]>=4)?Math.max(-0.35,Math.min(0.35,(wc[0]/wc[1])*Math.min(1,wc[1]/10))):0;
+  let pairWpaLift=0,pwN=0;
+  const wpMap=AI_DATA.wpaPair;
+  if(wpMap&&G){
+    for(const o of ownedIds(p)){
+      if(o===id||STARTER_IDS.includes(o))continue;
+      const rec=wpMap[id<o?id+'|'+o:o+'|'+id];
+      if(rec&&rec[1]>=3){pairWpaLift+=Math.max(-0.35,Math.min(0.35,rec[0]/rec[1]));pwN++}
+    }
+  }
+  const companionLift=pwN?pairWpaLift/pwN:0;
+  return histLift*0.60+wpaLift*0.50+companionLift*0.40+liveSituationalFit(id,p,tags)*0.30;
+}
+function recordBuySit(p,id){
+  if(!G||!p||!id||STARTER_IDS.includes(id))return;
+  const map=p._sitSeen||(p._sitSeen={});
+  const s=map[id]||(map[id]=new Set());
+  for(const tag of cardSituations(id,p))s.add(tag);
+  const wpm=p._wpAtBuy||(p._wpAtBuy={});
+  if(wpm[id]==null)wpm[id]=stateWinProb(p);
+}
 function cardValue(id,p){
   const d=CARDS[id];const w=p.ai.w;const r=d.rule||{abilities:[]};
   const ovr=p.ai.style==='over';const a0=typeof d.atk==='number'?d.atk:(d.atk==='*'?1.5:0);
@@ -114,12 +184,13 @@ function cardValue(id,p){
   if(r.abilities.some(a=>a.on==='whenever'||a.on==='persistent'||a.on==='zone'))v+=w.persist;
   if(r.entrenched||r.entX)v+=0.3;
   if(w.cv&&w.cv[id])v+=w.cv[id];
+  if(w.oneTrickCard){if(id===w.oneTrickCard)v+=2.5;else if(CARDS[w.oneTrickCard]&&(CARDS[w.oneTrickCard].factions||[]).some(f=>d.factions.includes(f)))v+=0.75}
   if(w.fs&&G){const mine=ownedFactions(p);for(const f of d.factions)v+=(w.fs[f]||0)*(mine[f]||0)*3}
   // favourite 2-card pairings: a card is worth more when you already own its partner (and a bit more in general)
   if(w.pairs&&w.pairs.length&&G){const own=ownedIds(p);for(const [a,b,pw] of w.pairs){if(id!==a&&id!==b)continue;const other=id===a?b:a;v+=own.has(other)?pw:pw*0.3}}
   if(!p.ai.noEff){v+=(w.eff??0.6)*effValue(id,p);if(G&&!STARTER_IDS.includes(id))v+=(w.build??0.5)*buildBonus(id,p)}
   if(G&&!STARTER_IDS.includes(id)){v+=(w.syn??0.5)*synergy(id,p)*0.5;v+=(w.pairW??1)*pairScore(id,p)*4}
-  if(p.ai.useBias&&AI_DATA.card[id]){const [win,n]=AI_DATA.card[id];if(n>=4)v+=w.bias*(win/n-cardAvg())}
+  if(p.ai.useBias&&G&&!STARTER_IDS.includes(id))v+=w.bias*situationalCardBias(id,p);
   return v;
 }
 const strength=c=>(inPlay(c)?atkOf(c):(typeof def(c).atk==='number'?def(c).atk:0))+2*(inPlay(c)?votesOn(c):(def(c).rule.votes||0))+(def(c).act?1:0)+(staysEntrenched(c)?1:0);
@@ -176,7 +247,15 @@ function aiChoose(p,title,options){
   const prim=ok.find(o=>o.primary);return (prim||rand(ok)).value;
 }
 const DISRUPT=/"a":"(toZone|kill|purge|move|silence|control|removeVote|moveVotes|destroyCorp|unentrench|swap)"/;
-function disrupts(c){const r=def(c).rule;return !!r&&DISRUPT.test(JSON.stringify(r.abilities||[]))}
+const _ruleTagCache=new WeakMap();
+function _ruleTags(c){
+  const r=def(c).rule;if(!r)return null;
+  let t=_ruleTagCache.get(r);if(t!==undefined)return t;
+  const js=JSON.stringify(r.abilities||[]);
+  t={disrupt:DISRUPT.test(js),corp:/createCorp|growCorp|corp/.test(js),destroyCorp:/destroyCorp/.test(js),vpPlus:/createCorp|corp|draw|votes|vp/i.test(js)};
+  _ruleTagCache.set(r,t);return t;
+}
+function disrupts(c){const t=_ruleTags(c);return !!(t&&t.disrupt)}
 // Classified choice in context: surprise Attack that would flip a District an opponent holds, disruption with a good target
 // now, and negative-popularity cards that would otherwise pull us under the +3 popularity threshold.
 function clsCtx(c,p){let v=clsScore(c);const d0=def(c);const a=isUnit(c)&&typeof d0.atk==='number'?d0.atk:0;
@@ -278,8 +357,38 @@ async function aiStep(mode,p){
   }finally{G.actor=prev}
   if(G.ui.mode===mode&&G.ui.p===p.idx)endStep();
 }
+// Extra-variable tactical summary: this-turn/next-turn VP paths, shop lookahead, deck order, opponents' buys, Districts & corps.
+function extraBoardCtx(p){
+  const VW=Math.max(1,vpWin());
+  let leadOpp=0;const ctlCounts=G.players.map(()=>0);
+  for(let i=0;i<G.players.length;i++){const q=G.players[i];if(q!==p&&q.vp>leadOpp)leadOpp=q.vp}
+  leadOpp/=VW;
+  for(let i=0;i<G.districts.length;i++){const c=controller(i);if(c!=null)ctlCounts[c]++}
+  const myCtl=ctlCounts[p.idx],oppMaxCtl=Math.max(0,...ctlCounts.filter((_,i)=>i!==p.idx));
+  const topDeck=p.deck.slice(-5),topFacs=new Set();
+  for(let i=0;i<topDeck.length;i++){const fs=def(topDeck[i]).factions;if(fs)for(let j=0;j<fs.length;j++)topFacs.add(fs[j])}
+  let oppBuyAtk=0,oppBuyVotes=0,oppBuyDisrupt=0,myCorps=0,oppCorps=0;
+  const countOppCard=c=>{if(STARTER_IDS.includes(c.id))return;const d=def(c);oppBuyAtk+=typeof d.atk==='number'?d.atk:0;oppBuyVotes+=(d.rule&&d.rule.votes)||0;if(disrupts(c))oppBuyDisrupt++};
+  for(let i=0;i<G.players.length;i++){const q=G.players[i];if(q===p)continue;for(let j=0;j<q.discard.length;j++)countOppCard(q.discard[j])}
+  const distYields=G.districts.map(D=>{const P=D.policy||{};const y=typeof PFAC!=='undefined'&&P.f&&PFAC[P.f]?PFAC[P.f].yield:null;
+    let mc=0,oc=0;
+    for(let j=0;j<D.cards.length;j++){const c=D.cards[j];if(c.faceUp&&c.owner!==p.idx)countOppCard(c)}
+    for(let j=0;j<(D.corps||[]).length;j++){if(D.corps[j].owner===p.idx){myCorps++;mc++}else{oppCorps++;oc++}}
+    return {P,y,corps:(D.corps||[]).length,myCorps:mc,oppCorps:oc}});
+  // Best next-turn shop VP/power targets we can buy now vs if we hold 1 card (+$1)
+  const shopPool=G.shop.slice();
+  for(let d=0;d<G.districts.length;d++){const D=G.districts[d];if(D.policy&&D.policy.holdShop===2&&!D.policy.freeShop&&controller(d)===p.idx&&D.slot)shopPool.push(...D.slot)}
+  let bestNow=0,bestPlus1=0;
+  for(let i=0;i<shopPool.length;i++){const c=C(shopPool[i]);if(!c)continue;const t=_ruleTags({id:shopPool[i]});
+    const nextVal=((c.rule&&c.rule.votes)||0)*1.6+(typeof c.atk==='number'?c.atk:0)*0.8+(t&&t.vpPlus?1.2:0)*(c.factions&&c.factions.includes('Foreigner')&&p.deck.length>=5?0.45:1.0);
+    if(c.cost<=p.money)bestNow=Math.max(bestNow,nextVal);
+    if(c.cost<=p.money+1)bestPlus1=Math.max(bestPlus1,nextVal);
+  }
+  return {VW,leadOpp,myCtl,oppMaxCtl,topDeck,topFacs,oppBuyAtk,oppBuyVotes,oppBuyDisrupt,myCorps,oppCorps,distYields,bestNow,bestPlus1,extraDrawMoney:Math.max(0,bestPlus1-bestNow)};
+}
 async function aiLay(p){
   pickStrat(p);const w={...p.ai.w,...sMods(p)};const plan=G.districts.map((_,d)=>power(d,p.idx));
+  const ctx=w.extraVars?extraBoardCtx(p):null;
   const hand=p.hand.slice().sort((a,b)=>cardValue(b.id,p)-cardValue(a.id,p));let pop=p.pop;
   if(p.classified.length<2&&hand.length>2){const best=hand.slice().sort((a,b)=>clsScore(b)-clsScore(a))[0];const sc=best?clsScore(best):0;
     // high-Attack and disruption cards (kill, purge, move, silence, take control...) make the best Classified surprises
@@ -290,17 +399,34 @@ async function aiLay(p){
   const pickD=(c)=>{const vts=def(c).rule&&def(c).rule.votes||0;
     const ds=G.districts.map((_,i)=>i).filter(i=>canPlayHere(p,i));if(!ds.length)return null;
     const a=isUnit(c)?(typeof def(c).atk==='number'?def(c).atk:1):0;let best=ds[0],bs=-1e9;
+    const t=ctx?_ruleTags(c):null;
     for(const d of ds){const gap=oppPow(d,p.idx)-plan[d];let s;
       if(a>0)s=(gap>=0&&a>gap?3:gap>=0?1-gap/(a+1):1-w.spread*Math.min(3,-gap));else s=plan[d]>=oppPow(d,p.idx)?1.5:0.5;
       const hold=plan[d]>=oppPow(d,p.idx);
       if(a>0&&gap>=0&&a>gap&&controller(d)!==p.idx)s+=(w.gOver??0.5)*2;   // overthrow: take districts you don't control
       if(hold)s+=(w.gLocal??0.5);                                          // local elections: build up districts you hold
       if(vts>0)s+=(w.gPres??0.5)*(hold?1.5:0.3);                           // president: put votes where they're safe
+      if(ctx){
+        const di=ctx.distYields[d],P=di.P,dCtl=controller(d),flips=gap>=0&&a>gap&&dCtl!==p.idx;
+        if(P.popControl)s+=((def(c).pop||0)-(a>0?1.2:0))*1.2; // popControl rewards printed popularity, not Attack
+        if(P.playAtk==='all'||(P.playAtk==='Progressive'&&def(c).factions.includes('Progressive')))s+=1.1;
+        if(P.corpCash&&def(c).factions.includes('Corporate'))s+=0.8+(ctx.extraDrawMoney>0.8?0.7:0);
+        if(P.foreignEntrench&&def(c).factions.includes('Foreigner'))s+=1.2;
+        if(P.holdShop===2&&flips)s+=1.0*w.shopLookW;
+        if(w.threatW&&((dCtl!=null&&dCtl!==p.idx&&flips)||(hold&&gap>-2&&ctx.oppBuyAtk>=6)))s+=w.threatW*1.5;
+        if(w.lookahead&&(flips||(ctx.myCtl+1>=ctx.oppMaxCtl+2&&flips)))s+=w.lookahead*(ctx.myCtl+1>=ctx.oppMaxCtl+2?2.4:1.4);
+        if(w.tempoW&&ctx.leadOpp>=0.65)s+=w.tempoW*ctx.leadOpp*(a>0&&gap>=0?1.2:0.5);
+        if(w.comboW&&(G.districts[d].cards.some(x=>x.owner===p.idx&&def(x).factions.some(f=>def(c).factions.includes(f)))||def(c).factions.some(f=>ctx.topFacs.has(f))))s+=w.comboW*0.7;
+        if(w.vpPush&&(p.vp>=ctx.VW*0.7||(dCtl===p.idx&&vts>0))&&(vts>0||flips))s+=w.vpPush*1.1;
+        if(w.corpW&&t&&t.corp&&!P.noCorps&&di.corps<3)s+=w.corpW*(di.y==='half'||di.y==='atk'?1.5:0.8);
+        if(w.corpW&&t&&t.destroyCorp&&di.oppCorps>0)s+=w.corpW*1.2;
+      }
       s+=Math.random()*(0.3+p.ai.eps*3);if(s>bs){bs=s;best=d}}
     return {c,d:best,a}};
   for(const c of hand){
     const vts=def(c).rule&&def(c).rule.votes||0;const v=cardValue(c.id,p);
-    if(Math.random()>=p.ai.eps&&v<w.layMin+(w.gShop??0)*1.5-vts*(w.gPres??0)){held.push(c);continue}
+    const shopHoldAdj=ctx&&w.shopLookW&&ctx.extraDrawMoney>=1.5&&v<w.layMin+1.2?0.8*w.shopLookW:0;
+    if(Math.random()>=p.ai.eps&&v<w.layMin+(w.gShop??0)*1.5+shopHoldAdj-vts*(w.gPres??0)){held.push(c);continue}
     if(def(c).pop<0&&pop+def(c).pop<w.popFloor){held.push(c);continue}
     const pk=pickD(c);if(!pk)break;want.push(pk);plan[pk.d]+=pk.a;pop+=def(c).pop}
   // 2. popularity thresholds: cards are revealed District by District in lay order, and reaching start+3 gives a vote,
@@ -335,19 +461,33 @@ async function aiActivate(p){
 }
 function aiBuy(p){
   const w={...p.ai.w,...sMods(p)};let best=null,bs=-1e9;
-  G.shop.forEach((id,i)=>{if(C(id).cost>p.money||(p._nbR===G.round&&(p._noBuy||[]).includes(id)))return;const s=cardValue(id,p)-w.cost*C(id).cost+(Math.random()-0.5)*p.ai.eps*4;if(s>bs){bs=s;best=i}});
+  const ctx=w.extraVars?extraBoardCtx(p):null;
+  const scoreShop=id=>{let s=cardValue(id,p)-w.cost*C(id).cost+(Math.random()-0.5)*p.ai.eps*4;
+    if(ctx){const c=C(id),fs=c.factions||[],r=c.rule||{},vts=r.votes||0,atk=typeof c.atk==='number'?c.atk:0;
+      const isFor=fs.includes('Foreigner'),drawNow=!isFor||p.deck.length<5;
+      if(w.comboW)s+=w.comboW*synergy(id,p)*0.4+(fs.some(f=>ctx.topFacs.has(f))?w.comboW*0.5:0);
+      if(w.tempoW&&ctx.leadOpp>=0.7&&atk>0)s+=w.tempoW*0.8;
+      if(w.vpPush&&(p.vp>=ctx.VW*0.65||vts>0))s+=w.vpPush*(vts*0.6+(atk>=2?0.3:0));
+      if(w.shopLookW)s+=w.shopLookW*((drawNow?1.0:0.4)*(vts*0.7+((r.entrenched||r.entX)?0.6:0)+(atk>=2?0.35:0)));
+      if(w.deckOrderW){if(!isFor)s+=w.deckOrderW*(vts>0||atk>=2?0.55:0.2);else if(p.deck.length>=6)s-=w.deckOrderW*0.35;
+        if(ctx.oppBuyVotes>=4&&atk>0)s+=w.deckOrderW*0.45;if(ctx.oppBuyAtk>=6&&vts>0)s+=w.deckOrderW*0.35}
+      if(w.corpW){const t=_ruleTags({id});if(t&&t.corp&&ctx.distYields.some(d=>!d.P.noCorps&&d.corps<3&&d.y))s+=w.corpW*0.9}
+    }
+    return s};
+  G.shop.forEach((id,i)=>{if(C(id).cost>p.money||(p._nbR===G.round&&(p._noBuy||[]).includes(id)))return;const s=scoreShop(id);if(s>bs){bs=s;best=i}});
   // held shop cards in a "Holds 2 shop cards" District this player controls
-  G.districts.forEach((D,d)=>{if(D.policy.holdShop!==2||D.policy.freeShop||slotCtl(d)!==p.idx)return;(D.slot||[]).forEach((id,i)=>{if(C(id).cost>p.money||(p._nbR===G.round&&(p._noBuy||[]).includes(id)))return;const s=cardValue(id,p)-w.cost*C(id).cost+(Math.random()-0.5)*p.ai.eps*4;if(s>bs){bs=s;best={d,i}}})});
-  return best!=null&&bs>=w.buyMin?best:null;
+  G.districts.forEach((D,d)=>{if(D.policy.holdShop!==2||D.policy.freeShop||slotCtl(d)!==p.idx)return;(D.slot||[]).forEach((id,i)=>{if(C(id).cost>p.money||(p._nbR===G.round&&(p._noBuy||[]).includes(id)))return;const s=scoreShop(id);if(s>bs){bs=s;best={d,i}}})});
+  if(best!=null&&bs>=w.buyMin){const boughtId=typeof best==='number'?G.shop[best]:G.districts[best.d].slot[best.i];recordBuySit(p,boughtId);return best}
+  return null;
 }
 
 /* ---------- self-play ---------- */
 function simGame(ais,pool='auto'){
   return new Promise(res=>{
     const names=ais.map((_,i)=>'AI '+(i+1));
-    let done=false;
-    newGame(names,false,{ai:ais,pool,sim:true,onOver:best=>{if(done)return;done=true;const g=G;setTimeout(()=>res({winner:best?best.idx:null,players:g.players,inPlay:g.districts.flatMap(d=>d.cards)}),0)}});
-    const g0=G;setTimeout(()=>{if(done)return;done=true;g0.over=true;simGame.hangs=(simGame.hangs||0)+1;res({winner:null,players:g0.players,hung:true})},15000);
+    let done=false,ht=null;
+    newGame(names,false,{ai:ais,pool,sim:true,onOver:best=>{if(done)return;done=true;if(ht)clearTimeout(ht);const g=G;setTimeout(()=>res({winner:best?best.idx:null,players:g.players,inPlay:g.districts.flatMap(d=>d.cards)}),0)}});
+    const g0=G;ht=setTimeout(()=>{if(done)return;done=true;g0.over=true;simGame.hangs=(simGame.hangs||0)+1;res({winner:null,players:g0.players,hung:true})},15000);
   });
 }
 /* ---------- genetic training ----------
@@ -360,53 +500,149 @@ function simGame(ais,pool='auto'){
 const shopIds=()=>Object.keys(CARDS).filter(k=>!STARTER_IDS.includes(k)&&k!=='card-back'&&k!=='ai');
 const clampK=(k,v)=>{const [lo,hi]=W_RANGE[k];return Math.min(hi,Math.max(lo,v))};
 const randIn=([lo,hi])=>lo+Math.random()*(hi-lo);
-function normG(w){return {...W_DEFAULT,...w,cv:{...(w&&w.cv||{})},fs:{...(w&&w.fs||{})},pairs:((w&&w.pairs)||[]).map(q=>q.slice())}}
-function randomGenome(){const o={...W_DEFAULT};for(const k of Object.keys(W_RANGE))o[k]=randIn(W_RANGE[k]);
+function normG(w){const o={...W_DEFAULT,...w,cv:{...(w&&w.cv||{})},fs:{...(w&&w.fs||{})},pairs:((w&&w.pairs)||[]).map(q=>q.slice())};o.extraVars=!!(w&&w.extraVars);return o}
+function randomGenome(extra=false){const o={...W_DEFAULT,extraVars:!!extra};for(const k of Object.keys(W_RANGE)){if(!extra&&EXTRA_KEYS.includes(k))continue;o[k]=randIn(W_RANGE[k])}
   o.cv={};const ids=shopIds();for(let i=0;i<30;i++){const id=rand(ids);o.cv[id]=+(Math.random()*4-2).toFixed(2)}
   o.fs={};FACS.forEach(f=>{if(Math.random()<0.5)o.fs[f]=+(Math.random()*4-2).toFixed(2)});
   o.pairs=Array.from({length:2+(Math.random()<0.5?1:0)},randomPair);return o}
-function mutate(w,s){const o=normG(w);for(const k of Object.keys(W_RANGE)){if(Math.random()<0.3){const [lo,hi]=W_RANGE[k];o[k]=clampK(k,o[k]+(Math.random()*2-1)*s*(hi-lo))}}
+// Create a random immigrant that inherits successful traits from winning genes when available.
+function seededRandomGenome(elitePool,extraProb=0.25){
+  if(!elitePool||!elitePool.length)return randomGenome(Math.random()<extraProb);
+  const extraWinners=elitePool.filter(g=>g.extraVars);
+  const useExtra=extraWinners.length?(Math.random()<Math.min(0.75,extraProb+0.25*extraWinners.length/elitePool.length)):(Math.random()<extraProb);
+  const o=randomGenome(useExtra);
+  const donor=rand(useExtra&&extraWinners.length?extraWinners:elitePool);
+  for(const k of Object.keys(W_RANGE)){
+    if(!useExtra&&EXTRA_KEYS.includes(k))continue;
+    if(Math.random()<0.55)o[k]=clampK(k,(donor[k]??W_DEFAULT[k])+(Math.random()*2-1)*0.12*(W_RANGE[k][1]-W_RANGE[k][0]));
+  }
+  if(donor.pairs&&donor.pairs.length&&Math.random()<0.5)o.pairs=donor.pairs.slice(0,2).map(q=>q.slice());
+  return o;
+}
+function mutate(w,s){const o=normG(w);if(Math.random()<0.10)o.extraVars=!o.extraVars;
+  for(const k of Object.keys(W_RANGE)){if(!o.extraVars&&EXTRA_KEYS.includes(k))continue;if(Math.random()<0.3){const [lo,hi]=W_RANGE[k];o[k]=clampK(k,(o[k]||0)+(Math.random()*2-1)*s*(hi-lo))}}
   const ids=shopIds();for(let i=0;i<6;i++){const id=rand(ids);o.cv[id]=+Math.min(3,Math.max(-3,(o.cv[id]||0)+(Math.random()*2-1)*s*4)).toFixed(2)}
   FACS.forEach(f=>{if(Math.random()<0.2)o.fs[f]=+Math.min(2,Math.max(-2,(o.fs[f]||0)+(Math.random()*2-1)*s*3)).toFixed(2)});
   o.pairs=o.pairs.map(q=>q.slice());if(!o.pairs.length||Math.random()<0.15){const i=Math.floor(Math.random()*3);o.pairs[Math.min(i,o.pairs.length)]=randomPair()}o.pairs=o.pairs.slice(0,3);
   o.pairs.forEach(q=>{if(Math.random()<0.3)q[2]=+Math.min(3,Math.max(0,q[2]+(Math.random()*2-1)*s*3)).toFixed(2)});return o}
-function crossover(a,b){a=normG(a);b=normG(b);const o={...W_DEFAULT};
+function crossover(a,b){a=normG(a);b=normG(b);const o={...W_DEFAULT,extraVars:a.extraVars&&b.extraVars?true:(a.extraVars||b.extraVars?Math.random()<0.5:false)};
   for(const k of Object.keys(W_RANGE))o[k]=Math.random()<0.5?a[k]:b[k];
   o.cv={};new Set([...Object.keys(a.cv),...Object.keys(b.cv)]).forEach(id=>{const src=Math.random()<0.5?a:b;if(src.cv[id]!=null)o.cv[id]=src.cv[id]});
   o.fs={};FACS.forEach(f=>{const src=Math.random()<0.5?a:b;if(src.fs[f]!=null)o.fs[f]=src.fs[f]});
   o.pairs=shuffle([...a.pairs,...b.pairs].map(q=>q.slice())).filter((q,i,l)=>l.findIndex(r=>r[0]===q[0]&&r[1]===q[1])===i).slice(0,3);return o}
 function pickWeighted(list){const tot=list.reduce((t,x)=>t+x[0],0);let r=Math.random()*tot;for(const x of list){r-=x[0];if(r<=0)return x[1]}return list[0][1]}
-async function trainAI({gens=5,popSize=24,rounds=8,benchGames=4,immigrants=0.2,onProgress=()=>{} }={}){
+const AI_SPECIALTIES={vp_rush:['vpPush','lookahead'],shop_deck:['shopLookW','deckOrderW','comboW'],corp_policy:['corpW','comboW'],counter_opp:['threatW','tempoW']};
+function specialistGenome(spec,elitePool){
+  const o=seededRandomGenome(elitePool,1.0),focus=AI_SPECIALTIES[spec]||[];
+  o.spec=spec;
+  for(const k of EXTRA_KEYS){const [lo,hi]=W_RANGE[k];o[k]=focus.includes(k)?+(lo+(0.55+0.45*Math.random())*(hi-lo)).toFixed(2):+(lo+0.35*Math.random()*(hi-lo)).toFixed(2)}
+  return o;
+}
+function pickOneTrickTarget(sitStats,wpaCard){
+  const ids=shopIds().filter(k=>CARDS[k]&&CARDS[k].status==='auto');
+  if(!ids.length)return null;
+  let best=ids[0],bs=-1;
+  for(const id of ids){
+    const n=(wpaCard[id]?wpaCard[id][1]:0)+(sitStats[id]?Object.values(sitStats[id]).reduce((s,x)=>s+x[1],0):0);
+    const sc=(1/(1+n))+Math.random()*0.15;
+    if(sc>bs){bs=sc;best=id}
+  }
+  return best;
+}
+function oneTrickGenome(targetCard,elitePool){
+  const o=seededRandomGenome(elitePool,1.0);
+  o.spec='one_trick';o.oneTrickCard=targetCard;o.extraVars=true;
+  return o;
+}
+function shareBestStrategies(rankedExtras,elitePool){
+  if(!rankedExtras.length)return null;
+  const nonOT=rankedExtras.filter(x=>x[1].spec!=='one_trick');
+  const baseList=nonOT.length?nonOT:rankedExtras;
+  const g=normG(baseList[0][1]);g.extraVars=true;g.spec='shared';delete g.oneTrickCard;
+  for(const [spec,keys] of Object.entries(AI_SPECIALTIES)){
+    const hit=baseList.find(x=>x[1].spec===spec)||baseList[0];
+    if(hit)for(const k of keys)g[k]=hit[1][k];
+  }
+  if(elitePool&&elitePool.length){const base=elitePool[0];for(const k of ['atk','vote','pop','act','gOver','gPres','gShop','gLocal'])if(Math.random()<0.5)g[k]=base[k]}
+  return g;
+}
+async function trainAI({gens=5,popSize=24,rounds=8,benchGames=4,immigrants=0.2,extraRate=0.10,onProgress=()=>{} }={}){
   let pop=(AI_DATA.pop&&AI_DATA.pop.length?AI_DATA.pop:[AI_DATA.w]).map(normG);
-  while(pop.length<popSize)pop.push(Math.random()<0.5?mutate(rand(pop),0.25):randomGenome());
+  while(pop.length<popSize)pop.push(Math.random()<0.5?mutate(rand(pop),0.25):randomGenome(Math.random()<extraRate));
   pop=pop.slice(0,popSize);
-  const cardStats=AI_DATA.card||{};const pairStats=AI_DATA.pair||{};let played=0;const hist=AI_DATA.hist||[];
+  const cardStats=AI_DATA.card||{};const sitStats=AI_DATA.sitCard||{};const sitBase=AI_DATA.sitBase||{};
+  const wpaCard=AI_DATA.wpaCard||{};const wpaPair=AI_DATA.wpaPair||{};const pairStats=AI_DATA.pair||{};let played=0;const hist=AI_DATA.hist||[];
+  const recordOutcome=(out,genCard,seats)=>{if(out.winner==null)return;out.players.forEach((pl,k)=>{
+    const finalWP=out.winner===k?1:0;
+    const ids=new Set([...pl.deck,...pl.discard,...pl.hand,...pl.purged,...pl.classified,...(out.inPlay||[]).filter(c=>c.owner===k)].map(c=>c.id));
+    ids.forEach(id=>{
+      const s=cardStats[id]||(cardStats[id]=[0,0]);s[1]++;if(out.winner===k)s[0]++;
+      const q=genCard[id]||(genCard[id]=[0,0]);q[1]++;if(out.winner===k)q[0]++;
+      if(!STARTER_IDS.includes(id)&&id!=='ai'){
+        const sc=sitStats[id]||(sitStats[id]={});
+        const tags=(pl._sitSeen&&pl._sitSeen[id])?[...pl._sitSeen[id]]:cardSituations(id,pl);
+        for(const tag of tags){
+          const r=sc[tag]||(sc[tag]=[0,0]);r[1]++;if(out.winner===k)r[0]++;
+          const br=sitBase[tag]||(sitBase[tag]=[0,0]);br[1]++;if(out.winner===k)br[0]++;
+        }
+        const wpBuy=(pl._wpAtBuy&&pl._wpAtBuy[id]!=null)?pl._wpAtBuy[id]:0.5;
+        const wc=wpaCard[id]||(wpaCard[id]=[0,0]);wc[0]+=(finalWP-wpBuy);wc[1]++;
+      }
+    });
+    const b=[...ids].filter(id=>!STARTER_IDS.includes(id)&&id!=='ai').sort();
+    const ot=seats&&seats[k]&&seats[k].w&&seats[k].w.oneTrickCard;
+    if(ot&&ids.has(ot)){
+      const netWpa=finalWP-((pl._wpAtBuy&&pl._wpAtBuy[ot]!=null)?pl._wpAtBuy[ot]:0.5);
+      for(const ob of b){if(ob===ot)continue;const pk=ot<ob?ot+'|'+ob:ob+'|'+ot;const wp=wpaPair[pk]||(wpaPair[pk]=[0,0]);wp[0]+=netWpa;wp[1]++}
+    }
+    for(let i=0;i<b.length;i++)for(let j=i+1;j<b.length;j++){const s=pairStats[b[i]+'|'+b[j]]||(pairStats[b[i]+'|'+b[j]]=[0,0]);s[1]++;if(out.winner===k)s[0]++}
+  })};
+  const specNames=Object.keys(AI_SPECIALTIES);
   for(let g=0;g<gens;g++){
     const wins=pop.map(()=>0);const genCard={};
     // random pairings: every strategy plays `rounds` games against random opponents
     const matches=[];for(let r=0;r<rounds;r++){const idx=shuffle(pop.map((_,i)=>i));for(let k=0;k+1<idx.length;k+=2)matches.push([idx[k],idx[k+1]])}
+    // Dynamic probe rate: higher early / for under-sampled cards, then tapers toward extraRate
+    const shopAll=shopIds().filter(k=>CARDS[k]&&CARDS[k].status==='auto');
+    const cov=shopAll.filter(id=>(wpaCard[id]?wpaCard[id][1]:0)>=6).length/Math.max(1,shopAll.length);
+    const dynRate=Math.min(0.25,Math.max(extraRate,extraRate+0.12*(1-cov)));
+    const extraMatches=Math.max(specNames.length+2,Math.round(matches.length*dynRate));
+    const ot1=pickOneTrickTarget(sitStats,wpaCard),ot2=pickOneTrickTarget(sitStats,wpaCard);
+    const extraPool=[...specNames.map(sp=>specialistGenome(sp,pop.slice(0,4))),...(ot1?[oneTrickGenome(ot1,pop.slice(0,4))]:[]),...(ot2&&ot2!==ot1?[oneTrickGenome(ot2,pop.slice(0,4))]:[])];
+    const extraWins=extraPool.map(()=>0),extraGames=extraPool.map(()=>0);
+    for(let em=0;em<extraMatches;em++){
+      const ei=em%extraPool.length,oppIdx=Math.floor(Math.random()*pop.length),me=em%2;
+      const seats=me?[pop[oppIdx],extraPool[ei]]:[extraPool[ei],pop[oppIdx]];
+      const aiSeats=seats.map(w=>({level:'train',eps:0.05,w,useBias:false}));
+      const out=await simGame(aiSeats);played++;extraGames[ei]++;
+      if(out.winner===me)extraWins[ei]++;else if(out.winner!=null)wins[oppIdx]++;
+      recordOutcome(out,genCard,aiSeats);
+    }
     for(const seats of matches){
-      const out=await simGame(seats.map(k=>({level:'train',eps:0.05,w:pop[k],useBias:false})));played++;
+      const aiSeats=seats.map(k=>({level:'train',eps:0.05,w:pop[k],useBias:false}));
+      const out=await simGame(aiSeats);played++;
       if(out.winner!=null)wins[seats[out.winner]]++;
-      // card stats: every card a player owns at the end, including cards in play; games with no winner are skipped
-      if(out.winner!=null)out.players.forEach((pl,k)=>{const ids=new Set([...pl.deck,...pl.discard,...pl.hand,...pl.purged,...pl.classified,...(out.inPlay||[]).filter(c=>c.owner===k)].map(c=>c.id));ids.forEach(id=>{const s=cardStats[id]||(cardStats[id]=[0,0]);s[1]++;if(out.winner===k)s[0]++;const q=genCard[id]||(genCard[id]=[0,0]);q[1]++;if(out.winner===k)q[0]++});
-        // pair stats: every pair of bought cards that ended up in the same deck
-        const b=[...ids].filter(id=>!STARTER_IDS.includes(id)&&id!=='ai').sort();for(let i=0;i<b.length;i++)for(let j=i+1;j<b.length;j++){const s=pairStats[b[i]+'|'+b[j]]||(pairStats[b[i]+'|'+b[j]]=[0,0]);s[1]++;if(out.winner===k)s[0]++}});
+      recordOutcome(out,genCard,aiSeats);
       onProgress({gen:g+1,gens,played,wins:wins.slice()});
     }
     // a few games each against the standing champions, so progress is measured against something fixed
     const bench=[normG(typeof AI_TRAINED!=='undefined'?AI_TRAINED.w:W_DEFAULT),W_DEFAULT];
     for(let i=0;i<pop.length;i++)for(let r=0;r<benchGames;r++){const bw=bench[r%bench.length];const me=r%2;const seats=me?[bw,pop[i]]:[pop[i],bw];
       const out=await simGame(seats.map(w=>({level:'train',eps:0.05,w,useBias:false})));played++;if(out.winner===me)wins[i]++}
+    const extraRanked=extraPool.map((w,i)=>[extraGames[i]?extraWins[i]/extraGames[i]:0,w]).sort((a,b)=>b[0]-a[0]);
+    const extraScored=extraRanked.filter(x=>x[0]>=0.5&&x[1].spec!=='one_trick').map(x=>x[1]);
     const ranked=pop.map((w,i)=>[wins[i],w]).sort((a,b)=>b[0]-a[0]);
     const winners=ranked.filter(x=>x[0]>0);const parents=winners.length>=2?winners:ranked.slice(0,2).map(x=>[x[0]||1,x[1]]);
+    const shared=shareBestStrategies(extraRanked,ranked.slice(0,4).map(x=>x[1]));
+    const elitePool=[...(shared?[shared]:[]),...ranked.slice(0,5).map(x=>x[1]),...extraScored];
     const dropped=pop.length-winners.length;
     const next=ranked.slice(0,3).map(x=>x[1]);
+    if(shared&&next.length<popSize-1)next.push(shared);
     const nImm=Math.round(popSize*immigrants);
     while(next.length<popSize-nImm){const a=pickWeighted(parents),b=pickWeighted(parents);next.push(mutate(crossover(a,b),0.08))}
-    while(next.length<popSize)next.push(randomGenome());
+    while(next.length<popSize)next.push(seededRandomGenome(elitePool,extraRate+0.15));
     const per=rounds+benchGames;hist.push({gen:(AI_DATA.gens||0)+1,best:ranked[0][0],games:rounds,per,avg:+(wins.reduce((a,b)=>a+b,0)/wins.length).toFixed(2),winners:winners.length,dropped});
-    AI_DATA={w:ranked[0][1],pop:next,card:cardStats,pair:pairStats,genCard,genWins:ranked.map(x=>x[0]),hist:hist.slice(-200),gens:(AI_DATA.gens||0)+1,games:(AI_DATA.games||0)+played};played=0;
+    AI_DATA={w:ranked[0][1],pop:next,card:cardStats,sitCard:sitStats,sitBase,wpaCard,wpaPair,pair:pairStats,genCard,genWins:ranked.map(x=>x[0]),hist:hist.slice(-200),gens:(AI_DATA.gens||0)+1,games:(AI_DATA.games||0)+played};played=0;
     pop=next;
     try{localStorage.setItem(AI_KEY,JSON.stringify(AI_DATA))}catch(e){}
   }
@@ -417,7 +653,12 @@ async function evalVs(wA,wB,n=20){let a=0,b=0,t=0;for(let r=0;r<n;r++){const sea
 
 /* ---------- training lab UI ---------- */
 function openLab(){
-  const m=$('#modal');const top=Object.entries(AI_DATA.card||{}).filter(([,s])=>s[1]>=6).map(([id,s])=>[id,s[0]/s[1],s[1]]).sort((a,b)=>b[1]-a[1]);
+  const m=$('#modal');const sb=AI_DATA.sitBase||{};const topSit=[];
+  for(const [id,tags] of Object.entries(AI_DATA.sitCard||{}))for(const [tag,s] of Object.entries(tags))if(s[1]>=6){
+    const br=sb[tag],base=(br&&br[1]>=10)?br[0]/br[1]:0.5;
+    topSit.push([id,tag,s[0]/s[1],s[0]/s[1]-base,s[1]]);
+  }
+  topSit.sort((a,b)=>b[3]-a[3]);
   const gtop=Object.entries(AI_DATA.genCard||{}).filter(([id,s])=>s[1]>=3&&!STARTER_IDS.includes(id)).map(([id,s])=>[id,s[0]/s[1],s[1]]).sort((a,b)=>b[1]-a[1]);
   const h=(AI_DATA.hist||[])[(AI_DATA.hist||[]).length-1];const per=h&&(h.per||12);
   const nm=id=>esc(CARDS[id]?CARDS[id].name:id);
@@ -425,7 +666,7 @@ function openLab(){
   const prRow=([[a,b],r,n])=>`${nm(a)} + ${nm(b)}: ${(r*100).toFixed(0)}% <span class="muted">(${n})</span>`;
   const latest=h?`<p><b>Latest generation (${h.gen}):</b> best strategy won ${h.best} of ${per} games (${Math.round(100*h.best/per)}%). Average strategy ${h.avg!=null?Math.round(100*h.avg/per)+'%':'?'}. ${h.winners} of ${(AI_DATA.genWins||[]).length||24} strategies won at least once.${AI_DATA.genWins?'<br><span class="muted">Each strategy this generation: '+AI_DATA.genWins.map(w=>Math.round(100*w/per)+'%').join(', ')+'</span>':''}</p>`:'';
   m.className='center';m.innerHTML=`<div class="box lab"><h3>AI training lab</h3>
-   <p class="muted">A population of AI strategies plays the "Automatic cards only" version. Each strategy has genes for how it values each card and faction combos, how often it buys, and its goal mix (overthrow, president, shop, local elections). Strategies that win no games are dropped. Winners breed: children mix genes from two winners with small mutations, the top 3 survive unchanged, and 20% brand-new random strategies join each generation. Medium uses the best one; Hard uses the shipped champion. Both buy cards using the card and pair win rates, which also learn from finished games with human players (each counts ${HUMAN_W}x, or ${HUMAN_BEAT_AI_W}x when a human beats the AI). Trained so far: ${AI_DATA.gens||0} generations, ${AI_DATA.games||0} games. Learned from ${AI_DATA.humanGames||0} game(s) with human players in this browser.</p>
+   <p class="muted">A population of AI strategies plays the "Automatic cards only" version. Each strategy has genes for how it values each card and faction combos, how often it buys, and its goal mix (overthrow, president, shop, local elections). Strategies that win no games are dropped. Winners breed: children mix genes from two winners with small mutations, the top 3 survive unchanged, and 20% brand-new random strategies join each generation. Medium uses the best one; Hard uses the shipped champion. Both buy cards using situational win rates (how well a card performs in the current phase, score, control, and faction mix) and pair win rates, which also learn from finished games with human players (each counts ${HUMAN_W}x, or ${HUMAN_BEAT_AI_W}x when a human beats the AI). Trained so far: ${AI_DATA.gens||0} generations, ${AI_DATA.games||0} games. Learned from ${AI_DATA.humanGames||0} game(s) with human players in this browser.</p>
    <div class="srow"><label>Generations <select id="labG">${[1,3,5,10,20].map(n=>`<option ${n===5?'selected':''}>${n}</option>`).join('')}</select></label> <button class="primary" id="labGo">Train</button> <button id="labReset">Reset training</button> <button id="labClose">Close</button></div>
    <p id="labOut" class="muted"></p>${latest}
    <details><summary>Current weights</summary><pre style="white-space:pre-wrap;font-size:12px">${esc(Object.entries(AI_DATA.w).filter(([,v])=>typeof v==='number').map(([k,v])=>`${k}: ${(+v).toFixed(2)}`).join('   '))}
@@ -435,7 +676,7 @@ Favorite cards: ${esc(Object.entries(AI_DATA.w.cv||{}).sort((a,b)=>b[1]-a[1]).sl
 Avoided cards: ${esc(Object.entries(AI_DATA.w.cv||{}).sort((a,b)=>a[1]-b[1]).slice(0,8).map(([id,v])=>(CARDS[id]?CARDS[id].name:id)+' '+v).join(', '))}</pre></details>
    ${gtop.length?`<details><summary>Card win rates, latest generation only (3+ games)</summary><div style="font-size:12px;columns:2">${gtop.map(([id,r,n])=>`${nm(id)}: ${(r*100).toFixed(0)}% <span class="muted">(${n})</span>`).join('<br>')}</div></details>`:''}
    <details><summary>Card pair win rates (bought cards in the same deck, 15+ games)</summary><div style="font-size:12px">${prs.length?`<b>Best</b><div style="columns:2">${prs.slice(0,30).map(prRow).join('<br>')}</div><b>Worst</b><div style="columns:2">${prs.slice(-20).reverse().map(prRow).join('<br>')}</div>`:'No data yet.'}</div></details>
-   <details><summary>Card win rates from self-play, all games (6+ games)</summary><div style="font-size:12px;columns:2">${top.map(([id,r,n])=>`${esc(C(id).name)}: ${(r*100).toFixed(0)}% <span class="muted">(${n})</span>`).join('<br>')||'No data yet.'}</div></details></div>`;
+   <details><summary>Situational card win rates vs. situation baseline (6+ games)</summary><div style="font-size:12px;columns:2">${topSit.slice(0,80).map(([id,tag,r,lift,n])=>`${esc(C(id).name)} [${esc(tag)}]: ${(r*100).toFixed(0)}% (${lift>=0?'+':''}${(lift*100).toFixed(0)}%) <span class="muted">(${n})</span>`).join('<br>')||'No situational data yet — run a generation or finish a game to start tracking.'}</div></details></div>`;
   m.hidden=false;
   $('#labClose').onclick=()=>{m.hidden=true;m.innerHTML=''};
   $('#labReset').onclick=()=>{AI_DATA=typeof AI_TRAINED!=='undefined'?JSON.parse(JSON.stringify(AI_TRAINED)):{w:{...W_DEFAULT},card:{},gens:0,games:0};localStorage.removeItem(AI_KEY);openLab()};
@@ -471,10 +712,11 @@ const HUMAN_W=5,HUMAN_BEAT_AI_W=10;// a human win over the AI counts double: tho
 function learnFromGame(winner){
   if(!G||G.sim||winner==null||G.learned||!G.players.some(p=>!p.ai))return;G.learned=true;
   const gw=G.players[winner].ai?HUMAN_W:HUMAN_BEAT_AI_W;
-  const card=AI_DATA.card||(AI_DATA.card={}),pair=AI_DATA.pair||(AI_DATA.pair={});
+  const card=AI_DATA.card||(AI_DATA.card={}),sitCard=AI_DATA.sitCard||(AI_DATA.sitCard={}),sitBase=AI_DATA.sitBase||(AI_DATA.sitBase={}),pair=AI_DATA.pair||(AI_DATA.pair={});
   G.players.forEach((pl,k)=>{const won=winner===k?gw:0;
     const ids=new Set([...pl.deck,...pl.discard,...pl.hand,...pl.purged,...pl.classified,...G.districts.flatMap(d=>d.cards).filter(c=>c.owner===k)].map(c=>c.id));
-    ids.forEach(id=>{const s2=card[id]||(card[id]=[0,0]);s2[1]+=gw;s2[0]+=won});
+    ids.forEach(id=>{const s2=card[id]||(card[id]=[0,0]);s2[1]+=gw;s2[0]+=won;
+      if(!STARTER_IDS.includes(id)&&id!=='ai'){const sc=sitCard[id]||(sitCard[id]={});const tags=(pl._sitSeen&&pl._sitSeen[id])?[...pl._sitSeen[id]]:cardSituations(id,pl);for(const tag of tags){const r=sc[tag]||(sc[tag]=[0,0]);r[1]+=gw;r[0]+=won;const br=sitBase[tag]||(sitBase[tag]=[0,0]);br[1]+=gw;br[0]+=won}}});
     const b=[...ids].filter(id=>!STARTER_IDS.includes(id)&&id!=='ai').sort();
     for(let i=0;i<b.length;i++)for(let j=i+1;j<b.length;j++){const s2=pair[b[i]+'|'+b[j]]||(pair[b[i]+'|'+b[j]]=[0,0]);s2[1]+=gw;s2[0]+=won}});
   AI_DATA.humanGames=(AI_DATA.humanGames||0)+1;AI_DATA._avg=null;

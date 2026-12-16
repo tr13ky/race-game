@@ -500,7 +500,22 @@ function fireEvent(ev,card,actor){
 function applyEntrenchGrants(){if(!G||!G.districts)return;const lst=persistList().filter(([s,a])=>a.mod==='entrenchX');
   for(const c of allInPlay()){const g=c.entGrant;if(g&&!lst.some(([s,a])=>s.uid===g.src&&c!==s&&pApplies(s,a,c))){if((c.entX||0)>0){c.entX=Math.max(0,c.entX-g.inc);c.entGiven=false;log(`${cardLabel(c)} loses the Entrench it was granted (its source left play or was silenced).`)}delete c.entGrant}}
   for(const [s,a] of lst)for(const c of allInPlay())if(!c.entGiven&&c!==s&&pApplies(s,a,c)){const b=c.entX||0;c.entGiven=true;c.entX=Math.max(b,+a.n||1);c.entGrant={src:s.uid,inc:c.entX-b};log(`${cardLabel(c)} gains Entrench ${+a.n||1} (${def(s).name}).`)}}
-function persistList(){return G&&G.districts?G.districts.flatMap(d=>d.cards).filter(s=>s.faceUp&&!s.silenced).flatMap(s=>(def(s).rule.abilities||[]).filter(a=>a.on==='persistent'&&(!a.if||cond(a.if,{p:G.players[s.owner],card:s,d:districtOf(s)}))).map(a=>[s,a])):[]}
+const _EMPTY_PERSIST=[];
+function persistList(){
+  if(!G||!G.districts)return _EMPTY_PERSIST;
+  let out=null;const ds=G.districts;
+  for(let di=0;di<ds.length;di++){
+    const cs=ds[di].cards;
+    for(let ci=0;ci<cs.length;ci++){
+      const s=cs[ci];if(!s.faceUp||s.silenced)continue;
+      const r=def(s).rule;if(!r||!r.abilities||!r.abilities.length)continue;
+      if(typeof _rFlags==='function'){const f=_rFlags(r);if(!f||!f.pr)continue}
+      const abs=r.abilities;
+      for(let ai=0;ai<abs.length;ai++){const a=abs[ai];if(a.on==='persistent'&&(!a.if||cond(a.if,{p:G.players[s.owner],card:s,d:di}))){(out||(out=[])).push([s,a])}}
+    }
+  }
+  return out||_EMPTY_PERSIST;
+}
 function pApplies(s,a,c){
   const sd=districtOf(s),cd=districtOf(c);
   switch(a.scope||'self'){

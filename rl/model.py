@@ -41,9 +41,10 @@ class RaceNet(nn.Module):
     def export(self, cards, meta=None):
         f = lambda t: [float("%.7g" % x) for x in t.detach().cpu().float().flatten().tolist()]
         return {
-            "dims": self.dims, "cards": list(cards),
+            "dims": {**self.dims, "VH": self.v1.out_features}, "cards": list(cards),
             "emb": f(self.emb.weight), "W1": f(self.l1.weight), "b1": f(self.l1.bias),
             "W2": f(self.l2.weight), "b2": f(self.l2.bias), "w3": f(self.l3.weight), "b3": f(self.l3.bias),
+            "V1": f(self.v1.weight), "vb1": f(self.v1.bias), "v2": f(self.v2.weight), "vb2": f(self.v2.bias),
             "meta": meta or {},
         }
 
