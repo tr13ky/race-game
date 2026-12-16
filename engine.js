@@ -528,7 +528,7 @@ async function payBuyCost(p,c){
   return true;
 }
 async function afterBuy(p,c){
-  for(const ab of (def(c).rule.abilities||[]).filter(a=>a.on==='bought'))await runAbility(c,ab,p,-1);
+  for(const ab of (def(c).rule.abilities||[]).filter(a=>a.on==='bought')){if(p.discard.includes(c)&&(ab.do||[]).length===1&&ab.do[0].a==='toZone'&&ab.do[0].tgt==='self'&&ab.do[0].zone==='discard')continue;/* printed 'Buy: Put in Discard' is already satisfied (buyDest put it there) */await runAbility(c,ab,p,-1)}
   for(const k of allInPlay().filter(k=>k.owner===p.idx&&!k.silenced))for(const ab of (def(k).rule.abilities||[]).filter(a=>a.on==='youBuy')){log(`${def(k).name} triggers: ${p.name} bought a card.`);await runAbility(k,ab,p)}
 }
 async function entrenchCosts(){
