@@ -265,7 +265,7 @@
 const RAW=`5G Tower|2||3|Conspiracy
 Adderall|2||1|Corporate Conspiracy
 Adrenochrome|-3||1|Conspiracy
-AI|-1|1||Foreigner Parasite
+AI|-1|1||Foreigner Parasite|token=1
 AI Creative Cosiety|1||2|Corporate Progressive Conspiracy
 AI Polycule|0|1|1|Corporate Progressive
 Alcohol|1||1|Fascist Conspiracy
@@ -293,7 +293,7 @@ Chinese Businessman|-1|2|3|Corporate Foreigner
 Clockwork Elves|-2|2|5|Conspiracy
 Coyote|0|2|2|Foreigner
 Crisis Actor|1|1|1|Conspiracy Citizen
-Dark Money|-2||0|Corporate
+Dark Money|-2||0|Corporate|starter=1,pos=2
 DD|2|2|2|Corporate Fascist
 Deepfake|-2||2|Child
 Dove|2|1|2|Progressive
@@ -314,14 +314,14 @@ Ghostly Grifter|0|2|2|Child
 Ghosts|-4|6|4|Fascist
 GOD|-7|7|5|Fascist Foreigner Conspiracy
 Hawk|-2|3|2|Fascist
-HOA|-1|2|0|Fascist
+HOA|-1|2|0|Fascist|starter=1,pos=0
 Hollow Earth|-2||3|Conspiracy
 Houthi Pirates|-3|3|2|Progressive Foreigner
 Hyperstition|2||2|Conspiracy
 ICE|-3|2|3|State Fascist
 Illuminati Initiate|-1|2|2|Conspiracy
 Info Radio Host|-3|2|2|Corporate Fascist
-Intern|2|1|0|Foreigner
+Intern|2|1|0|Foreigner|starter=1,pos=5
 Internet Forum Consultant|-1|2|3|Progressive
 Israel|1||2|Foreigner Conspiracy
 Lame Stream Media|-3||1|Corporate Progressive
@@ -347,11 +347,11 @@ Popstar|-2|2|4|Progressive
 Post Birth Abortion|-2||2|Progressive Conspiracy
 Pride Boys|-1|2|1|Fascist
 Proletariat|1|2|1|Progressive Citizen
-Protestor|1|0|0|Citizen
+Protestor|1|0|0|Citizen|starter=1,pos=4
 Proxy Pylon|0|2|2|Fascist
 Purity Tester|2|2|2|Child
 Q|-3|2|3|Conspiracy
-Rally|0|1|0|Progressive
+Rally|0|1|0|Progressive|starter=1,pos=1
 Real Fake News|-2||2|Corporate Conspiracy
 Red-40|-3||2|Corporate Conspiracy
 Redact|-2||1|Corporate Conspiracy
@@ -363,8 +363,8 @@ Satan|6|6|6|Progressive Foreigner Conspiracy
 Seeing Stone|1||2|Corporate Conspiracy
 Self Insert|0|1|3|Child
 Semi-Auto Assault Rifle|-3||2|Fascist
-Shadow|2|1|0|Conspiracy
-Silence|-1||0|Cabal
+Shadow|2|1|0|Conspiracy|starter=1,pos=7
+Silence|-1||0|Cabal|starter=1,pos=6
 Space Laser|-2||2|Conspiracy
 State-Assigned Body|1|2|2|Child
 Student Activist|0|2|1|Progressive
@@ -388,7 +388,7 @@ Vampiric Recycler|0|2|2|Corporate Fascist
 Victim|-3|3|2|Progressive
 Victim Blamer|0|2|1|Child
 Viking|-3|3|3|Fascist
-Voter|1|1|0|Citizen
+Voter|1|1|0|Citizen|starter=2,pos=3
 Voter Fraud|-1||1|Fascist Conspiracy
 Voter ID|-2||2|Fascist
 Weather|3||1|Conspiracy
@@ -412,15 +412,18 @@ const slug=n=>n.toLowerCase().replace(/[^a-z0-9]+/g,'-').replace(/^-|-$/g,'');
 
 const CARDS={};
 RAW.split('\n').forEach(line=>{
-  const [name,pop,atk,cost,fac]=line.split('|');
+  const [name,pop,atk,cost,fac,flags]=line.split('|');
   CARDS[slug(name)]={name,pop:+pop,atk:atk===''?null:atk==='*'?'*':+atk,cost:cost===''?null:+cost,factions:fac.split(' '),img:`cards/${slug(name)}.webp`};
+  // Optional 6th column: card flags. starter=N (copies in every starting deck), pos=deck order, token=1 (never in the shop; created by effects).
+  (flags||'').split(',').filter(Boolean).forEach(f=>{const [k,v]=f.split('=');CARDS[slug(name)][k==='pos'?'starterPos':k]=+v});
 });
 const C=id=>CARDS[id];
 
 /* Card abilities come from data/rules.js and the Card editor (engine.js). */
-const STARTER_IDS=['hoa','rally','dark-money','voter','protestor','intern','silence','shadow'];
-const STARTER=['hoa','rally','dark-money','voter','voter','protestor','intern','silence','shadow']; // from Colin
-const SHOP_POOL=Object.keys(CARDS).filter(k=>!STARTER_IDS.includes(k)&&k!=='ai');
+const STARTER_IDS=Object.keys(CARDS).filter(k=>CARDS[k].starter).sort((a,b)=>CARDS[a].starterPos-CARDS[b].starterPos);
+const STARTER=STARTER_IDS.flatMap(k=>Array(CARDS[k].starter).fill(k)); // from Colin
+const TOKEN_IDS=Object.keys(CARDS).filter(k=>CARDS[k].token);const TOKEN_ID=TOKEN_IDS[0]; // default token created by createCard
+const SHOP_POOL=Object.keys(CARDS).filter(k=>!CARDS[k].starter&&!CARDS[k].token);
 
 // The 28 real policies (from Colin's Canva). Colour = faction; colour sets what a sold corporation yields.
 const ICON={money:'icons/money.png',vote:'icons/vote.png',pop:'icons/pop.png',atk:'icons/atk.png',corp:'icons/corp.png'};
@@ -698,7 +701,7 @@ async function playRound(){
   P.forEach(p=>{drawCards(p,5);p.net=0;p.upHit=false;p.downHit=false;p.vpStart=p.vp;p.popStart=p.pop;p.upop=p.pop});
   G.districts.forEach((d,i)=>{if(!d.policy.startAI)return;const m=Math.max(...P.map(p=>p.vp));const top=P.filter(p=>p.vp===m);
     // Colin: every player tied for the most VP counts
-    for(const p of top){const c=mk('ai',p.idx);c.faceUp=true;d.cards.push(c);addPop(p,C('ai').pop);onPlayed(c,i);G.pending.push({c,fn:c=>activateNow(c,G.players[c.owner])});log(`${p.name} ${top.length>1?'is tied for':'has'} the most VP and plays an AI in ${d.name}.`)}});
+    for(const p of top){const c=mk(TOKEN_ID,p.idx);c.faceUp=true;d.cards.push(c);addPop(p,C(TOKEN_ID).pop);onPlayed(c,i);G.pending.push({c,fn:c=>activateNow(c,G.players[c.owner])});log(`${p.name} ${top.length>1?'is tied for':'has'} the most VP and plays an AI in ${d.name}.`)}});
   await flushPending();
   G.phase='Lay';
   for(const p of order(G.president)){
@@ -997,9 +1000,9 @@ async function playerTools(){
       case 'draw':drawCards(p,1);log(`${p.name} draws a card.`);break;
       case 'man':await manipulate(p,1);break;
       case 'kill':await kill(p);break;
-      case 'aih':p.hand.push(mk('ai',p.idx));log(`${p.name} adds an AI to their hand.`);break;
-      case 'aid':p.deck.push(mk('ai',p.idx));log(`${p.name} puts an AI on top of their deck.`);break;
-      case 'aip':{const d=await chooseDistrict('Play the AI into which district?');const c=mk('ai',p.idx);c.faceUp=true;G.districts[d].cards.push(c);addPop(p,C('ai').pop);onPlayed(c,d);log(`${p.name} plays an AI into ${G.districts[d].name}.`);await flushPending();await activateNow(c,p);break}
+      case 'aih':p.hand.push(mk(TOKEN_ID,p.idx));log(`${p.name} adds an AI to their hand.`);break;
+      case 'aid':p.deck.push(mk(TOKEN_ID,p.idx));log(`${p.name} puts an AI on top of their deck.`);break;
+      case 'aip':{const d=await chooseDistrict('Play the AI into which district?');const c=mk(TOKEN_ID,p.idx);c.faceUp=true;G.districts[d].cards.push(c);addPop(p,C(TOKEN_ID).pop);onPlayed(c,d);log(`${p.name} plays an AI into ${G.districts[d].name}.`);await flushPending();await activateNow(c,p);break}
       case 'corp':{const d=await chooseDistrict('Create a corporation in which district?');createCorp(p,d);break}
     }
     if(['p+','p-','m+','m-','b+','b-','vp+','vp-'].includes(v))log(`${p.name} adjusts: ${v.replace('+',' +1').replace('-',' -1').replace(/^p /,'popularity ').replace(/^m /,'$ ').replace(/^b /,'loose votes ').replace(/^vp /,'VP ')}.`);

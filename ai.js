@@ -357,7 +357,7 @@ function simGame(ais,pool='auto'){
    don't pass on their genes. Winners breed (children mix genes from two winning parents,
    with small mutations), the best few survive unchanged, and some brand-new random
    strategies join each generation. */
-const shopIds=()=>Object.keys(CARDS).filter(k=>!STARTER_IDS.includes(k)&&k!=='card-back'&&k!=='ai');
+const shopIds=()=>Object.keys(CARDS).filter(k=>!STARTER_IDS.includes(k)&&k!=='card-back'&&!CARDS[k].token);
 const clampK=(k,v)=>{const [lo,hi]=W_RANGE[k];return Math.min(hi,Math.max(lo,v))};
 const randIn=([lo,hi])=>lo+Math.random()*(hi-lo);
 function normG(w){return {...W_DEFAULT,...w,cv:{...(w&&w.cv||{})},fs:{...(w&&w.fs||{})},pairs:((w&&w.pairs)||[]).map(q=>q.slice())}}
@@ -391,7 +391,7 @@ async function trainAI({gens=5,popSize=24,rounds=8,benchGames=4,immigrants=0.2,o
       // card stats: every card a player owns at the end, including cards in play; games with no winner are skipped
       if(out.winner!=null)out.players.forEach((pl,k)=>{const ids=new Set([...pl.deck,...pl.discard,...pl.hand,...pl.purged,...pl.classified,...(out.inPlay||[]).filter(c=>c.owner===k)].map(c=>c.id));ids.forEach(id=>{const s=cardStats[id]||(cardStats[id]=[0,0]);s[1]++;if(out.winner===k)s[0]++;const q=genCard[id]||(genCard[id]=[0,0]);q[1]++;if(out.winner===k)q[0]++});
         // pair stats: every pair of bought cards that ended up in the same deck
-        const b=[...ids].filter(id=>!STARTER_IDS.includes(id)&&id!=='ai').sort();for(let i=0;i<b.length;i++)for(let j=i+1;j<b.length;j++){const s=pairStats[b[i]+'|'+b[j]]||(pairStats[b[i]+'|'+b[j]]=[0,0]);s[1]++;if(out.winner===k)s[0]++}});
+        const b=[...ids].filter(id=>!STARTER_IDS.includes(id)&&!CARDS[id].token).sort();for(let i=0;i<b.length;i++)for(let j=i+1;j<b.length;j++){const s=pairStats[b[i]+'|'+b[j]]||(pairStats[b[i]+'|'+b[j]]=[0,0]);s[1]++;if(out.winner===k)s[0]++}});
       onProgress({gen:g+1,gens,played,wins:wins.slice()});
     }
     // a few games each against the standing champions, so progress is measured against something fixed
@@ -475,7 +475,7 @@ function learnFromGame(winner){
   G.players.forEach((pl,k)=>{const won=winner===k?gw:0;
     const ids=new Set([...pl.deck,...pl.discard,...pl.hand,...pl.purged,...pl.classified,...G.districts.flatMap(d=>d.cards).filter(c=>c.owner===k)].map(c=>c.id));
     ids.forEach(id=>{const s2=card[id]||(card[id]=[0,0]);s2[1]+=gw;s2[0]+=won});
-    const b=[...ids].filter(id=>!STARTER_IDS.includes(id)&&id!=='ai').sort();
+    const b=[...ids].filter(id=>!STARTER_IDS.includes(id)&&!CARDS[id].token).sort();
     for(let i=0;i<b.length;i++)for(let j=i+1;j<b.length;j++){const s2=pair[b[i]+'|'+b[j]]||(pair[b[i]+'|'+b[j]]=[0,0]);s2[1]+=gw;s2[0]+=won}});
   AI_DATA.humanGames=(AI_DATA.humanGames||0)+1;AI_DATA._avg=null;
   try{localStorage.setItem(AI_KEY,JSON.stringify(AI_DATA))}catch(e){}
