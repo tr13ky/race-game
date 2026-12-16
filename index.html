@@ -620,7 +620,10 @@ const bigImg=id=>`<div class="insp"><div class="big" style="background-image:url
 
 /* ---------- modal helpers ---------- */
 function choose(title,options,{html='',opaque=false,pos=''}={}){
-  return new Promise(res=>{
+  // Never replace a prompt that is still open: its promise would never resolve and the game would freeze
+  // (e.g. clicking a card to look at it while "Activate / Not now" is up). Wait until the open one is closed.
+  return new Promise(res=>{const open=()=>{const m=$('#modal');if(m&&!m.hidden){setTimeout(open,60);return}show(res)};open()});
+  function show(res){
     const m=$('#modal');m.className=opaque?'opaque':pos;hideZoom();
     m.innerHTML=`<div class="box"><h3>${title}</h3><div class="opts"></div><div class="mhtml">${html}</div></div>`;
     const o=m.querySelector('.opts');
@@ -628,7 +631,7 @@ function choose(title,options,{html='',opaque=false,pos=''}={}){
     m.hidden=false;
     {const ti=m.querySelector('input[data-ans]');if(ti){ti.focus();ti.onkeydown=e=>{if(e.key==='Enter'){const pb=o.querySelector('button.primary');if(pb)pb.click()}}}}
     if(pos==='anchored'){const a=$('#myCls');const bx=m.querySelector('.box');if(a&&bx){const r=a.getBoundingClientRect();bx.style.left=Math.max(8,r.left)+'px';bx.style.bottom=Math.max(8,innerHeight-r.top+8)+'px'}}
-  });
+    }
 }
 const yesno=t=>choose(t,[{label:'Yes',value:true,primary:true},{label:'No',value:false}]);
 function chooseDistrict(t,f=()=>true){
@@ -898,7 +901,7 @@ function cardClick(uid){
   if(u.mode==='activate'&&!curP().ai){inspect(c);return}
   if(c.faceUp||c.owner===G.viewer)showCard(c.id);
 }
-function showCard(id){choose(esc(C(id).name),[{label:'Close',value:1}],{html:bigImg(id)})}
+function showCard(id){if(!$('#modal').hidden)return;choose(esc(C(id).name),[{label:'Close',value:1}],{html:bigImg(id)})}
 
 // ---------- Inspector: activate + manual tools ----------
 function cardSheet(c){
