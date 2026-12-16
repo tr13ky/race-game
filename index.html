@@ -142,7 +142,25 @@
   .shopc{display:flex;flex-direction:column;align-items:center;gap:3px;font-size:12px;text-align:center}
   #logBody div{padding:3px 0;border-bottom:1px solid #26212c;font-size:12px}
   @media (prefers-reduced-motion:reduce){.drawer{transition:none}.card.click:hover{transform:none}}
-  #zoom{position:fixed;left:10px;top:60px;width:300px;height:420px;border-radius:14px;background:center/cover;z-index:20;pointer-events:none;box-shadow:0 10px 40px #000;display:none;border:2px solid #000}
+  #zoom{position:fixed;left:10px;top:60px;width:300px;z-index:60;pointer-events:none;box-shadow:0 10px 40px #000;display:none;border:2px solid #000;border-radius:14px;background:#14111a;overflow:hidden}
+  #zoom .zi{height:420px;background:center/cover}
+  #zoom .zs{padding:6px 10px;font-size:12px;line-height:1.5;border-top:1px solid var(--line)}
+  #tip{position:fixed;z-index:61;pointer-events:none;display:none;max-width:260px;background:#14111a;border:1px solid var(--gold);border-radius:8px;padding:7px 10px;font-size:12.5px;line-height:1.5;box-shadow:0 6px 20px #000}
+  .corp{transition:opacity .12s,outline-color .12s}
+  .corp.ready{outline:2px solid var(--gold);outline-offset:1px}
+  .corp.used{opacity:.4}
+  .card.can{outline:2px solid #e0b83a99;outline-offset:1px}
+  .shopc.poor .card{opacity:.45}
+  #shopCtl{display:flex;gap:6px;flex-wrap:wrap;align-items:center;margin:0 0 10px;font-size:12px}
+  #shopCtl select{background:#14111a;color:var(--text);border:1px solid var(--line);border-radius:6px;padding:4px 6px;font:inherit}
+  #logBody .sep{font-weight:700;color:var(--gold);border-bottom:1px solid var(--gold);margin-top:8px}
+  #logBody .cn{color:#d7c6ff;border-bottom:1px dotted #8a7aa8;cursor:help}
+  #ovl{position:fixed;inset:0;z-index:45;background:rgba(0,0,0,.6);display:grid;place-items:center}
+  #ovl[hidden]{display:none}
+  #ovl .box{background:var(--panel);border:1px solid var(--line);border-radius:14px;padding:18px;min-width:300px;max-width:min(520px,94vw);max-height:90vh;overflow:auto}
+  #ovl kbd{background:#3b3446;border:1px solid #574e66;border-radius:4px;padding:0 6px;font:12px monospace}
+  #ovl table td{padding:3px 12px 3px 0;vertical-align:top}
+  .hc{font-size:11px;font-weight:600;color:var(--muted);margin-left:6px}
   #modal{position:fixed;inset:0;background:rgba(0,0,0,.65);display:grid;place-items:center;z-index:30}
   #modal.opaque{background:#0b090e}
   #modal[hidden]{display:none}
@@ -243,9 +261,11 @@
   <section id="me"></section>
 </div>
 
-<aside class="drawer" id="shopDrawer"><header><h3>Shop</h3><span id="shopInfo" class="muted"></span><button onclick="toggleDrawer('shopDrawer',false)">Close</button></header><div class="body"><div id="bullBar"></div><div id="shopGrid"></div></div></aside>
+<aside class="drawer" id="shopDrawer"><header><h3>Shop</h3><span id="shopInfo" class="muted"></span><button onclick="toggleDrawer('shopDrawer',false)">Close</button></header><div class="body"><div id="shopCtl"></div><div id="bullBar"></div><div id="shopGrid"></div></div></aside>
 <aside class="drawer" id="logDrawer"><header><h3>Game log</h3><button onclick="toggleDrawer('logDrawer',false)">Close</button></header><div class="body" id="logBody"></div></aside>
 <div id="zoom"></div>
+<div id="tip"></div>
+<div id="ovl" hidden></div>
 <div id="tbanner" hidden></div>
 <div id="hint" hidden></div>
 <div id="modal" hidden></div>
@@ -523,7 +543,7 @@ function controller(d){
     if(!ps.length)return null;const sc=ps.map(p=>popAt(d,p.idx));const m=Math.max(...sc);const t=ps.filter((p,i)=>sc[i]===m);return t.length===1?t[0].idx:null}
   let best=0,bp=null,tie=false;for(const p of G.players){const v=power(d,p.idx);if(v>best){best=v;bp=p.idx;tie=false}else if(v===best&&v>0)tie=true}return tie?null:bp}
 function order(start){const n=G.players.length;return Array.from({length:n},(_,i)=>G.players[(start+i)%n])}
-function log(m){G.log.unshift(m);if(G.sim){if(G.log.length>400)G.log.length=200;return}const b=$('#logBody');if(b)b.innerHTML=G.log.slice(0,300).map(x=>`<div>${esc(x)}</div>`).join('')}
+function log(m){G.log.unshift(m);if(G.sim){if(G.log.length>400)G.log.length=200;return}renderLog()}
 function cardLabel(c){const p=G.players[c.owner];const d=districtOf(c);
   if(!c.faceUp&&d>=0)return `${p.name}'s face-down card in ${G.districts[d].name}`;
   if(p.classified.includes(c))return `${p.name}'s Classified card`;
@@ -694,7 +714,7 @@ async function loop(){const g=G;while(!g.over&&G===g){g.round++;await playRound(
 
 async function playRound(){
   const P=G.players;
-  G.phase='Upkeep';log(`— Turn ${G.round} —`);
+  G.phase='Upkeep';log(`— Turn ${G.round}: ${G.players[G.president].name} —`);
   P.forEach(p=>{drawCards(p,5);p.net=0;p.upHit=false;p.downHit=false;p.vpStart=p.vp;p.popStart=p.pop;p.upop=p.pop});
   G.districts.forEach((d,i)=>{if(!d.policy.startAI)return;const m=Math.max(...P.map(p=>p.vp));const top=P.filter(p=>p.vp===m);
     // Colin: every player tied for the most VP counts
@@ -1015,17 +1035,18 @@ async function sellYield(p,D,val,income){if(!income)fireEvent('corpSold',{__d:D.
   if(y==='atk')await placeAtk(p,val,why);
   if(y==='half')await placeVotes(p,val,why);
 }
-function corpClick(d,i){
-  if(G.ui.mode!=='activate'||G.busy)return;
-  const p=curP();if(p.ai)return;const D=G.districts[d];const k=D.corps[i];if(!k||k.owner!==p.idx)return;
+// Corporations: one click activates (no dialog). Right-click opens the menu with abilities granted by cards. No destroy option.
+function corpReady(d,i){if(!G||G.busy||G.target||!G.ui||G.ui.mode!=='activate')return false;const p=curP();const k=G.districts[d]&&G.districts[d].corps[i];return !!(p&&!p.ai&&k&&k.owner===p.idx&&!k.used&&G.viewer===p.idx&&viewerMayAct(p))}
+function corpClick(d,i,menu){
+  if(!G||!G.ui||G.ui.mode!=='activate'||G.busy||G.target)return;
+  const p=curP();if(p.ai)return;const D=G.districts[d];const k=D&&D.corps[i];if(!k||k.owner!==p.idx||k.used)return;
+  hideZoom();
+  if(!menu){busy(()=>corpActivate(p,D,k));return}
   busy(async()=>{
     const gr=grantedActs([D.policy.f]);
-    const v=await choose(`Corporation in ${D.name}`,[{label:`Activate: gain ${yieldText(D.policy)}`,value:'act',disabled:!!k.used,primary:true},...gr.map(([s,a],gi)=>({label:`${esc(def(s).name)} grants: ${esc((a.do||[]).map(stepText).join(', then '))}`,value:'grant:'+gi,disabled:k.used})),{label:'Destroy (remove from play)',value:'destroy'},{label:'Close',value:null}]);
+    const v=await choose(`Corporation in ${D.name}`,[{label:`Activate: gain ${yieldText(D.policy)}`,value:'act',primary:true},...gr.map(([s,a],gi)=>({label:`${esc(def(s).name)} grants: ${esc((a.do||[]).map(stepText).join(', then '))}`,value:'grant:'+gi})),{label:'Close',value:null}]);
     if(typeof v==='string'&&v.startsWith('grant:')){const g=gr[+v.slice(6)];if(g&&!k.used){k.used=true;log(`${p.name} uses ${def(g[0]).name}'s granted Activate on a corporation in ${D.name}.`);await runAbility(g[0],{on:'activate',do:g[1].do},p,d)}}
     if(v==='act')await corpActivate(p,D,k);
-    if(v==='destroy'){D.corps.splice(i,1);log(`${p.name} destroys a corporation in ${D.name}.`)}
-    if(v==='up'){k.val++;k.used=true;log(`${p.name} grows a corporation in ${D.name} to ${k.val}.`)}
-    if(v==='sell'){D.corps.splice(i,1);await sellYield(p,D,k.val)}
   });
 }
 function bullCard(p){return allInPlay().find(c=>c.owner===p.idx&&c.faceUp&&!c.silenced&&(def(c).rule.abilities||[]).some(a=>a.on==='persistent'&&a.mod==='shopRefresh'))}
@@ -1087,6 +1108,16 @@ function pileCardClick(uid){
 /* ============================================================
    RENDER
    ============================================================ */
+// The player who may act right now on this screen (null during AI turns, remote seats, busy resolution, targeting).
+function myTurnUI(){const u=G&&G.ui;if(!u||G.busy||G.target||!u.mode||u.mode==='idle')return null;const p=G.players[u.p];if(!p||p.ai||G.viewer!==p.idx||!viewerMayAct(p))return null;return p}
+// Cards you can act on right now (outline only; no rule changes).
+function actionable(c){
+  const p=myTurnUI();if(!p||c.owner!==p.idx)return false;const m=G.ui.mode;
+  if(m==='lay')return p.hand.includes(c)&&(G.districts.some((_,i)=>canPlayHere(p,i))||(!G.ui.classifiedPlayed&&p.classified.length<2&&!hasCant(c,'classify')));
+  if(m==='activate'){
+    if(inPlay(c))return canQuickAct(c)||(c.faceUp&&!c.silenced&&!c.activated&&grantedActs(factionsOf(c)).length>0);
+    return (p.hand.includes(c)||p.classified.includes(c)||p.discard.includes(c)||p.purged.includes(c))&&canZoneAct(c,p)}
+  return false}
 function cardEl(c,size,{click=true,cls=''}={}){
   const owner=G.players[c.owner];const own=owner.color;
   const inHand=owner.hand.includes(c)||owner.classified.includes(c);
@@ -1102,7 +1133,7 @@ function cardEl(c,size,{click=true,cls=''}={}){
   const oc=T?`onclick="tgtCard(${c.uid})"`:click?`onclick="cardClick(${c.uid})"`:'';
   if(!T&&canQuickAct(c)&&viewerMayAct(curP())){const al=actList(c);if(al.length>1)b.push(`<div class="hacts">${al.map((a,i)=>{const t=abilityText(a);const sh=t.replace(/^(You must activate this\. |If [^,]*, you must activate this\. )?Activate:\s*/i,'');return `<button class="hact" title="${esc(t)}" onclick="event.stopPropagation();quickAct(${c.uid},${i})">${i+1}: ${esc(sh)}</button>`}).join('')}</div>`);else b.push(`<button class="hact" onclick="event.stopPropagation();quickAct(${c.uid})">Activate</button>`)}
   const rs=G&&G.stack&&G.stack.some(e=>e.src===c.uid);const rt=G&&G.stack&&G.stack.some(e=>e.tg.includes(c.uid));
-  return `<div data-uid="${c.uid}" class="card ${size} ${click||T?'click':''} ${T?'tgt':''} ${rs?'resolving':''} ${rt?'targeted':''} ${!c.faceUp&&inPlay(c)?'fd':''} ${cls}" data-img="${d.img}" style="background-image:url('${d.img}');border-color:${inPlay(c)?own:'#000'}" ${oc}>${inPlay(c)?`<span class="own" style="background:${own}"></span>`:''}${b.join('')}</div>`;
+  return `<div data-uid="${c.uid}" class="card ${size} ${click||T?'click':''} ${T?'tgt':''} ${!T&&actionable(c)?'can':''} ${rs?'resolving':''} ${rt?'targeted':''} ${!c.faceUp&&inPlay(c)?'fd':''} ${cls}" data-img="${d.img}" style="background-image:url('${d.img}');border-color:${inPlay(c)?own:'#000'}" ${oc}>${inPlay(c)?`<span class="own" style="background:${own}"></span>`:''}${b.join('')}</div>`;
 }
 // One-time how-to pop-ups: shown until you first do the thing (saved in this browser).
 const HINT_KEY='race-hints-v1';let HINTS_DONE={};try{HINTS_DONE=JSON.parse(localStorage.getItem(HINT_KEY)||'{}')}catch(e){}
@@ -1128,11 +1159,11 @@ function hasActsLeft(p){
 }
 function autoPassCheck(){if(!G||G.sim||G.over||G.busy||G.target||!G.ui||G.ui.mode!=='activate')return;const p=G.players[G.ui.p];if(!p||p.ai)return;if(!$('#modal').hidden)return;
   if(hasActsLeft(p))return;const ui=G.ui;clearTimeout(G.__ap);G.__ap=setTimeout(()=>{if(G&&G.ui===ui&&!G.busy&&!G.target&&$('#modal').hidden&&!hasActsLeft(p)){log(`${p.name} has nothing left to activate, so their Activate step ends.`);endStep()}},700)}
-function render(){if(!G||G.sim)return;setTimeout(autoPassCheck,0);{const h=homeSeat();if(h!=null){G.seat=h;G.viewer=h}}renderBanner();renderTop();renderOpps();renderBoard();renderMe();renderShop();drawArrows()}
+function render(){if(!G||G.sim)return;setTimeout(autoPassCheck,0);{const h=homeSeat();if(h!=null){G.seat=h;G.viewer=h}}renderBanner();renderTop();renderOpps();renderBoard();renderMe();renderShop();renderLog();drawArrows();if(HOVEL&&!document.contains(HOVEL))hideZoom()}
 function renderTop(){
   const pr=G.players[G.president];
   $('#top').innerHTML=`<span>Turn <b>${G.round}</b> · <span class="ph">${G.phase}</span> · President: <b style="color:${pr.color}">${esc(pr.name)}</b></span><span class="sp"></span>
-   <span class="menuw"><button onclick="toggleMenu(event)" aria-haspopup="true" aria-expanded="false" id="menuBtn">Menu ▾</button><div id="gmenu" hidden role="menu"><button role="menuitem" onclick="menuGo('main')">Back to main menu</button><button role="menuitem" onclick="menuGo('concede')">Concede…</button>${G.pool==='auto'?'':`<button role="menuitem" onclick="menuGo('editor')">Card editor</button>`}<button role="menuitem" onclick="menuGo('notes')">Rule guesses</button></div></span><button onclick="toggleDrawer('logDrawer')">Log</button><button class="primary" onclick="toggleDrawer('shopDrawer')">Shop (${G.shop.length})</button>`;
+   <span class="menuw"><button onclick="toggleMenu(event)" aria-haspopup="true" aria-expanded="false" id="menuBtn">Menu ▾</button><div id="gmenu" hidden role="menu"><button role="menuitem" onclick="menuGo('main')">Back to main menu</button><button role="menuitem" onclick="menuGo('concede')">Concede…</button>${G.pool==='auto'?'':`<button role="menuitem" onclick="menuGo('editor')">Card editor</button>`}<button role="menuitem" onclick="menuGo('notes')">Rule guesses</button></div></span>${PREF.log?`<button onclick="toggleDrawer('logDrawer')" title="Game log (L)">Log</button>`:''}<button onclick="openHelp()" title="Keyboard shortcuts (?)" aria-label="Keyboard shortcuts">?</button><button onclick="openSettings()" title="Settings" aria-label="Settings">⚙</button><button class="primary" onclick="toggleDrawer('shopDrawer')" title="Shop (S)">Shop (${G.shop.length})</button>`;
 }
 function skipDiscardMod(p){return allInPlay().some(c=>c.owner===p.idx&&c.faceUp&&selfMod(c,'skipDiscard'))}
 async function chooseKeep(p){
@@ -1162,22 +1193,26 @@ function pileBox(p,z,bare){
   const bg=top&&z!=='classified'&&z!=='deck'?`background-image:url('${def(top).img}')`:'';
   const T=z==='classified'&&G.target&&G.target.kind==='card'&&cs.some(c=>G.target.ok.has(c.uid));
   const seeTop=z==='deck'&&top&&canSee(top,G.viewer)&&(top.owner!==G.viewer||(top.rev&&top.rev.all)||seesHidden(G.viewer));
-  const box=z==='deck'?`<div data-pile="${p.idx}-${z}" class="pile ${seeTop?'':face} nopen" ${seeTop?`style="background-image:url('${def(top).img}');cursor:pointer" onclick="showCard('${top.id}')"`:''} title="${esc(p.name)}'s ${PILE_NAME[z]}: ${cs.length} card(s)${seeTop?'. Top card (visible to you): '+esc(def(top).name):''}">${cs.length?`<span class="pc">${cs.length}</span>`:'<span class="muted">empty</span>'}</div>`:`<button data-pile="${p.idx}-${z}" class="pile ${face} ${T?'tgt':''}" style="${bg}" onclick="${T?`tgtClassified(${p.idx})`:`openPile(${p.idx},'${z}')`}" title="Open ${esc(p.name)}'s ${PILE_NAME[z]}">${cs.length?`<span class="pc">${cs.length}</span>`:'<span class="muted">empty</span>'}</button>`;
+  const deckAttr=z!=='deck'?'':p.idx===G.viewer?`style="${seeTop?`background-image:url('${def(top).img}');`:''}cursor:pointer" onclick="openPile(${p.idx},'deck')"`:seeTop?`style="background-image:url('${def(top).img}');cursor:pointer" onclick="showCard('${top.id}')"`:'';
+  const box=z==='deck'?`<div data-pile="${p.idx}-${z}" class="pile ${seeTop?'':face} ${p.idx===G.viewer?'':'nopen'}" ${deckAttr} title="${esc(p.name)}'s ${PILE_NAME[z]}: ${cs.length} card(s)${seeTop?'. Top card (visible to you): '+esc(def(top).name):''}">${cs.length?`<span class="pc">${cs.length}</span>`:'<span class="muted">empty</span>'}</div>`:`<button data-pile="${p.idx}-${z}" class="pile ${face} ${T?'tgt':''}" style="${bg}" onclick="${T?`tgtClassified(${p.idx})`:`openPile(${p.idx},'${z}')`}" title="Open ${esc(p.name)}'s ${PILE_NAME[z]}">${cs.length?`<span class="pc">${cs.length}</span>`:'<span class="muted">empty</span>'}</button>`;
   return bare?box:`<span class="pw2"><small class="muted">${PILE_NAME[z]}</small>${box}</span>`;
 }
 function openPile(pi,z){
   const p=G.players[pi];
-  if(z==='deck'){choose(`${esc(p.name)}'s deck`,[{label:'Close',value:1}],{html:`<p>${p.deck.length} face-down card(s). Cards are drawn from the top; bought cards go on top.</p>`});return}
-  if(z==='classified'&&pi!==G.viewer){const vis=p.classified.filter(c=>canSee(c,G.viewer));choose(`${esc(p.name)}'s Classified zone`,[{label:'Close',value:1}],{html:`<p>${p.classified.length} face-down card(s).${vis.length?' You can see:':` Only ${esc(p.name)} can look at them.`}</p>${vis.length?`<div class="pgrid">${vis.map(c=>`<div class="card h" style="background-image:url('${def(c).img}')" onclick="this.classList.toggle('big2')" title="${esc(def(c).name)}"></div>`).join('')}</div>`:''}`});return}
+  if(z==='deck'){
+    if(pi===G.viewer&&p.deck.length){const cs=[...p.deck].sort((a,b)=>def(a).name.localeCompare(def(b).name));
+      choose(`${esc(p.name)}'s deck (${cs.length})`,[{label:'Close',value:1,primary:true}],{html:`<p class="muted">Remaining cards, sorted by name. This is not the draw order. When the deck runs out, the discard pile is shuffled into it.</p><div class="pgrid">${cs.map(c=>`<div class="card h" data-img="${def(c).img}" style="background-image:url('${def(c).img}')" onclick="this.classList.toggle('big2')"></div>`).join('')}</div>`});return}
+    choose(`${esc(p.name)}'s deck`,[{label:'Close',value:1}],{html:`<p>${p.deck.length} face-down card(s). Cards are drawn from the top; bought cards go on top.</p>`});return}
+  if(z==='classified'&&pi!==G.viewer){const vis=p.classified.filter(c=>canSee(c,G.viewer));choose(`${esc(p.name)}'s Classified zone`,[{label:'Close',value:1}],{html:`<p>${p.classified.length} face-down card(s).${vis.length?' You can see:':` Only ${esc(p.name)} can look at them.`}</p>${vis.length?`<div class="pgrid">${vis.map(c=>`<div class="card h" data-img="${def(c).img}" style="background-image:url('${def(c).img}')" onclick="this.classList.toggle('big2')"></div>`).join('')}</div>`:''}`});return}
   const cs=[...p[z]].reverse();
-  const html=cs.length?`<p class="muted">${z==='discard'?'Most recent first. ':''}${G.ui.mode==='activate'?'Click a card to move it to another zone.':'Click a card to enlarge it.'}</p><div class="pgrid">${cs.map(c=>`<div class="card h" style="background-image:url('${def(c).img}')" onclick="if(G.ui.mode==='activate')pileCardClick(${c.uid});else this.classList.toggle('big2')" title="${esc(def(c).name)}"></div>`).join('')}</div>`:'<p class="muted">Empty.</p>';
+  const html=cs.length?`<p class="muted">${z==='discard'?'Most recent first. ':''}${G.ui.mode==='activate'?'Click a card to move it to another zone.':'Click a card to enlarge it.'}</p><div class="pgrid">${cs.map(c=>`<div class="card h" data-uid="${c.uid}" data-img="${def(c).img}" style="background-image:url('${def(c).img}')" onclick="if(G.ui.mode==='activate')pileCardClick(${c.uid});else this.classList.toggle('big2')" title="${esc(def(c).name)}"></div>`).join('')}</div>`:'<p class="muted">Empty.</p>';
   choose(`${esc(p.name)}'s ${PILE_NAME[z]} (${cs.length})`,[{label:'Close',value:1,primary:true}],{html});
 }
 function renderOpps(){
   const me=G.seat;const n=G.players.length;
   const opps=Array.from({length:n-1},(_,i)=>G.players[(me+1+i)%n]);
   $('#opps').innerHTML=opps.map(p=>`<div data-pid="${p.idx}" class="seat ${G.ui.p===p.idx&&G.ui.mode!=='idle'?'active':''}" style="border-color:${p.color}">
-    <div><b style="color:${p.color}">${esc(p.name)}</b>${G.president===p.idx?' <span class="pres">★ President</span>':''}</div>
+    <div><b style="color:${p.color}">${esc(p.name)}</b>${G.president===p.idx?' <span class="pres">★ President</span>':''}<span class="hc" title="Cards in hand">Hand ${p.hand.length}</span></div>
     <div class="fan" title="${p.hand.length} cards in hand">${p.hand.map(c=>canSee(c,G.viewer)?`<div class="cb" style="background-image:url('${def(c).img}');cursor:pointer" title="${esc(def(c).name)} (revealed)" onclick="showCard('${c.id}')"></div>`:'<div class="cb"></div>').join('')||'<span class="muted" style="align-self:center">no cards in hand</span>'}</div>
     <div class="piles" style="flex-direction:column;align-items:stretch;gap:2px">${resRow(p)}<div style="display:flex;gap:6px">${pileBox(p,'classified')}${pileBox(p,'deck')}${pileBox(p,'discard')}${pileBox(p,'purged')}</div></div></div>`).join('');
 }
@@ -1186,13 +1221,13 @@ function renderBoard(){
   $('#board').innerHTML=G.districts.map((d,i)=>{
     const w=controller(i);
     const ghosts=cardsAt(i).filter(c=>!d.cards.includes(c));
-    const grp=p=>{const cs=d.cards.filter(c=>c.owner===p.idx);const gs=ghosts.filter(c=>c.owner===p.idx);if(!cs.length&&!gs.length)return '';return `<div class="grp" style="border-color:${p.color}">${cs.map(c=>cardEl(c,'s')).join('')}${gs.map(c=>`<div class="card s ghost" data-img="${def(c).img}" style="background-image:url('${def(c).img}')" title="${esc(def(c).name)} counts as being here too" onclick="cardClick(${c.uid})"><span class="bd bt">also here</span></div>`).join('')}</div>`};
+    const grp=p=>{const cs=d.cards.filter(c=>c.owner===p.idx);const gs=ghosts.filter(c=>c.owner===p.idx);if(!cs.length&&!gs.length)return '';return `<div class="grp" style="border-color:${p.color}">${cs.map(c=>cardEl(c,'s')).join('')}${gs.map(c=>`<div class="card s ghost" data-uid="${c.uid}" data-img="${def(c).img}" style="background-image:url('${def(c).img}')" title="${esc(def(c).name)} counts as being here too" onclick="cardClick(${c.uid})"><span class="bd bt">also here</span></div>`).join('')}</div>`};
     const theirs=G.players.filter(p=>p.idx!==me).map(grp).join('');
     const mine=grp(G.players[me]);
     const cnt=p=>d.cards.filter(c=>c.owner===p.idx).length+ghosts.filter(c=>c.owner===p.idx).length;const tp=G.players.filter(p=>p.idx!==me&&cnt(p));
     const vT=`--rows:${Math.max(1,tp.length)};--n:${Math.max(1,...tp.map(cnt))}`,vM=`--rows:1;--n:${Math.max(1,cnt(G.players[me]))}`;
     const pw=G.players.map(p=>`<span class="pw" style="background:${p.color}" title="${esc(p.name)}'s Attack">${power(i,p.idx)}</span>`).join('');
-    const corps=d.corps.map((k,ki)=>`<span class="corp" style="background:${G.players[k.owner].color}" onclick="corpClick(${i},${ki})" title="${esc(G.players[k.owner].name)}'s corporation: click to Activate it">${k.used?"✓":"1"}</span>`).join('');
+    const corps=d.corps.map((k,ki)=>`<span class="corp ${k.used?'used':''} ${corpReady(i,ki)?'ready':''}" data-corp="${i},${ki}" style="background:${G.players[k.owner].color}" onclick="corpClick(${i},${ki})" oncontextmenu="event.preventDefault();corpClick(${i},${ki},true)">${k.used?"✓":"1"}</span>`).join('');
     const DT=G.target&&G.target.kind==='district'&&G.target.ok.has(i);
     return `<div data-di="${i}" class="district ${DT?'tgt':''}" ${DT?`onclick="pickTarget(${i})"`:''}>
       <div class="half theirs" style="${vT}">${theirs}</div>
@@ -1210,31 +1245,42 @@ function renderMe(){
   if(!(active&&show&&(u.mode==='lay'||u.mode==='activate')))hideHint();
   if(!active||!show){msg=G.busy?'Resolving…':`<span class="muted">${G.phase}…</span>`}
   else if(u.mode==='lay'){msg='';hint('lay','Drag a hand card onto your side of a district (bottom half) to place it face down, or onto your Classified zone to classify it. You can also click the card, then click where it goes. Click a placed card to take it back.');
-    btns=`${u.sel&&canClass?`<button onclick="layTo('classified')">Classify selected</button>`:''}<button class="primary" onclick="endStep()">Done laying</button>`}
-  else if(u.mode==='activate'){msg='';hint('activate','Hover a card in play and press Activate, or click any card (in play, hand, piles or shop) to adjust or move it. Click your corporations to Activate them for their District resource.');
-    btns=`${G.pool==='auto'?'':`<button onclick="busy(playerTools)" ${G.busy?'disabled':''}>Tools (pop, $, votes, AI…)</button>`}<button class="primary" onclick="endStep()" ${G.busy?'disabled':''}>Done activating</button>`}
+    btns=`${u.sel&&canClass?`<button onclick="layTo('classified')">Classify selected</button>`:''}<button class="primary" id="mainBtn" title="Space or Enter" onclick="endStep()">Done laying</button>`}
+  else if(u.mode==='activate'){msg='';hint('activate','Hover a card in play and press Activate, or click any card (in play, hand, piles or shop) to adjust or move it. Click one of your corporations to Activate it for its District resource (right-click it for abilities granted by cards).');
+    btns=`${G.pool==='auto'?'':`<button onclick="busy(playerTools)" ${G.busy?'disabled':''}>Tools (pop, $, votes, AI…)</button>`}<button class="primary" id="mainBtn" title="Space or Enter" onclick="doneActivating()" ${G.busy?'disabled':''}>Done activating</button>`}
   else if(u.mode==='vote'){msg=`You picked up <b>${u.fist}</b> vote(s). Choose how many to commit for President (0 to ${u.fist}). Any you don't commit can then go to local elections or onto your cards.
     <span style="margin-left:8px">${G.players.length===2?'<b>for yourself</b>':G.players.map(q=>`<label><input type="radio" name="cand" ${u.cand===q.idx?'checked':''} onchange="G.ui.cand=${q.idx}"> <span style="color:${q.color}">${esc(q.name)}</span></label>`).join(' ')}</span>
     <label>Commit <input id="amt" type="number" min="0" max="${u.fist}" value="${u.amt}" style="width:64px;font-size:16px" aria-label="Votes to commit"> of ${u.fist}</label> <button class="primary" onclick="endStep({cand:G.ui.cand,amt:Math.max(0,Math.min(${u.fist},parseInt($('#amt').value)||0))})">Commit votes</button>`;
     btns=''}
-  else if(u.mode==='buy'){msg=`You have <b>$${p.money}</b>. Click a card in the shop to buy it (it goes on top of your deck), or pass.`;btns=`<button onclick="toggleDrawer('shopDrawer',true)">Open shop</button><button class="primary" onclick="endStep(null)">Pass</button>`}
+  else if(u.mode==='buy'){msg=`You have <b>$${p.money}</b>. Click a card in the shop to buy it (it goes on top of your deck), or pass.`;btns=`<button onclick="toggleDrawer('shopDrawer',true)">Open shop</button><button class="primary" id="mainBtn" title="Space or Enter" onclick="endStep(null)">Pass</button>`}
   $('#me').innerHTML=`
     <div class="zone" style="display:flex;flex-direction:column;gap:8px"><div class="mypop">${resRow(p)}</div><div style="display:flex;gap:10px;align-items:flex-end">
       <div id="myCls" class="${canClass&&u.sel?'cdrop':''}" ${canClass&&u.sel?`onclick="layTo('classified')" title="Click to classify the selected card"`:''}><h4>Classified (${p.classified.length}/2)</h4><div style="display:flex;gap:4px">${p.classified.map(c=>cardEl(c,'s')).join('')}${p.classified.length<2&&(canClass&&u.sel||!p.classified.length)?`<button class="pile" ${canClass&&u.sel?'':'disabled'}><span class="muted">${canClass&&u.sel?'Classify here':'empty'}</span></button>`:''}</div></div>
-      <div><h4>Deck (${p.deck.length})</h4>${pileBox(p,'deck',true)}</div>
+      <div><h4>Deck (${p.deck.length}) <span class="muted">click to view</span></h4>${pileBox(p,'deck',true)}</div>
       <div><h4>Discard (${p.discard.length})</h4>${pileBox(p,'discard',true)}</div>
       <div><h4>Purged (${p.purged.length})</h4>${pileBox(p,'purged',true)}</div></div></div>
-    <div class="zone"><h4>${esc(p.name)}'s hand ${G.president===p.idx?'<span class="pres">★ President</span>':''}</h4>
+    <div class="zone"><h4>${esc(p.name)}'s hand (${p.hand.length}) ${G.president===p.idx?'<span class="pres">★ President</span>':''}</h4>
       <div id="hand">${p.hand.map(c=>cardEl(c,'h',{cls:u.sel===c.uid?'sel':''})).join('')||'<span class="muted">no cards in hand</span>'}</div></div>
     <div id="bar" class="${!active||!show||u.mode==='lay'||u.mode==='activate'?'compact':''}"><span class="msg">${msg}</span>${btns}</div>`;
   if(active&&show&&u.mode==='lay'&&!p.ai)document.querySelectorAll('#hand .card').forEach(e=>e.draggable=true);
 }
+const SHOPUI={sort:'shop',fac:''};
+function shopCtl(v,k){SHOPUI[k]=v;renderShop()}
 function renderShop(){
   const buying=G.ui.mode==='buy';const p=buying?curP():null;
   $('#shopInfo').textContent=buying?`${p.name} has $${p.money}`:`${G.shopDeck.length} left in shop deck`;
   const bb=$('#bullBar');if(bb)bb.innerHTML=G.ui.rsel?`<b>Click shop cards to mark them for refresh (${G.ui.rsel.size} marked).</b><button class="primary" onclick="bullGo()">Refresh marked</button><button onclick="bullCancel()">Cancel</button>`:(buying&&canBull(p)?`<button class="primary" onclick="bullStart()">${esc(def(bullCard(p)).name)}: refresh shop cards</button>`:'');
-  $('#shopGrid').innerHTML=G.shop.map((id,i)=>{const ok=buying&&!G.ui.rsel&&C(id).cost<=p.money;
-    return `<div class="shopc ${G.ui.rsel&&G.ui.rsel.has(i)?'rsel':''}"><div class="card h click" data-img="${C(id).img}" style="background-image:url('${C(id).img}');${ok?'border-color:var(--gold)':''}" onclick="buyClick(${i})"></div><span>${esc(C(id).name)} · <b>$${C(id).cost}</b></span>${ok?`<button class="primary" onclick="buyClick(${i})">Buy</button>`:''}</div>`}).join('');
+  const sc=$('#shopCtl');if(sc&&!sc.firstChild){const o=(v,l,cur)=>`<option value="${v}" ${v===cur?'selected':''}>${l}</option>`;
+    sc.innerHTML=`<label>Sort <select onchange="shopCtl(this.value,'sort')" aria-label="Sort shop">${o('shop','Shop order',SHOPUI.sort)}${o('cost','Cost',SHOPUI.sort)}${o('name','Name',SHOPUI.sort)}${o('faction','Faction',SHOPUI.sort)}</select></label><label>Faction <select onchange="shopCtl(this.value,'fac')" aria-label="Filter shop by faction">${o('','All',SHOPUI.fac)}${ALL_TYPES.map(f=>o(f,f,SHOPUI.fac)).join('')}</select></label>`}
+  let idx=G.shop.map((id,i)=>i);
+  const fs=i=>C(G.shop[i]).factions||[];
+  if(SHOPUI.fac)idx=idx.filter(i=>fs(i).includes(SHOPUI.fac));
+  const nm=i=>C(G.shop[i]).name,fc=i=>fs(i).join(',');
+  if(SHOPUI.sort==='cost')idx.sort((a,b)=>C(G.shop[a]).cost-C(G.shop[b]).cost||nm(a).localeCompare(nm(b)));
+  else if(SHOPUI.sort==='name')idx.sort((a,b)=>nm(a).localeCompare(nm(b)));
+  else if(SHOPUI.sort==='faction')idx.sort((a,b)=>fc(a).localeCompare(fc(b))||nm(a).localeCompare(nm(b)));
+  $('#shopGrid').innerHTML=idx.map(i=>{const id=G.shop[i];const ok=buying&&!G.ui.rsel&&C(id).cost<=p.money;const poor=buying&&!G.ui.rsel&&!ok;
+    return `<div class="shopc ${G.ui.rsel&&G.ui.rsel.has(i)?'rsel':''} ${poor?'poor':''}"><div class="card h click" data-img="${C(id).img}" style="background-image:url('${C(id).img}');${ok?'border-color:var(--gold)':''}" onclick="buyClick(${i})"></div><span>${esc(C(id).name)} · <b>$${C(id).cost}</b></span>${ok?`<button class="primary" onclick="buyClick(${i})">Buy</button>`:''}</div>`}).join('')||'<span class="muted">No shop cards match this filter.</span>';
 }
 function toggleMenu(e){e.stopPropagation();const m=$('#gmenu');m.hidden=!m.hidden;$('#menuBtn').setAttribute('aria-expanded',String(!m.hidden))}
 document.addEventListener('click',()=>{const m=$('#gmenu');if(m&&!m.hidden){m.hidden=true;$('#menuBtn').setAttribute('aria-expanded','false')}});
@@ -1253,7 +1299,7 @@ async function menuGo(k){
 }
 function confirmBox(t){const m=$('#modal');const wasOpen=!m.hidden;const prev=m.innerHTML,pc=m.className;return choose(t,[{label:'Yes',value:true,primary:true},{label:'No',value:false}]).then(v=>{if(wasOpen&&!v){m.innerHTML=prev;m.className=pc;m.hidden=false}return v})}
 function toMain(){hideHint();if(G)G.over=true;G=null;$('#modal').hidden=true;$('#modal').innerHTML='';$('#tbanner').hidden=true;['shopDrawer','logDrawer'].forEach(id=>$('#'+id).classList.remove('open'));$('#game').hidden=true;$('#setup').hidden=false}
-function toggleDrawer(id,open){if(G&&G.sim)return;$('#'+id).classList.toggle('open',open)}
+function toggleDrawer(id,open){if(G&&G.sim)return;if(id==='logDrawer'&&!PREF.log)return;const d=$('#'+id);d.classList.toggle('open',open);if(id==='logDrawer'&&d.classList.contains('open')){renderLog();const b=$('#logBody');b.scrollTop=b.scrollHeight}}
 function showNotes(){choose('Rule guesses in this prototype',[{label:'Close',value:1}],{html:`<ul id="notes">${RULE_GUESSES.map(r=>`<li>${esc(r)}</li>`).join('')}</ul>`})}
 
 /* arrows from resolving cards to their targets */
@@ -1277,12 +1323,131 @@ document.addEventListener('dragover',e=>{if(DRAG==null)return;const t=dropTarget
 document.addEventListener('drop',e=>{if(DRAG==null)return;const t=dropTarget(e);e.preventDefault();const uid=DRAG;DRAG=null;document.querySelectorAll('.dragover').forEach(x=>x.classList.remove('dragover'));if(t&&G.ui.mode==='lay'){G.ui.sel=uid;layTo(t.t)}});
 document.addEventListener('dragend',()=>{DRAG=null;document.querySelectorAll('.dragover').forEach(x=>x.classList.remove('dragover'))});
 
-/* zoom on hover */
-const Z=$('#zoom');
-function hideZoom(){Z.style.display='none'}
-document.addEventListener('mouseover',e=>{const t=e.target.closest('[data-img]');if(!t||!$('#modal').hidden){hideZoom();return}
-  Z.style.backgroundImage=`url('${t.dataset.img}')`;Z.style.display='block';
-  const r=t.getBoundingClientRect();Z.style.left=(r.left>innerWidth/2?Math.max(10,r.left-320):Math.min(innerWidth-310,r.right+12))+'px';Z.style.top=Math.max(10,Math.min(innerHeight-430,r.top-140))+'px'});
+/* ---------- UI preferences (saved in this browser only) ---------- */
+const PREF_KEY='race-ui-v1';
+const PREF=Object.assign({hover:true,warn:true,log:true},(()=>{try{return JSON.parse(localStorage.getItem(PREF_KEY)||'{}')}catch(e){return {}}})());
+function setPref(k,v){PREF[k]=v;try{localStorage.setItem(PREF_KEY,JSON.stringify(PREF))}catch(e){}if(k==='hover')hideZoom();if(k==='log'&&!v)$('#logDrawer').classList.remove('open');if(G&&!G.sim)render()}
+
+/* ---------- hover preview (cards) and tooltips (corporations, opponents) ---------- */
+const Z=$('#zoom'),TIP=$('#tip');
+let HOVEL=null,HOVT=0;
+function hideTip(){TIP.style.display='none'}
+function hideZoom(){clearTimeout(HOVT);HOVEL=null;Z.style.display='none';hideTip()}
+function zoomStats(c){
+  if(!c||!G||!G.districts||!inPlay(c))return '';
+  try{const o=G.players[c.owner];const bits=[];
+    if(!c.faceUp)bits.push('Face down');
+    else{if(isUnit(c)){const a=atkOf(c),b=baseAtk(c);bits.push(`Attack <b>${a}</b>${a!==b?` <span class="muted">(printed ${def(c).atk})</span>`:''}`)}
+      bits.push(`Votes <b>${votesOn(c)}</b>`)}
+    const st=[c.activated&&'Used',c.silenced&&'Silenced',staysEntrenched(c)&&(c.entX>0&&!c.silenced?`Entrenched (${c.entX} more clean up${c.entX>1?'s':''})`:'Entrenched')].filter(Boolean);
+    return `<div>${bits.join(' · ')}</div>${st.length?`<div>${st.join(' · ')}</div>`:''}<div class="muted">${esc(G.districts[districtOf(c)].name)} · <span style="color:${o.color}">${esc(o.name)}</span></div>`}
+  catch(e){return ''}}
+function placeBox(box,r,side){
+  box.style.display='block';const w=box.offsetWidth,h=box.offsetHeight;
+  let left=side?(r.left>innerWidth/2?r.left-w-12:r.right+12):r.left+r.width/2-w/2;
+  left=Math.max(8,Math.min(innerWidth-w-8,left));
+  let top=side?r.top-140:(r.bottom+8+h>innerHeight?r.top-h-8:r.bottom+8);
+  top=Math.max(8,Math.min(innerHeight-h-8,top));
+  box.style.left=left+'px';box.style.top=top+'px'}
+function corpTip(d,i){const D=G.districts[d],k=D&&D.corps[i];if(!k)return '';const o=G.players[k.owner];const gr=grantedActs([D.policy.f]);
+  return `<b style="color:${o.color}">${esc(o.name)}</b>'s corporation in ${esc(D.name)}<br>Activate: gain ${yieldText(D.policy)}<br>${k.used?'<b>Used this turn</b>':'<b style="color:var(--gold)">Ready</b>'}${corpReady(d,i)?'<br><span class="muted">Click to Activate it.</span>':''}${gr.length?'<br><span class="muted">Right-click for abilities granted by cards.</span>':''}`}
+function oppTip(pi){const p=G.players[pi];
+  return `<b style="color:${p.color}">${esc(p.name)}</b>${G.president===pi?' <span class="pres">★ President</span>':''}<br>Popularity <b>${p.pop}</b> · VP <b>${p.vp}</b> · $<b>${p.money}</b><br>Hand ${p.hand.length} · Deck ${p.deck.length} · Discard ${p.discard.length}<br>Purged ${p.purged.length} · Classified ${p.classified.length}`}
+function showHover(t){
+  const r=t.getBoundingClientRect();
+  if(t.dataset.corp&&G&&G.districts){const [d,i]=t.dataset.corp.split(',').map(Number);TIP.innerHTML=corpTip(d,i);placeBox(TIP,r,false);return}
+  if(t.classList.contains('seat')&&G&&G.players){TIP.innerHTML=oppTip(+t.dataset.pid);placeBox(TIP,r,false);return}
+  if(!t.dataset.img)return;
+  const c=t.dataset.uid&&G&&G.districts?findCard(+t.dataset.uid):null;const stats=zoomStats(c);
+  Z.innerHTML=`<div class="zi" style="background-image:url('${t.dataset.img}')"></div>${stats?`<div class="zs">${stats}</div>`:''}`;
+  Z.style.display='block';const zi=Z.querySelector('.zi');const sh=Z.offsetHeight-420;
+  if(innerHeight-16<420+sh){zi.style.height=Math.max(120,innerHeight-16-sh)+'px';zi.style.backgroundSize='contain';zi.style.backgroundRepeat='no-repeat'}
+  placeBox(Z,r,true)}
+document.addEventListener('mouseover',e=>{
+  const t=e.target.closest?e.target.closest('[data-img],[data-corp],.seat[data-pid]'):null;
+  if(t===HOVEL)return;
+  hideZoom();if(!t||!PREF.hover)return;
+  const m=$('#modal');if(!m.hidden&&!m.contains(t))return;   // a dialog is open: only preview cards inside it
+  HOVEL=t;HOVT=setTimeout(()=>{if(HOVEL===t&&document.contains(t))showHover(t)},150)});
+document.addEventListener('mouseout',e=>{if(!e.relatedTarget)hideZoom()});
+
+/* ---------- game log: chronological, newest at the bottom, turn separators, card names preview on hover ---------- */
+let _logKey='',_nameRe=null,_nameImg=null;
+function logNames(){if(_nameRe)return;_nameImg={};const ns=[];Object.values(CARDS).forEach(d=>{if(d.name&&d.img&&d.name!=='AI'){const e=esc(d.name);if(!_nameImg[e]){_nameImg[e]=d.img;ns.push(e)}}});
+  ns.sort((a,b)=>b.length-a.length);_nameRe=new RegExp('(?<![\\w])('+ns.map(n=>n.replace(/[.*+?^${}()|[\]\\]/g,'\\$&')).join('|')+')(?![\\w])','g')}
+function logLine(m){
+  const t=/^— Turn (\d+)(?:: (.*))? —$/.exec(m);if(t)return `<div class="sep">Turn ${t[1]}${t[2]?' - '+esc(t[2]):''}</div>`;
+  logNames();return `<div>${esc(m).replace(_nameRe,(x)=>`<span class="cn" data-img="${_nameImg[x]}">${x}</span>`)}</div>`}
+function renderLog(){
+  const b=$('#logBody');if(!b||!G||G.sim||!PREF.log)return;
+  const key=G.log.length+'|'+G.log[0];if(key===_logKey&&b.childElementCount)return;_logKey=key;
+  const atEnd=b.scrollTop+b.clientHeight>=b.scrollHeight-40;
+  b.innerHTML=G.log.slice(0,300).reverse().map(logLine).join('');
+  if(atEnd)b.scrollTop=b.scrollHeight}
+
+/* ---------- unused activations: confirm when ending the Activate step ---------- */
+function countActsLeft(p){let n=0;
+  for(const c of allInPlay()){if(c.owner!==p.idx||c.silenced)continue;const dd=districtOf(c);
+    const twice=dd>=0&&polOf(dd).twiceLeast&&leastVP(p)&&(c.acts||0)<2;
+    if((def(c).act&&(!c.activated||twice)&&c.grantRound!==G.round)||(!c.activated&&grantedActs(factionsOf(c)).length)||(!c.activated&&polOf(dd).fascistPurge&&factionsOf(c).includes('Fascist')))n++}
+  n+=[...p.hand,...p.discard,...p.purged,...p.classified].filter(c=>canZoneAct(c,p)).length;
+  n+=G.districts.reduce((s,D)=>s+D.corps.filter(k=>k.owner===p.idx&&!k.used).length,0);return n}
+async function doneActivating(){
+  if(!G||G.busy)return;const p=curP();const ui=G.ui;
+  const n=PREF.warn&&!(typeof NET!=='undefined'&&NET&&NET.role==='guest')?countActsLeft(p):0;
+  if(n>0){window.__dw=false;
+    const v=await choose(`You have ${n} unused activation${n>1?'s':''}. End step anyway?`,[{label:'End step',value:true,primary:true},{label:'Keep activating',value:false}],{html:`<label class="ck"><input type="checkbox" onchange="window.__dw=this.checked"> Don't warn me again</label>`});
+    if(!v||G.ui!==ui)return;if(window.__dw)setPref('warn',false)}
+  endStep()}
+
+/* ---------- help and settings overlays ---------- */
+let OVL='';
+function openOvl(kind,html){hideZoom();OVL=kind;const o=$('#ovl');o.innerHTML=`<div class="box" role="dialog" aria-label="${kind}">${html}<div class="opts" style="margin-top:12px"><button class="primary" onclick="closeOvl()">Close</button></div></div>`;o.hidden=false}
+function closeOvl(){OVL='';const o=$('#ovl');o.hidden=true;o.innerHTML='';if(document.activeElement&&document.activeElement.blur)document.activeElement.blur()}
+$('#ovl').addEventListener('click',e=>{if(e.target.id==='ovl')closeOvl()});
+function openHelp(){openOvl('help',`<h3>Keyboard shortcuts</h3><table>
+  <tr><td><kbd>Space</kbd> / <kbd>Enter</kbd></td><td>Main button: Done laying, Done activating, or Pass</td></tr>
+  <tr><td><kbd>Esc</kbd></td><td>Close a dialog, panel or overlay with a Close or Cancel button; cancel a targeting prompt; deselect a hand card</td></tr>
+  <tr><td><kbd>L</kbd></td><td>Show or hide the game log</td></tr>
+  <tr><td><kbd>S</kbd></td><td>Show or hide the shop</td></tr>
+  <tr><td><kbd>?</kbd></td><td>This help</td></tr></table>
+  <h3 style="margin-top:12px">Mouse</h3><table>
+  <tr><td>Hover</td><td>Large card preview (cards in play also show Attack, votes and status). Hover a corporation or an opponent for a summary.</td></tr>
+  <tr><td>Click a corporation</td><td>Activate it. Right-click for abilities granted by cards.</td></tr>
+  <tr><td>Click your deck</td><td>See the remaining cards, sorted by name</td></tr>
+  <tr><td>Gold outline</td><td>You can act on this card right now</td></tr></table>`)}
+function openSettings(){openOvl('settings',`<h3>Settings</h3><p class="muted">Saved in this browser.</p>
+  <label class="ck"><input type="checkbox" ${PREF.hover?'checked':''} onchange="setPref('hover',this.checked)"> Hover previews (cards, corporations, opponents)</label>
+  <label class="ck"><input type="checkbox" ${PREF.warn?'checked':''} onchange="setPref('warn',this.checked)"> Warn about unused activations when ending the Activate step</label>
+  <label class="ck"><input type="checkbox" ${PREF.log?'checked':''} onchange="setPref('log',this.checked)"> Show the game log</label>`)}
+
+/* ---------- keyboard ---------- */
+function escClose(){
+  if(!$('#ovl').hidden){closeOvl();return}
+  if(!$('#editor').hidden)return;
+  const m=$('#modal');
+  if(!m.hidden){const b=[...m.querySelectorAll('.opts button')].find(b=>/^(close|cancel|keep activating)$/i.test(b.textContent.trim()));if(b)b.click();return}
+  if(!G||G.sim||$('#game').hidden)return;
+  if(G.target){if(G.target.cancel)pickTarget(null);return}
+  const open=['logDrawer','shopDrawer'].filter(id=>$('#'+id).classList.contains('open'));
+  if(open.length){open.forEach(id=>toggleDrawer(id,false));return}
+  if(G.ui&&G.ui.mode==='lay'&&G.ui.sel!=null)laySelect(G.ui.sel)}
+document.addEventListener('keydown',e=>{
+  if(e.ctrlKey||e.metaKey||e.altKey)return;
+  const tg=e.target;
+  if(e.key==='Escape'){escClose();return}
+  if(tg&&(/^(INPUT|TEXTAREA|SELECT)$/.test(tg.tagName)||tg.isContentEditable))return;
+  if(!$('#editor').hidden)return;
+  if(e.key==='?'){e.preventDefault();OVL==='help'?closeOvl():openHelp();return}
+  if(!$('#ovl').hidden||!G||G.sim||$('#game').hidden)return;
+  const k=e.key.toLowerCase();const modalOpen=!$('#modal').hidden;
+  if(k==='l'&&PREF.log&&!modalOpen){toggleDrawer('logDrawer');return}
+  if(k==='s'&&!modalOpen){toggleDrawer('shopDrawer');return}
+  if((e.key===' '||e.key==='Enter')&&!modalOpen){
+    if(tg&&/^(BUTTON|A)$/.test(tg.tagName))return;   // the focused button handles it natively
+    if(G.busy||G.target)return;
+    const b=$('#mainBtn');if(b&&!b.disabled){e.preventDefault();b.click()}}
+});
 
 /* setup */
 function drawNames(){const n=+$('#np').value;$('#names').innerHTML=Array.from({length:n},(_,i)=>`<div class="row"><span style="color:${PCOLORS[i]}">■</span><input type="text" value="${i===0?'Player 1':'Player '+(i+1)}" id="nm${i}" aria-label="Player ${i+1} name"><select id="who${i}" aria-label="Player ${i+1} is"><option value="">Human</option><option value="easy">AI: Easy</option><option value="medium">AI: Medium</option><option value="hard" ${i>0?'selected':''}>AI: Hard</option><option value="overthrow">AI: Hard (Overthrow)</option><option value="online">Online friend</option></select></div>`).join('')}
