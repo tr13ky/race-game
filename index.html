@@ -152,6 +152,7 @@
   #arrows{position:fixed;left:0;top:0;width:100vw;height:100vh;pointer-events:none;z-index:25;overflow:visible}
   .card .hact{display:none;position:absolute;left:50%;bottom:6px;transform:translateX(-50%);z-index:3;padding:3px 10px;font-size:12px;border-radius:8px;background:#c9a227;color:#111;border:0;font-weight:700;cursor:pointer;box-shadow:0 2px 8px #000}
   .card:hover .hact{display:block}
+  .bd.be{position:absolute;right:3px;top:3px;background:#3a6fd8;color:#fff;font-weight:800;border-radius:9px;padding:0 5px;font-size:11px;z-index:2}
   .card .hacts{display:none;position:absolute;left:3px;right:3px;bottom:4px;z-index:3;flex-direction:column;gap:3px}
   .card:hover .hacts{display:flex}
   .card .hacts .hact{display:block;position:static;transform:none;width:100%;font-size:10px;padding:3px 4px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
@@ -535,10 +536,10 @@ function topCard(p){if(!p.deck.length&&p.discard.length){p.deck=shuffle(p.discar
 function drawCards(p,n){let got=0;for(let i=0;i<n;i++){const c=topCard(p);if(!c)break;p.deck.pop();c.__from='deck';c.__sil=false;p.hand.push(c);zoneMoved(c,'hand');got++}return got}
 // When a card leaves play it remembers its state (c.prev), so later effects can use it (e.g. Master Debater's votes).
 function removeCard(c){c.zgen=(c.zgen||0)+1;c.__from=zoneKey(c);if(c.__from==='play')c.prev={votes:votesOn(c),atk:atkOf(c),atkMod:c.atkMod||0,factions:factionsOf(c),district:districtOf(c),entrenched:typeof staysEntrenched==='function'?!!staysEntrenched(c):false,activated:!!c.activated,owner:c.owner,round:G.round};c.__sil=!!c.silenced;if(G.limbo){const i=G.limbo.indexOf(c);if(i>=0){G.limbo.splice(i,1);return}}for(const d of G.districts){const i=d.cards.indexOf(c);if(i>=0){d.cards.splice(i,1);return}}const p=G.players[c.owner];for(const z of ['hand','classified','discard','deck','purged']){const i=p[z].indexOf(c);if(i>=0){p[z].splice(i,1);return}}}
-function resetCard(c){if(c.trueOwner!=null){c.owner=c.trueOwner;delete c.trueOwner;delete c.ctrlUntil}Object.assign(c,{chosenType:null,cants:{},extraFac:[],extraFacTurn:[],atkMod:0,votes:0,silenced:false,activated:false,faceUp:false,fresh:false,keep:false,entX:0,acts:0,played:0})}
+function resetCard(c){if(c.trueOwner!=null){c.owner=c.trueOwner;delete c.trueOwner;delete c.ctrlUntil}Object.assign(c,{entGiven:false,chosenType:null,cants:{},extraFac:[],extraFacTurn:[],atkMod:0,votes:0,silenced:false,activated:false,faceUp:false,fresh:false,keep:false,entX:0,acts:0,played:0})}
 function onPlayed(c,d){
   const P=polOf(d);const o=G.players[c.owner];c.played=G.round;
-  const ex=entXOf(def(c).rule);if(ex)c.entX=Math.max(c.entX||0,ex);
+  const ex=entXOf(def(c).rule);if(ex)c.entX=Math.max(c.entX||0,ex);if(typeof applyEntrenchGrants==='function')applyEntrenchGrants();
   if(typeof chooseTypeAb==='function'&&chooseTypeAb(c)&&!c.chosenType)G.pending.unshift({c,fn:c=>ensureChosen(c)});
   fireEvent('played',c,c.owner);
   if(c.__from==null)c.__from='hand';zoneMoved(c,'play');
@@ -715,6 +716,7 @@ async function playRound(){
   await election();
   if(G.over)return;
   G.phase='Clean up';render();
+  applyEntrenchGrants();
   await entrenchCosts();
   await entrenchCheck();
   for(const d of G.districts)for(const c of [...d.cards]){if(!staysEntrenched(c))discardCard(c);else{c.activated=false;c.acts=0;if(c.entX>0)c.entX--}}
@@ -1073,7 +1075,8 @@ function cardEl(c,size,{click=true,cls=''}={}){
   const d=def(c);const b=[];
   if(inPlay(c)&&c.faceUp&&isUnit(c))b.push(`<span class="bd ba" title="Attack">${atkOf(c)}</span>`);
   if(inPlay(c)&&votesOn(c))b.push(`<span class="bd bv" title="Votes">${ic('vote')}${votesOn(c)}</span>`);
-  const st=[c.activated&&'used',c.silenced&&'silenced',staysEntrenched(c)&&'entrenched'].filter(Boolean);
+  const st=[c.activated&&'used',c.silenced&&'silenced',staysEntrenched(c)&&(c.entX>0&&!c.silenced?`entrenched ${c.entX}`:'entrenched')].filter(Boolean);
+  if(inPlay(c)&&c.faceUp&&c.entX>0&&!c.silenced)b.push(`<span class="bd be" title="Entrench counter: stays in play through ${c.entX} more clean up${c.entX>1?'s':''}">⏳${c.entX}</span>`);
   if(st.length&&inPlay(c))b.push(`<span class="bd bt">${st.join(' · ')}</span>`);
   const oc=T?`onclick="tgtCard(${c.uid})"`:click?`onclick="cardClick(${c.uid})"`:'';
   if(!T&&canQuickAct(c)){const al=actList(c);if(al.length>1)b.push(`<div class="hacts">${al.map((a,i)=>{const t=abilityText(a);const sh=t.replace(/^(You must activate this\. |If [^,]*, you must activate this\. )?Activate:\s*/i,'');return `<button class="hact" title="${esc(t)}" onclick="event.stopPropagation();quickAct(${c.uid},${i})">${i+1}: ${esc(sh)}</button>`}).join('')}</div>`);else b.push(`<button class="hact" onclick="event.stopPropagation();quickAct(${c.uid})">Activate</button>`)}
