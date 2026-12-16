@@ -36,7 +36,8 @@ async function netHost(){
   const onClose=id=>{const g=NET.guests.find(x=>x.id===id);NET.guests=NET.guests.filter(x=>x.id!==id);delete NET.conns[id];
     const seat=Object.keys(NET.seatPeer).find(k=>NET.seatPeer[k]===id);
     if(seat!=null&&G&&!G.over){const p=G.players[+seat];delete NET.seatPeer[seat];p.ai=makeAI('medium');log(`${p.name} disconnected. An AI (Medium) takes over their seat.`);
-      Object.values(NET.asks).filter(a=>a.seat===+seat).forEach(a=>{delete NET.asks[a.id];a.res(a.fallback)});render()}
+      Object.values(NET.asks).filter(a=>a.seat===+seat).forEach(a=>{delete NET.asks[a.id];a.res(a.fallback)});
+      if(G.target&&G.actor===+seat){const t=G.target;window.__fromGuest=true;try{if(t.cancel)pickTarget(null);else if(t.kind==='district')pickTarget([...t.ok][0])}finally{window.__fromGuest=false}}render()}
     netLobby();if(g)netStatus(`${g.name} left.`)};
   if(NET_LOCAL){const myId=netId(NET.code);NET.lt=localTransport(myId);NET.lt.on('msg',m=>onMsg(m.from,m.data));NET.lt.on('bye',m=>onClose(m.from));netLobby();return}
   try{await loadPeerJS()}catch(e){netStatus('Could not load the online library. Check your internet connection.');return}
@@ -88,7 +89,7 @@ function netAsk(p,title,options,html,fallback){
     netSend(NET.seatPeer[p.idx],{t:'ask',id,title:String(title),html:String(html||''),options:options.map(o=>({label:String(o.label),disabled:!!o.disabled,primary:!!o.primary}))});
     netSnapSoon()});
 }
-const NET_ACTS=['layTo','endStep','cardClick','buyClick','slotClick','tgtCard','pickTarget','tgtClassified','corpClick','quickAct','bullStart','bullGo','bullCancel','pileCardClick','playerTools'];
+const NET_ACTS=['layTo','endStep','cardClick','buyClick','slotClick','tgtCard','pickTarget','tgtClassified','corpClick','quickAct','shopRefreshStart','shopRefreshGo','shopRefreshCancel','pileCardClick','playerTools','tgtPlayer','tgtCorp','tgtList','doneBuying'];
 function netHostMsg(id,m){
   const seat=+Object.keys(NET.seatPeer).find(k=>NET.seatPeer[k]===id);if(isNaN(seat)||!G)return;
   if(m.t==='ans'){const a=NET.asks[m.id];if(!a||a.seat!==seat)return;const o=a.options[m.i|0];if(!o||o.disabled)return;delete NET.asks[m.id];a.res(o.value==='__text'?{__text:String(m.txt||'').slice(0,60)}:o.value);return}
@@ -96,11 +97,11 @@ function netHostMsg(id,m){
     if(!NET_ACTS.includes(m.fn)||!Array.isArray(m.args))return;
     const d=decider();const myStep=G.ui&&G.ui.mode&&G.ui.mode!=='idle'&&G.ui.p===seat;const myTarget=G.target&&d&&d.idx===seat;
     if(!myStep&&!myTarget)return;
-    if(['tgtCard','pickTarget','tgtClassified'].includes(m.fn)&&!myTarget)return;
+    if(['tgtCard','pickTarget','tgtClassified','tgtPlayer','tgtCorp','tgtList'].includes(m.fn)&&!myTarget)return;
     if(m.sel!=null&&G.ui)G.ui.sel=m.sel;
     if(m.ui&&G.ui&&typeof m.ui==='object'){if(m.ui.cand!=null)G.ui.cand=m.ui.cand}
     const args=m.args.map(a=>a&&typeof a==='object'&&a.uid!=null&&Object.keys(a).length===1?findCard(a.uid):a);
-    try{window[m.fn](...args)}catch(e){console.error('remote act',e)}
+    window.__fromGuest=true;try{window[m.fn](...args)}catch(e){console.error('remote act',e)}finally{window.__fromGuest=false}
     netSnapSoon();
   }
 }
@@ -138,7 +139,7 @@ function safeHTML(s){
     if(ch.nodeType===3){into.append(ch.textContent);continue}if(ch.nodeType!==1)continue;
     const tag=ch.tagName.toLowerCase();
     if(['b','i','br','p','span','small','div'].includes(tag)){const e=document.createElement(tag);const cls=ch.getAttribute('class');if(cls&&/^[\w -]+$/.test(cls))e.className=cls;walk(ch,e);into.append(e)}
-    else if(tag==='input'&&ch.hasAttribute('data-ans')){const e=document.createElement('input');e.type='text';e.setAttribute('data-ans','1');e.setAttribute('list','cardNameList');e.maxLength=60;e.autocomplete='off';e.placeholder=(ch.getAttribute('placeholder')||'').slice(0,60);into.append(e)}
+    else if(tag==='input'&&ch.hasAttribute('data-ans')){const e=document.createElement('input');e.type='text';e.setAttribute('data-ans','1');e.setAttribute('list','cardNameList');{const nm=(ch.getAttribute('data-names')||'').replace(/[^\w .'!:,&|-]/g,'').slice(0,6000);if(nm)e.setAttribute('data-names',nm)}e.maxLength=60;e.autocomplete='off';e.placeholder=(ch.getAttribute('placeholder')||'').slice(0,60);into.append(e)}
     else if(tag==='img'){const src=ch.getAttribute('src')||'';if(/^(icons|cards)\/[\w.-]+$/.test(src)){const e=document.createElement('img');e.src=src;e.className=(ch.getAttribute('class')||'').replace(/[^\w -]/g,'');into.append(e)}}
     else walk(ch,into)}};
   walk(doc.body.firstChild,out);return out.innerHTML;
@@ -151,7 +152,7 @@ decider=function(){if(NET.role==='guest'&&G&&G.netGuest)return null;return _netD
 const _netChoose=choose;
 choose=function(title,options,opts){const p=decider();
   if(NET.role==='host'&&/wins RACE/.test(title))netBroadcast({t:'info',title,html:(opts&&opts.html)||''});
-  if(isRemote(p)&&!/Pass to|wins RACE/.test(title)){const prim=options.find(o=>o.primary&&!o.disabled)||options.find(o=>!o.disabled)||options[0];return netAsk(p,title,options,opts&&opts.html,prim&&prim.value)}
+  if(isRemote(p)&&!(opts&&opts.pick)&&!/Pass to|wins RACE/.test(title)){const prim=options.find(o=>o.primary&&!o.disabled)||options.find(o=>!o.disabled)||options[0];return netAsk(p,title,options,opts&&opts.html,prim&&prim.value)}
   return _netChoose(title,options,opts)};
 const _netHandoff=handoff;
 handoff=async function(p,msg){if(isRemote(p)){const h=homeSeat();if(h!=null)G.seat=h;render();return}return _netHandoff(p,msg)};

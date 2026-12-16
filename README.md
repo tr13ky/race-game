@@ -16,5 +16,6 @@ Online play connects browsers directly (WebRTC via the free PeerJS server). Add 
 - `engine.js`: card ability engine and card editor
 - `ai.js`: AI players and self-play training lab
 - `net.js`: online play
-- `data/`: card rules, card text, trained AI data
+- `data/policies.js`: the 28 policies as rule data (text, colour, corporation yield, abilities in the same format as cards; edit them in the rules editor under Policies)
+- `data/`: card rules, keywords (named macros of primitives + old action-name aliases), conditions (expressions for amounts and conditions + the old condition / count / amount names as aliases), card text, trained AI data
 - `cards/`, `icons/`: art

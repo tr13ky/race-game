@@ -114,14 +114,14 @@ function rlBuy(p){
   const idxs=[];G.shop.forEach((id,i)=>{if(C(id).cost<=p.money&&!(p._nbR===G.round&&(p._noBuy||[]).includes(id)))idxs.push(i)});
   return idxs.length?rlBuyFrom(p,idxs):null;
 }
-function rlPickCard(p,title,cards,optional){
-  const harm=harmful(title)?1:0;
+function rlPickCard(p,title,cards,optional,desc){
+  const harm=desc&&desc.harm?1:0;
   const opts=cards.map(c=>rlOpt('target',p,{id:c.id,c,d:inPlay(c)?districtOf(c):null,harm,optional:optional?1:0}));
   if(optional)opts.push(rlOpt('target',p,{none:1,harm,optional:1}));
   const k=rlPick(p,'target',opts);return k<cards.length?cards[k]:null;
 }
-function rlPickDistrict(p,title,ds){
-  const harm=/kill all|-\d|−/i.test(title)||harmful(title)?1:0;
+function rlPickDistrict(p,title,ds,desc){
+  const harm=desc&&desc.harm?1:0;
   return ds[rlPick(p,'district',ds.map(d=>rlOpt('district',p,{d,harm})))];
 }
 
@@ -135,16 +135,16 @@ function rlPickDistrict(p,title,ds){
     try{await rlLay(p)}finally{G.actor=prev}
     if(G.ui.mode===mode&&G.ui.p===p.idx)endStep();
   };
-  const _pc=aiPickCard;aiPickCard=function(p,title,cards,optional){if(!isRL(p)||!cards.length)return _pc(p,title,cards,optional);return rlPickCard(p,title,cards,optional)};
-  const _pd=aiPickDistrict;aiPickDistrict=function(p,title,ds){if(!isRL(p)||!ds.length)return _pd(p,title,ds);return rlPickDistrict(p,title,ds)};
-  const _ch=aiChoose;aiChoose=function(p,title,options){
-    if(isRL(p)&&/Buy which card/.test(title)){const ok=options.filter(o=>!o.disabled&&o.value!=null&&G.shop[o.value]);if(ok.length)return rlBuyFrom(p,ok.map(o=>o.value))}
-    return _ch(p,title,options)};
+  const _pc=aiPickCard;aiPickCard=function(p,title,cards,optional,desc){if(!isRL(p)||!cards.length)return _pc(p,title,cards,optional,desc);return rlPickCard(p,title,cards,optional,desc)};
+  const _pd=aiPickDistrict;aiPickDistrict=function(p,title,ds,desc){if(!isRL(p)||!ds.length)return _pd(p,title,ds,desc);return rlPickDistrict(p,title,ds,desc)};
+  const _ch=aiChoose;aiChoose=function(p,title,options,desc){
+    if(isRL(p)&&desc&&desc.kind==='buy'){const ok=options.filter(o=>!o.disabled&&o.value!=null&&G.shop[o.value]);if(ok.length)return rlBuyFrom(p,ok.map(o=>o.value))}
+    return _ch(p,title,options,desc)};
   if(typeof aiWantsActivate==='function'){const _wa=aiWantsActivate;aiWantsActivate=function(c,p,...r){if(!isRL(p))return _wa(c,p,...r);
     const d=inPlay(c)?districtOf(c):null;return rlPick(p,'activate',[rlOpt('activate',p,{id:c.id,c,d,yes:1}),rlOpt('activate',p,{id:c.id,c,d,no:1})])===0}}
   const _mk=makeAI;makeAI=function(level,w){if(level==='rl'){const a=_mk('hard');a.level='rl';a.rl=true;a.temp=0.3;if(!RL.net)a.rl=false;return a}return _mk(level,w)};
   if(typeof drawNames==='function'){const _dn=drawNames;drawNames=function(){_dn();if(!RL.net)return;
-    document.querySelectorAll('select[id^="who"]').forEach(s=>{const o=document.createElement('option');o.value='rl';o.textContent='AI: RL (neural net)';s.insertBefore(o,s.querySelector('option[value="online"]'))})};
+    document.querySelectorAll('select[id^="who"]').forEach(s=>{const o=document.createElement('option');o.value='rl';o.textContent='OBAMA (Neural net)';s.insertBefore(o,s.querySelector('option[value="online"]'))})};
     try{if(document.querySelector('select[id^="who"]'))drawNames()}catch(e){}}
 }
 if(typeof RL_WEIGHTS!=='undefined')RL.net=rlLoad(RL_WEIGHTS);
