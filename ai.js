@@ -76,8 +76,8 @@ function cardAvg(){if(AI_DATA._avg!=null)return AI_DATA._avg;let a=0,b=0;for(con
    3. Build-around: cards that reward a faction ("Progressives here gain...", "for each Fascist...") are worth more the
       more of that faction the deck holds, and a card of that faction is worth more when such payoffs are owned. */
 const EFF_A={money:0.8,draw:1.2,votes:2,gainVotes:2,pop:0.25,atk:0.8,kill:2.5,killAll:2.5,killStrongest:2.5,purge:1.5,toZone:1.5,corp:2,createCorp:2,manipulate:0.5,
-  silence:1.2,move:1,multiMove:1.5,entrench:1,skipDiscard:1,shopPile:1.5,playShopTop:2,search:1.5,shuffleIn:1,reveal:0.3,control:2.5,destroyCorp:2,removeVote:1.5,moveVotes:1.5,playAI:1.5,untap:1,copyCard:1.5};
-const TRIG_F={activate:1,phaseEnd:1,zone:0.45,whenever:1.3,persistent:1,targeted:0.3,bought:0.5,buyCost:-0.5,zoneAct:0.8,note:0};
+  silence:1.2,move:1,multiMove:1.5,entrench:1,skipDiscard:1,shopPile:1.5,playShopTop:2,search:1.5,shuffleIn:1,reveal:0.3,choose:0,set:0,control:2.5,destroyCorp:2,removeVote:1.5,moveVotes:1.5,playAI:1.5,untap:1,copyCard:1.5};
+const TRIG_F={activate:1,phaseEnd:1,zone:0.45,whenever:1.3,persistent:1,replace:1,targeted:0.3,bought:0.5,buyCost:-0.5,zoneAct:0.8,note:0};
 let _effC={};
 function stepsValue(st,p,depth=0){let v=0;if(!st||depth>4)return 0;
   for(const s2 of st){if(!s2||!s2.a)continue;
@@ -95,7 +95,7 @@ function condProb(k,p){if(!k)return 1;if(typeof k==='object'&&k.cmp&&k.cmp[0]&&k
   if(k.startsWith('lastFac:')||k.startsWith('lastNotFac:'))return 0.5;
   if(/notControl/.test(k))return 0.6;if(/control/i.test(k))return 0.5;if(k==='did')return 0.85;return 0.6}
 function effValue(id,p){const r=(CARDS[id]&&CARDS[id].rule)||{abilities:[]};let v=0;
-  for(const a of r.abilities||[]){const f=TRIG_F[a.on]??0.6;if(!f)continue;let av=stepsValue(a.do,p);if(a.if)av*=condProb(a.if,p);if(a.on==='persistent')av+=1;v+=f*av}
+  for(const a of r.abilities||[]){const f=TRIG_F[a.on]??0.6;if(!f)continue;if(a.on==='replace'&&a.may)continue;let av=a.on==='replace'?0:stepsValue(a.do,p);if(a.if)av*=condProb(a.if,p);if(a.on==='persistent'||a.on==='replace')av+=1;v+=f*av}
   return Math.max(-2,Math.min(8,v))}
 function facRefs(id){if(_effC[id])return _effC[id];const js=JSON.stringify((CARDS[id]&&CARDS[id].rule)||{});const s2=new Set();
   for(const f of FACS){if(new RegExp('"(faction|gfac|allFaction|fac)":"'+f+'"|:'+f+'"').test(js))s2.add(f)}return _effC[id]=s2}
@@ -111,7 +111,7 @@ function cardValue(id,p){
   // Overthrow plan: popularity doesn't matter, and high-Attack cards that cost popularity are exactly what it wants
   let v=w.atk*a0*(ovr?1.4:1)+w.vote*(r.votes||0)*(0.5+(w.gPres??0.5))+(ovr?(d.pop<0&&a0>=2?0.25*a0:0):w.pop*d.pop);
   if(r.abilities.some(a=>a.on==='activate'))v+=w.act;
-  if(r.abilities.some(a=>a.on==='whenever'||a.on==='persistent'||a.on==='zone'))v+=w.persist;
+  if(r.abilities.some(a=>a.on==='whenever'||a.on==='persistent'||a.on==='zone'||(a.on==='replace'&&!a.may)))v+=w.persist;
   if(r.entrenched||r.entX)v+=0.3;
   if(w.cv&&w.cv[id])v+=w.cv[id];
   if(w.fs&&G){const mine=ownedFactions(p);for(const f of d.factions)v+=(w.fs[f]||0)*(mine[f]||0)*3}
@@ -222,9 +222,9 @@ function purgeCost(c,p,avg){
   if(inPlay(c)&&c.faceUp){const d=districtOf(c);v+=votesOn(c)*2.5+strength(c)*0.5;const a=isUnit(c)?atkOf(c):0;
     if(a>0&&controller(d)===p.idx&&power(d,p.idx)-a<=oppPow(d,p.idx))v+=6}
   return v}
-// Should the AI use this Activate? Abilities that only purge its own cards (HOA) are used only when some purge helps.
+// Should the AI use this Activate? Abilities that only purge its own cards are used only when some purge helps.
 function selfPurgeOnly(ab){const st=(ab&&ab.do)||[];return st.length>0&&st.every(s2=>(s2.a==='purge'||(s2.a==='toZone'&&s2.zone==='purge'))&&s2.tgt&&s2.tgt.owner==='me')}
-// Targeted harmful abilities (Silence, kill, purge, move...): worth using only if some legal target is worth hitting.
+// Targeted harmful abilities (silence, kill, purge, move...): worth using only if some legal target is worth hitting.
 // Opponents' cards score by denyValue; our own cards count as a loss. Abilities that also do something else are always used.
 const HARM_A=new Set(['kill','purge','toZone','move','silence','removeVote','control','unentrench','moveVotes','swap','destroyCorp']);
 function bestTargetValue(c,p,ab){
@@ -240,6 +240,7 @@ function bestTargetValue(c,p,ab){
     if(v>best)best=v}
   return best}
 function aiWantsActivate(c,p){
+  if((def(c).rule.abilities||[]).some(a=>a.on==='activate'&&stepsOf(a.do).some(st=>resolveStep(st).some(r=>PRIM[r.a]&&PRIM[r.a].ai&&PRIM[r.a].ai.suicide))))return false;/* an ability that loses the game */
   if(!p.ai.oldTgt){const ab0=(def(c).rule.abilities||[]).find(a=>a.on==='activate');
     if(ab0&&!selfPurgeOnly(ab0)&&(!ab0.if||cond(ab0.if,{p,card:c,d:districtOf(c)}))){
       const st=ab0.do||[];const other=st.filter(x=>!HARM_A.has(x.a)&&x.a!=='target'&&x.a!=='purgeSelf'&&!(x.tgt==='last'||x.tgt==='self'));

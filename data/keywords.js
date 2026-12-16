@@ -82,3 +82,10 @@ const ACTION_ALIASES={
   revealTop:{to:'revealTop'},reveal:{to:'reveal'},noTargetUnits:{to:'noTargetUnits'},copyCard:{to:'copyCard'},vp:{to:'vp'},chooseOne:{to:'chooseOne'},forEachDistrict:{to:'forEachDistrict'},
   inThatD:{to:'inThatD'},pickDistrict:{to:'pickDistrict'},byDistrict:{to:'byDistrict'},againByPurge:{to:'againByPurge'},manual:{to:'manual'}
 };
+// Old persistent mods that became other kinds of rule (saved custom rules may still use them): mod name -> the abilities that replace it.
+const LEGACY_MODS={
+  chooseType:a=>[{on:'zone',to:['play'],do:[{a:'choose',what:'faction',as:'type',scope:'card',...(a.not?{not:a.not}:{})}]},{on:'persistent',mod:'gainFaction',gfac:'var:type',scope:'self',do:[]}],
+  mustTarget:()=>[{on:'replace',event:'chooseTarget',restrict:'self',do:[]}],
+  targetCost:a=>[{on:'replace',event:'targeted',match:{by:'opp',self:true},cost:{pop:+a.n||0},do:[]}],
+  resentment:()=>[{on:'replace',event:'killOrPurge',match:{by:'opp',of:'notBy',kind:'unit'},do:[{a:'target',tgt:{kind:'unit',where:'any',owner:'evBy'},what:'is killed instead',silent:true}],redirect:{card:'last',to:'discard'}}]
+};

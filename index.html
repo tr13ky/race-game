@@ -491,7 +491,7 @@ function rewardText(r){return Object.entries(r).map(([k,v])=>k==='money'?`$${v}`
 const RES_NAME={money:'$',votes:'vote',pop:'popularity',draw:'card'};
 const polOf=d=>d>=0?G.districts[d].policy:{};
 let _facBusy=false;
-function factionsOf(c){if(hasAllTypes(c))return ALL_TYPES.slice();const f=[...def(c).factions];if(!c.silenced)[...(c.extraFac||[]),...(c.extraFacTurn||[])].forEach(x=>{if(!f.includes(x))f.push(x)});if(!_facBusy&&typeof persistList==='function'&&inPlay(c)){_facBusy=true;try{for(const [s,a] of persistList())if(a.mod==='gainFaction'&&pApplies(s,a,c)){const g=resF(a.gfac||'Fascist',s);if(!f.includes(g))f.push(g)}}finally{_facBusy=false}}const d=districtOf(c);if(d>=0&&polOf(d).addConspiracy&&!f.includes('Conspiracy'))f.push('Conspiracy');return f}
+function factionsOf(c){if(hasAllTypes(c))return ALL_TYPES.slice();const f=[...def(c).factions];if(!c.silenced)[...(c.extraFac||[]),...(c.extraFacTurn||[])].forEach(x=>{if(!f.includes(x))f.push(x)});if(!_facBusy&&typeof modList==='function'&&inPlay(c)){_facBusy=true;try{for(const [s,a] of modList('gainFaction'))if(pApplies(s,a,c)){const g=modFaction(s,a);if(g&&!f.includes(g))f.push(g)}}finally{_facBusy=false}}const d=districtOf(c);if(d>=0&&polOf(d).addConspiracy&&!f.includes('Conspiracy'))f.push('Conspiracy');return f}
 function leastVP(p){return p.vp===Math.min(...G.players.map(q=>q.vp))}
 
 const RULE_GUESSES=[
@@ -529,16 +529,16 @@ function inPlay(c){return districtOf(c)>=0}
 function baseAtk(c){const d=def(c);if(d.atkFn&&!c.silenced)return d.atkFn(c);return d.atk==='*'?0:d.atk}
 function atkOf(c){if(!isUnit(c))return 0;const d=districtOf(c);const pm=d>=0?(G.districts[d].policy.atk||0):0;const pa=persistAtk(c);let v=(pa.set!=null?pa.set:baseAtk(c))+(pa.noBonus&&c.atkMod>0?0:c.atkMod)+pm+pa.plus;if(pa.dbl)v*=2**pa.dbl;return Math.max(0,v)}
 function votesOn(c){return c.votes+staticVotes(c)}
-function isEverywhere(c){if(!c.faceUp||c.silenced)return false;const r=def(c).rule;return !!(r&&(r.abilities||[]).some(a=>a.on==='persistent'&&a.mod==='allDistricts'&&(!a.if||cond(a.if,{p:G.players[c.owner],card:c,d:districtOf(c)}))))}
+function isEverywhere(c){if(!c.faceUp||c.silenced)return false;const r=def(c).rule;return !!selfHook(c,'countIn')}
 function cardsAt(d){const own=G.districts[d].cards;const extra=[];G.districts.forEach((x,i)=>{if(i!==d)x.cards.forEach(c=>{if(isEverywhere(c))extra.push(c)})});return extra.length?own.concat(extra):own}
-// Attack that counts toward this District. Proxy Pylon-style cards (persistent "atkElsewhere") count in every other District instead of their own.
-function atkElsewhere(c){if(!c.faceUp||c.silenced)return false;const r=def(c).rule;return !!(r&&(r.abilities||[]).some(a=>a.on==='persistent'&&a.mod==='atkElsewhere'&&(!a.if||cond(a.if,{p:G.players[c.owner],card:c,d:districtOf(c)}))))}
+// Attack that counts toward this District. Cards with the atkCounts hook (persistent "atkElsewhere") count in every other District instead of their own.
+function atkElsewhere(c){if(!c.faceUp||c.silenced)return false;const r=def(c).rule;return !!selfHook(c,'atkCounts')}
 function power(d,pi){let v=cardsAt(d).filter(c=>c.owner===pi&&c.faceUp&&!atkElsewhere(c)).reduce((s,c)=>s+atkOf(c),0);
   G.districts.forEach((D,i)=>{if(i!==d)D.cards.forEach(c=>{if(c.owner===pi&&atkElsewhere(c))v+=atkOf(c)})});return v}
 // Popularity control: total printed popularity of a player's face-up cards in this District.
 function popAt(d,pi){return cardsAt(d).filter(c=>c.owner===pi&&c.faceUp).reduce((s,c)=>s+(def(c).pop||0),0)}
-// Overthrow: control 2+ more Districts than anyone else, unless something says you can't (Phase End Police).
-function canOverthrow(p){return !allInPlay().some(c=>c.owner===p.idx&&!c.silenced&&(def(c).rule.abilities||[]).some(a=>a.on==='persistent'&&a.mod==='noOverthrow'&&(!a.if||cond(a.if,{p,card:c,d:districtOf(c)}))))}
+// Overthrow: control 2+ more Districts than anyone else, unless something says you can't (mod noOverthrow).
+function canOverthrow(p){return !allInPlay().some(c=>c.owner===p.idx&&selfHook(c,'canOverthrow'))}
 function wouldOverthrow(p){const cnt=q=>G.districts.filter((_,i)=>controller(i)===q.idx).length;const mine=cnt(p);const others=Math.max(0,...G.players.filter(q=>q!==p).map(cnt));return mine>=others+2&&canOverthrow(p)}
 function controller(d){
   if(G.districts[d].policy.popControl){
@@ -561,7 +561,7 @@ function staysEntrenched(c){
 
 function topCard(p){if(!p.deck.length&&p.discard.length){p.deck=shuffle(p.discard);p.discard=[];log(`${p.name} shuffles their discard pile into a new deck.`)}return p.deck[p.deck.length-1]}
 function drawCards(p,n){let got=0;for(let i=0;i<n;i++){const c=topCard(p);if(!c)break;p.deck.pop();c.__from='deck';c.__sil=false;p.hand.push(c);zoneMoved(c,'hand');got++}return got}
-// When a card leaves play it remembers its state (c.prev), so later effects can use it (e.g. Master Debater's votes).
+// When a card leaves play it remembers its state (c.prev), so later effects can use it (e.g. the votes it had).
 function removeCard(c){c.zgen=(c.zgen||0)+1;c.__from=zoneKey(c);c.rev=null;c.leftAtk=c.__from==='play'?atkOf(c):null;if(c.__from==='play')c.prev={votes:votesOn(c),atk:atkOf(c),atkMod:c.atkMod||0,factions:factionsOf(c),district:districtOf(c),entrenched:typeof staysEntrenched==='function'?!!staysEntrenched(c):false,activated:!!c.activated,owner:c.owner,round:G.round};c.__sil=!!c.silenced;if(G.limbo){const i=G.limbo.indexOf(c);if(i>=0){G.limbo.splice(i,1);return}}for(const d of G.districts){const i=d.cards.indexOf(c);if(i>=0){d.cards.splice(i,1);return}}const p=G.players[c.owner];for(const z of ['hand','classified','discard','deck','purged']){const i=p[z].indexOf(c);if(i>=0){p[z].splice(i,1);return}}}
 function resetCard(c){if(c.trueOwner!=null){c.owner=c.trueOwner;delete c.trueOwner;delete c.ctrlUntil}Object.assign(c,{vSpent:false,entGiven:false,entGrant:null,vars:{},cants:{},extraFac:[],extraFacTurn:[],atkMod:0,votes:0,silenced:false,activated:false,faceUp:false,fresh:false,keep:false,entX:0,acts:0,played:0})}
 function onPlayed(c,d){
@@ -1054,7 +1054,7 @@ function corpClick(d,i,menu){
     if(v==='act')await corpActivate(p,D,k);
   });
 }
-function bullCard(p){return allInPlay().find(c=>c.owner===p.idx&&c.faceUp&&!c.silenced&&(def(c).rule.abilities||[]).some(a=>a.on==='persistent'&&a.mod==='shopRefresh'))}
+function bullCard(p){return allInPlay().find(c=>c.owner===p.idx&&selfHook(c,'onBuy'))}
 function canBull(p){return G.ui.mode==='buy'&&p&&p.bullRound!==G.round&&!!bullCard(p)}
 function bullStart(){const p=curP();if(!canBull(p))return;G.ui.rsel=new Set();renderShop()}
 function bullCancel(){delete G.ui.rsel;renderShop()}
@@ -1170,7 +1170,7 @@ function renderTop(){
   $('#top').innerHTML=`<span>Turn <b>${G.round}</b> · <span class="ph">${G.phase}</span> · President: <b style="color:${pr.color}">${esc(pr.name)}</b></span><span class="sp"></span>
    <span class="menuw"><button onclick="toggleMenu(event)" aria-haspopup="true" aria-expanded="false" id="menuBtn">Menu ▾</button><div id="gmenu" hidden role="menu"><button role="menuitem" onclick="menuGo('main')">Back to main menu</button><button role="menuitem" onclick="menuGo('concede')">Concede…</button>${G.pool==='auto'?'':`<button role="menuitem" onclick="menuGo('editor')">Card editor</button>`}<button role="menuitem" onclick="menuGo('notes')">Rule guesses</button></div></span>${PREF.log?`<button onclick="toggleDrawer('logDrawer')" title="Game log (L)">Log</button>`:''}<button onclick="openHelp()" title="Keyboard shortcuts (?)" aria-label="Keyboard shortcuts">?</button><button onclick="openSettings()" title="Settings" aria-label="Settings">⚙</button><button class="primary" onclick="toggleDrawer('shopDrawer')" title="Shop (S)">Shop (${G.shop.length})</button>`;
 }
-function skipDiscardMod(p){return allInPlay().some(c=>c.owner===p.idx&&c.faceUp&&selfMod(c,'skipDiscard'))}
+function skipDiscardMod(p){return allInPlay().some(c=>c.owner===p.idx&&selfHook(c,'skipDiscard'))}
 async function chooseKeep(p){
   G.viewer=p.idx;G.seat=p.idx;render();
   const m=$('#modal');hideZoom();
