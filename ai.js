@@ -7,8 +7,8 @@
    the winners' weights survive and get mutated again.
    ============================================================ */
 const AI_KEY='race-ai-v9';
-const W_DEFAULT={atk:1,vote:1.5,pop:0.3,act:0.8,persist:0.5,cost:0.25,buyMin:0.6,layMin:0.7,popFloor:-6,cls:0.4,grow:0.6,sellAt:3,local:0.7,yes:0.8,manipKeep:1.2,spread:0.4,bias:2,buyRate:1,buyMax:3,gOver:0.5,gPres:0.5,gShop:0.3,gLocal:0.5,sEco:0.4,sDef:0.4,sRush:0.4,syn:0.5,pairW:1,cv:{},fs:{}};
-const W_RANGE={atk:[0,3],vote:[0,4],pop:[-1,1.5],act:[0,3],persist:[0,2],cost:[0,1],buyMin:[-1,3],layMin:[-1,3],popFloor:[-10,4],cls:[0,1],grow:[0,1],sellAt:[1,3],local:[0,1],yes:[0,1],manipKeep:[-1,4],spread:[0,1],bias:[0,6],buyRate:[0.2,1],buyMax:[1,4],gOver:[0,1],gPres:[0,1],gShop:[0,1],gLocal:[0,1],sEco:[0,1],sDef:[0,1],sRush:[0,1],syn:[0,2],pairW:[0,4]};
+const W_DEFAULT={atk:1,vote:1.5,pop:0.3,act:0.8,persist:0.5,cost:0.25,buyMin:0.6,layMin:0.7,popFloor:-6,cls:0.4,grow:0.6,sellAt:3,local:0.7,yes:0.8,manipKeep:1.2,spread:0.4,bias:2,buyRate:1,buyMax:3,gOver:0.5,gPres:0.5,gShop:0.3,gLocal:0.5,sEco:0.4,sDef:0.4,sRush:0.4,syn:0.5,pairW:1,eff:0.6,build:0.5,cv:{},fs:{}};
+const W_RANGE={atk:[0,3],vote:[0,4],pop:[-1,1.5],act:[0,3],persist:[0,2],cost:[0,1],buyMin:[-1,3],layMin:[-1,3],popFloor:[-10,4],cls:[0,1],grow:[0,1],sellAt:[1,3],local:[0,1],yes:[0,1],manipKeep:[-1,4],spread:[0,1],bias:[0,6],buyRate:[0.2,1],buyMax:[1,4],gOver:[0,1],gPres:[0,1],gShop:[0,1],gLocal:[0,1],sEco:[0,1],sDef:[0,1],sRush:[0,1],syn:[0,2],pairW:[0,4],eff:[0,2],build:[0,2]};
 const FACS=['Progressive','Fascist','Foreigner','Corporate','Conspiracy','Citizen','Cabal','Parasite','Child'];
 let AI_DATA=(()=>{try{return JSON.parse(localStorage.getItem(AI_KEY)||'null')}catch(e){return null}})()||(typeof AI_TRAINED!=='undefined'?AI_TRAINED:null)||{w:{...W_DEFAULT},card:{},gens:0,games:0};
 const LEVELS={easy:{eps:0.45,trained:false},medium:{eps:0.15,trained:true},hard:{eps:0.02,trained:true,champ:true},overthrow:{eps:0.02,trained:true,style:'over'}};
@@ -68,6 +68,43 @@ function pairScore(id,p){const P=AI_DATA.pair;if(!P||!G)return 0;let sum=0,cnt=0
 function randomPair(){const ids=shopIds().concat(STARTER_IDS);let a=rand(ids),b=rand(ids);while(b===a)b=rand(ids);return [a,b,+(0.5+Math.random()*2.5).toFixed(2)]}
 // average win rate of bought cards: losers tend to own more cards, so this sits below 50% and is the fair baseline
 function cardAvg(){if(AI_DATA._avg!=null)return AI_DATA._avg;let a=0,b=0;for(const [k,[w,n]] of Object.entries(AI_DATA.card||{})){if(STARTER_IDS.includes(k))continue;a+=w;b+=n}return AI_DATA._avg=b?a/b:0.5}
+/* ---------- trading-card-game style card evaluation ----------
+   1. Effect value: what each ability actually does (cards drawn, money, votes, Attack, removal...), scaled by how
+      often its trigger fires (an Activate every turn beats a one-off "when bought").
+   2. Conditions: an ability's "if" is weighted by how likely this deck meets it (faction counts use the deck's
+      faction mix; "chooseOne"/District-dependent effects use the average or best option).
+   3. Build-around: cards that reward a faction ("Progressives here gain...", "for each Fascist...") are worth more the
+      more of that faction the deck holds, and a card of that faction is worth more when such payoffs are owned. */
+const EFF_A={money:0.8,draw:1.2,votes:2,gainVotes:2,pop:0.25,atk:0.8,kill:2.5,killAll:2.5,killStrongest:2.5,purge:1.5,toZone:1.5,corp:2,createCorp:2,manipulate:0.5,
+  silence:1.2,move:1,multiMove:1.5,entrench:1,skipDiscard:1,shopPile:1.5,playShopTop:2,search:1.5,shuffleIn:1,reveal:0.3,control:2.5,destroyCorp:2,removeVote:1.5,moveVotes:1.5,playAI:1.5,untap:1,copyCard:1.5};
+const TRIG_F={activate:1,phaseEnd:1,zone:0.45,whenever:1.3,persistent:1,targeted:0.3,bought:0.5,buyCost:-0.5,zoneAct:0.8,note:0};
+let _effC={};
+function stepsValue(st,p,depth=0){let v=0;if(!st||depth>4)return 0;
+  for(const s2 of st){if(!s2||!s2.a)continue;
+    if(s2.a==='chooseOne'&&s2.options){v+=Math.max(0,...s2.options.map(o=>stepsValue(o.do,p,depth+1)));continue}
+    if(s2.a==='byDistrict'){const o=['A','B','C'].map(k=>stepsValue(s2[k],p,depth+1));v+=o.reduce((a,b)=>a+b,0)/3+Math.max(...o)*0.2;continue}
+    if(s2.do){v+=stepsValue(s2.do,p,depth+1)}
+    let b=EFF_A[s2.a]??0.4;let n=typeof s2.n==='number'?s2.n:(s2.n?1.5:1);if(s2.a==='pop'&&s2.who&&s2.who!=='me')b=-b*0.5;
+    if(['purge','toZone','kill','silence','move'].includes(s2.a)&&s2.tgt&&s2.tgt.owner==='me')b*=0.3;
+    if(s2.a==='pop'&&n<0)b=0.25;
+    let sv=b*Math.min(Math.abs(n),5);if(s2.if)sv*=condProb(s2.if,p);v+=sv}
+  return v}
+function facShare(p,f){if(!G||!p)return 0.2;const o=ownedFactions(p);return o[f]||0}
+function condProb(k,p){if(!k)return 1;if(typeof k!=='string')return 0.6;
+  if(k.startsWith('count:')){const [,what,cmp,n,fac]=k.split(':');if(fac){const sh=facShare(p,fac);const need=Math.max(1,+n||1);return Math.max(0.1,Math.min(1,sh*5/need))}return 0.6}
+  if(k.startsWith('lastFac:')||k.startsWith('lastNotFac:'))return 0.5;
+  if(/notControl/.test(k))return 0.6;if(/control/i.test(k))return 0.5;if(k==='did')return 0.85;return 0.6}
+function effValue(id,p){const r=(CARDS[id]&&CARDS[id].rule)||{abilities:[]};let v=0;
+  for(const a of r.abilities||[]){const f=TRIG_F[a.on]??0.6;if(!f)continue;let av=stepsValue(a.do,p);if(a.if)av*=condProb(a.if,p);if(a.on==='persistent')av+=1;v+=f*av}
+  return Math.max(-2,Math.min(8,v))}
+function facRefs(id){if(_effC[id])return _effC[id];const js=JSON.stringify((CARDS[id]&&CARDS[id].rule)||{});const s2=new Set();
+  for(const f of FACS){if(new RegExp('"(faction|gfac|allFaction|fac)":"'+f+'"|:'+f+'"').test(js))s2.add(f)}return _effC[id]=s2}
+function buildBonus(id,p){if(!G||!p)return 0;const d=CARDS[id];let v=0;
+  // this card rewards a faction: worth more the more of it we own
+  for(const f of facRefs(id))if(!d.factions.includes(f)||facRefs(id).size>0)v+=Math.min(2,(facShare(p,f)-0.15)*6);
+  // this card enables payoffs we own
+  let n=0;for(const o of ownedIds(p)){if(o===id)continue;for(const f of d.factions)if(facRefs(o).has(f)){n++;break}}
+  return v+Math.min(3,n*0.6)}
 function cardValue(id,p){
   const d=CARDS[id];const w=p.ai.w;const r=d.rule||{abilities:[]};
   const ovr=p.ai.style==='over';const a0=typeof d.atk==='number'?d.atk:(d.atk==='*'?1.5:0);
@@ -80,6 +117,7 @@ function cardValue(id,p){
   if(w.fs&&G){const mine=ownedFactions(p);for(const f of d.factions)v+=(w.fs[f]||0)*(mine[f]||0)*3}
   // favourite 2-card pairings: a card is worth more when you already own its partner (and a bit more in general)
   if(w.pairs&&w.pairs.length&&G){const own=ownedIds(p);for(const [a,b,pw] of w.pairs){if(id!==a&&id!==b)continue;const other=id===a?b:a;v+=own.has(other)?pw:pw*0.3}}
+  if(!p.ai.noEff){v+=(w.eff??0.6)*effValue(id,p);if(G&&!STARTER_IDS.includes(id))v+=(w.build??0.5)*buildBonus(id,p)}
   if(G&&!STARTER_IDS.includes(id)){v+=(w.syn??0.5)*synergy(id,p)*0.5;v+=(w.pairW??1)*pairScore(id,p)*4}
   if(p.ai.useBias&&AI_DATA.card[id]){const [win,n]=AI_DATA.card[id];if(n>=4)v+=w.bias*(win/n-cardAvg())}
   return v;
@@ -299,7 +337,7 @@ function aiBuy(p){
   const w={...p.ai.w,...sMods(p)};let best=null,bs=-1e9;
   G.shop.forEach((id,i)=>{if(C(id).cost>p.money||(p._nbR===G.round&&(p._noBuy||[]).includes(id)))return;const s=cardValue(id,p)-w.cost*C(id).cost+(Math.random()-0.5)*p.ai.eps*4;if(s>bs){bs=s;best=i}});
   // held shop cards in a "Holds 2 shop cards" District this player controls
-  G.districts.forEach((D,d)=>{if(D.policy.holdShop!==2||D.policy.freeShop||slotCtl(d)!==p.idx)return;(D.slot||[]).forEach((id,i)=>{if(C(id).cost>p.money)return;const s=cardValue(id,p)-w.cost*C(id).cost+(Math.random()-0.5)*p.ai.eps*4;if(s>bs){bs=s;best={d,i}}})});
+  G.districts.forEach((D,d)=>{if(D.policy.holdShop!==2||D.policy.freeShop||slotCtl(d)!==p.idx)return;(D.slot||[]).forEach((id,i)=>{if(C(id).cost>p.money||(p._nbR===G.round&&(p._noBuy||[]).includes(id)))return;const s=cardValue(id,p)-w.cost*C(id).cost+(Math.random()-0.5)*p.ai.eps*4;if(s>bs){bs=s;best={d,i}}})});
   return best!=null&&bs>=w.buyMin?best:null;
 }
 
