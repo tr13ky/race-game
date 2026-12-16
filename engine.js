@@ -424,7 +424,9 @@ function showTarget(x,key){if(!G||G.sim||!x||!x.card)return;if(!x.stk){x.stk={sr
 function aiTargetPause(){const a=G&&G.actor!=null&&G.players[G.actor];return !G.sim&&a&&a.ai?new Promise(r=>setTimeout(r,700)):null}
 // A card worth silencing: not already silenced, and it has abilities or Entrenched to lose (AI targeting).
 function silenceable(c){if(c.silenced)return false;const r=def(c).rule||{};return (r.abilities||[]).some(a=>a.on!=='note'&&a.on!=='bought'&&a.on!=='buyCost')||!!r.entrenched||!!r.entX||(c.entX>0)||persistEntrench(c)}
-async function activateNow(c,p){if(!inPlay(c)||c.silenced)return;c.activated=true;c.acts=(c.acts||0)+1;if(!def(c).act)return;log(`${p.name}'s ${def(c).name} activates as it is played.`);fireEvent('activated',c,p.idx);await def(c).act({p,card:c,d:districtOf(c)})}
+// Colin: a human chooses whether a card activates as it is played; if not, it stays unactivated and can be activated later in their Activate step.
+async function askActivateOnPlay(c,p){if(!def(c).act)return true;if(typeof isAI==='function'&&isAI(p))return typeof aiWantsActivate==='function'?aiWantsActivate(c,p):true;if(G.sim)return true;const a0=G.actor;G.actor=p.idx;try{const v=await choose(`${esc(p.name)}: ${esc(def(c).name)} was played. Activate it now?`,[{label:'Activate',value:1,primary:true},{label:'Not now',value:2}]);if(v!==1){log(`${p.name} plays ${def(c).name} without activating it.`);return false}return true}finally{G.actor=a0}}
+async function activateNow(c,p){if(!inPlay(c)||c.silenced)return;if(!(await askActivateOnPlay(c,p)))return;c.activated=true;c.acts=(c.acts||0)+1;if(!def(c).act)return;log(`${p.name}'s ${def(c).name} activates as it is played.`);fireEvent('activated',c,p.idx);await def(c).act({p,card:c,d:districtOf(c)})}
 async function toDiscardByEffect(c,killed){if(inPlay(c)&&hasCant(c,'leavePlay')){log(`${def(c).name} can't leave play.`);return}const wasIn=inPlay(c);const d0=districtOf(c);discardCard(c);if(killed&&wasIn){c.__d=d0;fireEvent('killed',c,G.actor!=null?G.actor:c.owner)}if(def(c).onDiscard&&!c.silenced)await def(c).onDiscard(c)}
 async function runSteps(x,steps){
   for(const s of steps||[]){

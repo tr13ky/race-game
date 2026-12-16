@@ -143,13 +143,35 @@ function denyValue(t,p){if(!inPlay(t))return strength(t);const d=districtOf(t);c
   const mine=power(d,p.idx),opp=power(d,t.owner);
   if(a>0&&controller(d)!==p.idx){if(mine>opp-a)v+=6;else if(mine>=opp-a)v+=3}else if(a>0&&controller(d)===t.owner)v+=1;
   return v}
+// Cost to the AI of purging one of its own cards (negative = purging helps).
+// Future board: a card worse than the deck's average makes future draws better when it's gone, and thin decks run out of plays.
+// Current board: a card in play also takes its votes, its Attack (more if that flips a District it holds) and its value now.
+function ownedAll(p){return [...p.deck,...p.discard,...p.hand,...p.classified,...G.districts.flatMap(d=>d.cards).filter(c=>c.owner===p.idx)]}
+function deckAvg(p){const a=ownedAll(p);return a.length?a.reduce((s2,c)=>s2+cardValue(c.id,p),0)/a.length:0}
+function purgeCost(c,p,avg){
+  if(c.owner!==p.idx)return -denyValue(c,p);
+  const n=ownedAll(p).length;let v=cardValue(c.id,p)-(avg??deckAvg(p));
+  if(n<=10)v+=(11-n)*0.8;
+  if(inPlay(c)&&c.faceUp){const d=districtOf(c);v+=votesOn(c)*2.5+strength(c)*0.5;const a=isUnit(c)?atkOf(c):0;
+    if(a>0&&controller(d)===p.idx&&power(d,p.idx)-a<=oppPow(d,p.idx))v+=6}
+  return v}
+// Should the AI use this Activate? Abilities that only purge its own cards (HOA) are used only when some purge helps.
+function selfPurgeOnly(ab){const st=(ab&&ab.do)||[];return st.length>0&&st.every(s2=>(s2.a==='purge'||(s2.a==='toZone'&&s2.zone==='purge'))&&s2.tgt&&s2.tgt.owner==='me')}
+function aiWantsActivate(c,p){
+  const ab=(def(c).rule.abilities||[]).find(a=>a.on==='activate');if(!ab||!selfPurgeOnly(ab))return true;
+  if(ab.if&&!cond(ab.if,{p,card:c,d:districtOf(c)}))return true;
+  const zs=zonesOf(ab.do[0].tgt),Z={play:G.districts.flatMap(d=>d.cards).filter(x=>x.owner===p.idx&&x.faceUp),hand:p.hand,discard:p.discard,deck:p.deck,classified:p.classified,top:p.deck.slice(-1)};
+  const pool=zs.flatMap(z=>Z[z]||[]);if(!pool.length)return false;
+  const avg=deckAvg(p);return Math.min(...pool.map(x=>purgeCost(x,p,avg)))<-0.3}
 function aiPickCard(p,title,cards,optional){
   if(!cards.length)return null;if(Math.random()<p.ai.eps)return rand(cards);
   const bad=harmful(title);
   if(p.strat==='eco'&&p.stratR===G.round&&/purge/i.test(title)&&!cards.some(c=>c.owner!==p.idx)){const st=cards.filter(c=>c.owner===p.idx&&STARTER_IDS.includes(c.id)).sort((a,b)=>cardValue(a.id,p)-cardValue(b.id,p));if(st.length)return st[0]}
   const mine=cards.filter(c=>c.owner===p.idx),theirs=cards.filter(c=>c.owner!==p.idx);
   const by=(l,dir)=>l.slice().sort((a,b)=>dir*(strength(b)-strength(a)))[0];
-  if(bad){if(theirs.length)return theirs.slice().sort((a,b)=>denyValue(b,p)-denyValue(a,p))[0];if(optional)return null;return by(mine,-1)}
+  if(bad){if(theirs.length)return theirs.slice().sort((a,b)=>denyValue(b,p)-denyValue(a,p))[0];
+    if(/purge/i.test(title)){const avg=deckAvg(p);const best=mine.slice().sort((a,b)=>purgeCost(a,p,avg)-purgeCost(b,p,avg))[0];if(optional&&purgeCost(best,p,avg)>0)return null;return best}
+    if(optional)return null;return by(mine,-1)}
   if(mine.length)return by(mine,1);if(optional)return null;return by(theirs,-1);
 }
 function aiPickDistrict(p,title,ds){
@@ -195,10 +217,11 @@ async function aiLay(p){
 async function aiActivate(p){
   const w=p.ai.w;
   for(let guard=0;guard<30;guard++){
-    const cs=G.districts.flatMap(d=>d.cards).filter(c=>c.owner===p.idx&&c.faceUp&&!c.activated&&!c.silenced&&def(c).act);
+    const cs=G.districts.flatMap(d=>d.cards).filter(c=>c.owner===p.idx&&c.faceUp&&!c.activated&&!c.silenced&&def(c).act&&c.__skipR!==G.round);
     if(!cs.length)break;const c=rand(cs);
     const pay=(def(c).rule.abilities.find(a=>a.on==='activate'&&a.pay)||{}).pay;
     if(pay&&((pay.pop&&p.pop-pay.pop<w.popFloor)||(pay.money&&p.money<pay.money))){c.activated=true;continue}
+    if(!aiWantsActivate(c,p)){c.__skipR=G.round;continue}
     await applyTool(c,'act');await flushPending();await pause();if(G.over)return;
   }
   // abilities usable from hand / discard / purge pile / Classified

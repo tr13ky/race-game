@@ -936,7 +936,7 @@ async function playClassified(p,c){
   if(polOf(d).classifiedFree&&def(c).pop<0)log(`No popularity cost: Classified cards are free in ${G.districts[d].name}.`);else addPop(p,def(c).pop);onPlayed(c,d);
   log(`${p.name} reveals Classified ${def(c).name} into ${G.districts[d].name}.`);fireEvent('classifiedPlayed',c,p.idx);
   await flushPending();
-  if(!c.silenced&&def(c).act){c.activated=true;c.acts=(c.acts||0)+1;await def(c).act({p,card:c,d})}
+  if(!c.silenced&&def(c).act&&(await askActivateOnPlay(c,p))){c.activated=true;c.acts=(c.acts||0)+1;await def(c).act({p,card:c,d})}
   else await responseWindow(def(c).name);
 }
 async function applyTool(c,v){
