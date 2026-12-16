@@ -30,9 +30,9 @@ const STRATS={eco:'Economy',def:'Defense',rush:'Rush'};
 function pickStrat(p){
   if(p.stratR===G.round&&p.strat)return p.strat;
   if(p.ai.style==='over'){p.strat='def';p.stratR=G.round;return 'def'}const w=p.ai.w;const my=p.vp||0;const opp=Math.max(0,...G.players.filter(q=>q!==p).map(q=>q.vp||0));
-  const sc={eco:(w.sEco??0.4)+(G.round<=3?0.6:0)+(my<VP_WIN*0.4?0.3:0)-my/VP_WIN,
-            def:(w.sDef??0.4)+(opp>=VP_WIN*0.6?opp/VP_WIN*1.5:0)+(opp-my>=2?0.4:0),
-            rush:(w.sRush??0.4)+my/VP_WIN*1.2+(G.round>=6?0.4:0)+(my>=VP_WIN*0.8?1:0)};
+  const sc={eco:(w.sEco??0.4)+(G.round<=3?0.6:0)+(my<vpWin()*0.4?0.3:0)-my/vpWin(),
+            def:(w.sDef??0.4)+(opp>=vpWin()*0.6?opp/vpWin()*1.5:0)+(opp-my>=2?0.4:0),
+            rush:(w.sRush??0.4)+my/vpWin()*1.2+(G.round>=6?0.4:0)+(my>=vpWin()*0.8?1:0)};
   let best='eco',bs=-1e9;for(const k in sc){const v=sc[k]+(Math.random()-0.5)*p.ai.eps*2;if(v>bs){bs=v;best=k}}
   if(best!==p.strat&&!G.sim)log(`${p.name} plays for ${STRATS[best]} this turn.`);
   p.strat=best;p.stratR=G.round;return best}

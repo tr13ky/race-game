@@ -229,6 +229,7 @@
   <div class="row"><label for="np">Players</label>
     <select id="np"><option>2</option><option>3</option><option>4</option></select></div>
   <div id="names"></div>
+  <div class="row"><label for="vpTarget">Victory points to win</label><input id="vpTarget" type="number" min="1" max="99" value="12" style="width:70px"></div>
   <div class="row"><label for="pool">Cards</label><select id="pool"><option value="all">All cards (some are applied by hand)</option><option value="auto" selected>Automatic cards only (every effect runs itself)</option></select></div>
   <p class="muted" style="margin:0">AI players work best with "Automatic cards only". In "All cards", an AI skips the parts of a card that are done by hand.</p>
   <div class="row"><label class="ck"><input type="checkbox" id="handoff" checked> Show "pass the device" screens between players</label></div>
@@ -424,7 +425,8 @@ const SHOP_POOL=Object.keys(CARDS).filter(k=>!STARTER_IDS.includes(k)&&k!=='ai')
 // The 28 real policies (from Colin's Canva). Colour = faction; colour sets what a sold corporation yields.
 const ICON={money:'icons/money.png',vote:'icons/vote.png',pop:'icons/pop.png',atk:'icons/atk.png',corp:'icons/corp.png'};
 const ic=k=>`<img class="ic" src="${ICON[k]}" alt="${k}">`;
-const VP_WIN=20; // VP needed to win (Colin: 20, was 10)
+const VP_DEFAULT=12; // VP needed to win, chosen on the setup screen (Colin: default 12)
+const vpWin=()=>(typeof G!=='undefined'&&G&&G.vpWin)||VP_DEFAULT;
 const PFAC={Fascist:{bg:'#e9b3b3',yield:'atk'},Foreigner:{bg:'#b5ee8f',yield:'money'},Corporate:{bg:'#dedede',yield:'money'},Progressive:{bg:'#89c2e6',yield:'pop'},Conspiracy:{bg:'#dcaee6',yield:'half'},None:{bg:'#f1eee6',yield:null}};
 // Colin: a game starts with 1 policy in play; the other Districts have none until a policy is enacted there.
 const NO_POLICY={f:'None',none:true,text:'No policy yet.'};
@@ -485,7 +487,7 @@ const RULE_GUESSES=[
   'Leftover votes after the election can only be stored on your own Entrenched cards in play.',
   'In the Activate step you can move any card between hand, top of deck, discard, in play, purge pile, Classified and the shop: click it and pick Move to…. A card that enters play from anywhere else counts as played: its owner gains its popularity and it activates. Cards that stay in play (Entrenched) do not add popularity again. Cards taken from the shop go to the active player. Kill (keyword, like Manipulate) = a unit in play is put in its owner\'s discard pile; use Kill in the Tools menu. Unspent money carries over. Purge = remove from the game into your purge pile. Corporations max out at 3.',
   'At clean up, the game asks which cards stay Entrenched, since most Entrenched conditions are read off the card.',
-  'The game ends at the end of the Election phase once anyone has '+VP_WIN+' VP; ties go to popularity.',
+  'The game ends at the end of the Election phase once anyone reaches the VP target chosen at setup (default '+VP_DEFAULT+'); ties go to popularity.',
 ];
 
 /* ============================================================
@@ -676,7 +678,7 @@ function newGame(names,handoffOn,cfg={}){
      districts:DISTRICT_NAMES.map((n,i)=>({idx:i,name:n,policy:null,cards:[],corps:[]})),
      policyDeck:shuffle(POLICIES.map(p=>({...p}))),policyDiscard:[],
      shopDeck:shuffle(cfg.pool==='auto'?SHOP_POOL.filter(k=>CARDS[k].status==='auto'):[...SHOP_POOL]),shop:[],shopDiscard:[],pending:[],popQ:[],
-     president:rnd(names.length),round:0,sim:!!cfg.sim,pool:cfg.pool||'all',onOver:cfg.onOver||null,phase:'',log:[],ui:{mode:'idle'},target:null,viewer:null,seat:0,busy:false,opts:{handoff:handoffOn},over:false};
+     president:rnd(names.length),round:0,vpWin:Math.max(1,+cfg.vp||VP_DEFAULT),sim:!!cfg.sim,pool:cfg.pool||'all',onOver:cfg.onOver||null,phase:'',log:[],ui:{mode:'idle'},target:null,viewer:null,seat:0,busy:false,opts:{handoff:handoffOn},over:false};
   G.seat=G.president;
   {const one=rnd(G.districts.length);G.districts.forEach((d,i)=>d.policy=i===one?drawPolicy():{...NO_POLICY})}
   refillShop();
@@ -828,7 +830,7 @@ async function election(){
     }
   }
   G.actor=null;G.fist=null;render();
-  const top=P.filter(p=>p.vp>=VP_WIN);
+  const top=P.filter(p=>p.vp>=vpWin());
   if(top.length){
     const best=[...top].sort((a,b)=>b.vp-a.vp||b.pop-a.pop)[0];
     G.over=true;G.phase='Game over';G.winner=best.idx;if(G.onOver)G.onOver(best);if(G.sim)return;if(typeof learnFromGame==='function')learnFromGame(best.idx);render();
@@ -1133,7 +1135,7 @@ async function chooseKeep(p){
 }
 function seatStats(p){
   const onCards=G.districts.reduce((s,d)=>s+d.cards.filter(c=>c.owner===p.idx&&c.faceUp).reduce((a,c)=>a+votesOn(c),0),0);
-  return `<span class="rb vp" title="Victory points (first to ${VP_WIN} wins)"><small>VP</small>${p.vp}</span><span class="rb" title="Money">${ic('money')}${p.money}</span>${(()=>{const pk=(G.fist&&G.fist[p.idx])||0;return `<span class="rb" title="${pk?`${onCards} on cards in play + ${pk} picked up`:'Votes on cards in play'}">${ic('vote')}${onCards+pk}</span>`})()}${p.skipDiscard?'<span class="pw" style="background:#9fd8ff" title="Chooses which cards to discard at the next clean up">Skips discard</span>':''}`;
+  return `<span class="rb vp" title="Victory points (first to ${vpWin()} wins)"><small>VP</small>${p.vp}</span><span class="rb" title="Money">${ic('money')}${p.money}</span>${(()=>{const pk=(G.fist&&G.fist[p.idx])||0;return `<span class="rb" title="${pk?`${onCards} on cards in play + ${pk} picked up`:'Votes on cards in play'}">${ic('vote')}${onCards+pk}</span>`})()}${p.skipDiscard?'<span class="pw" style="background:#9fd8ff" title="Chooses which cards to discard at the next clean up">Skips discard</span>':''}`;
 }
 function popGem(p){return `<span class="pbar gemw" title="Popularity ${p.pop} (-10 to 10)"><span class="gem ${p.pop<0?'neg':p.pop===0?'g0':''}">${p.pop}${ic('pop')}</span></span>`}
 function resRow(p){return `<div class="res">${popGem(p)}${seatStats(p)}</div><div class="res">${popBar(p)}</div>`}
@@ -1278,7 +1280,7 @@ $('#np').onchange=drawNames;drawNames();
 $('#start').onclick=()=>{const n=+$('#np').value;const kinds=Array.from({length:n},(_,i)=>$('#who'+i).value);const ai=kinds.map(k=>k&&k!=='online'?makeAI(k):null);
   const names=Array.from({length:n},(_,i)=>$('#nm'+i).value.trim()||`Player ${i+1}`).map((nm,i)=>ai[i]&&/^Player \d$/.test(nm)?`AI ${i+1} (${ai[i].level})`:nm);
   if(typeof netAssignSeats==='function'&&!netAssignSeats(kinds,names))return;
-  const humans=kinds.filter(k=>!k).length;newGame(names,$('#handoff').checked&&humans>1,{ai,pool:$('#pool').value});if(typeof netStartGuests==='function')netStartGuests()};
+  const humans=kinds.filter(k=>!k).length;newGame(names,$('#handoff').checked&&humans>1,{ai,pool:$('#pool').value,vp:+$('#vpTarget').value||VP_DEFAULT});if(typeof netStartGuests==='function')netStartGuests()};
 </script>
 <script src="data/card-text.js"></script>
 <script src="data/rules.js"></script>
