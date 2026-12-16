@@ -785,7 +785,7 @@ async function election(){
     if(p.pop<=-10){log(`${p.name} is at ${p.pop} popularity and cannot pick up votes.`);v=0}
     v+=p.bank;p.bank=0;return v});
   // Every vote comes off every card once they are picked up (printed "Has X votes" are used up until the card leaves play).
-  G.districts.forEach(d=>d.cards.forEach(c=>{c.votes=0;c.vSpent=true}));
+  G.districts.forEach(d=>{if(d.policy.noVotePick)return;d.cards.forEach(c=>{c.votes=0;c.vSpent=true})});
   log(`Votes picked up: ${P.map(p=>`${p.name} ${fist[p.idx]}`).join(', ')}.`);
   let winner=null;
   if(over){winner=over;log(`${over.name} controls ${count[over.idx]} districts and OVERTHROWS the election!`)}
