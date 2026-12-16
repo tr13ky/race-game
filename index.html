@@ -288,11 +288,11 @@
   .insp{display:flex;gap:16px;flex-wrap:wrap}
   #modal:not(.opaque):has(.insp){place-items:center;padding:10px}
   #modal:not(.opaque) .box:has(.insp){max-height:92vh;max-width:min(1200px,98vw);overflow:auto;padding:22px}
-  #modal:not(.opaque) .box:has(.insp) h3{font-size:24px}
-  #modal:not(.opaque) .box:has(.insp) .insp .big{height:min(560px,62vh)}
-  #modal .box:has(.insp) .insp .tools{font-size:16px;max-width:460px}
-  #modal .box:has(.insp) .insp .tools .muted{font-size:18px;line-height:1.45;max-width:460px!important;color:#e6e6e6}
-  #modal .box:has(.insp) .opts button{font-size:16px;padding:9px 16px}
+  #modal:not(.opaque) .box:has(.insp) h3{font-size:20px}
+  #modal:not(.opaque) .box:has(.insp) .insp .big{height:min(546px,39vh)}
+  #modal .box:has(.insp) .insp .tools{font-size:14px;max-width:420px}
+  #modal .box:has(.insp) .insp .tools .muted{font-size:16px;line-height:1.45;max-width:460px!important;color:#e6e6e6}
+  #modal .box:has(.insp) .opts button{font-size:15px;padding:7px 14px}
   .insp .big{width:260px;height:364px;border-radius:12px;background:center/cover;flex:none}
   .tools{display:flex;flex-direction:column;gap:6px}
   .policy{background:#2c2534;border:1px dashed #6b5d7c;border-radius:6px;padding:6px 8px;font-size:13px}
@@ -1070,7 +1070,10 @@ function cardClick(uid){
 }
 // Double-click any visible card (in play, in hand, in a pile view) to open its card menu.
 let LAST_DOWN={uid:null,t:0};document.addEventListener('pointerdown',e=>{const el=e.target.closest&&e.target.closest('[data-uid]');LAST_DOWN={uid:el?+el.dataset.uid:null,t:Date.now()}},true);
-document.addEventListener('dblclick',e=>{if(typeof G==='undefined'||!G||G.sim)return;const el=e.target.closest&&e.target.closest('[data-uid]');const uid=el?+el.dataset.uid:(Date.now()-LAST_DOWN.t<700?LAST_DOWN.uid:null);if(uid==null)return;const c=findCard(uid);if(!c)return;e.preventDefault();if(G.busy||G.target){if(c.faceUp||canSee(c,G.viewer))showCard(c.id);return}if(c.faceUp||c.owner===G.viewer){$('#modal').hidden=true;$('#modal').innerHTML='';inspect(c)}});
+function openCardMenu(uid){const c=findCard(uid);if(!c)return false;if(typeof hideZoom==='function')hideZoom();if(G.busy||G.target){if(c.faceUp||canSee(c,G.viewer))showCard(c.id);return true}if(c.faceUp||c.owner===G.viewer){$('#modal').hidden=true;$('#modal').innerHTML='';inspect(c)};return true}
+document.addEventListener('dblclick',e=>{if(typeof G==='undefined'||!G||G.sim)return;const el=e.target.closest&&e.target.closest('[data-uid]');const uid=el?+el.dataset.uid:(Date.now()-LAST_DOWN.t<700?LAST_DOWN.uid:null);if(uid==null)return;if(openCardMenu(uid))e.preventDefault()});
+// Right-click a card (Arena style) to open its card menu; during targeting, right-click still cancels.
+document.addEventListener('contextmenu',e=>{if(e.defaultPrevented||typeof G==='undefined'||!G||G.sim)return;const el=e.target.closest&&e.target.closest('[data-uid]');if(!el)return;e.preventDefault();openCardMenu(+el.dataset.uid)});
 // Read-only viewer: sits on top of any prompt or menu (it never touches #modal, so the prompt is not replaced or lost).
 function showCard(id){openPview(esc(C(id).name),bigImg(id))}
 function openPview(title,html,tgt){hideZoom();const v=$('#pview');v.dataset.tgt=tgt?'1':'';v.innerHTML=`<div class="box" role="dialog" aria-label="viewer"><h3>${title}</h3>${html}<div class="opts" style="margin-top:10px"><button class="primary" onclick="hidePview()" title="Esc">Close</button></div></div>`;v.hidden=false;v.onclick=e=>{if(e.target===v)hidePview()}}
