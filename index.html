@@ -480,7 +480,7 @@ const RULE_GUESSES=[
   'If nobody wins the presidency, the previous President stays in office but gains nothing.',
   'After an overthrow there is no vote, but the overthrower gets the President rewards and local elections still happen.',
   'Local elections draw 1 policy (the rules page says 1, the home page says 2).',
-  'Held votes are stored on your own cards in play (not opponents\' cards). Votes on cards that get discarded at clean up are lost.',
+  'Votes can only be placed on Entrenched cards in play. Held votes go on your own Entrenched cards (not opponents\' cards).',
   'In the Activate step you can move any card between hand, top of deck, discard, in play, purge pile, Classified and the shop: click it and pick Move to…. A card that enters play from anywhere else counts as played: its owner gains its popularity and it activates. Cards that stay in play (Entrenched) do not add popularity again. Cards taken from the shop go to the active player. Kill (keyword, like Manipulate) = a unit in play is put in its owner\'s discard pile; use Kill in the Tools menu. Unspent money carries over. Purge = remove from the game into your purge pile. Corporations max out at 3.',
   'At clean up, the game asks which cards stay Entrenched, since most Entrenched conditions are read off the card.',
   'The game ends at the end of the Election phase once anyone has '+VP_WIN+' VP; ties go to popularity.',
@@ -550,8 +550,8 @@ function canPlayHere(p,d){const P=polOf(d);if(P.noPlay)return false;if(P.onePerT
 async function placeVotes(p,n,why){
   const a0=G.actor;G.actor=p.idx;try{
   for(let i=0;i<n;i++){
-    const t=await chooseCard(`${esc(p.name)}: place 1 vote${why?' ('+why+')':''} on one of your cards in play.`,c=>c.owner===p.idx&&c.faceUp);
-    if(t){t.votes++;log(`${p.name} places a vote on ${def(t).name}${why?' ('+why+')':''}.`)}else{log(`${p.name} has no card in play, so the vote${why?' ('+why+')':''} is lost.`);break}
+    const t=await chooseCard(`${esc(p.name)}: place 1 vote${why?' ('+why+')':''} on one of your Entrenched cards in play.`,c=>c.owner===p.idx&&c.faceUp&&staysEntrenched(c));
+    if(t){t.votes++;log(`${p.name} places a vote on ${def(t).name}${why?' ('+why+')':''}.`)}else{log(`${p.name} has no Entrenched card in play, so the vote${why?' ('+why+')':''} is lost.`);break}
   }}finally{G.actor=a0}
 }
 async function placeAtk(p,n,why){
@@ -583,8 +583,8 @@ function addPop(p,n){
 async function popBonus(p,kind){
   render();
   if(kind==='up'){
-    const t=await chooseCard(`${esc(p.name)} is up 3 popularity this turn: place 1 vote on any card in play.`,c=>c.faceUp);
-    if(t){t.votes++;log(`${p.name} is up 3 popularity and places a vote on ${cardLabel(t)}.`)}else log(`${p.name} is up 3 popularity, but has no card in play for the vote, so it is lost.`)
+    const t=await chooseCard(`${esc(p.name)} is up 3 popularity this turn: place 1 vote on any Entrenched card in play.`,c=>c.faceUp&&staysEntrenched(c));
+    if(t){t.votes++;log(`${p.name} is up 3 popularity and places a vote on ${cardLabel(t)}.`)}else log(`${p.name} is up 3 popularity, but there is no Entrenched card in play for the vote, so it is lost.`)
   }else{
     const t=await chooseCard(`${esc(p.name)} is down 3 popularity this turn: place +1 Attack on any unit in play.`,c=>c.faceUp&&isUnit(c));
     if(t){t.atkMod++;log(`${p.name} is down 3 popularity and gives +1 Attack to ${cardLabel(t)}.`)}else log(`${p.name} is down 3 popularity, but there is no unit in play.`);
@@ -791,7 +791,7 @@ async function election(){
     const commits=[];
     for(const p of order(G.president)){
       await handoff(p,`Secretly commit votes for President. You have ${fist[p.idx]} vote(s).`);
-      commits[p.idx]=await step('vote',p,{fist:fist[p.idx],cand:p.idx,amt:fist[p.idx]});
+      commits[p.idx]=await step('vote',p,{fist:fist[p.idx],cand:p.idx,amt:Math.max(0,fist[p.idx]-2*ctl.filter(c=>c===p.idx).length)});
     }
     G.viewer=null;
     const tally=P.map(()=>0);
@@ -807,13 +807,13 @@ async function election(){
   for(const p of order(G.president)){
     const held=new Set();
     while(fist[p.idx]>0&&!G.over){
-      const mine=G.districts.flatMap(d=>d.cards).filter(c=>c.owner===p.idx&&c.faceUp);
+      const mine=G.districts.flatMap(d=>d.cards).filter(c=>c.owner===p.idx&&c.faceUp&&staysEntrenched(c));
       const locs=G.districts.map((_,i)=>i).filter(i=>ctl[i]===p.idx&&!held.has(i)&&fist[p.idx]>=2);
       if(!mine.length&&!locs.length){log(`${p.name} has nowhere to use ${fist[p.idx]} held vote(s), so they are lost.`);break}
       const opts=locs.map(i=>({label:`Local election in ${G.districts[i].name} (2 votes: +1 VP, draw a policy)`,value:{loc:i},primary:true}))
-        .concat(mine.map(c=>({label:`Put 1 vote on ${esc(def(c).name)} in ${G.districts[districtOf(c)].name}${staysEntrenched(c)?' (Entrenched)':''}`,value:c})))
+        .concat(mine.map(c=>({label:`Put 1 vote on ${esc(def(c).name)} in ${G.districts[districtOf(c)].name} (Entrenched)`,value:c})))
         .concat([{label:'Drop the rest',value:null}]);
-      G.actor=p.idx;const t=await choose(`${esc(p.name)}: you have ${fist[p.idx]} held vote(s). Spend them on local elections or put them on your cards in play. (Votes on cards that are discarded at clean up are lost.)`,opts);
+      G.actor=p.idx;const t=await choose(`${esc(p.name)}: you have ${fist[p.idx]} held vote(s). Spend them on local elections or put them on your Entrenched cards in play.`,opts);
       if(!t){log(`${p.name} drops ${fist[p.idx]} held vote(s).`);break}
       if(t.loc!=null){const i=t.loc;held.add(i);fist[p.idx]-=2;p.vp+=1;log(`${p.name} wins a local election in ${G.districts[i].name}: +1 VP.`);render();await offerPolicy(p,i);continue}
       t.votes++;fist[p.idx]--;log(`${p.name} stores a vote on ${def(t).name}.`);render();
@@ -1096,7 +1096,19 @@ function renderBanner(){
   b.innerHTML=`<span>🎯 ${t.title} <span class="muted">${t.kind==='card'?'Click a highlighted card.':'Click a highlighted district.'}</span></span>${t.cancel?`<button onclick="pickTarget(null)">${t.optional?'None':'Cancel'}</button>`:''}`;
 }
 function homeSeat(){if(!G||!G.players)return null;const h=G.players.filter(p=>!p.ai);return h.length===1?h[0].idx:null}
-function render(){if(!G||G.sim)return;{const h=homeSeat();if(h!=null){G.seat=h;G.viewer=h}}renderBanner();renderTop();renderOpps();renderBoard();renderMe();renderShop();drawArrows()}
+// Anything this player can still do in their Activate step (cards, granted abilities, policies, other-zone abilities, corporations).
+function hasActsLeft(p){
+  for(const c of allInPlay()){if(c.owner!==p.idx||c.silenced)continue;const dd=districtOf(c);
+    const twice=dd>=0&&polOf(dd).twiceLeast&&leastVP(p)&&(c.acts||0)<2;
+    if(def(c).act&&(!c.activated||twice)&&c.grantRound!==G.round)return true;
+    if(!c.activated&&grantedActs(factionsOf(c)).length)return true;
+    if(!c.activated&&polOf(dd).fascistPurge&&factionsOf(c).includes('Fascist'))return true}
+  if([...p.hand,...p.discard,...p.purged,...p.classified].some(c=>canZoneAct(c,p)))return true;
+  return G.districts.some(D=>D.corps.some(k=>k.owner===p.idx&&!k.used));
+}
+function autoPassCheck(){if(!G||G.sim||G.over||G.busy||G.target||!G.ui||G.ui.mode!=='activate')return;const p=G.players[G.ui.p];if(!p||p.ai)return;if(!$('#modal').hidden)return;
+  if(hasActsLeft(p))return;const ui=G.ui;clearTimeout(G.__ap);G.__ap=setTimeout(()=>{if(G&&G.ui===ui&&!G.busy&&!G.target&&$('#modal').hidden&&!hasActsLeft(p)){log(`${p.name} has nothing left to activate, so their Activate step ends.`);endStep()}},700)}
+function render(){if(!G||G.sim)return;setTimeout(autoPassCheck,0);{const h=homeSeat();if(h!=null){G.seat=h;G.viewer=h}}renderBanner();renderTop();renderOpps();renderBoard();renderMe();renderShop();drawArrows()}
 function renderTop(){
   const pr=G.players[G.president];
   $('#top').innerHTML=`<span>Turn <b>${G.round}</b> · <span class="ph">${G.phase}</span> · President: <b style="color:${pr.color}">${esc(pr.name)}</b></span><span class="sp"></span>

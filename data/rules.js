@@ -22,8 +22,8 @@ const corp=(n=1,where='here')=>st('corp',{n,where});
 const byD=(A,B,C)=>st('byDistrict',{A,B,C});
 const pick=(...o)=>st('chooseOne',{options:o.map(([label,...d])=>({label,do:d}))});
 const R={
-'5G Tower':{entX:1,abilities:[act(st('move',{tgt:T('card')}),st('money',{n:1,who:'me'}))]},
-'Adderall':{abilities:[act(st('move',{tgt:T('unit','any','me')}))]},
+'5G Tower':{entX:1,abilities:[act(pick(['Move target card',st('move',{tgt:T('card')})],['Move target corporation',st('moveCorp',{})]),st('money',{n:1,who:'me'}))]},
+'Adderall':{abilities:[act(pick(['Move target unit you control',st('move',{tgt:T('unit','any','me')})],['Move target corporation you control',st('moveCorp',{owner:'me'})]))]},
 'Adrenochrome':{abilities:[act(st('purge',{tgt:T('unit','any','me')}),st('atk',{on:'myUnits',n:'lastAtk',if:'did'}))]},
 'AI':{abilities:[act(st('discardHand',{n:1}),st('money',{n:2,who:'me',if:'did'}))]},
 'AI Creative Cosiety':{abilities:[act(corp(),st('playAI',{who:'each'}))]},
@@ -47,7 +47,7 @@ const R={
 'Book Worm':{atkPlus:'purged',entrenched:'cost',entCost:[st('purge',{tgt:T('card','any','me',{zones:['discard']})})],abilities:[]},
 'Brat':{abilities:[act(st('discardHand',{n:1}),st('votes',{n:2,on:'target',tgt:T('unit','here','any',{notSelf:true}),if:'did'}))]},
 'Bull':{entrenched:'moneyGt3',abilities:[{on:'persistent',mod:'shopRefresh',scope:'self',do:[]}]},
-'Bureaucrat':{abilities:[act(corp()),act(man('Move a number of target cards or corporations for each corporation that was here when activated.'))]},
+'Bureaucrat':{abilities:[act(corp()),act(st('multiMove',{n:'count:corpsHere::1:'}))]},
 'Cancel':{abilities:[act(st('silence',{tgt:T('card','any','any',{anyZone:true,notFaction:'Progressive',nonUnit:true})}),st('draw',{n:1,who:'me'}),st('draw',{n:1,who:'lastOwner'}),st('skipDiscard',{who:'me'}),st('skipDiscard',{who:'lastOwner'}))]},
 'Chinese Businessman':{abilities:[onDis(corp(1,'choose'))]},
 'Clockwork Elves':{abilities:[act(st('playTop',{who:'each',ctl:'you'}),st('playFromHand',{n:99}))]},
@@ -68,7 +68,7 @@ const R={
 'Florida Man':{abilities:[onDP(st('playSelf',{}))]},
 'Foreign Aid':{atkPlus:'discard',abilities:[onDis(st('shopPile',{n:'oppVP3',cost:1}))]},
 'FOX':{abilities:[act(st('atk',{n:1,on:'target',tgt:T('unit','any','any',{faction:'Fascist',notSelf:true}),may:true}),st('atk',{n:1,on:'target',tgt:T('unit','any','any',{faction:'Fascist',notSelf:true}),may:true}))]},
-'Freedom Fighter':{abilities:[act(st('kill',{tgt:T('unit','any','president')}))]},
+'Freedom Fighter':{abilities:[act(pick(['Kill target unit the President controls',st('kill',{tgt:T('unit','any','president')})],['Destroy target corporation the President controls',st('destroyCorp',{owner:'president'})]))]},
 'Gay Frogs':{abilities:[act(st('atk',{n:-1,on:'district'}),st('againByPurge',{}))]},
 'Ghostly Grifter':{abilities:[ALLT,{on:'zone',to:['top'],do:[st('manipulate',{n:1})]},onPur(st('votes',{n:1,on:'target',tgt:T('unit')}),st('toZone',{tgt:'self',zone:'discard'})),onDis(st('pop',{n:2,who:'me'}))]},
 'Ghosts':{abilities:[{on:'zone',to:['discard'],do:[st('purge',{tgt:'self'})]},{on:'zoneAct',zones:['purge'],do:[st('toZone',{tgt:'self',zone:'deck'}),st('toZone',{tgt:T('card','any','any',{hasVotes:true}),zone:'purge'})]}]},
