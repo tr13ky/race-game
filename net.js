@@ -91,7 +91,7 @@ function netAsk(p,title,options,html,fallback){
 const NET_ACTS=['layTo','endStep','cardClick','buyClick','slotClick','tgtCard','pickTarget','tgtClassified','corpClick','quickAct','bullStart','bullGo','bullCancel','pileCardClick','playerTools'];
 function netHostMsg(id,m){
   const seat=+Object.keys(NET.seatPeer).find(k=>NET.seatPeer[k]===id);if(isNaN(seat)||!G)return;
-  if(m.t==='ans'){const a=NET.asks[m.id];if(!a||a.seat!==seat)return;const o=a.options[m.i|0];if(!o||o.disabled)return;delete NET.asks[m.id];a.res(o.value);return}
+  if(m.t==='ans'){const a=NET.asks[m.id];if(!a||a.seat!==seat)return;const o=a.options[m.i|0];if(!o||o.disabled)return;delete NET.asks[m.id];a.res(o.value==='__text'?{__text:String(m.txt||'').slice(0,60)}:o.value);return}
   if(m.t==='act'){
     if(!NET_ACTS.includes(m.fn)||!Array.isArray(m.args))return;
     const d=decider();const myStep=G.ui&&G.ui.mode&&G.ui.mode!=='idle'&&G.ui.p===seat;const myTarget=G.target&&d&&d.idx===seat;
@@ -128,7 +128,7 @@ function netGuestMsg(m){
     const sel=G&&G.ui?G.ui.sel:null;g.pending=[];g.popQ=[];g.sim=false;g.netGuest=true;g.busy=false;if(g.ui&&g.ui.p===NET.seat&&sel!=null&&g.ui.sel==null)g.ui.sel=sel;
     G=g;$('#setup').hidden=true;$('#game').hidden=false;render();return}
   if(m.t==='ask'){const opts=(m.options||[]).map((o,i)=>({label:safeHTML(o.label),disabled:o.disabled,primary:o.primary,value:i}));
-    _netChoose(safeHTML(m.title),opts,{html:safeHTML(m.html)}).then(i=>guestSend({t:'ans',id:m.id,i}));return}
+    _netChoose(safeHTML(m.title),opts,{html:safeHTML(m.html)}).then(i=>guestSend({t:'ans',id:m.id,i,txt:String(window.__chooseText||'').slice(0,60)}));return}
   if(m.t==='info'){_netChoose(safeHTML(m.title),[{label:'OK',value:1,primary:true}],{html:safeHTML(m.html)})}
 }
 // Host text is untrusted: keep only simple formatting and our own icons/card images.
@@ -138,6 +138,7 @@ function safeHTML(s){
     if(ch.nodeType===3){into.append(ch.textContent);continue}if(ch.nodeType!==1)continue;
     const tag=ch.tagName.toLowerCase();
     if(['b','i','br','p','span','small','div'].includes(tag)){const e=document.createElement(tag);const cls=ch.getAttribute('class');if(cls&&/^[\w -]+$/.test(cls))e.className=cls;walk(ch,e);into.append(e)}
+    else if(tag==='input'&&ch.hasAttribute('data-ans')){const e=document.createElement('input');e.type='text';e.setAttribute('data-ans','1');e.setAttribute('list','cardNameList');e.maxLength=60;e.autocomplete='off';e.placeholder=(ch.getAttribute('placeholder')||'').slice(0,60);into.append(e)}
     else if(tag==='img'){const src=ch.getAttribute('src')||'';if(/^(icons|cards)\/[\w.-]+$/.test(src)){const e=document.createElement('img');e.src=src;e.className=(ch.getAttribute('class')||'').replace(/[^\w -]/g,'');into.append(e)}}
     else walk(ch,into)}};
   walk(doc.body.firstChild,out);return out.innerHTML;

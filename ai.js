@@ -6,13 +6,13 @@
    Training: AIs with slightly different weights play each other;
    the winners' weights survive and get mutated again.
    ============================================================ */
-const AI_KEY='race-ai-v7';
+const AI_KEY='race-ai-v8';
 const W_DEFAULT={atk:1,vote:1.5,pop:0.3,act:0.8,persist:0.5,cost:0.25,buyMin:0.6,layMin:0.7,popFloor:-6,cls:0.4,grow:0.6,sellAt:3,local:0.7,yes:0.8,manipKeep:1.2,spread:0.4,bias:2,buyRate:1,buyMax:3,gOver:0.5,gPres:0.5,gShop:0.3,gLocal:0.5,sEco:0.4,sDef:0.4,sRush:0.4,syn:0.5,pairW:1,cv:{},fs:{}};
 const W_RANGE={atk:[0,3],vote:[0,4],pop:[-1,1.5],act:[0,3],persist:[0,2],cost:[0,1],buyMin:[-1,3],layMin:[-1,3],popFloor:[-10,4],cls:[0,1],grow:[0,1],sellAt:[1,3],local:[0,1],yes:[0,1],manipKeep:[-1,4],spread:[0,1],bias:[0,6],buyRate:[0.2,1],buyMax:[1,4],gOver:[0,1],gPres:[0,1],gShop:[0,1],gLocal:[0,1],sEco:[0,1],sDef:[0,1],sRush:[0,1],syn:[0,2],pairW:[0,4]};
 const FACS=['Progressive','Fascist','Foreigner','Corporate','Conspiracy','Citizen','Cabal','Parasite','Child'];
 let AI_DATA=(()=>{try{return JSON.parse(localStorage.getItem(AI_KEY)||'null')}catch(e){return null}})()||(typeof AI_TRAINED!=='undefined'?AI_TRAINED:null)||{w:{...W_DEFAULT},card:{},gens:0,games:0};
-const LEVELS={easy:{eps:0.45,trained:false},medium:{eps:0.15,trained:true},hard:{eps:0.02,trained:true},overthrow:{eps:0.02,trained:true,style:'over'}};
-function makeAI(level,w){const L=LEVELS[level]||LEVELS.medium;return {level,style:L.style,eps:L.eps,w:{...W_DEFAULT,...(w||(L.trained?AI_DATA.w:W_DEFAULT))},useBias:L.trained&&!w}}
+const LEVELS={easy:{eps:0.45,trained:false},medium:{eps:0.15,trained:true},hard:{eps:0.02,trained:true,champ:true},overthrow:{eps:0.02,trained:true,style:'over'}};
+function makeAI(level,w){const L=LEVELS[level]||LEVELS.medium;return {level,style:L.style,eps:L.eps,w:{...W_DEFAULT,...(w||(L.champ&&typeof AI_TRAINED!=='undefined'?AI_TRAINED.w:L.trained?AI_DATA.w:W_DEFAULT))},useBias:L.trained&&!w}}
 const rand=a=>a[Math.floor(Math.random()*a.length)];
 const isAI=p=>!!(p&&p.ai);
 function decider(){if(!G)return null;if(G.actor!=null)return G.players[G.actor];if(G.ui&&G.ui.mode&&G.ui.mode!=='idle'&&G.ui.p!=null)return G.players[G.ui.p];return null}
@@ -105,7 +105,7 @@ for(const fn of ['popBonus','placeVotes','placeAtk','manipulate','offerPolicy','
   const orig=window[fn];window[fn]=async function(p,...a){const prev=G.actor;G.actor=p.idx;try{return await orig(p,...a)}finally{G.actor=prev}};
 }
 const _step=step;
-step=function(mode,p,extra={}){const pr=_step(mode,p,extra);if(isAI(p)){const go=()=>aiStep(mode,p).catch(e=>{console.error('AI error',e);if(G.ui.mode===mode)endStep(mode==='vote'?{cand:p.idx,amt:extra.fist||0}:null)});if(G.sim)Promise.resolve().then(go);else setTimeout(go,350)}return pr};
+step=function(mode,p,extra={}){if(!isAI(p)&&G.actor!=null&&isAI(G.players[G.actor]))G.actor=null;const pr=_step(mode,p,extra);if(isAI(p)){const g0=G,go=()=>G!==g0||!G||G.over?null:aiStep(mode,p).catch(e=>{console.error('AI error',e);if(G.ui.mode===mode)endStep(mode==='vote'?{cand:p.idx,amt:extra.fist||0}:null)});if(G.sim)Promise.resolve().then(go);else setTimeout(go,350)}return pr};
 const pause=()=>G.sim?null:new Promise(r=>setTimeout(r,180));
 
 /* ---------- choices ---------- */
@@ -116,8 +116,8 @@ function aiChoose(p,title,options){
   if(/with a Classified card\?/.test(title)){const cs=vals.filter(v=>v&&v.uid);if(!cs.length||Math.random()<0.5)return null;cs.sort((a,b)=>cardValue(b.id,p)-cardValue(a.id,p));return cs[0]}
   if(/^Manipulate/.test(title)){const m=title.match(/<b>(.*?)<\/b>/);const d=m&&Object.values(CARDS).find(c=>esc(c.name)===m[1]);const keep=d?cardValue(slug(d.name),p)>=w.manipKeep:true;return ok.find(o=>o.value===!keep)?!keep:ok[0].value}
   if(/held vote\(s\)\. Spend them/.test(title)){const loc=vals.find(v=>v&&v.loc!=null);const st=p.stratR===G.round?p.strat:null;if(p._locR!==G.round){p._locR=G.round;p._locN=0}
-    const takeLoc=loc&&(st==='rush'||(st==='eco'?p._locN<1:Math.random()<(w.gLocal??w.local)));if(takeLoc){p._locN++;return loc}const cs=vals.filter(v=>v&&v.uid);return cs.find(c=>staysEntrenched(c))||cs[0]||loc||null}
-  if(/local election/.test(title))return Math.random()<(w.gLocal??w.local);
+    const takeLoc=!!loc;/* a local election (2 votes = 1 VP now) always beats storing 2 votes */if(takeLoc){p._locN++;return loc}const cs=vals.filter(v=>v&&v.uid);return cs.find(c=>staysEntrenched(c))||cs[0]||loc||null}
+  if(/local election/.test(title))return true;
   if(/Store one on which/.test(title)){const cs=vals.filter(v=>v&&v.uid);const e=cs.find(c=>staysEntrenched(c));return e||cs[0]||null}
   if(/draws a policy/.test(title)){const mine=vals.filter(v=>v>=0&&controller(v)===p.idx);return mine.length?mine[0]:rand(vals.filter(v=>v>=0))}
   if(/Buy which card/.test(title)){const m=sMods(p);const bc=p._buyR===G.round?p._buyN:0;if(bc>=Math.round(m.buyMax)||Math.random()>m.buyRate)return null;let best=null,bs=-1e9;ok.forEach(o=>{if(o.value==null)return;const id=G.shop[o.value];const s=cardValue(id,p)-w.cost*C(id).cost;if(s>bs){bs=s;best=o.value}});if(bs>=m.buyMin){p._buyN=(p._buyR===G.round?p._buyN:0)+1;p._buyR=G.round;return best}return null}
@@ -160,11 +160,12 @@ function aiPickDistrict(p,title,ds){
 
 /* ---------- turn steps ---------- */
 async function aiStep(mode,p){
-  const prev=G.actor;G.actor=p.idx;
+  // an earlier AI step can still be finishing; never restore the actor to this AI, or a human step after it freezes
+  const prev=G.actor===p.idx?null:G.actor;G.actor=p.idx;
   try{
     if(mode==='lay')await aiLay(p);
     else if(mode==='activate')await aiActivate(p);
-    else if(mode==='vote'){const f=G.ui.fist||0;pickStrat(p);const w={...p.ai.w,...sMods(p)};let keep=0;if(p.strat==='eco'){G.actor=prev;endStep({cand:p.idx,amt:0});return}if(f>=2&&G.districts.some((_,i)=>controller(i)===p.idx)&&Math.random()<(w.gLocal??w.local))keep=2*Math.max(1,Math.round(Math.floor(f/2)*(w.gLocal??0.5)*(1-(w.gPres??0.5)*0.5)));G.actor=prev;endStep({cand:p.idx,amt:Math.max(0,f-keep)});return}
+    else if(mode==='vote'){const f=G.ui.fist||0;pickStrat(p);const w={...p.ai.w,...sMods(p)};let keep=0;{const gt=presCommit(p,f);if(gt!=null){G.actor=prev;endStep({cand:p.idx,amt:gt});return}}if(f>=2&&G.districts.some((_,i)=>controller(i)===p.idx)&&Math.random()<(w.gLocal??w.local))keep=2*Math.max(1,Math.round(Math.floor(f/2)*(w.gLocal??0.5)*(1-(w.gPres??0.5)*0.5)));G.actor=prev;endStep({cand:p.idx,amt:Math.max(0,f-keep)});return}
     else if(mode==='buy'){G.actor=prev;endStep(aiBuy(p));return}
   }finally{G.actor=prev}
   if(G.ui.mode===mode&&G.ui.p===p.idx)endStep();
@@ -200,12 +201,14 @@ async function aiActivate(p){
     if(pay&&((pay.pop&&p.pop-pay.pop<w.popFloor)||(pay.money&&p.money<pay.money))){c.activated=true;continue}
     await applyTool(c,'act');await flushPending();await pause();if(G.over)return;
   }
+  // abilities usable from hand / discard / purge pile / Classified
+  for(const c of [...p.hand,...p.discard,...p.purged,...p.classified])if(canZoneAct(c,p)){const a=zoneActs(c).find(a=>!a.if||cond(a.if,{p,card:c,d:-1}));if(a){await useZoneAct(c,a,p);await flushPending();await pause();if(G.over)return}}
   // corporations: Activate each for its District's resource
   for(const D of G.districts)for(const k of D.corps.slice())if(k.owner===p.idx&&!k.used&&D.corps.includes(k)){await corpActivate(p,D,k);await pause();if(G.over)return}
 }
 function aiBuy(p){
   const w={...p.ai.w,...sMods(p)};let best=null,bs=-1e9;
-  G.shop.forEach((id,i)=>{if(C(id).cost>p.money)return;const s=cardValue(id,p)-w.cost*C(id).cost+(Math.random()-0.5)*p.ai.eps*4;if(s>bs){bs=s;best=i}});
+  G.shop.forEach((id,i)=>{if(C(id).cost>p.money||(p._nbR===G.round&&(p._noBuy||[]).includes(id)))return;const s=cardValue(id,p)-w.cost*C(id).cost+(Math.random()-0.5)*p.ai.eps*4;if(s>bs){bs=s;best=i}});
   return best!=null&&bs>=w.buyMin?best:null;
 }
 
@@ -293,7 +296,7 @@ function openLab(){
   const prRow=([[a,b],r,n])=>`${nm(a)} + ${nm(b)}: ${(r*100).toFixed(0)}% <span class="muted">(${n})</span>`;
   const latest=h?`<p><b>Latest generation (${h.gen}):</b> best strategy won ${h.best} of ${per} games (${Math.round(100*h.best/per)}%). Average strategy ${h.avg!=null?Math.round(100*h.avg/per)+'%':'?'}. ${h.winners} of ${(AI_DATA.genWins||[]).length||24} strategies won at least once.${AI_DATA.genWins?'<br><span class="muted">Each strategy this generation: '+AI_DATA.genWins.map(w=>Math.round(100*w/per)+'%').join(', ')+'</span>':''}</p>`:'';
   m.className='center';m.innerHTML=`<div class="box lab"><h3>AI training lab</h3>
-   <p class="muted">A population of AI strategies plays the "Automatic cards only" version. Each strategy has genes for how it values each card and faction combos, how often it buys, and its goal mix (overthrow, president, shop, local elections). Strategies that win no games are dropped. Winners breed: children mix genes from two winners with small mutations, the top 3 survive unchanged, and 20% brand-new random strategies join each generation. Medium and Hard AIs use the best one. Trained so far: ${AI_DATA.gens||0} generations, ${AI_DATA.games||0} games.</p>
+   <p class="muted">A population of AI strategies plays the "Automatic cards only" version. Each strategy has genes for how it values each card and faction combos, how often it buys, and its goal mix (overthrow, president, shop, local elections). Strategies that win no games are dropped. Winners breed: children mix genes from two winners with small mutations, the top 3 survive unchanged, and 20% brand-new random strategies join each generation. Medium uses the best one; Hard uses the shipped champion. Both buy cards using the card and pair win rates, which also learn from finished games with human players (each counts ${HUMAN_W}x, or ${HUMAN_BEAT_AI_W}x when a human beats the AI). Trained so far: ${AI_DATA.gens||0} generations, ${AI_DATA.games||0} games. Learned from ${AI_DATA.humanGames||0} game(s) with human players in this browser.</p>
    <div class="srow"><label>Generations <select id="labG">${[1,3,5,10,20].map(n=>`<option ${n===5?'selected':''}>${n}</option>`).join('')}</select></label> <button class="primary" id="labGo">Train</button> <button id="labReset">Reset training</button> <button id="labClose">Close</button></div>
    <p id="labOut" class="muted"></p>${latest}
    <details><summary>Current weights</summary><pre style="white-space:pre-wrap;font-size:12px">${esc(Object.entries(AI_DATA.w).filter(([,v])=>typeof v==='number').map(([k,v])=>`${k}: ${(+v).toFixed(2)}`).join('   '))}
@@ -310,4 +313,41 @@ Avoided cards: ${esc(Object.entries(AI_DATA.w.cv||{}).sort((a,b)=>a[1]-b[1]).sli
   $('#labGo').onclick=async()=>{const gens=+$('#labG').value;$('#labGo').disabled=true;const t0=Date.now();
     for(let g=0;g<gens;g++){await trainAI({gens:1,onProgress:s=>{$('#labOut').textContent=`Generation ${g+1}/${gens}: ${s.played} games (${((Date.now()-t0)/1000).toFixed(0)}s).`}});const h=AI_DATA.hist[AI_DATA.hist.length-1];$('#labOut').textContent=`Generation ${g+1}/${gens}: ${h.winners} strategies won games, ${h.dropped} dropped.`;await new Promise(r=>setTimeout(r,0))}
     G=null;openLab();$('#labOut').textContent=`Done: ${gens} generation(s) in ${((Date.now()-t0)/1000).toFixed(0)}s. Saved in this browser.`};
+}
+
+// President commit as a small zero-sum game against the opponent with the most picked-up votes:
+// each side splits its votes between President (2 VP to the higher total, ties by popularity) and
+// local elections (2 votes = 1 VP, once per District it controls). Solved by fictitious play; the AI
+// samples its commit from the resulting mixed strategy, so it sometimes holds votes back for locals.
+function presCommit(p,f){
+  if(!G.fist||f<=0)return null;
+  const ctlN=i=>G.districts.filter((_,d)=>controller(d)===i).length;
+  const opps=G.players.filter(q=>q.idx!==p.idx);if(!opps.length)return f;
+  const o=opps.reduce((a,b)=>(G.fist[b.idx]||0)>(G.fist[a.idx]||0)?b:a);
+  const g=G.fist[o.idx]||0,mc=ctlN(p.idx),oc=ctlN(o.idx);
+  const loc=(n,c)=>Math.min(Math.floor(n/2),c);
+  const pay=(a,b)=>{let v=loc(f-a,mc)-loc(g-b,oc);
+    if(a>b||(a===b&&a>0&&p.pop>o.pop))v+=2;else if(b>a||(a===b&&b>0&&o.pop>p.pop))v-=2;
+    return v};
+  const A=f+1,B=g+1,ca=Array(A).fill(0),cb=Array(B).fill(0);let ia=f,ib=g;
+  for(let t=0;t<400;t++){ca[ia]++;cb[ib]++;
+    let best=-1e9;for(let a=A-1;a>=0;a--){let s2=0;for(let b=0;b<B;b++)s2+=cb[b]*pay(a,b);if(s2>best+1e-9){best=s2;ia=a}}
+    let worst=1e9;for(let b=B-1;b>=0;b--){let s2=0;for(let a=0;a<A;a++)s2+=ca[a]*pay(a,b);if(s2<worst-1e-9){worst=s2;ib=b}}}
+  let r=Math.random()*ca.reduce((x,y)=>x+y,0);for(let a=0;a<A;a++){r-=ca[a];if(r<0)return a}return f;
+}
+// Learn from real games: when a game with at least one human seat ends with a winner, every player's
+// cards (deck, hand, discard, purge, Classified, in play) update the card and pair win rates the AIs buy with.
+// A human game counts HUMAN_W times, since self-play adds tens of thousands of games.
+const HUMAN_W=5,HUMAN_BEAT_AI_W=10;// a human win over the AI counts double: those are the games the AI most needs to learn from
+function learnFromGame(winner){
+  if(!G||G.sim||winner==null||G.learned||!G.players.some(p=>!p.ai))return;G.learned=true;
+  const gw=G.players[winner].ai?HUMAN_W:HUMAN_BEAT_AI_W;
+  const card=AI_DATA.card||(AI_DATA.card={}),pair=AI_DATA.pair||(AI_DATA.pair={});
+  G.players.forEach((pl,k)=>{const won=winner===k?gw:0;
+    const ids=new Set([...pl.deck,...pl.discard,...pl.hand,...pl.purged,...pl.classified,...G.districts.flatMap(d=>d.cards).filter(c=>c.owner===k)].map(c=>c.id));
+    ids.forEach(id=>{const s2=card[id]||(card[id]=[0,0]);s2[1]+=gw;s2[0]+=won});
+    const b=[...ids].filter(id=>!STARTER_IDS.includes(id)&&id!=='ai').sort();
+    for(let i=0;i<b.length;i++)for(let j=i+1;j<b.length;j++){const s2=pair[b[i]+'|'+b[j]]||(pair[b[i]+'|'+b[j]]=[0,0]);s2[1]+=gw;s2[0]+=won}});
+  AI_DATA.humanGames=(AI_DATA.humanGames||0)+1;AI_DATA._avg=null;
+  try{localStorage.setItem(AI_KEY,JSON.stringify(AI_DATA))}catch(e){}
 }
