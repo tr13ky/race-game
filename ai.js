@@ -314,10 +314,10 @@ async function aiLay(p){
 async function aiActivate(p){
   const w=p.ai.w;
   for(let guard=0;guard<30;guard++){
-    const cs=G.districts.flatMap(d=>d.cards).filter(c=>c.owner===p.idx&&c.faceUp&&!c.activated&&!c.silenced&&def(c).act&&c.__skipR!==G.round);
+    const cs=G.districts.flatMap(d=>d.cards).filter(c=>c.owner===p.idx&&c.faceUp&&(!c.activated||(ownActsLeft(c)&&c.grantRound!==G.round&&!c.grantUsed))&&!c.silenced&&def(c).act&&c.__skipR!==G.round);
     if(!cs.length)break;const c=rand(cs);
     const pay=(def(c).rule.abilities.find(a=>a.on==='activate'&&a.pay)||{}).pay;
-    if(pay&&((pay.pop&&p.pop-pay.pop<w.popFloor)||(pay.money&&p.money<pay.money))){c.activated=true;continue}
+    if(pay&&((pay.pop&&p.pop-pay.pop<w.popFloor)||(pay.money&&p.money<pay.money))){c.__skipR=G.round;continue}
     if(!aiWantsActivate(c,p)){c.__skipR=G.round;continue}
     await applyTool(c,'act');await flushPending();await pause();if(G.over)return;
   }

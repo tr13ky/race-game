@@ -292,7 +292,7 @@ PRIM.setStatus={cat:'status',label:'Set a status (silenced, can activate again, 
   pre:s=>['silenced','activated','entrenched','faction'].includes(s.status),
   run:async(x,s)=>{switch(s.status){
   case 'silenced':{const ai=G.players[G.actor!=null?G.actor:x.p.idx]?.ai;const t=await pickT(x,s.tgt,'is silenced',ai?silenceable:null);x.did=!!t;if(t){x.last=t;t.silenced=true;log(`${cardLabel(t)} loses all abilities and Entrenched until end of turn (${cn(x)}).`)}return}
-  case 'activated':{const t=await pickT(x,s.tgt,'can activate again',c=>inPlay(c)&&c.activated);x.did=!!t;if(t){t.activated=false;log(`${cardLabel(t)} can be activated again (${cn(x)}).`)}return}
+  case 'activated':{const t=await pickT(x,s.tgt,'can activate again',c=>inPlay(c)&&c.activated);x.did=!!t;if(t){t.activated=false;t.usedAct=null;t.exclUsed=false;log(`${cardLabel(t)} can be activated again (${cn(x)}).`)}return}
   case 'entrenched':{const t=await pickT(x,s.tgt,'loses Entrenched',inPlay);x.did=!!t;if(t){x.last=t;t.entX=0;t.keep=false;log(`${cardLabel(t)} loses Entrenched (${cn(x)}).`)}return}
   case 'skipDiscard':{for(const q of await whoList(x,s.who,'may skip discarding next clean up')){q.skipDiscard=true;log(`${q.name} may skip discarding next clean up (${cn(x)}).`)}x.did=true;return}
   case 'cant':{const t=await pickT(x,s.tgt||'self','gets a Can\'t');x.did=!!t;if(!t)return;x.last=t;t.cants=t.cants||{};t.cants[s.cant||'targetOpp']=s.dur==='perm'?'perm':'turn';log(`${cardLabel(t)}: ${CANTS[s.cant||'targetOpp'].toLowerCase()}${s.dur==='perm'?' while in play':' until end of turn'} (${cn(x)}).`);return}
@@ -661,7 +661,7 @@ const PSCOPE={district:'Every card in this District (policies use this)',self:'T
 const ALL_TYPES=['Progressive','Fascist','Foreigner','Corporate','Conspiracy','Citizen','Cabal','Parasite','Child'];
 // Granted Activates: by faction anywhere (cards), or by scope 'district' (policies): only for cards in that District (c given).
 function grantedActs(fac,c){if(!G||!G.districts)return [];return modList('grantAbility').filter(([s,a])=>(a.do||[]).length&&(!fac||fac.includes(a.gfac||'Progressive'))&&(a.scope!=='district'||(c&&!c.silenced&&c.faceUp&&pApplies(s,a,c)))).map(([s,a])=>[s,a])}
-async function useGranted(c,s,a,p){if(c.owner!==p.idx){log(`${p.name} can't use a granted Activate on ${def(c).name}: ${G.players[c.owner].name} controls it.`);return}c.activated=true;c.acts=(c.acts||0)+1;if(!a.quiet)c.grantRound=G.round;log(`${p.name} uses ${def(s).name}'s granted Activate on ${def(c).name}.`);if(!a.quiet)fireEvent('activated',{card:c,by:p.idx});await runAbility(c,{on:'activate',do:a.do,quiet:a.quiet},p)}
+async function useGranted(c,s,a,p){if(c.owner!==p.idx){log(`${p.name} can't use a granted Activate on ${def(c).name}: ${G.players[c.owner].name} controls it.`);return}c.activated=true;c.acts=(c.acts||0)+1;c.grantUsed=true;if(!a.quiet)c.grantRound=G.round;log(`${p.name} uses ${def(s).name}'s granted Activate on ${def(c).name}.`);if(!a.quiet)fireEvent('activated',{card:c,by:p.idx});await runAbility(c,{on:'activate',do:a.do,quiet:a.quiet},p)}
 const CANTS={targetOpp:"Can't be targeted by opponents",targetAny:"Can't be targeted",leavePlay:"Can't leave play",classify:"Can't be Classified"};
 function hasCant(c,k){if(!c||c.silenced)return false;if(c.cants&&c.cants[k])return true;const r=def(c).rule;if(r&&(r.abilities||[]).some(a=>a.on==='persistent'&&MODS[a.mod]&&MODS[a.mod].hook==='cant'&&a.cant===k&&(a.scope||'self')==='self'&&(!a.if||(inPlay(c)&&cond(a.if,{p:G.players[c.owner],card:c,d:districtOf(c)})))))return true;
   if(!G||!G.districts||!inPlay(c))return false;return modList('cant').some(([s,a])=>a.cant===k&&s!==c&&pApplies(s,a,c))}
@@ -713,7 +713,8 @@ const noChoose=()=>{const L=modList('noChoose');return L.length?c=>inPlay(c)&&L.
 const whoRankOK=(w,p)=>!w||(w==='leastVP'?p.vp===Math.min(...G.players.map(q=>q.vp)):w==='mostVP'?p.vp===Math.max(...G.players.map(q=>q.vp)):true);
 function extraActs(c){if(!inPlay(c))return 0;return modList('extraAct').filter(([s,a])=>pApplies(s,a,c)&&whoRankOK(a.who,G.players[c.owner])).reduce((v,[s,a])=>v+(a.n??1),0)}
 // Can this card still be activated this turn (first time, or an extra time from an extraAct rule)?
-const actsLeftOn=c=>!c.activated||(c.acts||0)<1+extraActs(c);
+function ownActsLeft(c){const a=def(c).acts||[];if(a.length<2||c.exclUsed)return false;return a.some((x,i)=>!(c.usedAct&&c.usedAct[i]))}
+const actsLeftOn=c=>!c.activated||(c.acts||0)<1+extraActs(c)||(ownActsLeft(c)&&c.grantRound!==G.round&&!c.grantUsed);
 function onEnterHere(c,d){for(const [s,a,M] of distMods('enter',d))M.enter(a,c,s)}
 function persistList(){return G&&G.districts?[...polSrcs(),...G.districts.flatMap(d=>d.cards).filter(s=>s.faceUp&&!s.silenced)].flatMap(s=>(def(s).rule.abilities||[]).filter(a=>a.on==='persistent'&&(!a.if||cond(a.if,ctxOf(s)))).map(a=>[s,a])):[]}
 function pApplies(s,a,c){
@@ -825,7 +826,13 @@ function compileCard(id){
   d.entrenched=r.entrenched==='always'?()=>true:(r.entrenched&&r.entrenched!=='did'&&r.entrenched!=='cost'&&r.entrenched!=='manual'&&(typeof r.entrenched==='object'||CONDS[r.entrenched]))?(c=>cond(r.entrenched,{p:G.players[c.owner],card:c,d:districtOf(c)})):null;
   d.atkFn=r.atkPlus==='purged'?c=>G.players[c.owner].purged.length:r.atkPlus==='discard'?c=>G.players[c.owner].discard.length:r.atkPlus==='votes'?c=>(typeof d.atk==='number'?d.atk:0)+votesOn(c):null;
   const acts=r.abilities.filter(a=>a.on==='activate');
-  d.act=acts.length?async x=>{let ab=acts[0];const pk=x.card&&x.card.__actPick;if(x.card)x.card.__actPick=null;if(acts.length>1&&pk!=null&&acts[pk])ab=acts[pk];else if(acts.length>1)ab=await choose(`${esc(d.name)}: which Activate?`,acts.map((a,i)=>({label:esc(abilityText(a)),value:a,primary:i===0})));await runAbility(x.card,ab,x.p,x.d)}:null;
+  d.acts=acts;
+  // Several Activate abilities: each may be used once per turn (c.usedAct), unless a rule says only one (ability.exclusive).
+  d.act=acts.length?async x=>{let ab=acts[0],ix=0;const c=x.card;const pk=c&&c.__actPick;if(c)c.__actPick=null;
+    const free=acts.map((a,i)=>i).filter(i=>!(c&&c.usedAct&&c.usedAct[i]));const cand=free.length?free:acts.map((a,i)=>i);
+    if(acts.length>1&&pk!=null&&acts[pk])ix=pk;else if(cand.length>1){const o=cand.map((i,k)=>({label:esc(abilityText(acts[i])),value:i,primary:k===0}));ix=await choose(`${esc(d.name)}: which Activate?`,o)}else ix=cand[0];
+    ab=acts[ix];if(c){c.usedAct=c.usedAct||{};c.usedAct[ix]=true;if(ab.exclusive)c.exclUsed=true}
+    await runAbility(c,ab,x.p,x.d)}:null;
   d.onDiscard=null;d.onPurge=null;d.onEnter=false;
   d.status=ruleStatus(r);
   d.auto=describeRule(r);

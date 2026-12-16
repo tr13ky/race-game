@@ -197,6 +197,10 @@
   #arrows{position:fixed;left:0;top:0;width:100vw;height:100vh;pointer-events:none;z-index:25;overflow:visible}
   .card .hact{display:none;position:absolute;left:50%;bottom:6px;transform:translateX(-50%);z-index:3;padding:3px 10px;font-size:12px;border-radius:8px;background:#c9a227;color:#111;border:0;font-weight:700;cursor:pointer;box-shadow:0 2px 8px #000}
   .card:hover .hact{display:block}
+  .votepanel{display:flex;flex-direction:column;gap:6px;align-items:flex-start}.votepanel .vrow{display:flex;gap:10px;align-items:center;flex-wrap:wrap}.votepanel .vheld{font-size:13px}
+  .votepanel .vnum{display:inline-flex;align-items:center;gap:3px}.votepanel .vnum input{width:54px;font-size:16px;text-align:center}.votepanel .vnum button{padding:2px 9px;font-size:16px}
+  .card .hact.used{opacity:.45;text-decoration:line-through;background:#777}
+  .card .hact .gby{font-size:8px;font-weight:400;opacity:.8;margin-left:3px}
   .bd.be{position:absolute;right:3px;top:3px;background:#3a6fd8;color:#fff;font-weight:800;border-radius:9px;padding:0 5px;font-size:11px;z-index:2}
   .card .hacts{display:none;position:absolute;left:3px;right:3px;bottom:4px;z-index:3;flex-direction:column;gap:3px}
   .card:hover .hacts{display:flex}
@@ -717,6 +721,12 @@ async function handoff(p,msg){
   G.viewer=p.idx;render();
 }
 function step(mode,p,extra={}){return new Promise(res=>{G.ui={mode,p:p.idx,done:res,...extra};render()})}
+// Combined election panel: President commit + held votes (local elections, votes stored on cards) in one place. Reads the DOM, so it works the same for a guest.
+function voteRead(){const u=G.ui,fist=u.fist||0;const amt=Math.max(0,Math.min(fist,parseInt(($('#amt')||{}).value)||0));const locs=[...document.querySelectorAll('.vloc:checked')].map(x=>+x.value);const se=$('#vstore');const store=se?Math.max(0,parseInt(se.value)||0):0;return {fist,amt,locs,store}}
+function voteUpd(){if(!G||!G.ui||G.ui.mode!=='vote')return;const r=voteRead();let left=r.fist-r.amt-2*r.locs.length-r.store;const l=$('#vleft');if(l){l.textContent=left;l.style.color=left<0?'#e66':''}G.ui.amt=r.amt;G.ui.plan=r.locs;G.ui.store=r.store;
+  document.querySelectorAll('.vloc').forEach(x=>{x.disabled=!x.checked&&left<2})}
+function voteAdj(w,d){const e=$(w==='amt'?'#amt':'#vstore');if(!e)return;const r=voteRead();const left=r.fist-r.amt-2*r.locs.length-r.store;const v=(parseInt(e.value)||0)+d;if(v<0||(d>0&&left<1))return;e.value=v;voteUpd()}
+function commitVotes(){if(!G||!G.ui||G.ui.mode!=='vote')return;const r=voteRead();let left=r.fist-r.amt;const locs=[];for(const i of r.locs)if(left>=2){locs.push(i);left-=2}const store=Math.min(r.store,left);endStep({cand:G.ui.cand,amt:r.amt,locs,store})}
 function endStep(v){if(G.busy)return;const d=G.ui.done;G.ui={mode:'idle'};d(v)}
 async function busy(fn){G.busy=true;render();try{await fn();await flushPending()}finally{G.busy=false;render()}}
 
@@ -776,7 +786,7 @@ async function playRound(){
   await entrenchCosts();
   await entrenchCheck();
   applyEntrenchGrants();
-  for(const d of G.districts)for(const c of [...d.cards]){if(!staysEntrenched(c))discardCard(c);else{c.activated=false;c.acts=0;if(c.entX>0)c.entX--}}
+  for(const d of G.districts)for(const c of [...d.cards]){if(!staysEntrenched(c))discardCard(c);else{c.activated=false;c.acts=0;c.usedAct=null;c.exclUsed=false;c.grantUsed=false;if(c.entX>0)c.entX--}}
   for(const p of P){const list=(p.skipDiscard||skipDiscardMod(p))&&p.hand.length?await chooseKeep(p):p.hand.slice();const n=list.length;p.money+=n;if(n)log(`${p.name} discards ${n} card(s) from hand for $${n}.`);if(p.hand.length>n)log(`${p.name} keeps ${p.hand.length-n} card(s) in hand.`);for(const c of list)await discardFromHand(c)}
   P.forEach(p=>p.skipDiscard=false);
   await flushPending();
@@ -816,13 +826,15 @@ async function election(){
   // Every vote comes off every card once they are picked up (printed "Has X votes" are used up until the card leaves play).
   G.districts.forEach(d=>{if(votesStay(d.idx))return;d.cards.forEach(c=>{c.votes=0;c.vSpent=true})});
   log(`Votes picked up: ${P.map(p=>`${p.name} ${fist[p.idx]}`).join(', ')}.`);
-  let winner=null;
+  let winner=null;let commits=[];
   if(over){winner=over;log(`${over.name} controls ${count[over.idx]} districts and OVERTHROWS the election!`)}
   else{
-    const commits=[];
+    commits=[];
     for(const p of order(G.president)){
       await handoff(p,`Secretly commit votes for President. You have ${fist[p.idx]} vote(s).`);
-      commits[p.idx]=await step('vote',p,{fist:fist[p.idx],cand:p.idx,amt:Math.max(0,fist[p.idx]-2*ctl.filter(c=>c===p.idx).length)});
+      const myLocs=ctl.map((c,i)=>c===p.idx?i:-1).filter(i=>i>=0);const amt0=Math.max(0,fist[p.idx]-2*myLocs.length);
+      const canStore=G.districts.flatMap(d=>d.cards).some(c=>c.owner===p.idx&&c.faceUp&&staysEntrenched(c));
+      commits[p.idx]=await step('vote',p,{fist:fist[p.idx],cand:p.idx,amt:amt0,locs:myLocs,canStore,plan:myLocs.slice(0,Math.floor((fist[p.idx]-amt0)/2)),store:0});
     }
     G.viewer=null;
     const tally=P.map(()=>0);
@@ -836,7 +848,16 @@ async function election(){
   if(winner){G.president=winner.idx;fireEvent('becamePresident',{d:-1,owner:winner.idx,by:winner.idx});winner.vp+=2;log(`${winner.name} becomes President and gains 2 VP.`);render();await offerPolicy(winner,null)}
   // Held votes: each player spends them in any order on local elections (2 votes, once per District they control) or puts them on their cards in play.
   for(const p of order(G.president)){
-    const held=new Set();
+    const held=new Set();const pl=commits[p.idx];
+    if(pl&&pl.locs){// the human's combined plan: local elections first, then votes stored on cards, the rest are dropped
+      G.actor=p.idx;
+      for(const i of pl.locs){if(G.over)break;if(ctl[i]!==p.idx||held.has(i)||fist[p.idx]<2)continue;held.add(i);fist[p.idx]-=2;p.vp+=1;log(`${p.name} wins a local election in ${G.districts[i].name}: +1 VP.`);render();await offerPolicy(p,i)}
+      for(let n=0;n<(pl.store||0)&&fist[p.idx]>0&&!G.over;n++){
+        const mine=G.districts.flatMap(d=>d.cards).filter(c=>c.owner===p.idx&&c.faceUp&&staysEntrenched(c));if(!mine.length)break;
+        const t=mine.length===1?mine[0]:await choose(`${esc(p.name)}: put a held vote on which card?`,mine.map(c=>({label:`${esc(def(c).name)} in ${G.districts[districtOf(c)].name}`,value:c})),{ai:{kind:'voteSpend'}});
+        t.votes++;fist[p.idx]--;log(`${p.name} stores a vote on ${def(t).name}.`);render()}
+      if(fist[p.idx]>0)log(`${p.name} drops ${fist[p.idx]} held vote(s).`);
+      fist[p.idx]=0;continue}
     while(fist[p.idx]>0&&!G.over){
       const mine=G.districts.flatMap(d=>d.cards).filter(c=>c.owner===p.idx&&c.faceUp&&staysEntrenched(c));
       const locs=G.districts.map((_,i)=>i).filter(i=>ctl[i]===p.idx&&!held.has(i)&&fist[p.idx]>=2);
@@ -933,26 +954,34 @@ function cardSheet(c){
 }
 // Activate controls belong to the human whose Activate step it is: never during an AI's turn, never for a remote seat's cards on the host's screen, never on cards that player does not control.
 function viewerMayAct(p){if(!p||p.ai)return false;if(typeof NET!=='undefined'&&NET){if(NET.role==='guest'&&NET.seat!=null&&p.idx!==NET.seat)return false;if(NET.role==='host'&&typeof isRemote==='function'&&isRemote(p))return false}return true}
-function canQuickAct(c){if(!G||G.target||G.busy||!G.ui||G.ui.mode!=='activate'||!def(c).act)return false;const p=curP();if(!p||p.ai||c.owner!==p.idx||!inPlay(c)||!c.faceUp||c.silenced)return false;
-  return actsLeftOn(c)}
-function quickAct(uid,i){const c=findCard(uid);if(c&&canQuickAct(c)){hideZoom();if(i!=null)c.__actPick=i;busy(()=>applyTool(c,'act'))}}
+function actBase(c,loose){if(!G||(!loose&&(G.target||G.busy))||!G.ui||G.ui.mode!=='activate')return false;const p=curP();return !!p&&!p.ai&&c.owner===p.idx&&inPlay(c)&&c.faceUp&&!c.silenced}
 function actList(c){return ((def(c).rule&&def(c).rule.abilities)||[]).filter(a=>a.on==='activate')}
+const actShort=t=>t.replace(/^(You must activate this\. |If [^,]*, you must activate this\. )?Activate:\s*/i,'');
+// Every Activate a card has right now, own and granted alike: {key, text, by, used}. Own abilities are used once each per turn (unless exclusive); a granted one is that card's only Activate that turn.
+function actEntries(c,loose){const out=[];if(!actBase(c,loose))return out;const al=actList(c);const multi=al.length>1;
+  const ownOK=actsLeftOn(c)&&c.grantRound!==G.round&&!c.grantUsed;
+  if(def(c).act)al.forEach((a,i)=>out.push({key:i,text:abilityText(a),by:null,used:!ownOK||(multi&&!!((c.usedAct&&c.usedAct[i])||c.exclUsed)&&!((c.acts||0)<1+extraActs(c)))}));
+  grantedActs(factionsOf(c),c).forEach(([s,a],gi)=>out.push({key:'g'+gi,text:'Activate: '+(a.do||[]).map(stepText).join(', then '),by:def(s).name,used:!!c.activated||c.grantRound===G.round}));
+  return out}
+function canQuickAct(c){return actEntries(c).some(e=>!e.used)}
+function quickAct(uid,i){const c=findCard(uid);if(c&&canQuickAct(c)){hideZoom();if(typeof i==='string'&&i[0]==='g')busy(()=>applyTool(c,'grant:'+i.slice(1)));else{if(i!=null)c.__actPick=i;busy(()=>applyTool(c,'act'))}}}
 function inspect(c){
   const p=curP();const d=def(c);const mine=c.owner===p.idx&&!p.ai;
   if(!c.faceUp&&!mine)return;
   const owner=G.players[c.owner];
   const where=zoneName(c);
   const can=mine&&inPlay(c)&&c.faceUp&&!c.silenced&&actsLeftOn(c)&&c.grantRound!==G.round;
-  const grants=mine&&inPlay(c)&&c.faceUp&&!c.activated&&G.ui.mode==='activate'?grantedActs(factionsOf(c),c):[];
+  const ents=mine?actEntries(c,true):[];
   const zacts=mine&&G.ui.mode==='activate'&&canZoneAct(c,p)?zoneActs(c):[];
   const html=`<div class="insp"><div class="big" style="background-image:url('${d.img}')"></div><div class="tools">
     ${cardSheet(c)}
     <div class="muted" style="max-width:300px"><b style="color:${STATUS_COL[d.status]}">${STATUS_LBL[d.status]}.</b> ${fill(esc(d.auto||'No abilities.'))}${cardCategories(c.id).length?`<br><span title="What this card's abilities do, by primitive category">Categories: ${cardCategories(c.id).map(k=>esc(CATS[k])).join(', ')}</span>`:''}${d.status!=='auto'?' <i>Apply the by-hand parts with these buttons and the Tools button.</i>':''} ${G.pool==='auto'?'':`<button onclick="$('#modal').hidden=true;$('#modal').innerHTML='';openEditor(${esc(JSON.stringify(d.name))})">Edit rules</button>`}</div>
   </div></div>`;
   const o=[];
-  grants.forEach(([s,a],gi)=>o.push({label:`${esc(def(s).name)} grants: ${esc((a.do||[]).map(stepText).join(', then '))}`,value:'grant:'+gi,primary:true}));
+  const ownEnts=ents.filter(e=>e.by==null);
+  ents.forEach(e=>o.push({label:esc(actShort(e.text)?'Activate: '+actShort(e.text):'Activate')+(e.by?` <small>(granted by ${esc(e.by)})</small>`:''),value:e.by?'grant:'+e.key.slice(1):(ownEnts.length>1?'act:'+e.key:'act'),primary:!e.used,disabled:e.used}));
   zacts.forEach((a,i)=>o.push({label:`Activate from ${esc(ZKEYS[zoneKey(c)].toLowerCase())}: ${esc((a.do||[]).map(stepText).join(', then '))}`,value:'zact:'+i,primary:true}));
-  if(can)o.push({label:(d.act?'Activate':'Mark activated')+(c.activated?' again (policy)':''),value:'act',primary:true});
+  if(mine&&inPlay(c)&&c.faceUp&&!c.silenced&&!d.act&&!c.activated&&G.ui.mode==='activate')o.push({label:'Mark activated',value:'act',primary:true});
   const manual=G.pool!=='auto';// "Runs automatically" games: no hand edits of stats, control or zones
   if(manual&&inPlay(c)&&c.faceUp){
     if(isUnit(c))o.push({label:'+1 Attack',value:'a+'},{label:'−1 Attack',value:'a-'});
@@ -961,7 +990,7 @@ function inspect(c){
   if(manual&&!mine&&inPlay(c)&&c.faceUp)o.push({label:'Take control until end of turn',value:'ctlT'},{label:'Take control until it leaves play',value:'ctlL'});
   if(manual)o.push({label:'Move to…',value:'moveto'});
   o.push({label:'Close',value:null});
-  choose(esc(d.name),o,{html,pos:'center'}).then(v=>{if(v)busy(()=>applyTool(c,v)).then(()=>{if(!['act','commit','moveto'].includes(v)&&!String(v).startsWith('grant:')&&!String(v).startsWith('zact:')&&findCard(c.uid))inspect(c)})});
+  choose(esc(d.name),o,{html,pos:'center'}).then(v=>{if(v)busy(()=>applyTool(c,v)).then(()=>{if(!['act','commit','moveto'].includes(v)&&!String(v).startsWith('act:')&&!String(v).startsWith('grant:')&&!String(v).startsWith('zact:')&&findCard(c.uid))inspect(c)})});
 }
 async function playClassified(p,c){
   const d=await chooseDistrict(`${esc(p.name)}: commit Classified ${esc(def(c).name)} to which district?`,i=>canPlayHere(p,i));if(d==null)return;
@@ -977,7 +1006,8 @@ async function applyTool(c,v){
   // Activating (any kind) is only for the player whose step it is, and only on cards they control right now.
   if(c.owner!==p.idx&&(v==='act'||(typeof v==='string'&&(v.startsWith('zact:')||v.startsWith('grant:'))))){log(`${p.name} can't activate ${def(c).name}: ${G.players[c.owner].name} controls it.`);return}
   if(typeof v==='string'&&v.startsWith('zact:')){const a=zoneActs(c)[+v.slice(5)];if(a&&canZoneAct(c,p))await useZoneAct(c,a,p);return}
-  if(typeof v==='string'&&v.startsWith('grant:')){const g=grantedActs(factionsOf(c),c)[+v.slice(6)];if(g&&!c.activated)await useGranted(c,g[0],g[1],p);return}
+  if(typeof v==='string'&&v.startsWith('act:')){c.__actPick=+v.slice(4);v='act'}
+  if(typeof v==='string'&&v.startsWith('grant:')){const g=grantedActs(factionsOf(c),c)[+v.slice(6)];if(g&&!c.activated&&!c.grantUsed)await useGranted(c,g[0],g[1],p);return}
   switch(v){
     case 'act':if(!p.ai)hintDone('activate');c.activated=true;c.acts=(c.acts||0)+1;log(`${p.name} activates ${def(c).name}.`);fireEvent('activated',{card:c,by:p.idx});if(def(c).act)await def(c).act({p,card:c,d:districtOf(c)});break;
     case 'a+':c.atkMod++;log(`${cardLabel(c)}: +1 Attack.`);break;
@@ -1112,7 +1142,7 @@ function actionable(c){
   const p=myTurnUI();if(!p||c.owner!==p.idx)return false;const m=G.ui.mode;
   if(m==='lay')return p.hand.includes(c)&&(G.districts.some((_,i)=>canPlayHere(p,i))||(!G.ui.classifiedPlayed&&p.classified.length<2&&!hasCant(c,'classify')));
   if(m==='activate'){
-    if(inPlay(c))return canQuickAct(c)||(c.faceUp&&!c.silenced&&!c.activated&&grantedActs(factionsOf(c)).length>0);
+    if(inPlay(c))return canQuickAct(c);
     return (p.hand.includes(c)||p.classified.includes(c)||p.discard.includes(c)||p.purged.includes(c))&&canZoneAct(c,p)}
   return false}
 function cardEl(c,size,{click=true,cls=''}={}){
@@ -1128,7 +1158,7 @@ function cardEl(c,size,{click=true,cls=''}={}){
   if(inPlay(c)&&c.faceUp&&c.entX>0&&!c.silenced)b.push(`<span class="bd be" title="Entrench counter: stays in play through ${c.entX} more clean up${c.entX>1?'s':''}">⏳${c.entX}</span>`);
   if(st.length&&inPlay(c))b.push(`<span class="bd bt">${st.join(' · ')}</span>`);
   const oc=T?`onclick="tgtCard(${c.uid})"`:click?`onclick="cardClick(${c.uid})"`:'';
-  if(!T&&canQuickAct(c)&&viewerMayAct(curP())){const al=actList(c);if(al.length>1)b.push(`<div class="hacts">${al.map((a,i)=>{const t=abilityText(a);const sh=t.replace(/^(You must activate this\. |If [^,]*, you must activate this\. )?Activate:\s*/i,'');return `<button class="hact" title="${esc(t)}" onclick="event.stopPropagation();quickAct(${c.uid},${i})">${i+1}: ${esc(sh)}</button>`}).join('')}</div>`);else b.push(`<button class="hact" onclick="event.stopPropagation();quickAct(${c.uid})">Activate</button>`)}
+  if(!T&&viewerMayAct(curP())){const es=actEntries(c);if(es.some(e=>!e.used)){if(es.length>1)b.push(`<div class="hacts">${es.map((e,n)=>`<button class="hact${e.used?' used':''}" ${e.used?'disabled':''} title="${esc(e.text)}${e.by?' (granted by '+esc(e.by)+')':''}" onclick="event.stopPropagation();quickAct(${c.uid},${typeof e.key==='string'?`'${e.key}'`:e.key})">${n+1}: ${esc(actShort(e.text))}${e.by?` <i class="gby">granted by ${esc(e.by)}</i>`:''}</button>`).join('')}</div>`);else b.push(`<button class="hact" onclick="event.stopPropagation();quickAct(${c.uid},${typeof es[0].key==='string'?`'${es[0].key}'`:'null'})">Activate${es[0].by?` <i class="gby">granted by ${esc(es[0].by)}</i>`:''}</button>`)}}
   const rs=G&&G.stack&&G.stack.some(e=>e.src===c.uid);const rt=G&&G.stack&&G.stack.some(e=>e.tg.includes(c.uid));
   return `<div data-uid="${c.uid}" class="card ${size} ${click||T?'click':''} ${T?'tgt':''} ${!T&&actionable(c)?'can':''} ${rs?'resolving':''} ${rt?'targeted':''} ${!c.faceUp&&inPlay(c)?'fd':''} ${cls}" data-img="${d.img}" style="background-image:url('${d.img}');border-color:${inPlay(c)?own:'#000'}" ${oc}>${inPlay(c)?`<span class="own" style="background:${own}"></span>`:''}${b.join('')}</div>`;
 }
@@ -1149,7 +1179,7 @@ function homeSeat(){if(!G||!G.players)return null;const h=G.players.filter(p=>!p
 // Anything this player can still do in their Activate step (cards, granted abilities, policies, other-zone abilities, corporations).
 function hasActsLeft(p){
   for(const c of allInPlay()){if(c.owner!==p.idx||c.silenced)continue;const dd=districtOf(c);
-    if(def(c).act&&actsLeftOn(c)&&c.grantRound!==G.round)return true;
+    if(def(c).act&&actsLeftOn(c)&&c.grantRound!==G.round&&!c.grantUsed)return true;
     if(!c.activated&&grantedActs(factionsOf(c),c).length)return true}
   if([...p.hand,...p.discard,...p.purged,...p.classified].some(c=>canZoneAct(c,p)))return true;
   return G.districts.some(D=>D.corps.some(k=>k.owner===p.idx&&!k.used));
@@ -1253,10 +1283,14 @@ function renderMe(){
     btns=`${u.sel&&canClass?`<button onclick="layTo('classified')">Classify selected</button>`:''}<button class="primary" id="mainBtn" title="Space or Enter" onclick="endStep()">Done laying</button>`}
   else if(u.mode==='activate'){msg='';hint('activate','Hover a card in play and press Activate, or click any card (in play, hand, piles or shop) to adjust or move it. Click one of your corporations to Activate it for its District resource (right-click it for abilities granted by cards).');
     btns=`${G.pool==='auto'?'':`<button onclick="busy(playerTools)" ${G.busy?'disabled':''}>Tools (pop, $, votes, AI…)</button>`}<button class="primary" id="mainBtn" title="Space or Enter" onclick="doneActivating()" ${G.busy?'disabled':''}>Done activating</button>`}
-  else if(u.mode==='vote'){msg=`You picked up <b>${u.fist}</b> vote(s). Choose how many to commit for President (0 to ${u.fist}). Any you don't commit can then go to local elections or onto your cards.
-    <span style="margin-left:8px">${G.players.length===2?'<b>for yourself</b>':G.players.map(q=>`<label><input type="radio" name="cand" ${u.cand===q.idx?'checked':''} onchange="G.ui.cand=${q.idx}"> <span style="color:${q.color}">${esc(q.name)}</span></label>`).join(' ')}</span>
-    <label>Commit <input id="amt" type="number" min="0" max="${u.fist}" value="${u.amt}" style="width:64px;font-size:16px" aria-label="Votes to commit"> of ${u.fist}</label> <button class="primary" onclick="endStep({cand:G.ui.cand,amt:Math.max(0,Math.min(${u.fist},parseInt($('#amt').value)||0))})">Commit votes</button>`;
-    btns=''}
+  else if(u.mode==='vote'){const pm=G.players.length===2;const lc=u.locs||[];
+    msg=`<div class="votepanel"><div class="vrow"><b>President</b>${pm?'<span>for yourself</span>':G.players.map(q=>`<label><input type="radio" name="cand" ${u.cand===q.idx?'checked':''} onchange="G.ui.cand=${q.idx}"> <span style="color:${q.color}">${esc(q.name)}</span></label>`).join(' ')}
+      <span class="vnum"><button onclick="voteAdj('amt',-1)" aria-label="Fewer votes">&minus;</button><input id="amt" type="number" min="0" max="${u.fist}" value="${u.amt}" oninput="voteUpd()" aria-label="Votes to commit"><button onclick="voteAdj('amt',1)" aria-label="More votes">+</button></span>
+      <button class="primary" id="mainBtn" title="Space or Enter" onclick="commitVotes()">Commit votes</button></div>
+    <div class="vrow vheld"><span>You have <b>${u.fist}</b> vote(s). Left to hold: <b id="vleft">0</b></span>
+      ${lc.map(i=>`<label title="Local election: 2 votes, +1 VP and a policy"><input type="checkbox" class="vloc" value="${i}" ${(u.plan||[]).includes(i)?'checked':''} onchange="voteUpd()"> Local election in ${esc(G.districts[i].name)} (2 votes)</label>`).join('')}
+      ${u.canStore?`<span class="vnum" title="Put held votes on your Entrenched cards in play, 1 vote each"><span>Store on card:</span><button onclick="voteAdj('store',-1)" aria-label="Fewer stored">&minus;</button><input id="vstore" type="number" min="0" value="${u.store||0}" oninput="voteUpd()" aria-label="Votes to store on cards"><button onclick="voteAdj('store',1)" aria-label="More stored">+</button></span>`:''}</div></div>`;
+    btns='';setTimeout(voteUpd,0)}
   else if(u.mode==='buy'){msg=`You have <b>$${p.money}</b>. Click a card in the shop to buy it (it goes on top of your deck), or press Done buying.`;btns=`<button onclick="toggleDrawer('shopDrawer',true)" title="Shop (S)">Open shop</button><button class="primary" id="mainBtn" title="Done buying (D, Space or Enter)" onclick="endStep(null)">Done buying</button>`}
   $('#me').innerHTML=`
     <div class="zone" style="display:flex;flex-direction:column;gap:8px"><div class="mypop">${resRow(p)}</div><div style="display:flex;gap:10px;align-items:flex-end">
@@ -1404,7 +1438,7 @@ function renderLog(){
 /* ---------- unused activations: confirm when ending the Activate step ---------- */
 function countActsLeft(p){let n=0;
   for(const c of allInPlay()){if(c.owner!==p.idx||c.silenced)continue;const dd=districtOf(c);
-    if((def(c).act&&actsLeftOn(c)&&c.grantRound!==G.round)||(!c.activated&&grantedActs(factionsOf(c),c).length))n++}
+    if((def(c).act&&actsLeftOn(c)&&c.grantRound!==G.round&&!c.grantUsed)||(!c.activated&&grantedActs(factionsOf(c),c).length))n++}
   n+=[...p.hand,...p.discard,...p.purged,...p.classified].filter(c=>canZoneAct(c,p)).length;
   n+=G.districts.reduce((s,D)=>s+D.corps.filter(k=>k.owner===p.idx&&!k.used).length,0);return n}
 async function doneActivating(){
