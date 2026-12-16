@@ -609,7 +609,10 @@ function fillSlots(){if(!G.districts)return;G.districts.forEach(d=>{const h=d.po
 function slotCtl(d){return G.ctlTurn&&G.ctlTurn[d]!==undefined?G.ctlTurn[d]:controller(d)}
 function slotClick(d,i){const D=G.districts[d];const id=D.slot[i];
   if(G.ui.mode==='buy'&&D.policy.holdShop===2&&!D.policy.freeShop&&slotCtl(d)===G.ui.p&&C(id).cost<=curP().money)endStep({d,i});else showCard(id)}
-async function buyCard(p,i){const id=G.shop[i];const c=mk(id,p.idx);if(!(await payBuyCost(p,c)))return false;G.shop.splice(G.shop.indexOf(id),1);p.money-=C(id).cost;p.deck.push(c);c.__from='shop';zoneMoved(c,'top');log(`${p.name} buys ${C(id).name} for $${C(id).cost} (on top of deck).`);await afterBuy(p,c);fireEvent('bought',c,p.idx);return true}
+// Designer rule: a bought Foreigner goes into the buyer's discard pile; everything else goes on top of the deck.
+function buyDest(c){return factionsOf(c).includes('Foreigner')?'discard':'top'}
+function placeBought(p,c){const z=buyDest(c);if(z==='discard')p.discard.push(c);else p.deck.push(c);c.__from='shop';zoneMoved(c,z);return z}
+async function buyCard(p,i){const id=G.shop[i];const c=mk(id,p.idx);if(!(await payBuyCost(p,c)))return false;G.shop.splice(G.shop.indexOf(id),1);p.money-=C(id).cost;const z=placeBought(p,c);log(`${p.name} buys ${C(id).name} for $${C(id).cost} (${z==='discard'?'into discard':'on top of deck'}).`);await afterBuy(p,c);fireEvent('bought',c,p.idx);return true}
 const bigImg=id=>`<div class="insp"><div class="big" style="background-image:url('${C(id).img}')"></div></div>`;
 
 /* ---------- modal helpers ---------- */
@@ -766,7 +769,7 @@ async function policyPhaseEnd(){
         const t=await choose(`${esc(wp.name)} ${why}: purge a card you control from play or discard.`,pool.map(c=>({label:esc(def(c).name)+(inPlay(c)?` (in ${G.districts[districtOf(c)].name})`:' (discard)'),value:c})));purge(t)}break}
       case 'otherAtk':for(const [j,o] of G.districts.entries()){if(j===i)continue;const t=await chooseCard(`${esc(wp.name)} ${why}: place +1 Attack on your unit in ${o.name}.`,c=>c.owner===w&&c.faceUp&&isUnit(c)&&districtOf(c)===j);if(t){t.atkMod++;log(`${wp.name} places +1 Attack on ${def(t).name} in ${o.name}.`)}}break;
     }
-    if(pol.freeShop&&d.slot&&d.slot.length){const id=d.slot.shift();wp.deck.push(mk(id,w));log(`${wp.name} takes ${C(id).name} free from ${d.name} (on top of deck).`)}
+    if(pol.freeShop&&d.slot&&d.slot.length){const id=d.slot.shift();const z=placeBought(wp,mk(id,w));log(`${wp.name} takes ${C(id).name} free from ${d.name} (${z==='discard'?'into discard':'on top of deck'}).`)}
     G.actor=null;await flushPending();render();
   }
   G.actor=null;
@@ -859,7 +862,7 @@ async function buyPhase(){
     const pick=await step('buy',p);
     if(pick==null){passes++;log(`${p.name} passes.`);continue}
     passes=0;
-    if(typeof pick==='object'){const D=G.districts[pick.d];const id=D.slot[pick.i];const c=mk(id,p.idx);if(await payBuyCost(p,c)){D.slot.splice(pick.i,1);p.money-=C(id).cost;p.deck.push(c);log(`${p.name} buys ${C(id).name} from ${D.name} for $${C(id).cost}.`);await afterBuy(p,c);fireEvent('bought',c,p.idx)}else{if(p._nbR!==G.round){p._nbR=G.round;p._noBuy=[]}p._noBuy.push(id);passes++}}
+    if(typeof pick==='object'){const D=G.districts[pick.d];const id=D.slot[pick.i];const c=mk(id,p.idx);if(await payBuyCost(p,c)){D.slot.splice(pick.i,1);p.money-=C(id).cost;const z=placeBought(p,c);log(`${p.name} buys ${C(id).name} from ${D.name} for $${C(id).cost} (${z==='discard'?'into discard':'on top of deck'}).`);await afterBuy(p,c);fireEvent('bought',c,p.idx)}else{if(p._nbR!==G.round){p._nbR=G.round;p._noBuy=[]}p._noBuy.push(id);passes++}}
     else if(!(await buyCard(p,pick))){const id=G.shop[pick];if(p._nbR!==G.round){p._nbR=G.round;p._noBuy=[]}p._noBuy.push(id);passes++}
     await flushPending();render();
   }
