@@ -779,7 +779,7 @@ async function election(){
   let over=null;
   for(const p of P){if(wouldOverthrow(p))over=p}
   G.overthrew=over?{p:over.idx,round:G.round}:null;
-  const fist=P.map(p=>{
+  const fist=G.fist=P.map(p=>{
     let v=0;
     G.districts.forEach(d=>{if(d.policy.noVotePick)return;d.cards.forEach(c=>{if(c.owner===p.idx&&c.faceUp)v+=votesOn(c)})});
     if(p.pop<=-10){log(`${p.name} is at ${p.pop} popularity and cannot pick up votes.`);v=0}
@@ -821,7 +821,7 @@ async function election(){
       t.votes++;fist[p.idx]--;log(`${p.name} stores a vote on ${def(t).name}.`);render();
     }
   }
-  G.actor=null;render();
+  G.actor=null;G.fist=null;render();
   const top=P.filter(p=>p.vp>=VP_WIN);
   if(top.length){
     const best=[...top].sort((a,b)=>b.vp-a.vp||b.pop-a.pop)[0];
@@ -1126,7 +1126,7 @@ async function chooseKeep(p){
 }
 function seatStats(p){
   const onCards=G.districts.reduce((s,d)=>s+d.cards.filter(c=>c.owner===p.idx&&c.faceUp).reduce((a,c)=>a+votesOn(c),0),0);
-  return `<span class="rb vp" title="Victory points (first to ${VP_WIN} wins)"><small>VP</small>${p.vp}</span><span class="rb" title="Money">${ic('money')}${p.money}</span><span class="rb" title="Votes on your cards in play${''}">${ic('vote')}${onCards}${''}</span>${p.skipDiscard?'<span class="pw" style="background:#9fd8ff" title="Chooses which cards to discard at the next clean up">Skips discard</span>':''}`;
+  return `<span class="rb vp" title="Victory points (first to ${VP_WIN} wins)"><small>VP</small>${p.vp}</span><span class="rb" title="Money">${ic('money')}${p.money}</span>${(()=>{const pk=(G.fist&&G.fist[p.idx])||0;return `<span class="rb" title="${pk?`${onCards} on cards in play + ${pk} picked up`:'Votes on cards in play'}">${ic('vote')}${onCards+pk}</span>`})()}${p.skipDiscard?'<span class="pw" style="background:#9fd8ff" title="Chooses which cards to discard at the next clean up">Skips discard</span>':''}`;
 }
 function popGem(p){return `<span class="pbar gemw" title="Popularity ${p.pop} (-10 to 10)"><span class="gem ${p.pop<0?'neg':p.pop===0?'g0':''}">${p.pop}${ic('pop')}</span></span>`}
 function resRow(p){return `<div class="res">${popGem(p)}${seatStats(p)}</div><div class="res">${popBar(p)}</div>`}
