@@ -33,6 +33,12 @@
   #opps .seat{display:grid;grid-template-columns:auto auto;column-gap:14px;row-gap:2px;align-items:center;justify-items:center;padding:4px 10px}
   #opps .seat>.piles{grid-column:2;grid-row:1/4;gap:6px}
   #opps .seat .fan{height:44px}#opps .seat .fan .cb{width:31px;height:44px;margin-left:-16px}#opps .seat .fan .cb:first-child{margin-left:0}
+  .bav{width:56px;height:56px;border-radius:50%;object-fit:cover;border:2px solid var(--gold);background:#7fb3e6;flex:none}
+  #opps .seat.hasav{grid-template-columns:auto auto auto}
+  #opps .seat.hasav>.bav{grid-column:1;grid-row:1/4;width:56px;height:56px}
+  #opps .seat.hasav>.piles{grid-column:3}
+  #opps .seat.hasav>:not(.bav):not(.piles){grid-column:2}
+  #me .zone h4 .bav{width:32px;height:32px;vertical-align:middle;margin-right:6px;display:inline-block}
   #opps{padding:4px}
   .fan{display:flex;justify-content:center;height:62px}
   .fan .cb{width:44px;height:62px;border-radius:5px;background:url(cards/card-back.webp) center/cover;margin-left:-22px;border:1px solid #000;box-shadow:-2px 0 4px #0008}
@@ -1252,7 +1258,7 @@ function openPile(pi,z){
 function renderOpps(){
   const me=G.seat;const n=G.players.length;
   const opps=Array.from({length:n-1},(_,i)=>G.players[(me+1+i)%n]);
-  $('#opps').innerHTML=opps.map(p=>{const PT=G.target&&G.target.kind==='player'&&G.target.okP.has(p.idx)&&tgtMine();return `<div data-pid="${p.idx}" class="seat ${G.ui.p===p.idx&&G.ui.mode!=='idle'?'active':''} ${PT?'tgt':''}" style="border-color:${p.color}" ${PT?`onclick="tgtPlayer(${p.idx})" title="Click to choose ${esc(p.name)}"`:''}>
+  $('#opps').innerHTML=opps.map(p=>{const PT=G.target&&G.target.kind==='player'&&G.target.okP.has(p.idx)&&tgtMine();return `<div data-pid="${p.idx}" class="seat ${botAvatar(p)?'hasav':''} ${G.ui.p===p.idx&&G.ui.mode!=='idle'?'active':''} ${PT?'tgt':''}" style="border-color:${p.color}" ${PT?`onclick="tgtPlayer(${p.idx})" title="Click to choose ${esc(p.name)}"`:''}>${botAvatar(p)}
     <div><b style="color:${p.color}">${esc(p.name)}</b>${G.president===p.idx?' <span class="pres">★ President</span>':''}<span class="hc" title="Cards in hand">Hand ${p.hand.length}</span></div>
     <div class="fan" title="${p.hand.length} cards in hand">${p.hand.map(c=>{const T=tgtOkCard(c);const oc=T?`onclick="event.stopPropagation();tgtCard(${c.uid})"`:'';return canSee(c,G.viewer)||T?`<div class="cb ${T?'tgt':''}" data-uid="${c.uid}" style="background-image:url('${def(c).img}');cursor:pointer" title="${esc(def(c).name)} ${T?'(click to choose)':'(revealed)'}" ${oc||`onclick="showCard('${c.id}')"`}></div>`:'<div class="cb"></div>'}).join('')||'<span class="muted" style="align-self:center">no cards in hand</span>'}</div>
     <div class="piles" style="flex-direction:column;align-items:stretch;gap:2px">${resRow(p)}<div style="display:flex;gap:6px">${pileBox(p,'classified')}${pileBox(p,'deck')}${pileBox(p,'discard')}${pileBox(p,'purged')}</div></div></div>`}).join('');
@@ -1305,7 +1311,7 @@ function renderMe(){
       <div><h4>Deck (${p.deck.length}) <span class="muted">click to view</span></h4>${pileBox(p,'deck',true)}</div>
       <div><h4>Discard (${p.discard.length})</h4>${pileBox(p,'discard',true)}</div>
       <div><h4>Purged (${p.purged.length})</h4>${pileBox(p,'purged',true)}</div></div></div>
-    <div class="zone"><h4>${esc(p.name)}'s hand (${p.hand.length}) ${G.president===p.idx?'<span class="pres">★ President</span>':''}</h4>
+    <div class="zone"><h4>${botAvatar(p)}${esc(p.name)}'s hand (${p.hand.length}) ${G.president===p.idx?'<span class="pres">★ President</span>':''}</h4>
       <div id="hand">${p.hand.map(c=>cardEl(c,'h',{cls:u.sel===c.uid?'sel':''})).join('')||'<span class="muted">no cards in hand</span>'}</div></div>
     <div id="bar" class="${!active||!show||u.mode==='lay'||u.mode==='activate'?'compact':''}"><span class="msg">${msg}</span>${btns}</div>`;
   if(active&&show&&u.mode==='lay'&&!p.ai)document.querySelectorAll('#hand .card').forEach(e=>e.draggable=true);
@@ -1522,6 +1528,8 @@ document.addEventListener('keydown',e=>{
 });
 
 /* setup */
+const BOT_AVATARS={hard:'icons/bot-trump.svg'};
+function botAvatar(p){const u=p&&p.ai&&BOT_AVATARS[p.ai.level];return u?`<img class="bav" src="${u}" alt="" title="${esc(p.name)}">`:''}
 const BOT_NAMES={easy:'BIDEN',medium:'BERNIE',hard:'TRUMP',overthrow:'DESANTIS',rl:'OBAMA'};
 function drawNames(){const n=+$('#np').value;$('#names').innerHTML=Array.from({length:n},(_,i)=>`<div class="row"><span style="color:${PCOLORS[i]}">■</span><input type="text" value="${i===0?'Player 1':'Player '+(i+1)}" id="nm${i}" aria-label="Player ${i+1} name"><select id="who${i}" aria-label="Player ${i+1} is"><option value="">Human</option><option value="easy">BIDEN (Easy)</option><option value="medium">BERNIE (Medium)</option><option value="hard" ${i>0?'selected':''}>TRUMP (Hard)</option><option value="overthrow">DESANTIS (Overthrow)</option><option value="online">Online friend</option></select></div>`).join('')}
 $('#np').onchange=drawNames;drawNames();
