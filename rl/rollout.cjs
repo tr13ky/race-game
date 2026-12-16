@@ -122,10 +122,10 @@ function writeShard(dir, idx, r) {
 }
 
 async function cmdEval(m) {
-  const wjson = readJson(m.weights);
+  const wjson = readJson(m.weights), ojson = readJson(m.opp_weights); // opp_weights: evaluate against that net instead of an AI level
   const G = m.games | 0, per = Math.max(2, Math.ceil(G / pages.length / 2) * 2);
-  const jobs = []; for (let left = G; left > 0; left -= per) { const n = Math.min(per, left); jobs.push(async w => w.page.evaluate(([n, lv, t]) => rlEval(n, lv, t), [n, m.level || 'hard', m.temp ?? 0.3])); }
-  const res = await runPool(jobs, w => setWeights(w, wjson, null));
+  const jobs = []; for (let left = G; left > 0; left -= per) { const n = Math.min(per, left); jobs.push(async w => w.page.evaluate(([n, lv, t, useOpp]) => rlEval(n, lv, t, useOpp ? RL.snap : null), [n, m.level || 'hard', m.temp ?? 0.3, !!ojson])); }
+  const res = await runPool(jobs, w => setWeights(w, wjson, ojson));
   const tot = { w: 0, l: 0, t: 0 }; for (const r of res) if (r) sumInto(tot, r);
   reply({ ok: true, ...tot });
 }

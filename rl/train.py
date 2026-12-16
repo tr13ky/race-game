@@ -22,7 +22,10 @@ from model import RaceNet, save_json, load_json, segment_log_softmax, segment_en
 from rollout_client import Rollout
 
 LOG_COLS = ["iter", "games", "decisions", "mean_return", "policy_loss", "value_loss", "entropy", "kl", "clip_frac",
-            "train_winrate_vs_hard", "eval_vs_hard", "sec_iter", "sec_rollout", "sec_update", "games_per_sec", "decisions_per_sec"]
+            "train_winrate_vs_hard", "eval_vs_hard", "sec_iter", "sec_rollout", "sec_update", "games_per_sec", "decisions_per_sec",
+            "phase", "eval_opp", "eval_vs_champion", "champion_iter"]
+MIX_HARD = {"self": 0.5, "hard": 0.35, "medium": 0.05, "snap": 0.1}
+MIX_SELF = {"self": 0.6, "snap": 0.4}
 
 
 def parse():
@@ -42,6 +45,8 @@ def parse():
     ap.add_argument("--target-kl", type=float, default=0.05, help="stop PPO epochs early when approx KL exceeds this (0 = off)")
     ap.add_argument("--eval-every", type=int, default=10)
     ap.add_argument("--eval-games", type=int, default=200)
+    ap.add_argument("--drop-hard-at", type=float, default=0.6, help="once eval vs Hard reaches this, switch to phase 'self' (champion play only); 0 disables")
+    ap.add_argument("--promote-at", type=float, default=0.55, help="phase self: win rate vs champion (decided games) needed to become the new champion")
     ap.add_argument("--snap-every", type=int, default=20)
     ap.add_argument("--snap-pool", type=int, default=10, help="max snapshots kept in the opponent pool")
     ap.add_argument("--save-every", type=int, default=10, help="keep ckpt/iter-N.pt and weights/iter-N.json every N iters")
@@ -62,6 +67,37 @@ def write_js(w, path):
         json.dump(w, fh, separators=(",", ":"))
         fh.write(";\n")
     os.replace(tmp, path)
+
+
+def migrate_log(path):
+    """Make an old log.csv (without the phase columns) match LOG_COLS, keeping its rows."""
+    with open(path, newline="") as fh:
+        rows = list(csv.reader(fh))
+    if not rows or rows[0] == LOG_COLS:
+        return
+    hdr = rows[0]
+    out = [LOG_COLS]
+    for r in rows[1:]:
+        d = dict(zip(hdr, r))
+        if "phase" not in d:
+            d["phase"] = "hard"
+            d["eval_opp"] = "hard" if d.get("eval_vs_hard") else ""
+        out.append([d.get(c, "") for c in LOG_COLS])
+    with open(path, "w", newline="") as fh:
+        csv.writer(fh).writerows(out)
+
+
+def log_hit_threshold(path, thr):
+    if not os.path.exists(path):
+        return False
+    with open(path, newline="") as fh:
+        for r in csv.DictReader(fh):
+            try:
+                if r.get("eval_vs_hard") and float(r["eval_vs_hard"]) >= thr:
+                    return True
+            except ValueError:
+                pass
+    return False
 
 
 def minibatch_view(t, b):
@@ -144,15 +180,23 @@ def main():
             opt = torch.optim.Adam(net.parameters(), lr=args.lr)
             opt.load_state_dict(ck["opt"])
             it0, games_total, best_eval, snaps = ck["iter"], ck["games"], ck["best_eval"], ck["snaps"]
+            phase, champ_iter = ck.get("phase"), ck.get("champion_iter")
+            if phase is None:  # checkpoint from before phases existed
+                phase = "self" if (args.drop_hard_at > 0 and log_hit_threshold(log_path, args.drop_hard_at)) else "hard"
+            if args.drop_hard_at <= 0:
+                phase = "hard"
             print(f"resumed from iter {it0}", flush=True)
         else:
             cards = ro.cards()
             net = RaceNet(len(cards)).to(dev)
             opt = torch.optim.Adam(net.parameters(), lr=args.lr)
             it0, games_total, best_eval, snaps = 0, 0, -1.0, []
+            phase, champ_iter = "hard", None
             if os.path.exists(log_path):
                 os.replace(log_path, log_path + ".old")
-        if not os.path.exists(log_path):
+        if os.path.exists(log_path):
+            migrate_log(log_path)
+        else:
             with open(log_path, "w", newline="") as fh:
                 csv.writer(fh).writerow(LOG_COLS)
         gen = torch.Generator(); gen.manual_seed(args.seed or 0)
@@ -160,8 +204,38 @@ def main():
         def meta(it, ev=None):
             return {"iter": it, "games": games_total, "evalVsHard": ev, "date": datetime.date.today().isoformat()}
 
+        champ_path = os.path.join(run, "champion.json")
+        state_path = os.path.join(run, "state.json")
+        if phase == "self" and not os.path.exists(champ_path):  # old run switched by hand: best.json is the champion
+            best_p = os.path.join(run, "best.json")
+            if os.path.exists(best_p):
+                shutil.copy(best_p, champ_path)
+                champ_iter = champ_iter if champ_iter is not None else (load_json(best_p).get("meta") or {}).get("iter")
+            else:
+                save_json(net.export(cards, meta(it0)), champ_path)
+                champ_iter = it0
+        if phase == "self":
+            print(f"phase: self (champion from iter {champ_iter})", flush=True)
+
+        def set_champion(wj, it):
+            nonlocal champ_iter
+            save_json(wj, champ_path)
+            save_json(wj, os.path.join(run, "best.json"))
+            champ_iter = it
+            if not args.no_publish:
+                write_js(wj, js_path)
+            sp = os.path.join(run, "snaps", f"champ-{it:05d}.json")
+            save_json(wj, sp)
+            snaps.append(sp)
+            while len(snaps) > args.snap_pool:
+                old = snaps.pop(0)
+                if os.path.exists(old):
+                    os.remove(old)
+
         def save_ckpt(it):
-            ck = {"model": net.state_dict(), "opt": opt.state_dict(), "iter": it, "games": games_total,
+            with open(state_path, "w") as fh:
+                json.dump({"phase": phase, "champion_iter": champ_iter, "best_eval": best_eval, "iter": it, "games": games_total}, fh)
+            ck = {"phase": phase, "champion_iter": champ_iter, "model": net.state_dict(), "opt": opt.state_dict(), "iter": it, "games": games_total,
                   "best_eval": best_eval, "snaps": snaps, "cards": cards, "args": vars(args)}
             torch.save(ck, latest + ".tmp"); os.replace(latest + ".tmp", latest)
             if it % args.save_every == 0:
@@ -174,11 +248,15 @@ def main():
             for it in range(it0 + 1, args.iters + 1):
                 t0 = time.time()
                 save_json(net.export(cards, meta(it - 1)), cur_w)
-                snap = random.choice(snaps) if snaps else None
+                pool = list(snaps)
+                if phase == "self":
+                    pool = [x for x in pool if os.path.exists(x)] + [champ_path]  # champion is always in the pool
+                snap = random.choice(pool) if pool else None
                 ddir = os.path.join(run, "data", f"iter-{it:05d}")
                 if os.path.exists(ddir):
                     shutil.rmtree(ddir)
-                res = ro.rollout(cur_w, ddir, args.games_per_iter, snap=snap, temp=args.temp)
+                res = ro.rollout(cur_w, ddir, args.games_per_iter, snap=snap, temp=args.temp,
+                              mix=(MIX_SELF if phase == "self" else MIX_HARD))
                 t1 = time.time()
                 d = D.load_dir(ddir)
                 if d is None:
@@ -194,21 +272,39 @@ def main():
                     raise RuntimeError(f"non-finite training stats: {m}")
                 vh = st["vsHard"]
                 train_wr = vh[0] / vh[1] if vh[1] else ""
-                ev = ""
+                ev = ""; evc = ""; eval_opp = ""
+                iter_phase = phase
                 if it % args.eval_every == 0 or it == args.iters:
                     wpath = os.path.join(run, "weights", "eval.json")
                     wj = net.export(cards, meta(it))
                     save_json(wj, wpath)
-                    r = ro.eval(wpath, args.eval_games)
-                    n = r["w"] + r["l"] + r["t"]
-                    ev = (r["w"] + 0.5 * r["t"]) / max(1, n)
-                    wj["meta"]["evalVsHard"] = ev
-                    print(f"  eval vs Hard: {r['w']}W {r['l']}L {r['t']}T -> {ev:.3f}", flush=True)
-                    if ev > best_eval:
-                        best_eval = ev
-                        save_json(wj, os.path.join(run, "best.json"))
-                        if not args.no_publish:
-                            write_js(wj, js_path)
+                    if phase == "hard":
+                        eval_opp = "hard"
+                        r = ro.eval(wpath, args.eval_games)
+                        n = r["w"] + r["l"] + r["t"]
+                        ev = (r["w"] + 0.5 * r["t"]) / max(1, n)
+                        wj["meta"]["evalVsHard"] = ev
+                        print(f"  eval vs Hard: {r['w']}W {r['l']}L {r['t']}T -> {ev:.3f}", flush=True)
+                        if ev > best_eval:
+                            best_eval = ev
+                            save_json(wj, os.path.join(run, "best.json"))
+                            if not args.no_publish:
+                                write_js(wj, js_path)
+                        if args.drop_hard_at > 0 and ev >= args.drop_hard_at:
+                            phase = "self"
+                            set_champion(wj, it)
+                            print(f"  *** PHASE CHANGE: eval vs Hard {ev:.3f} >= {args.drop_hard_at}: no more Hard games. "
+                                  f"Phase 'self' from iter {it + 1}; champion = iter {it} ***", flush=True)
+                    else:
+                        eval_opp = "champion"
+                        r = ro.eval(wpath, args.eval_games, opp_weights=champ_path)
+                        dec = r["w"] + r["l"]
+                        evc = r["w"] / dec if dec else 0.5
+                        print(f"  eval vs champion (iter {champ_iter}): {r['w']}W {r['l']}L {r['t']}T -> {evc:.3f}", flush=True)
+                        if evc >= args.promote_at and dec > 0:
+                            wj["meta"]["evalVsChampion"] = evc
+                            set_champion(wj, it)
+                            print(f"  *** NEW CHAMPION: iter {it} (beat previous {evc:.3f} >= {args.promote_at}) ***", flush=True)
                 elif it == it0 + 1 and best_eval < 0 and not args.no_publish:
                     write_js(net.export(cards, meta(it)), js_path)  # the game always has some weights
                 if it % args.save_every == 0 or it == args.iters:
@@ -230,11 +326,12 @@ def main():
                 dt = time.time() - t0
                 row = [it, games_total, d["N"], f"{float(tt['R'].mean()):.4f}", f"{m['pl']:.5f}", f"{m['vl']:.5f}", f"{m['ent']:.4f}",
                        f"{m['kl']:.5f}", f"{m['cf']:.4f}", (f"{train_wr:.3f}" if train_wr != "" else ""), (f"{ev:.3f}" if ev != "" else ""),
-                       f"{dt:.1f}", f"{t1 - t0:.1f}", f"{t2 - t1:.1f}", f"{st['games'] / (t1 - t0):.2f}", f"{d['N'] / (t1 - t0):.0f}"]
+                       f"{dt:.1f}", f"{t1 - t0:.1f}", f"{t2 - t1:.1f}", f"{st['games'] / (t1 - t0):.2f}", f"{d['N'] / (t1 - t0):.0f}",
+                       iter_phase, eval_opp, (f"{evc:.3f}" if evc != "" else ""), (champ_iter if champ_iter is not None else "")]
                 with open(log_path, "a", newline="") as fh:
                     csv.writer(fh).writerow(row)
                 print(f"iter {it:4d} | games {games_total:6d} | dec {d['N']:6d} | ret {row[3]:>7} | ent {row[6]} | kl {row[7]} | "
-                      f"vsHard(train) {row[9] or '-':>5} | eval {row[10] or '-':>5} | {dt:.1f}s ({row[14]} g/s)", flush=True)
+                      f"{iter_phase} | vsHard(train) {row[9] or '-':>5} | eval {row[10] or row[18] or '-':>5} | {dt:.1f}s ({row[14]} g/s)", flush=True)
         except KeyboardInterrupt:
             interrupted = True
             print("\nInterrupted: saving checkpoint", flush=True)

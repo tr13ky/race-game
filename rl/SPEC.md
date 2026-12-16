@@ -56,6 +56,12 @@ plus `stats` {games, wins, decided, vsHard:[w,n], rounds, hung, dec}.
 - Uses CUDA if available; prints device and GPU name at start. Ctrl+C saves a checkpoint; `--resume` continues from latest.pt.
 - Mixed precision is not needed (tiny net); keep float32.
 
+## Training phases (`--drop-hard-at`, `--promote-at`)
+
+- Phase `hard` (start): rollout mix `{self:.5, hard:.35, medium:.05, snap:.1}`; eval vs Hard; publish when eval beats best. When an eval vs Hard is >= `--drop-hard-at` (default 0.6, 0 = never) the phase becomes `self` and the current weights become the champion (`champion.json`, `best.json`, `data/rl-weights.js`, and a snapshot in the pool).
+- Phase `self`: rollout mix `{self:.6, snap:.4}`, no Hard/Medium games; the snap passed to each rollout is drawn from the pool plus `champion.json`. Eval = current net vs champion (`eval` command with `"opp_weights":"<path>"`, which makes `rlEval(n, level, temp, oppNet)` use `rlAgent(oppNet, temp, false)`; 2 players, seats alternate, both temp 0.3). Win rate w/(w+l) >= `--promote-at` (default 0.55) promotes the current net to champion and adds it to the pool.
+- `phase` and `champion_iter` are saved in `ckpt/latest.pt` and `runs/<run>/state.json`. log.csv has extra columns `phase, eval_opp ('hard'|'champion'), eval_vs_champion, champion_iter`; an older log.csv is rewritten with the new header on resume.
+
 ## Tests / acceptance
 
 1. `node rl/rollout.cjs` + `{"cmd":"cards"}` works; a rollout of 8 games with random-init weights returns N>0 and shards parse in Python with consistent offsets (OF[-1]==M, 0<=K<counts).

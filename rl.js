@@ -181,7 +181,7 @@ async function rlRollout({games=32,mix={self:0.5,hard:0.35,medium:0.05,snap:0.1}
     K:b64(Int32Array.from(K)),LP:b64(Float32Array.from(LP)),R:b64(Float32Array.from(R)),T:b64(Int32Array.from(T)),GID:b64(Int32Array.from(GID))};
 }
 // Win rate of the training net (low temperature) against an AI level, 2 players, seats alternating.
-async function rlEval(n=50,level='hard',temp=0.3){let w=0,l=0,t=0;
-  for(let g=0;g<n;g++){const me=g%2;const seats=[0,1].map(i=>i===me?rlAgent(RL.train,temp,false):makeAI(level));
+async function rlEval(n=50,level='hard',temp=0.3,oppNet=null){let w=0,l=0,t=0;
+  for(let g=0;g<n;g++){const me=g%2;const seats=[0,1].map(i=>i===me?rlAgent(RL.train,temp,false):oppNet?rlAgent(oppNet,temp,false):makeAI(level));
     const out=await simGame(seats,'auto');if(out.winner==null)t++;else if(out.winner===me)w++;else l++}
   return {w,l,t}}

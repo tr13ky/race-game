@@ -59,6 +59,17 @@ entropy, KL, clip fraction, win rate vs Hard while training (2-player games, sam
 Open it in Excel, or `Get-Content rl\runs\main\log.csv -Tail 5 -Wait`. The things to look for: `eval_vs_hard`
 trending up (0.5 = parity with the Hard AI), entropy declining slowly (not collapsing in the first iterations), no NaNs.
 
+### Two phases: Hard, then self-play
+
+Training starts in phase `hard` (opponents: self 50%, Hard 35%, Medium 5%, snapshots 10%; eval vs Hard). Once an eval vs Hard
+reaches `--drop-hard-at` (default 0.6; 0 disables), the run switches to phase `self`: no more games against Hard/Medium,
+rollouts are self 60% + snapshot pool 40% (the champion is always in the pool), and every `--eval-every` iterations the
+current net plays `--eval-games` games against the champion (both temp 0.3). If it wins >= `--promote-at` (default 0.55)
+of the decided games it becomes the new champion (`runs/<name>/champion.json`, `best.json`, `data/rl-weights.js`).
+`log.csv` gets `phase`, `eval_opp`, `eval_vs_champion`, `champion_iter` (`eval_vs_hard` stays empty in phase self).
+The phase is stored in the checkpoint and `runs/<name>/state.json`, so `--resume` keeps it (an old checkpoint is
+switched to `self` if its log already shows an eval vs Hard >= the threshold).
+
 ### Stop / resume
 
 Ctrl+C saves a checkpoint. Continue with `python rl/train.py --run main --resume --iters 2000` (the same run name;

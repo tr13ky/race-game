@@ -39,8 +39,9 @@ class Rollout:
     def rollout(self, weights, out, games, snap=None, **kw):
         return self.call(cmd="rollout", weights=weights, snap=snap, out=out, games=games, **kw)
 
-    def eval(self, weights, games, level="hard", temp=0.3):
-        return self.call(cmd="eval", weights=weights, games=games, level=level, temp=temp)
+    def eval(self, weights, games, level="hard", temp=0.3, opp_weights=None):
+        extra = {"opp_weights": opp_weights} if opp_weights else {}
+        return self.call(cmd="eval", weights=weights, games=games, level=level, temp=temp, **extra)
 
     def close(self):
         try:
