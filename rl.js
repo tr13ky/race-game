@@ -12,7 +12,7 @@ const RL={net:null,on:false};
 const RL_FACS=['Progressive','Fascist','Foreigner','Corporate','Conspiracy','Citizen','Cabal','Parasite','Child'];
 const RL_TYPES=['lay','buy','target','district','activate','choose'];
 const RL_MAXOPT=64;
-const rlVW=()=>typeof VP_WIN!=='undefined'?VP_WIN:20;
+const rlVW=()=>typeof vpWin==='function'?vpWin():(typeof VP_WIN!=='undefined'?VP_WIN:20);
 
 /* ---------- features (only what the deciding player can see) ---------- */
 function rlOwned(p){return [...p.deck,...p.discard,...p.hand,...p.classified,...G.districts.flatMap(d=>d.cards).filter(c=>c.owner===p.idx)]}
