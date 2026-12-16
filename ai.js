@@ -11,8 +11,8 @@ const W_DEFAULT={atk:1,vote:1.5,pop:0.3,act:0.8,persist:0.5,cost:0.25,buyMin:0.6
 const W_RANGE={atk:[0,3],vote:[0,4],pop:[-1,1.5],act:[0,3],persist:[0,2],cost:[0,1],buyMin:[-1,3],layMin:[-1,3],popFloor:[-10,4],cls:[0,1],grow:[0,1],sellAt:[1,3],local:[0,1],yes:[0,1],manipKeep:[-1,4],spread:[0,1],bias:[0,6],buyRate:[0.2,1],buyMax:[1,4],gOver:[0,1],gPres:[0,1],gShop:[0,1],gLocal:[0,1],sEco:[0,1],sDef:[0,1],sRush:[0,1],syn:[0,2],pairW:[0,4]};
 const FACS=['Progressive','Fascist','Foreigner','Corporate','Conspiracy','Citizen','Cabal','Parasite','Child'];
 let AI_DATA=(()=>{try{return JSON.parse(localStorage.getItem(AI_KEY)||'null')}catch(e){return null}})()||(typeof AI_TRAINED!=='undefined'?AI_TRAINED:null)||{w:{...W_DEFAULT},card:{},gens:0,games:0};
-const LEVELS={easy:{eps:0.45,trained:false},medium:{eps:0.15,trained:true},hard:{eps:0.02,trained:true},overthrow:{eps:0.02,trained:true,style:'over'}};
-function makeAI(level,w){const L=LEVELS[level]||LEVELS.medium;return {level,style:L.style,eps:L.eps,w:{...W_DEFAULT,...(w||(L.trained?AI_DATA.w:W_DEFAULT))},useBias:L.trained&&!w}}
+const LEVELS={easy:{eps:0.45,trained:false},medium:{eps:0.15,trained:true},hard:{eps:0.02,trained:true,champ:true},overthrow:{eps:0.02,trained:true,style:'over'}};
+function makeAI(level,w){const L=LEVELS[level]||LEVELS.medium;return {level,style:L.style,eps:L.eps,w:{...W_DEFAULT,...(w||(L.champ&&typeof AI_TRAINED!=='undefined'?AI_TRAINED.w:L.trained?AI_DATA.w:W_DEFAULT))},useBias:L.trained&&!w}}
 const rand=a=>a[Math.floor(Math.random()*a.length)];
 const isAI=p=>!!(p&&p.ai);
 function decider(){if(!G)return null;if(G.actor!=null)return G.players[G.actor];if(G.ui&&G.ui.mode&&G.ui.mode!=='idle'&&G.ui.p!=null)return G.players[G.ui.p];return null}
