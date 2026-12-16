@@ -1533,7 +1533,7 @@ document.addEventListener('keydown',e=>{
 });
 
 /* setup */
-const BOT_AVATARS={hard:'icons/bot-trump.svg'};
+const BOT_AVATARS={hard:'icons/bot-trump.svg',easy:'icons/bot-biden.svg',medium:'icons/bot-bernie.svg',overthrow:'icons/bot-desantis.svg',rl:'icons/bot-obama.svg'};
 // Bot chatter: BOT_LINES[level][eventKey] = [lines]. Add a level here to give another bot a voice.
 const BOT_LINES={hard:{
   start:['Tremendous game. The best game. Believe me.','Nobody has ever seen a District like this.','Get ready for a lot of winning.'],
@@ -1544,7 +1544,47 @@ const BOT_LINES={hard:{
   buy:['Great deal. Nobody makes deals like me.','Bought it cheap. The best price.','Smart shopping. Very smart.'],
   losing:['We are losing? Not for long. Sad!','Everybody is cheating. Total disaster.','Do not worry. We will win bigger.'],
   win:['We won so much. Tremendous. You are tired of it.','Greatest victory in the history of RACE.'],
-  lose:['Rigged game. Total disaster. Sad!','I demand a recount.']}};
+  lose:['Rigged game. Total disaster. Sad!','I demand a recount.']},
+  easy:{
+    start:["Here's the deal, folks.", 'Look, no joke, this is a big deal.', "Let's go, man."],
+    election:['Come on, man, I won fair and square.', "That's a big deal, folks."],
+    vp:["Not a joke: that's a lot of points.", "VP, folks. Here's the deal."],
+    strong:['Nice one, no joke.', "That's a big deal, folks."],
+    lostCard:['Come on, man!', "That's not who we are."],
+    buy:["Here's the deal: it was a bargain.", 'Cheap, folks. Real cheap.'],
+    losing:['Come on, man. Not like this.', "Look, we're gonna be fine, folks."],
+    win:['I told you, folks. No joke.', "That's a big deal, man."],
+    lose:['Come on, man.', 'Well, folks, that happens.']},
+  medium:{
+    start:['Once again, the game is rigged.', 'The top 1% of Districts!', "Let's get to work for working families."],
+    election:['Once again, the people have spoken.', 'A political revolution!'],
+    vp:['Points for working people!', 'Once again, more points.'],
+    strong:['That is what a movement looks like!', 'Not me. Us.'],
+    lostCard:['Once again, the billionaires win!', 'This is a rigged system.'],
+    buy:['Everybody gets a card. Everybody!', 'Cards for all, not just the top 1%.'],
+    losing:['Once again, we are being outspent.', 'We will fight on!'],
+    win:['The movement wins!', 'Not me, us. We did it.'],
+    lose:['Once again, a rigged game.', 'The struggle continues.']},
+  overthrow:{
+    start:['Welcome to the free State of RACE.', 'Where woke cards go to die.'],
+    election:['Another win for the Free State.', 'Mission accomplished.'],
+    vp:['Points are up. Woke is down.', 'Winning, Florida style.'],
+    strong:['Strong play. No lockdowns here.', "Let's go, State of RACE!"],
+    lostCard:['Not on my watch.', 'Sunshine State, not sad state.'],
+    buy:['Open for business.', 'Sold. Freedom prices.'],
+    losing:['We will fight. Never back down.', 'Down, but never woke.'],
+    win:['Florida wins again.', 'Where woke cards go to die.'],
+    lose:['A temporary setback.', 'We will be back.']},
+  rl:{
+    start:['Let me be clear: this will be a good game.', 'Yes we can.', 'Now, look...'],
+    election:['Yes we did.', 'Let me be clear: that was a good win.'],
+    vp:['Points, folks. Points.', 'That is progress.'],
+    strong:['Now that is a play. Make no mistake.', 'Yes we can!'],
+    lostCard:['Not a good day. Let me be clear.', 'Well, that is a setback.'],
+    buy:['A smart investment. Let me be clear.', 'Hope, change, and a good price.'],
+    losing:["Don't boo, vote.", "Let's keep hope alive."],
+    win:['Yes we did.', 'Let me be clear: good game, everybody.'],
+    lose:['Well, that is how it goes. Good game.', "We'll get them next time."]}};
 const BOT_SAY={gap:8000,show:3000};
 function speak(pi,key,force){
   if(!G||G.sim||!PREF.chatter)return;const p=G.players&&G.players[pi];if(!p||!p.ai)return;
