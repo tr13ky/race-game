@@ -57,7 +57,7 @@ async function useZoneAct(c,a,p){if(c.owner!==p.idx){log(`${p.name} can't activa
 function seesHidden(pi){if(!G||!G.districts||pi==null)return false;return allInPlay().some(c=>c.owner===pi&&!c.silenced&&(def(c).rule.abilities||[]).some(a=>a.on==='persistent'&&a.mod==='seeHidden'&&(!a.if||cond(a.if,{p:G.players[pi],card:c,d:districtOf(c)}))))}
 function canSee(c,pi){if(!c||pi==null)return false;if(c.owner===pi)return true;if(c.rev&&(c.rev.all||(c.rev.to||[]).includes(pi)))return true;
   if(seesHidden(pi)){const z=zoneKey(c);if(z==='classified'||z==='top')return true}return false}
-function revealCard(c,toIdx,until){c.rev={all:toIdx==null,to:toIdx==null?[]:[toIdx],until:until||'zone'}}
+function revealCard(c,toIdx,until){c.rev={all:toIdx==null,to:toIdx==null?[]:[toIdx],until:until||'zone'};if(typeof playCardVoice==='function'&&!G.sim&&c)playCardVoice(def(c).name,c.owner)}
 // Corporations as targets: list, choose and fire the "targeted" event (a corporation counts as a card for that).
 function corpList(x,s){const ok=[];G.districts.forEach((D,di)=>{if(s.where==='here'&&di!==x.d)return;D.corps.forEach(k=>{if(s.owner==='me'&&k.owner!==x.p.idx)return;if(s.owner==='opp'&&k.owner===x.p.idx)return;if(s.owner==='president'&&k.owner!==G.president)return;ok.push({D,k,di})})});return ok}
 const corpLbl=o=>`${G.players[o.k.owner].name}'s corporation in ${o.D.name}`;

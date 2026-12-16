@@ -16,9 +16,9 @@
   button.primary{background:var(--gold);color:#1a1500;border-color:#f0cf5a;font-weight:700}
   .muted{color:var(--muted)}
   h2,h3{margin:.1em 0 .3em}
-  #setup{max-width:560px;margin:50px auto;background:var(--panel);padding:24px;border-radius:14px;border:1px solid var(--line);overflow:auto;max-height:90vh}
-  #setup input[type=text]{background:#14111a;color:var(--text);border:1px solid var(--line);border-radius:6px;padding:6px;width:180px;font-size:16px}
-  #setup .row{margin:8px 0;display:flex;gap:10px;align-items:center}
+  #setup{max-width:680px;margin:40px auto;background:var(--panel);padding:24px;border-radius:14px;border:1px solid var(--line);overflow:auto;max-height:90vh}
+  #setup input[type=text]{background:#14111a;color:var(--text);border:1px solid var(--line);border-radius:6px;padding:6px;width:155px;font-size:16px}
+  #setup .row{margin:8px 0;display:flex;gap:8px;align-items:center;flex-wrap:wrap}
   #game{height:100vh;display:grid;grid-template-rows:auto minmax(0,1fr) auto}
   #game[hidden]{display:none}
   #top{position:fixed;top:0;left:0;right:0;z-index:12;display:flex;gap:10px;align-items:flex-start;padding:6px 10px;pointer-events:none}
@@ -97,9 +97,9 @@
   .pol{color:#d7b8ff}
   .corp{width:24px;height:24px;border-radius:5px;display:inline-grid;place-items:center;font-weight:800;color:#000;border:2px solid #000;cursor:pointer;margin-right:3px}
   .pw{display:inline-block;border-radius:4px;padding:0 5px;color:#000;font-weight:700;margin-right:3px}
-  #me{border-top:3px solid;background:#1a1520;padding:6px 10px;display:grid;grid-template-columns:auto 1fr;gap:12px;align-items:end;max-height:46vh;overflow:auto;position:relative}
+  #me{border-top:3px solid;background:#1a1520;padding:6px 10px;display:grid;grid-template-columns:auto 1fr;gap:12px;align-items:end;max-height:46vh;overflow:visible;position:relative}
   #me .zone h4{margin:0 0 14px;font-size:12px;color:var(--muted);font-weight:600}
-  #hand{display:flex;gap:6px;flex-wrap:wrap;align-items:flex-end;min-height:150px}
+  #hand{display:flex;gap:6px;flex-wrap:wrap;align-items:flex-end;min-height:150px;max-height:36vh;overflow-y:auto}
   #bar{grid-column:1/-1;display:flex;gap:8px;align-items:center;flex-wrap:wrap;border-top:1px solid var(--line);padding-top:6px}
   #bar.compact{position:absolute;right:10px;bottom:8px;border:0;padding:0;z-index:3}
   #bar.compact .msg{flex:none}
@@ -178,6 +178,11 @@
   #gmenu{position:absolute;right:0;top:calc(100% + 4px);background:var(--panel);border:1px solid var(--line);border-radius:10px;padding:6px;display:flex;flex-direction:column;gap:4px;z-index:25;min-width:190px;box-shadow:0 8px 30px #000}
   #gmenu[hidden]{display:none}
   #gmenu button{text-align:left;background:none;border:0}
+  #voiceToast{position:fixed;left:50%;transform:translateX(-50%);top:54px;z-index:22;background:#1b1523ee;border:1px solid var(--gold);border-radius:10px;padding:7px 14px;max-width:min(680px,92vw);font-size:13px;box-shadow:0 6px 24px #000a;pointer-events:none;text-align:center}
+  #voiceToast[hidden]{display:none}
+  .vrow{border:1px solid var(--line);border-radius:8px;padding:8px 10px;margin:6px 0;background:#1a1521}
+  .vitem{display:flex;gap:8px;align-items:flex-start;justify-content:space-between;padding:4px 0;border-top:1px solid #2b2335}
+  .vitem:first-of-type{border-top:0}
   #gmenu button:hover{background:#3b3446}
   #editor{position:fixed;inset:0;z-index:40;background:#120f16;display:grid;grid-template-rows:auto 1fr}
   #editor[hidden]{display:none}
@@ -219,6 +224,60 @@
   #edIO{position:fixed;left:50%;top:50%;transform:translate(-50%,-50%);z-index:41;background:var(--panel);border:1px solid var(--line);border-radius:14px;padding:16px;width:min(720px,94vw);box-shadow:0 10px 50px #000}
   #edIO[hidden]{display:none}
   .zsel{display:inline-flex;gap:6px;flex-wrap:wrap;align-items:center;font-size:12px;color:var(--muted);border:1px dashed #574e66;border-radius:6px;padding:2px 6px}
+  .avbox{position:relative;flex:none;border-radius:8px;border:2px solid #574e66;background:#14111a;overflow:hidden;image-rendering:pixelated}
+  .avwrap{position:relative;display:inline-flex;flex:none}
+  .avbubble{position:absolute;right:calc(100% + 6px);top:-6px;background:#1b1523f5;color:var(--text);border:1px solid var(--gold);border-radius:10px;padding:4px 8px;font-size:11.5px;line-height:1.25;max-width:170px;width:max-content;z-index:24;box-shadow:0 4px 14px #000a;pointer-events:none}
+  .avbubble::after{content:'';position:absolute;right:-6px;top:10px;border:5px solid transparent;border-left-color:var(--gold)}
+  #me .avbubble{right:auto;left:0;top:auto;bottom:calc(100% + 6px)}
+  #me .avbubble::after{right:auto;left:14px;top:100%;border:5px solid transparent;border-top-color:var(--gold);border-left-color:transparent}
+  .avbox .avf{position:absolute;inset:0;width:100%;height:100%;display:block}
+  .avbox .avf2{opacity:0}
+  @keyframes avToggle{0%,49%{opacity:0}50%,100%{opacity:1}}
+  @media (max-width: 768px) {
+    #game{height:100dvh}
+    #setup{margin:10px auto;padding:14px;max-width:calc(100vw - 20px)}
+    #setup .row{flex-wrap:wrap}
+    #setup input[type=text]{width:100%;max-width:240px}
+    #top{flex-wrap:wrap;gap:6px;padding:4px 6px}
+    #opps{flex-wrap:nowrap;overflow-x:auto;justify-content:flex-start;padding:4px 6px;-webkit-overflow-scrolling:touch}
+    #opps .seat{min-width:165px;flex:0 0 auto;padding:4px 8px}
+    #board{grid-template-columns:1fr;grid-template-rows:none;overflow-y:auto;gap:8px;padding:6px}
+    .district{min-height:220px}
+    #me{grid-template-columns:1fr;gap:8px;padding:6px 8px;max-height:44dvh}
+    #hand{display:flex;gap:6px;overflow-x:auto;padding-bottom:4px;-webkit-overflow-scrolling:touch}
+    .card.h{width:82px;height:115px}
+    .card.s{width:54px;height:76px}
+    #me .pile{width:52px;height:73px}
+    #zoom{display:none!important}
+    .edbody{grid-template-columns:1fr;grid-template-rows:200px 1fr}
+    #edList{border-right:0;border-bottom:1px solid var(--line)}
+    .edinfo{min-width:0}
+    #modal .box{min-width:0;width:96vw;padding:12px}
+    .insp .big{width:160px;height:224px}
+    button{min-height:38px}
+  }
+  @keyframes avToggleOff{0%,49%{opacity:1}50%,100%{opacity:0}}
+  @keyframes avBob{0%,49%{transform:translateY(0)}50%,100%{transform:translateY(-2px)}}
+  @keyframes avJump{0%,49%{transform:translateY(0)}50%,100%{transform:translateY(-4px)}}
+  @keyframes avShake{0%,49%{transform:translateX(-2px)}50%,100%{transform:translateX(2px)}}
+  .av-idle .avf1{animation:avToggleOff 2.4s steps(1,end) infinite}
+  .av-idle .avf2{animation:avToggle 2.4s steps(1,end) infinite}
+  .av-acting{border-color:var(--gold);animation:avBob .45s steps(1,end) infinite}
+  .av-acting .avf1{animation:avToggleOff .45s steps(1,end) infinite}
+  .av-acting .avf2{animation:avToggle .45s steps(1,end) infinite}
+  .av-winning,.av-victory{border-color:#3fb950;box-shadow:0 0 8px #3fb95066;animation:avJump .6s steps(1,end) infinite}
+  .av-winning .avf1,.av-victory .avf1{animation:avToggleOff .55s steps(1,end) infinite}
+  .av-winning .avf2,.av-victory .avf2{animation:avToggle .55s steps(1,end) infinite}
+  .av-angry_win{border-color:#f97316;box-shadow:0 0 10px #dc262688;animation:avJump .38s steps(1,end) infinite}
+  .av-angry_win .avf1{animation:avToggleOff .38s steps(1,end) infinite}
+  .av-angry_win .avf2{animation:avToggle .38s steps(1,end) infinite}
+  .av-hurt{border-color:var(--atk);animation:avShake .32s steps(1,end) infinite}
+  .av-hurt .avf1{animation:avToggleOff .6s steps(1,end) infinite}
+  .av-hurt .avf2{animation:avToggle .6s steps(1,end) infinite}
+  .avpick{display:inline-flex;align-items:center;gap:6px;cursor:pointer}
+  .avstrip{display:flex;gap:6px;flex-wrap:wrap;margin:6px 0}
+  .avopt{background:#1a1520;border:2px solid #3a3245;border-radius:8px;padding:3px;cursor:pointer;display:flex;flex-direction:column;align-items:center;gap:2px;font-size:11px;color:var(--muted)}
+  .avopt.on{border-color:var(--gold);color:var(--text);background:#2b2335}
 </style>
 </head>
 <body>
@@ -233,7 +292,7 @@
   <div class="row"><label for="pool">Cards</label><select id="pool"><option value="all">All cards (some are applied by hand)</option><option value="auto" selected>Automatic cards only (every effect runs itself)</option></select></div>
   <p class="muted" style="margin:0">AI players work best with "Automatic cards only". In "All cards", an AI skips the parts of a card that are done by hand.</p>
   <div class="row"><label class="ck"><input type="checkbox" id="handoff" checked> Show "pass the device" screens between players</label></div>
-  <div class="row"><button class="primary" id="start">Start game</button><button onclick="openEditor()">Card editor</button><button onclick="openLab()">AI training lab</button></div>
+  <div class="row"><button class="primary" id="start">Start game</button><button onclick="openEditor()">Card editor</button><button onclick="openVoices()">Voice lines</button></div>
 </div>
 
 <div id="game" hidden>
@@ -248,6 +307,7 @@
 <div id="zoom"></div>
 <div id="tbanner" hidden></div>
 <div id="hint" hidden></div>
+<div id="voiceToast" hidden></div>
 <div id="modal" hidden></div>
 <div id="editor" hidden role="dialog" aria-label="Card editor">
   <header><h2>Card editor</h2><span class="muted">Changes save in this browser and apply right away, even mid-game.</span><span id="edMsg" class="muted"></span><span class="sp"></span>
@@ -256,6 +316,7 @@
   <div id="edIO" hidden></div>
 </div>
 
+<script src="avatars.js"></script>
 <script>
 "use strict";
 /* ============================================================
@@ -687,7 +748,7 @@ async function busy(fn){G.busy=true;render();try{await fn();await flushPending()
    ============================================================ */
 function newGame(names,handoffOn,cfg={}){
   UID=0;
-  G={players:names.map((n,i)=>({idx:i,name:n,color:PCOLORS[i],deck:shuffle(STARTER.map(id=>mk(id,i))),hand:[],discard:[],classified:[],purged:[],pop:0,net:0,popStart:0,upop:0,upHit:false,downHit:false,money:0,vp:0,bank:0})),
+  G={players:names.map((n,i)=>({idx:i,name:n,color:PCOLORS[i],avatar:(cfg.avatars&&cfg.avatars[i])||(typeof defaultAvatarFor==='function'?defaultAvatarFor(cfg.ai&&cfg.ai[i],i):'obama'),deck:shuffle(STARTER.map(id=>mk(id,i))),hand:[],discard:[],classified:[],purged:[],pop:0,net:0,popStart:0,upop:0,upHit:false,downHit:false,money:0,vp:0,bank:0})),
      districts:DISTRICT_NAMES.map((n,i)=>({idx:i,name:n,policy:null,cards:[],corps:[]})),
      policyDeck:shuffle(POLICIES.map(p=>({...p}))),policyDiscard:[],
      shopDeck:shuffle(cfg.pool==='auto'?SHOP_POOL.filter(k=>CARDS[k].status==='auto'):[...SHOP_POOL]),shop:[],shopDiscard:[],pending:[],popQ:[],
@@ -826,7 +887,7 @@ async function election(){
     if(top.length>1){const bp=Math.max(...top.map(p=>p.pop));top=top.filter(p=>p.pop===bp);if(top.length===1)log('Tie broken by popularity.')}
     if(top.length===1)winner=top[0];else log('Nobody wins the presidency. The current President stays for turn order.');
   }
-  if(winner){G.president=winner.idx;fireEvent('becamePresident',{__d:-1},winner.idx);winner.vp+=2;log(`${winner.name} becomes President and gains 2 VP.`);render();await offerPolicy(winner,null)}
+  if(winner){G.president=winner.idx;fireEvent('becamePresident',{__d:-1},winner.idx);winner.vp+=2;log(`${winner.name} becomes President and gains 2 VP.`);if(typeof triggerAvatarElectionWin==='function')triggerAvatarElectionWin(winner,'pres');render();await offerPolicy(winner,null)}
   // Held votes: each player spends them in any order on local elections (2 votes, once per District they control) or puts them on their cards in play.
   for(const p of order(G.president)){
     const held=new Set();
@@ -839,7 +900,7 @@ async function election(){
         .concat([{label:'Drop the rest',value:null}]);
       G.actor=p.idx;const t=await choose(`${esc(p.name)}: you have ${fist[p.idx]} held vote(s). Spend them on local elections or put them on your Entrenched cards in play.`,opts);
       if(!t){log(`${p.name} drops ${fist[p.idx]} held vote(s).`);break}
-      if(t.loc!=null){const i=t.loc;held.add(i);fist[p.idx]-=2;p.vp+=1;log(`${p.name} wins a local election in ${G.districts[i].name}: +1 VP.`);render();await offerPolicy(p,i);continue}
+      if(t.loc!=null){const i=t.loc;held.add(i);fist[p.idx]-=2;p.vp+=1;log(`${p.name} wins a local election in ${G.districts[i].name}: +1 VP.`);if(typeof triggerAvatarElectionWin==='function')triggerAvatarElectionWin(p,'local');render();await offerPolicy(p,i);continue}
       t.votes++;fist[p.idx]--;log(`${p.name} stores a vote on ${def(t).name}.`);render();
     }
   }
@@ -847,7 +908,7 @@ async function election(){
   const top=P.filter(p=>p.vp>=vpWin());
   if(top.length){
     const best=[...top].sort((a,b)=>b.vp-a.vp||b.pop-a.pop)[0];
-    G.over=true;G.phase='Game over';G.winner=best.idx;if(G.onOver)G.onOver(best);if(G.sim)return;if(typeof learnFromGame==='function')learnFromGame(best.idx);render();
+    G.over=true;G.phase='Game over';G.winner=best.idx;if(G.onOver)G.onOver(best);if(G.sim)return;if(typeof learnFromGame==='function')learnFromGame(best.idx);if(typeof triggerAvatarElectionWin==='function')triggerAvatarElectionWin(best,'pres');render();
     await choose(`${esc(best.name)} wins RACE!`,[{label:'New game',value:1,primary:true}],{html:`<p>${P.map(p=>`${esc(p.name)}: ${p.vp} VP, ${p.pop} popularity`).join('<br>')}</p>`});
     toMain();return;
   }
@@ -890,7 +951,7 @@ function layTo(target){if(G&&G.ui&&G.ui.mode==='lay'&&!curP().ai)setTimeout(()=>
   if(target!=='classified'&&!canPlayHere(p,target)){log(`You can't play another card in ${G.districts[target].name} (policy).`);return}
   if(target==='classified'&&hasCant(c,'classify')){log(`${def(c).name} can't be Classified.`);return}
   p.hand.splice(p.hand.indexOf(c),1);c.fresh=true;if(target!=='classified')c.played=G.round;
-  if(target==='classified'){if(G.ui.classifiedPlayed||p.classified.length>=2){p.hand.push(c);c.fresh=false;return}p.classified.push(c);G.ui.classifiedPlayed=true}else G.districts[target].cards.push(c);
+  if(target==='classified'){if(G.ui.classifiedPlayed||p.classified.length>=2){p.hand.push(c);c.fresh=false;return}p.classified.push(c);G.ui.classifiedPlayed=true}else G.districts[target].cards.push(c);;
   G.ui.sel=null;render();
 }
 function layUndo(uid){
@@ -1142,7 +1203,7 @@ function render(){if(!G||G.sim)return;setTimeout(autoPassCheck,0);{const h=homeS
 function renderTop(){
   const pr=G.players[G.president];
   $('#top').innerHTML=`<span>Turn <b>${G.round}</b> · <span class="ph">${G.phase}</span> · President: <b style="color:${pr.color}">${esc(pr.name)}</b></span><span class="sp"></span>
-   <span class="menuw"><button onclick="toggleMenu(event)" aria-haspopup="true" aria-expanded="false" id="menuBtn">Menu ▾</button><div id="gmenu" hidden role="menu"><button role="menuitem" onclick="menuGo('main')">Back to main menu</button><button role="menuitem" onclick="menuGo('concede')">Concede…</button>${G.pool==='auto'?'':`<button role="menuitem" onclick="menuGo('editor')">Card editor</button>`}<button role="menuitem" onclick="menuGo('notes')">Rule guesses</button></div></span><button onclick="toggleDrawer('logDrawer')">Log</button><button class="primary" onclick="toggleDrawer('shopDrawer')">Shop (${G.shop.length})</button>`;
+   <span class="menuw"><button onclick="toggleMenu(event)" aria-haspopup="true" aria-expanded="false" id="menuBtn">Menu ▾</button><div id="gmenu" hidden role="menu"><button role="menuitem" onclick="menuGo('main')">Back to main menu</button><button role="menuitem" onclick="menuGo('concede')">Concede…</button>${G.pool==='auto'?'':`<button role="menuitem" onclick="menuGo('editor')">Card editor</button>`}<button role="menuitem" onclick="menuGo('voices')">Voice lines</button><button role="menuitem" onclick="menuGo('notes')">Rule guesses</button></div></span><button onclick="toggleDrawer('logDrawer')">Log</button><button class="primary" onclick="toggleDrawer('shopDrawer')">Shop (${G.shop.length})</button>`;
 }
 function skipDiscardMod(p){return allInPlay().some(c=>c.owner===p.idx&&c.faceUp&&selfMod(c,'skipDiscard'))}
 async function chooseKeep(p){
@@ -1187,7 +1248,7 @@ function renderOpps(){
   const me=G.seat;const n=G.players.length;
   const opps=Array.from({length:n-1},(_,i)=>G.players[(me+1+i)%n]);
   $('#opps').innerHTML=opps.map(p=>`<div data-pid="${p.idx}" class="seat ${G.ui.p===p.idx&&G.ui.mode!=='idle'?'active':''}" style="border-color:${p.color}">
-    <div><b style="color:${p.color}">${esc(p.name)}</b>${G.president===p.idx?' <span class="pres">★ President</span>':''}</div>
+    <div style="display:flex;align-items:center;gap:8px">${typeof renderAvatarSlot==='function'?renderAvatarSlot(p,48):(typeof renderAvatarSVG==='function'?renderAvatarSVG(p.avatar,avatarStateFor(p),48):'')}<div><b style="color:${p.color}">${esc(p.name)}</b>${G.president===p.idx?' <span class="pres">★ President</span>':''}</div></div>
     <div class="fan" title="${p.hand.length} cards in hand">${p.hand.map(c=>canSee(c,G.viewer)?`<div class="cb" style="background-image:url('${def(c).img}');cursor:pointer" title="${esc(def(c).name)} (revealed)" onclick="showCard('${c.id}')"></div>`:'<div class="cb"></div>').join('')||'<span class="muted" style="align-self:center">no cards in hand</span>'}</div>
     <div class="piles" style="flex-direction:column;align-items:stretch;gap:2px">${resRow(p)}<div style="display:flex;gap:6px">${pileBox(p,'classified')}${pileBox(p,'deck')}${pileBox(p,'discard')}${pileBox(p,'purged')}</div></div></div>`).join('');
 }
@@ -1229,7 +1290,7 @@ function renderMe(){
     btns=''}
   else if(u.mode==='buy'){msg=`You have <b>$${p.money}</b>. Click a card in the shop to buy it (it goes on top of your deck), or pass.`;btns=`<button onclick="toggleDrawer('shopDrawer',true)">Open shop</button><button class="primary" onclick="endStep(null)">Pass</button>`}
   $('#me').innerHTML=`
-    <div class="zone" style="display:flex;flex-direction:column;gap:8px"><div class="mypop">${resRow(p)}</div><div style="display:flex;gap:10px;align-items:flex-end">
+    <div class="zone" style="display:flex;flex-direction:column;gap:8px"><div style="display:flex;align-items:center;gap:10px">${typeof renderAvatarSlot==='function'?renderAvatarSlot(p,56):(typeof renderAvatarSVG==='function'?renderAvatarSVG(p.avatar,avatarStateFor(p),56):'')}<div class="mypop" style="flex:1">${resRow(p)}</div></div><div style="display:flex;gap:10px;align-items:flex-end">
       <div id="myCls" class="${canClass&&u.sel?'cdrop':''}" ${canClass&&u.sel?`onclick="layTo('classified')" title="Click to classify the selected card"`:''}><h4>Classified (${p.classified.length}/2)</h4><div style="display:flex;gap:4px">${p.classified.map(c=>cardEl(c,'s')).join('')}${p.classified.length<2&&(canClass&&u.sel||!p.classified.length)?`<button class="pile" ${canClass&&u.sel?'':'disabled'}><span class="muted">${canClass&&u.sel?'Classify here':'empty'}</span></button>`:''}</div></div>
       <div><h4>Deck (${p.deck.length})</h4>${pileBox(p,'deck',true)}</div>
       <div><h4>Discard (${p.discard.length})</h4>${pileBox(p,'discard',true)}</div>
@@ -1251,6 +1312,7 @@ document.addEventListener('click',()=>{const m=$('#gmenu');if(m&&!m.hidden){m.hi
 async function menuGo(k){
   $('#gmenu').hidden=true;
   if(k==='editor'){if(G&&G.pool==='auto')return;return openEditor()}
+  if(k==='voices')return openVoices();
   if(k==='notes')return showNotes();
   if(k==='main'){if(!G.over&&!(await confirmBox('Leave this game and go back to the main menu? The game will be lost.')))return;return toMain()}
   if(k==='concede'){
@@ -1295,14 +1357,26 @@ document.addEventListener('mouseover',e=>{const t=e.target.closest('[data-img]')
   const r=t.getBoundingClientRect();Z.style.left=(r.left>innerWidth/2?Math.max(10,r.left-320):Math.min(innerWidth-310,r.right+12))+'px';Z.style.top=Math.max(10,Math.min(innerHeight-430,r.top-140))+'px'});
 
 /* setup */
-function drawNames(){const n=+$('#np').value;$('#names').innerHTML=Array.from({length:n},(_,i)=>`<div class="row"><span style="color:${PCOLORS[i]}">■</span><input type="text" value="${i===0?'Player 1':'Player '+(i+1)}" id="nm${i}" aria-label="Player ${i+1} name"><select id="who${i}" aria-label="Player ${i+1} is"><option value="">Human</option><option value="easy">AI: Easy</option><option value="medium">AI: Medium</option><option value="hard" ${i>0?'selected':''}>AI: Hard</option><option value="overthrow">AI: Hard (Overthrow)</option><option value="online">Online friend</option></select></div>`).join('')}
+function syncAvatarPreview(i){const el=document.getElementById('avp'+i),sel=document.getElementById('av'+i);if(el&&sel&&typeof renderAvatarSVG==='function')el.innerHTML=renderAvatarSVG(sel.value,'idle',40)}
+function syncSeatAvatarLock(i){const who=document.getElementById('who'+i)?.value,sel=document.getElementById('av'+i),el=document.getElementById('avp'+i);if(!sel)return;const isBot=!!(who&&who!=='online');if(isBot){if(typeof defaultAvatarFor==='function')sel.value=defaultAvatarFor(who,i);sel.disabled=true;if(el){el.title='Locked to this AI bot';el.style.cursor='default'}}else{sel.disabled=false;if(el){el.title='Click to change avatar';el.style.cursor='pointer'}}syncAvatarPreview(i)}
+function cycleAvatar(i){const sel=document.getElementById('av'+i);if(!sel||sel.disabled)return;sel.selectedIndex=(sel.selectedIndex+1)%sel.options.length;syncAvatarPreview(i)}
+function drawNames(){const n=+$('#np').value;const avOpts=typeof AVATAR_LIST!=='undefined'?AVATAR_LIST:[{id:'obama',name:'Commander'}];
+  $('#names').innerHTML=Array.from({length:n},(_,i)=>{const defWho=i>0?'hard':'';const defAv=typeof defaultAvatarFor==='function'?defaultAvatarFor(defWho,i):avOpts[i%avOpts.length].id;const isBot=!!defWho;
+    return `<div class="row"><span style="color:${PCOLORS[i]}">■</span>
+      <span id="avp${i}" class="avpick" style="cursor:${isBot?'default':'pointer'}" title="${isBot?'Locked to this AI bot':'Click to change avatar'}" onclick="cycleAvatar(${i})">${typeof renderAvatarSVG==='function'?renderAvatarSVG(defAv,'idle',40):''}</span>
+      <select id="av${i}" aria-label="Player ${i+1} avatar" ${isBot?'disabled':''} onchange="syncAvatarPreview(${i})">${avOpts.map(a=>`<option value="${a.id}" ${a.id===defAv?'selected':''}>${esc(a.name)}</option>`).join('')}</select>
+      <input type="text" value="${i===0?'Player 1':'Player '+(i+1)}" id="nm${i}" aria-label="Player ${i+1} name">
+      <select id="who${i}" aria-label="Player ${i+1} is" onchange="syncSeatAvatarLock(${i})"><option value="">Human</option><option value="easy">AI: Easy</option><option value="medium">AI: Medium</option><option value="hard" ${i>0?'selected':''}>AI: Hard</option><option value="overthrow">AI: Hard (Overthrow)</option><option value="online">Online friend</option></select></div>`}).join('')}
 $('#np').onchange=drawNames;drawNames();
 $('#start').onclick=()=>{const n=+$('#np').value;const kinds=Array.from({length:n},(_,i)=>$('#who'+i).value);const ai=kinds.map(k=>k&&k!=='online'?makeAI(k):null);
-  const names=Array.from({length:n},(_,i)=>$('#nm'+i).value.trim()||`Player ${i+1}`).map((nm,i)=>ai[i]&&/^Player \d$/.test(nm)?`AI ${i+1} (${ai[i].level})`:nm);
+  const avatars=Array.from({length:n},(_,i)=>$('#av'+i)?.value||(typeof defaultAvatarFor==='function'?defaultAvatarFor(ai[i],i):'obama'));
+  const names=Array.from({length:n},(_,i)=>$('#nm'+i).value.trim()||`Player ${i+1}`).map((nm,i)=>ai[i]&&/^Player \d$/.test(nm)?`AI ${i+1} (${ai[i].level==='rl'?'Champion':ai[i].level})`:nm);
   if(typeof netAssignSeats==='function'&&!netAssignSeats(kinds,names))return;
-  const humans=kinds.filter(k=>!k).length;newGame(names,$('#handoff').checked&&humans>1,{ai,pool:$('#pool').value,vp:+$('#vpTarget').value||VP_DEFAULT});if(typeof netStartGuests==='function')netStartGuests()};
+  const humans=kinds.filter(k=>!k).length;newGame(names,$('#handoff').checked&&humans>1,{ai,avatars,pool:$('#pool').value,vp:+$('#vpTarget').value||VP_DEFAULT});if(typeof netStartGuests==='function')netStartGuests()};
 </script>
 <script src="data/card-text.js"></script>
+<script src="data/voice-lines.js"></script>
+<script src="voice-lines-ui.js"></script>
 <script src="data/rules.js"></script>
 <script src="engine.js"></script>
 <script src="data/ai-trained.js"></script>
