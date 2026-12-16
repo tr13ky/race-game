@@ -50,16 +50,23 @@ def main():
         print("max |logp_py - logp_page| over %d decisions: %.2e" % (t["N"], diff))
         assert diff < 1e-4, diff
 
-        # raw logits parity against rlLogits for recorded decisions, via the page
+        # raw logits & value parity against rlLogits / rlValue for recorded decisions, via the page
         ids = np.linspace(0, d["N"] - 1, 12).astype(int)
-        diffs = []
-        for i in ids:
+        diffs, vdiffs = [], []
+        with torch.no_grad():
+            vp = net.value(t["S"][ids]).numpy()
+        for idx_pos, i in enumerate(ids):
             a, b = int(d["OF"][i]), int(d["OF"][i + 1])
-            ref = ro.call(cmd="logits", weights=wpath, s=d["S"][i].tolist(), opts=[[int(d["I"][j]), d["O"][j].tolist()] for j in range(a, b)])["logits"]
+            res_p = ro.call(cmd="logits", weights=wpath, s=d["S"][i].tolist(), opts=[[int(d["I"][j]), d["O"][j].tolist()] for j in range(a, b)])
             mine = z[a:b].numpy()
-            diffs.append(float(np.abs(np.array(ref) - mine).max()))
+            diffs.append(float(np.abs(np.array(res_p["logits"]) - mine).max()))
+            if res_p.get("value") is not None:
+                vdiffs.append(abs(float(res_p["value"]) - float(vp[idx_pos])))
         print("max abs logit diff vs rlLogits (page): %.2e" % max(diffs))
         assert max(diffs) < 1e-4
+        if vdiffs:
+            print("max abs value diff vs rlValue (page): %.2e" % max(vdiffs))
+            assert max(vdiffs) < 1e-4
         # import roundtrip
         net2 = net_from_json(json.load(open(wpath)))
         with torch.no_grad():

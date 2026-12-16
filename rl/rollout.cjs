@@ -54,9 +54,22 @@ async function reloadWorker(w) {
 }
 const withTimeout = (p, ms) => new Promise((res, rej) => { const t = setTimeout(() => rej(new Error('timeout')), ms); p.then(v => { clearTimeout(t); res(v); }, e => { clearTimeout(t); rej(e); }); });
 
+function resolveChrome() {
+  if (process.env.RACE_CHROME) return process.env.RACE_CHROME;
+  try { const p = chromium.executablePath(); if (p && fs.existsSync(p)) return p; } catch (e) {}
+  const candidates = [
+    'C:\\Program Files\\Google\\Chrome\\Application\\chrome.exe',
+    'C:\\Program Files (x86)\\Google\\Chrome\\Application\\chrome.exe',
+    'C:\\Program Files (x86)\\Microsoft\\Edge\\Application\\msedge.exe',
+    'C:\\Program Files\\Microsoft\\Edge\\Application\\msedge.exe',
+  ];
+  return candidates.find(p => fs.existsSync(p)) || null;
+}
+
 async function init() {
   const opts = { args: ['--allow-file-access-from-files'] };
-  if (process.env.RACE_CHROME) opts.executablePath = process.env.RACE_CHROME;
+  const exe = resolveChrome();
+  if (exe) opts.executablePath = exe;
   browser = await chromium.launch(opts);
   const ws = await Promise.all(Array.from({ length: WORKERS }, (_, i) => newPage(i)));
   pages.push(...ws);
@@ -93,13 +106,24 @@ async function runPool(jobs, prep) {
   return results;
 }
 
-const sumInto = (a, b) => { for (const k of Object.keys(b)) { if (Array.isArray(b[k])) { a[k] = a[k] || b[k].map(() => 0); b[k].forEach((v, i) => a[k][i] += v); } else a[k] = (a[k] || 0) + b[k]; } };
+const sumInto = (a, b) => {
+  for (const k of Object.keys(b)) {
+    if (Array.isArray(b[k])) { a[k] = a[k] || b[k].map(() => 0); b[k].forEach((v, i) => a[k][i] += v); }
+    else if (b[k] && typeof b[k] === 'object') { a[k] = a[k] || {}; sumInto(a[k], b[k]); }
+    else a[k] = (a[k] || 0) + b[k];
+  }
+};
 
 async function cmdRollout(m) {
   const wjson = readJson(m.weights), sjson = readJson(m.snap);
   const out = path.resolve(m.out); fs.mkdirSync(out, { recursive: true });
   const G = m.games | 0, nchunks = Math.ceil(G / CHUNK);
-  const opts = {}; if (m.mix) opts.mix = m.mix; if (m.sizes) opts.sizes = m.sizes; if (m.temp != null) opts.temp = m.temp;
+  const opts = {};
+  if (m.mix) opts.mix = m.mix;
+  if (m.sizes) opts.sizes = m.sizes;
+  if (m.temp != null) opts.temp = m.temp;
+  if (m.extraRate != null) opts.extraRate = m.extraRate;
+  if (m.genes) opts.genes = m.genes;
   const jobs = Array.from({ length: nchunks }, (_, c) => async w => {
     const g = Math.min(CHUNK, G - c * CHUNK);
     const r = await w.page.evaluate(o => rlRollout(o), { ...opts, games: g });
@@ -123,8 +147,8 @@ function writeShard(dir, idx, r) {
 
 async function cmdEval(m) {
   const wjson = readJson(m.weights), ojson = readJson(m.opp_weights); // opp_weights: evaluate against that net instead of an AI level
-  const G = m.games | 0, per = Math.max(2, Math.ceil(G / pages.length / 2) * 2);
-  const jobs = []; for (let left = G; left > 0; left -= per) { const n = Math.min(per, left); jobs.push(async w => w.page.evaluate(([n, lv, t, useOpp]) => rlEval(n, lv, t, useOpp ? RL.snap : null), [n, m.level || 'hard', m.temp ?? 0.3, !!ojson])); }
+  const G = m.games | 0, per = Math.max(2, Math.min(10, Math.ceil(G / (pages.length * 3) / 2) * 2));
+  const jobs = []; for (let left = G; left > 0; left -= per) { const n = Math.min(per, left); jobs.push(async w => w.page.evaluate(([n, lv, t, useOpp, g, og]) => rlEval(n, lv, t, useOpp ? RL.snap : null, g, og), [n, m.level || 'hard', m.temp ?? 0.3, !!ojson, m.gene || null, m.opp_gene || null])); }
   const res = await runPool(jobs, w => setWeights(w, wjson, ojson));
   const tot = { w: 0, l: 0, t: 0 }; for (const r of res) if (r) sumInto(tot, r);
   reply({ ok: true, ...tot });
@@ -133,9 +157,10 @@ async function cmdEval(m) {
 async function handle(m) {
   try {
     if (m.cmd === 'cards') reply({ ok: true, cards: await pages[0].page.evaluate(() => rlCardList()) });
-    else if (m.cmd === 'logits') { // debug/parity: raw rlLogits for one decision. opts: [[embRow, a[43]], ...]
+    else if (m.cmd === 'logits') { // debug/parity: raw rlLogits + rlValue for one decision. opts: [[embRow, a[43]], ...]
       const w = pages[0]; await setWeights(w, readJson(m.weights), null);
-      reply({ ok: true, logits: await w.page.evaluate(([s, o]) => rlLogits(RL.train, s, o.map(([k, a]) => ({ id: k ? RL.train.cards[k - 1] : null, a }))), [m.s, m.opts]) });
+      reply({ ok: true, logits: await w.page.evaluate(([s, o]) => rlLogits(RL.train, s, o.map(([k, a]) => ({ id: k ? RL.train.cards[k - 1] : null, a }))), [m.s, m.opts]),
+        value: await w.page.evaluate(s => rlValue(RL.train, s), m.s) });
     }
     else if (m.cmd === 'rollout') await cmdRollout(m);
     else if (m.cmd === 'eval') await cmdEval(m);
