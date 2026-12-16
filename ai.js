@@ -6,7 +6,7 @@
    Training: AIs with slightly different weights play each other;
    the winners' weights survive and get mutated again.
    ============================================================ */
-const AI_KEY='race-ai-v7';
+const AI_KEY='race-ai-v8';
 const W_DEFAULT={atk:1,vote:1.5,pop:0.3,act:0.8,persist:0.5,cost:0.25,buyMin:0.6,layMin:0.7,popFloor:-6,cls:0.4,grow:0.6,sellAt:3,local:0.7,yes:0.8,manipKeep:1.2,spread:0.4,bias:2,buyRate:1,buyMax:3,gOver:0.5,gPres:0.5,gShop:0.3,gLocal:0.5,sEco:0.4,sDef:0.4,sRush:0.4,syn:0.5,pairW:1,cv:{},fs:{}};
 const W_RANGE={atk:[0,3],vote:[0,4],pop:[-1,1.5],act:[0,3],persist:[0,2],cost:[0,1],buyMin:[-1,3],layMin:[-1,3],popFloor:[-10,4],cls:[0,1],grow:[0,1],sellAt:[1,3],local:[0,1],yes:[0,1],manipKeep:[-1,4],spread:[0,1],bias:[0,6],buyRate:[0.2,1],buyMax:[1,4],gOver:[0,1],gPres:[0,1],gShop:[0,1],gLocal:[0,1],sEco:[0,1],sDef:[0,1],sRush:[0,1],syn:[0,2],pairW:[0,4]};
 const FACS=['Progressive','Fascist','Foreigner','Corporate','Conspiracy','Citizen','Cabal','Parasite','Child'];
@@ -116,8 +116,8 @@ function aiChoose(p,title,options){
   if(/with a Classified card\?/.test(title)){const cs=vals.filter(v=>v&&v.uid);if(!cs.length||Math.random()<0.5)return null;cs.sort((a,b)=>cardValue(b.id,p)-cardValue(a.id,p));return cs[0]}
   if(/^Manipulate/.test(title)){const m=title.match(/<b>(.*?)<\/b>/);const d=m&&Object.values(CARDS).find(c=>esc(c.name)===m[1]);const keep=d?cardValue(slug(d.name),p)>=w.manipKeep:true;return ok.find(o=>o.value===!keep)?!keep:ok[0].value}
   if(/held vote\(s\)\. Spend them/.test(title)){const loc=vals.find(v=>v&&v.loc!=null);const st=p.stratR===G.round?p.strat:null;if(p._locR!==G.round){p._locR=G.round;p._locN=0}
-    const takeLoc=loc&&(st==='rush'||(st==='eco'?p._locN<1:Math.random()<(w.gLocal??w.local)));if(takeLoc){p._locN++;return loc}const cs=vals.filter(v=>v&&v.uid);return cs.find(c=>staysEntrenched(c))||cs[0]||loc||null}
-  if(/local election/.test(title))return Math.random()<(w.gLocal??w.local);
+    const takeLoc=!!loc;/* a local election (2 votes = 1 VP now) always beats storing 2 votes */if(takeLoc){p._locN++;return loc}const cs=vals.filter(v=>v&&v.uid);return cs.find(c=>staysEntrenched(c))||cs[0]||loc||null}
+  if(/local election/.test(title))return true;
   if(/Store one on which/.test(title)){const cs=vals.filter(v=>v&&v.uid);const e=cs.find(c=>staysEntrenched(c));return e||cs[0]||null}
   if(/draws a policy/.test(title)){const mine=vals.filter(v=>v>=0&&controller(v)===p.idx);return mine.length?mine[0]:rand(vals.filter(v=>v>=0))}
   if(/Buy which card/.test(title)){const m=sMods(p);const bc=p._buyR===G.round?p._buyN:0;if(bc>=Math.round(m.buyMax)||Math.random()>m.buyRate)return null;let best=null,bs=-1e9;ok.forEach(o=>{if(o.value==null)return;const id=G.shop[o.value];const s=cardValue(id,p)-w.cost*C(id).cost;if(s>bs){bs=s;best=o.value}});if(bs>=m.buyMin){p._buyN=(p._buyR===G.round?p._buyN:0)+1;p._buyR=G.round;return best}return null}
@@ -164,7 +164,7 @@ async function aiStep(mode,p){
   try{
     if(mode==='lay')await aiLay(p);
     else if(mode==='activate')await aiActivate(p);
-    else if(mode==='vote'){const f=G.ui.fist||0;pickStrat(p);const w={...p.ai.w,...sMods(p)};let keep=0;if(p.strat==='eco'){G.actor=prev;endStep({cand:p.idx,amt:0});return}{const gt=presCommit(p,f);if(gt!=null){G.actor=prev;endStep({cand:p.idx,amt:gt});return}}if(f>=2&&G.districts.some((_,i)=>controller(i)===p.idx)&&Math.random()<(w.gLocal??w.local))keep=2*Math.max(1,Math.round(Math.floor(f/2)*(w.gLocal??0.5)*(1-(w.gPres??0.5)*0.5)));G.actor=prev;endStep({cand:p.idx,amt:Math.max(0,f-keep)});return}
+    else if(mode==='vote'){const f=G.ui.fist||0;pickStrat(p);const w={...p.ai.w,...sMods(p)};let keep=0;{const gt=presCommit(p,f);if(gt!=null){G.actor=prev;endStep({cand:p.idx,amt:gt});return}}if(f>=2&&G.districts.some((_,i)=>controller(i)===p.idx)&&Math.random()<(w.gLocal??w.local))keep=2*Math.max(1,Math.round(Math.floor(f/2)*(w.gLocal??0.5)*(1-(w.gPres??0.5)*0.5)));G.actor=prev;endStep({cand:p.idx,amt:Math.max(0,f-keep)});return}
     else if(mode==='buy'){G.actor=prev;endStep(aiBuy(p));return}
   }finally{G.actor=prev}
   if(G.ui.mode===mode&&G.ui.p===p.idx)endStep();
@@ -207,7 +207,7 @@ async function aiActivate(p){
 }
 function aiBuy(p){
   const w={...p.ai.w,...sMods(p)};let best=null,bs=-1e9;
-  G.shop.forEach((id,i)=>{if(C(id).cost>p.money)return;const s=cardValue(id,p)-w.cost*C(id).cost+(Math.random()-0.5)*p.ai.eps*4;if(s>bs){bs=s;best=i}});
+  G.shop.forEach((id,i)=>{if(C(id).cost>p.money||(p._nbR===G.round&&(p._noBuy||[]).includes(id)))return;const s=cardValue(id,p)-w.cost*C(id).cost+(Math.random()-0.5)*p.ai.eps*4;if(s>bs){bs=s;best=i}});
   return best!=null&&bs>=w.buyMin?best:null;
 }
 
