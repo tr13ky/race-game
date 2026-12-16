@@ -153,13 +153,13 @@
   input,textarea,select,[contenteditable]{-webkit-user-select:text;user-select:text}
   .dragover{outline:3px dashed var(--gold)!important;outline-offset:-4px;background:#e0b83a22!important}
   #hand .card[draggable=true]{cursor:grab}
-  /* MTG Arena style: hovered hand card lifts and enlarges in place (transform only, no layout shift) */
-  #me{z-index:5}
-  #me:has(#hand .card:hover){overflow:visible;z-index:17}
-  #hand .card{transform-origin:bottom center;transition:transform .12s ease-out,border-color .12s}
-  #hand .card:hover,#hand .card.sel:hover{transform:translateY(-10px) scale(1.9);z-index:20;box-shadow:0 10px 30px #000d}
-  #hand .card:hover+.card{transform:translateX(52px)}
-  #hand .card:has(+.card:hover){transform:translateX(-52px)}
+  /* Hand hover: real card stays as an invisible placeholder (layout never shifts); a separate enlarged copy floats above it */
+  #hand .card.ph{opacity:0}
+  #hand .card.click:hover{transform:none}
+  #hand .card{transition:width .15s ease,margin .15s ease,border-width .15s ease}
+  #hand .card.collapsed{width:0!important;margin-right:-6px;border-width:0;padding:0;overflow:hidden;opacity:0;pointer-events:none}
+  #handBig{position:fixed;z-index:60;pointer-events:none;transform-origin:bottom center;transform:scale(1.9);box-shadow:0 10px 30px #000d;margin:0!important}
+  #handBig[hidden]{display:none}
   @media (prefers-reduced-motion:reduce){#hand .card{transition:none}}
   #bar .msg{flex:1}
   .card{position:relative;border-radius:7px;background:#000 center/cover no-repeat;border:2px solid #000;flex:none;box-shadow:0 2px 6px #0009}
@@ -1211,7 +1211,7 @@ function hasActsLeft(p){
 }
 function autoPassCheck(){if(!G||G.sim||G.over||G.busy||G.target||!G.ui||G.ui.mode!=='activate')return;const p=G.players[G.ui.p];if(!p||p.ai)return;if(!$('#modal').hidden)return;
   if(hasActsLeft(p))return;const ui=G.ui;clearTimeout(G.__ap);G.__ap=setTimeout(()=>{if(G&&G.ui===ui&&!G.busy&&!G.target&&$('#modal').hidden&&!hasActsLeft(p)){log(`${p.name} has nothing left to activate, so their Activate step ends.`);endStep()}},700)}
-function render(){if(!G||G.sim)return;setTimeout(placeBubbles,0);setTimeout(autoPassCheck,0);{const h=homeSeat();if(h!=null){G.seat=h;G.viewer=h}}if(!G.target&&pviewOpen()&&$('#pview').dataset.tgt)hidePview();renderBanner();renderTop();renderOpps();renderBoard();renderMe();renderShop();renderLog();drawArrows();if(HOVEL&&!document.contains(HOVEL))hideZoom();if(G.target&&tgtMine()&&window.__kfIdx!=null){const e=tgtEls()[window.__kfIdx];if(e)e.classList.add('kf')}else window.__kfIdx=null}
+function render(){if(!G||G.sim)return;setTimeout(handHoverSync,0);setTimeout(placeBubbles,0);setTimeout(autoPassCheck,0);{const h=homeSeat();if(h!=null){G.seat=h;G.viewer=h}}if(!G.target&&pviewOpen()&&$('#pview').dataset.tgt)hidePview();renderBanner();renderTop();renderOpps();renderBoard();renderMe();renderShop();renderLog();drawArrows();if(HOVEL&&!document.contains(HOVEL))hideZoom();if(G.target&&tgtMine()&&window.__kfIdx!=null){const e=tgtEls()[window.__kfIdx];if(e)e.classList.add('kf')}else window.__kfIdx=null}
 function renderTop(){
   const pr=G.players[G.president];
   $('#top').innerHTML=`<span>Turn <b>${G.round}</b> · <span class="ph">${G.phase}</span> · President: <b style="color:${pr.color}">${esc(pr.name)}</b></span><span class="sp"></span>
@@ -1391,12 +1391,36 @@ function drawArrows(){
     p.setAttribute('stroke','#ff5a5a');p.setAttribute('stroke-width','4');p.setAttribute('fill','none');p.setAttribute('stroke-linecap','round');p.setAttribute('marker-end','url(#ah)');p.setAttribute('opacity','.9');g.append(p)}}
 }
 /* drag a hand card onto your side of a district (or your Classified zone) to place it */
+// ---- hand hover: enlarged display copy over an invisible placeholder ----
+let HBIG=null,HSRC=null,HMX=0,HMY=0;
+function hideHandBig(){if(HBIG)HBIG.hidden=true;if(HSRC){HSRC.classList.remove('ph');HSRC=null}}
+function showHandBig(c){
+  if(HSRC===c&&HBIG&&!HBIG.hidden)return;
+  if(HSRC&&HSRC!==c)HSRC.classList.remove('ph');
+  if(!HBIG){HBIG=document.createElement('div');HBIG.id='handBig';document.body.appendChild(HBIG)}
+  const r=c.getBoundingClientRect();HSRC=c;
+  HBIG.className=c.className.replace(/\b(ph|collapsed)\b/g,'').trim();
+  HBIG.style.cssText=c.style.cssText;HBIG.innerHTML=c.innerHTML;
+  const w=r.width,sc=1.9,half=w*sc/2;let cx=r.left+w/2;cx=Math.max(half+4,Math.min(innerWidth-half-4,cx));
+  HBIG.style.width=w+'px';HBIG.style.height=r.height+'px';
+  HBIG.style.left=(cx-w/2)+'px';HBIG.style.top=(r.bottom-r.height-6)+'px';
+  HBIG.hidden=false;c.classList.add('ph');
+}
+document.addEventListener('mouseover',e=>{
+  HMX=e.clientX;HMY=e.clientY;if(DRAG!=null)return;
+  const c=e.target.closest&&e.target.closest('#hand .card');
+  if(c&&!c.classList.contains('collapsed'))showHandBig(c);else if(!e.target.closest||!e.target.closest('#handBig'))hideHandBig()});
+document.addEventListener('mousemove',e=>{HMX=e.clientX;HMY=e.clientY});
+document.addEventListener('mouseleave',hideHandBig);
+function handHoverSync(){if(DRAG!=null)return;if(HSRC&&!document.contains(HSRC)){HSRC=null;if(HBIG)HBIG.hidden=true}
+  if(!HBIG||HBIG.hidden){const el=document.elementFromPoint(HMX,HMY);const c=el&&el.closest&&el.closest('#hand .card');if(c&&HMX+HMY>0)showHandBig(c)}
+  else if(HSRC)showHandBig(HSRC)}
 let DRAG=null;
 function dropTarget(e){const cls=e.target.closest('#myCls');if(cls)return {t:'classified',el:cls};const d=e.target.closest('.district');if(!d)return null;const i=+d.dataset.di;const p=curP();if(!p||!canPlayHere(p,i))return null;return {t:i,el:d.querySelector('.half.mine')||d}}
-document.addEventListener('dragstart',e=>{const c=e.target.closest&&e.target.closest('#hand .card');if(!c||!G||G.ui.mode!=='lay'){return}DRAG=+c.dataset.uid;hideZoom();e.dataTransfer.effectAllowed='move';try{e.dataTransfer.setData('text/plain',String(DRAG))}catch(_){}});
+document.addEventListener('dragstart',e=>{const c=e.target.closest&&e.target.closest('#hand .card');if(!c||!G||G.ui.mode!=='lay'){return}DRAG=+c.dataset.uid;hideZoom();e.dataTransfer.effectAllowed='move';try{if(HBIG&&!HBIG.hidden&&HSRC===c){const br=HBIG.getBoundingClientRect();e.dataTransfer.setDragImage(HBIG,e.clientX-br.left,e.clientY-br.top)}}catch(_){}setTimeout(()=>{hideHandBig();c.classList.add('collapsed')},0);try{e.dataTransfer.setData('text/plain',String(DRAG))}catch(_){}});
 document.addEventListener('dragover',e=>{if(DRAG==null)return;const t=dropTarget(e);document.querySelectorAll('.dragover').forEach(x=>x.classList.remove('dragover'));if(t){e.preventDefault();e.dataTransfer.dropEffect='move';t.el.classList.add('dragover')}});
 document.addEventListener('drop',e=>{if(DRAG==null)return;const t=dropTarget(e);e.preventDefault();const uid=DRAG;DRAG=null;document.querySelectorAll('.dragover').forEach(x=>x.classList.remove('dragover'));if(t&&G.ui.mode==='lay'){G.ui.sel=uid;layTo(t.t)}});
-document.addEventListener('dragend',()=>{DRAG=null;document.querySelectorAll('.dragover').forEach(x=>x.classList.remove('dragover'))});
+document.addEventListener('dragend',()=>{DRAG=null;document.querySelectorAll('#hand .card.collapsed').forEach(x=>x.classList.remove('collapsed'));document.querySelectorAll('.dragover').forEach(x=>x.classList.remove('dragover'))});
 
 /* ---------- UI preferences (saved in this browser only) ---------- */
 const PREF_KEY='race-ui-v1';
