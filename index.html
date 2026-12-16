@@ -153,6 +153,14 @@
   input,textarea,select,[contenteditable]{-webkit-user-select:text;user-select:text}
   .dragover{outline:3px dashed var(--gold)!important;outline-offset:-4px;background:#e0b83a22!important}
   #hand .card[draggable=true]{cursor:grab}
+  /* MTG Arena style: hovered hand card lifts and enlarges in place (transform only, no layout shift) */
+  #me{z-index:5}
+  #me:has(#hand .card:hover){overflow:visible;z-index:17}
+  #hand .card{transform-origin:bottom center;transition:transform .12s ease-out,border-color .12s}
+  #hand .card:hover,#hand .card.sel:hover{transform:translateY(-10px) scale(1.9);z-index:20;box-shadow:0 10px 30px #000d}
+  #hand .card:hover+.card{transform:translateX(52px)}
+  #hand .card:has(+.card:hover){transform:translateX(-52px)}
+  @media (prefers-reduced-motion:reduce){#hand .card{transition:none}}
   #bar .msg{flex:1}
   .card{position:relative;border-radius:7px;background:#000 center/cover no-repeat;border:2px solid #000;flex:none;box-shadow:0 2px 6px #0009}
   .card.h{width:104px;height:146px}
@@ -1467,6 +1475,7 @@ document.addEventListener('mouseover',e=>{
   const t=e.target.closest?e.target.closest('[data-img],[data-corp],.seat[data-pid]'):null;
   if(t===HOVEL)return;
   hideZoom();if(!t||!PREF.hover)return;
+  if(t.closest('#hand'))return;   // own hand: card enlarges in place via CSS instead of a popup
   const m=$('#modal');if(!m.hidden&&!m.contains(t))return;   // a dialog is open: only preview cards inside it
   HOVEL=t;HOVT=setTimeout(()=>{if(HOVEL===t&&document.contains(t))showHover(t)},150)});
 document.addEventListener('mouseout',e=>{if(!e.relatedTarget)hideZoom()});
