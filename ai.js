@@ -90,7 +90,7 @@ function stepsValue(st,p,depth=0){let v=0;if(!st||depth>4)return 0;
     let sv=b*Math.min(Math.abs(n),5);if(s2.if)sv*=condProb(s2.if,p);v+=sv}
   return v}
 function facShare(p,f){if(!G||!p)return 0.2;const o=ownedFactions(p);return o[f]||0}
-function condProb(k,p){if(!k)return 1;if(typeof k!=='string')return 0.6;
+function condProb(k,p){if(!k)return 1;if(typeof k==='object'&&k.cmp&&k.cmp[0]&&k.cmp[0].count)k='count:x:'+k.cmp[1]+':'+k.cmp[2]+':'+(k.cmp[0].count.faction||k.cmp[0].count.notFaction||'');if(typeof k!=='string')return 0.6;
   if(k.startsWith('count:')){const [,what,cmp,n,fac]=k.split(':');if(fac){const sh=facShare(p,fac);const need=Math.max(1,+n||1);return Math.max(0.1,Math.min(1,sh*5/need))}return 0.6}
   if(k.startsWith('lastFac:')||k.startsWith('lastNotFac:'))return 0.5;
   if(/notControl/.test(k))return 0.6;if(/control/i.test(k))return 0.5;if(k==='did')return 0.85;return 0.6}

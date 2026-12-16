@@ -16,6 +16,9 @@ const onDP=(...d)=>({on:'discardOrPurge',do:d});
 const note=t=>({on:'note',do:[],text:t});
 const when=(event,scope,d,x={})=>({on:'whenever',event,scope,...x,do:d});
 const pers=(mod,scope,x={})=>({on:'persistent',mod,scope,...x,do:[]});
+// Card variables: when played, the controller chooses a card type (kept on the card while it is in play, var:type); "is the chosen type" = gain that faction.
+const chooseType=(not)=>({on:'zone',to:['play'],do:[st('choose',{what:'faction',as:'type',scope:'card',...(not?{not}:{})})]});
+const isChosen=()=>({on:'persistent',mod:'gainFaction',gfac:'var:type',scope:'self',do:[]});
 const ALLT={on:'persistent',mod:'allTypes',do:[]};
 const man=t=>st('manual',{text:t});
 const corp=(n=1,where='here')=>st('corp',{n,where});
@@ -112,7 +115,7 @@ const R={
 'Proletariat':{abilities:[onDis(st('votes',{n:1,on:'target',tgt:T('unit')}))]},
 'Protestor':{votes:1,entrenched:'notPresident',abilities:[act(st('atk',{n:1,on:'self'}))]},
 'Proxy Pylon':{abilities:[pers('atkElsewhere','self')]},
-'Purity Tester':{abilities:[pers('chooseType','self'),act(st('votes',{n:2,on:'target',tgt:'self',if:'count:myCardsNot:=:0:chosen'}))]},
+'Purity Tester':{abilities:[chooseType(),isChosen(),act(st('votes',{n:2,on:'target',tgt:'self',if:{cmp:[{count:{owner:'me',notFaction:'var:type'}},'=',0]}}))]},
 'Q':{abilities:[when('activated','here',[st('atk',{n:2,on:'target',tgt:T('unit')})],{faction:'Conspiracy'})]},
 'Rally':{abilities:[actPay('pop',3,st('playTop',{where:'choose'}))]},
 'Real Fake News':{abilities:[act(st('pop',{n:-3,who:'opponents'}),st('manipulate',{n:2}))]},
@@ -134,10 +137,10 @@ const R={
 'Subversive Socialist':{abilities:[pers('votesPlus','self',{n:1,if:'popNonNeg'}),pers('atkSet','self',{n:4,if:'popNonPos'})]},
 'Supreme Commander':{entX:1,abilities:[peIf('noEnemyHere',st('vp',{n:1}))]},
 'Synthetic Flock':{entrenched:'oppGainedVP',abilities:[enter(byD([st('money',{n:1,who:'me'})],[st('atk',{n:1,on:'self'})],[st('pop',{n:2,who:'me'})])),act(st('move',{tgt:'self'}))]},
-'T.A.R.O.T. W.I.T.C.H.':{abilities:[act(st('nameCard'),st('revealTop'),st('play',{tgt:'last',where:'choose',if:'lastIsNamed'}),st('untap',{tgt:'self',may:true,if:'count:actsThis:<:2:'}))]},
+'T.A.R.O.T. W.I.T.C.H.':{abilities:[act(st('choose',{what:'cardName',as:'named'}),st('revealTop'),st('play',{tgt:'last',where:'choose',if:{eq:[{v:'last.name'},{v:'var:named'}]}}),st('untap',{tgt:'self',may:true,if:'count:actsThis:<:2:'}))]},
 'Tech Bro':{abilities:[act(corp(),st('playAI',{who:'me'}))]},
 'Terrorist':{abilities:[buyAb(),onDis(st('destroyCorp',{}),st('kill',{tgt:T('unit')}))]},
-'Think Tank':{abilities:[pers('chooseType','self',{not:'Citizen'}),act(st('votes',{n:'count:myCardsCorpsHere::1:chosen',on:'target',tgt:'self'}))]},
+'Think Tank':{abilities:[chooseType('Citizen'),isChosen(),act(st('votes',{n:{count:{owner:'me',where:'here',corps:true,faction:'var:type'}},on:'target',tgt:'self'}))]},
 'To the Moon':{abilities:[when('gainMoney','mine',[st('money',{n:2,who:'me'})])]},
 'Trading Card Scalper':{entX:1,abilities:[buyAb(),pers('mustTarget','self'),onDis(st('playShopTop'))]},
 'Transition':{abilities:[act(st('kill',{tgt:T('unit')}),st('play',{tgt:{kind:'unit',owner:'lastOwner',notLast:true,zones:['discard']}}),st('gainFaction',{tgt:'last',gfac:'choose',dur:'turn'}))]},
