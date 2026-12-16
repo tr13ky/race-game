@@ -889,7 +889,7 @@ function cardClick(uid){
   const u=G.ui;if(G.busy||G.target)return;
   const c=findCard(uid);if(!c)return;
   if(u.mode==='lay'&&c.owner===u.p){if(curP().hand.includes(c))laySelect(uid);else if(c.fresh)layUndo(uid);return}
-  if(u.mode==='activate'){inspect(c);return}
+  if(u.mode==='activate'&&!curP().ai){inspect(c);return}
   if(c.faceUp||c.owner===G.viewer)showCard(c.id);
 }
 function showCard(id){choose(esc(C(id).name),[{label:'Close',value:1}],{html:bigImg(id)})}
@@ -907,12 +907,14 @@ function cardSheet(c){
   if(c.silenced)rows.push(['Silenced','Yes, until end of turn']);
   return `<table class="sheet">${rows.map(([k,v])=>`<tr><th>${k}</th><td>${v}</td></tr>`).join('')}</table>`;
 }
-function canQuickAct(c){if(!G||G.target||G.busy||!G.ui||G.ui.mode!=='activate'||!def(c).act)return false;const p=curP();if(!p||c.owner!==p.idx||!inPlay(c)||!c.faceUp||c.silenced)return false;
+// Activate controls belong to the human whose Activate step it is: never during an AI's turn, never for a remote seat's cards on the host's screen, never on cards that player does not control.
+function viewerMayAct(p){if(!p||p.ai)return false;if(typeof NET!=='undefined'&&NET){if(NET.role==='guest'&&NET.seat!=null&&p.idx!==NET.seat)return false;if(NET.role==='host'&&typeof isRemote==='function'&&isRemote(p))return false}return true}
+function canQuickAct(c){if(!G||G.target||G.busy||!G.ui||G.ui.mode!=='activate'||!def(c).act)return false;const p=curP();if(!p||p.ai||c.owner!==p.idx||!inPlay(c)||!c.faceUp||c.silenced)return false;
   const dd=districtOf(c);const twice=dd>=0&&polOf(dd).twiceLeast&&leastVP(p)&&(c.acts||0)<2;return !c.activated||twice}
 function quickAct(uid,i){const c=findCard(uid);if(c&&canQuickAct(c)){hideZoom();if(i!=null)c.__actPick=i;busy(()=>applyTool(c,'act'))}}
 function actList(c){return ((def(c).rule&&def(c).rule.abilities)||[]).filter(a=>a.on==='activate')}
 function inspect(c){
-  const p=curP();const d=def(c);const mine=c.owner===p.idx;
+  const p=curP();const d=def(c);const mine=c.owner===p.idx&&!p.ai;
   if(!c.faceUp&&!mine)return;
   const owner=G.players[c.owner];
   const where=zoneName(c);
@@ -951,6 +953,8 @@ async function playClassified(p,c){
 }
 async function applyTool(c,v){
   const p=curP();const owner=G.players[c.owner];
+  // Activating (any kind) is only for the player whose step it is, and only on cards they control right now.
+  if(c.owner!==p.idx&&(v==='act'||v==='fpurge'||(typeof v==='string'&&(v.startsWith('zact:')||v.startsWith('grant:'))))){log(`${p.name} can't activate ${def(c).name}: ${G.players[c.owner].name} controls it.`);return}
   if(typeof v==='string'&&v.startsWith('zact:')){const a=zoneActs(c)[+v.slice(5)];if(a&&canZoneAct(c,p))await useZoneAct(c,a,p);return}
   if(typeof v==='string'&&v.startsWith('grant:')){const g=grantedActs(factionsOf(c))[+v.slice(6)];if(g&&!c.activated)await useGranted(c,g[0],g[1],p);return}
   switch(v){
@@ -1000,7 +1004,7 @@ async function playerTools(){
   }
 }
 // Corporations (Colin): no selling. Each has "Activate: gain 1 of its District's resource" (once per turn, in your Activate step).
-async function corpActivate(p,D,k){if(k.used)return;k.used=true;log(`${p.name} activates a corporation in ${D.name}.`);await sellYield(p,D,1,true);await flushPending();render()}
+async function corpActivate(p,D,k){if(k.used)return;if(k.owner!==p.idx){log(`${p.name} can't activate a corporation in ${D.name}: ${G.players[k.owner].name} owns it.`);return}k.used=true;log(`${p.name} activates a corporation in ${D.name}.`);await sellYield(p,D,1,true);await flushPending();render()}
 async function sellYield(p,D,val,income){if(!income)fireEvent('corpSold',{__d:D.idx},p.idx);
   const P=D.policy;const y=PFAC[P.f].yield;if(!y){log(`${D.name} has no policy, so its corporations give nothing.`);return}const why=income?`${val} corporation${val>1?'s':''} in ${D.name}`:`sold a corporation in ${D.name}`;
   if(y==='money'){const n=val*(P.yieldN||1);p.money+=n;log(`${p.name} gains $${n} (${why}).`);if(n>0)fireEvent('gainMoney',{__d:D.idx},p.idx)}
@@ -1010,7 +1014,7 @@ async function sellYield(p,D,val,income){if(!income)fireEvent('corpSold',{__d:D.
 }
 function corpClick(d,i){
   if(G.ui.mode!=='activate'||G.busy)return;
-  const p=curP();const D=G.districts[d];const k=D.corps[i];if(!k||k.owner!==p.idx)return;
+  const p=curP();if(p.ai)return;const D=G.districts[d];const k=D.corps[i];if(!k||k.owner!==p.idx)return;
   busy(async()=>{
     const gr=grantedActs([D.policy.f]);
     const v=await choose(`Corporation in ${D.name}`,[{label:`Activate: gain ${yieldText(D.policy)}`,value:'act',disabled:!!k.used,primary:true},...gr.map(([s,a],gi)=>({label:`${esc(def(s).name)} grants: ${esc((a.do||[]).map(stepText).join(', then '))}`,value:'grant:'+gi,disabled:k.used})),{label:'Destroy (remove from play)',value:'destroy'},{label:'Close',value:null}]);
@@ -1031,7 +1035,7 @@ function bullGo(){const p=curP();const sel=[...(G.ui.rsel||[])].sort((a,b)=>b-a)
 function buyClick(i){
   if(G.ui.rsel){G.ui.rsel.has(i)?G.ui.rsel.delete(i):G.ui.rsel.add(i);renderShop();return}
   if(G.ui.mode==='buy'&&C(G.shop[i]).cost<=curP().money)endStep(i);
-  else if(G.ui.mode==='activate'&&!G.busy)busy(()=>shopMenu(i));
+  else if(G.ui.mode==='activate'&&!G.busy&&!curP().ai)busy(()=>shopMenu(i));
   else showCard(G.shop[i]);
 }
 function zoneName(c){const o=G.players[c.owner];
@@ -1074,7 +1078,7 @@ async function shopMenu(i){
 }
 function pileCardClick(uid){
   const c=findCard(uid);if(!c)return;
-  if(G.ui.mode==='activate'&&!G.busy){$('#modal').hidden=true;$('#modal').innerHTML='';inspect(c)}
+  if(G.ui.mode==='activate'&&!G.busy&&!curP().ai){$('#modal').hidden=true;$('#modal').innerHTML='';inspect(c)}
 }
 
 /* ============================================================
@@ -1093,7 +1097,7 @@ function cardEl(c,size,{click=true,cls=''}={}){
   if(inPlay(c)&&c.faceUp&&c.entX>0&&!c.silenced)b.push(`<span class="bd be" title="Entrench counter: stays in play through ${c.entX} more clean up${c.entX>1?'s':''}">⏳${c.entX}</span>`);
   if(st.length&&inPlay(c))b.push(`<span class="bd bt">${st.join(' · ')}</span>`);
   const oc=T?`onclick="tgtCard(${c.uid})"`:click?`onclick="cardClick(${c.uid})"`:'';
-  if(!T&&canQuickAct(c)){const al=actList(c);if(al.length>1)b.push(`<div class="hacts">${al.map((a,i)=>{const t=abilityText(a);const sh=t.replace(/^(You must activate this\. |If [^,]*, you must activate this\. )?Activate:\s*/i,'');return `<button class="hact" title="${esc(t)}" onclick="event.stopPropagation();quickAct(${c.uid},${i})">${i+1}: ${esc(sh)}</button>`}).join('')}</div>`);else b.push(`<button class="hact" onclick="event.stopPropagation();quickAct(${c.uid})">Activate</button>`)}
+  if(!T&&canQuickAct(c)&&viewerMayAct(curP())){const al=actList(c);if(al.length>1)b.push(`<div class="hacts">${al.map((a,i)=>{const t=abilityText(a);const sh=t.replace(/^(You must activate this\. |If [^,]*, you must activate this\. )?Activate:\s*/i,'');return `<button class="hact" title="${esc(t)}" onclick="event.stopPropagation();quickAct(${c.uid},${i})">${i+1}: ${esc(sh)}</button>`}).join('')}</div>`);else b.push(`<button class="hact" onclick="event.stopPropagation();quickAct(${c.uid})">Activate</button>`)}
   const rs=G&&G.stack&&G.stack.some(e=>e.src===c.uid);const rt=G&&G.stack&&G.stack.some(e=>e.tg.includes(c.uid));
   return `<div data-uid="${c.uid}" class="card ${size} ${click||T?'click':''} ${T?'tgt':''} ${rs?'resolving':''} ${rt?'targeted':''} ${!c.faceUp&&inPlay(c)?'fd':''} ${cls}" data-img="${d.img}" style="background-image:url('${d.img}');border-color:${inPlay(c)?own:'#000'}" ${oc}>${inPlay(c)?`<span class="own" style="background:${own}"></span>`:''}${b.join('')}</div>`;
 }
