@@ -632,8 +632,8 @@ function fillSlots(){if(!G.districts)return;G.districts.forEach(d=>{const h=d.po
 function slotCtl(d){return G.ctlTurn&&G.ctlTurn[d]!==undefined?G.ctlTurn[d]:controller(d)}
 function slotClick(d,i){const D=G.districts[d];const id=D.slot[i];
   if(G.ui.mode==='buy'&&D.policy.holdShop===2&&!D.policy.freeShop&&slotCtl(d)===G.ui.p&&C(id).cost<=curP().money)endStep({d,i});else showCard(id)}
-// Designer rule: a bought Foreigner goes into the buyer's discard pile; everything else goes on top of the deck.
-function buyDest(c){return factionsOf(c).includes('Foreigner')?'discard':'top'}
+// Designer rule: a bought printed-Foreigner card goes into the buyer's discard pile; everything else (including all-types cards) goes on top of the deck.
+function buyDest(c){return def(c).factions.includes('Foreigner')?'discard':'top'}// printed Foreigner only; cards that merely count as Foreigner (all-types, gained factions) go on top of the deck
 function placeBought(p,c){const z=buyDest(c);if(z==='discard')p.discard.push(c);else p.deck.push(c);c.__from='shop';zoneMoved(c,z);return z}
 async function buyCard(p,i){const id=G.shop[i];const c=mk(id,p.idx);if(!(await payBuyCost(p,c)))return false;G.shop.splice(G.shop.indexOf(id),1);p.money-=C(id).cost;const z=placeBought(p,c);log(`${p.name} buys ${C(id).name} for $${C(id).cost} (${z==='discard'?'into discard':'on top of deck'}).`);await afterBuy(p,c);fireEvent('bought',{card:c,by:p.idx});return true}
 const bigImg=id=>`<div class="insp"><div class="big" style="background-image:url('${C(id).img}')"></div></div>`;
