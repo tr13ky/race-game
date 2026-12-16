@@ -503,7 +503,10 @@ function atkOf(c){if(!isUnit(c))return 0;const d=districtOf(c);const pm=d>=0?(G.
 function votesOn(c){return c.votes+staticVotes(c)}
 function isEverywhere(c){if(!c.faceUp||c.silenced)return false;const r=def(c).rule;return !!(r&&(r.abilities||[]).some(a=>a.on==='persistent'&&a.mod==='allDistricts'&&(!a.if||cond(a.if,{p:G.players[c.owner],card:c,d:districtOf(c)}))))}
 function cardsAt(d){const own=G.districts[d].cards;const extra=[];G.districts.forEach((x,i)=>{if(i!==d)x.cards.forEach(c=>{if(isEverywhere(c))extra.push(c)})});return extra.length?own.concat(extra):own}
-function power(d,pi){return cardsAt(d).filter(c=>c.owner===pi&&c.faceUp).reduce((s,c)=>s+atkOf(c),0)}
+// Attack that counts toward this District. Proxy Pylon-style cards (persistent "atkElsewhere") count in every other District instead of their own.
+function atkElsewhere(c){if(!c.faceUp||c.silenced)return false;const r=def(c).rule;return !!(r&&(r.abilities||[]).some(a=>a.on==='persistent'&&a.mod==='atkElsewhere'&&(!a.if||cond(a.if,{p:G.players[c.owner],card:c,d:districtOf(c)}))))}
+function power(d,pi){let v=cardsAt(d).filter(c=>c.owner===pi&&c.faceUp&&!atkElsewhere(c)).reduce((s,c)=>s+atkOf(c),0);
+  G.districts.forEach((D,i)=>{if(i!==d)D.cards.forEach(c=>{if(c.owner===pi&&atkElsewhere(c))v+=atkOf(c)})});return v}
 // Popularity control: total printed popularity of a player's face-up cards in this District.
 function popAt(d,pi){return cardsAt(d).filter(c=>c.owner===pi&&c.faceUp).reduce((s,c)=>s+(def(c).pop||0),0)}
 function controller(d){

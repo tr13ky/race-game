@@ -108,7 +108,7 @@ const R={
 'Pride Boys':{abilities:[pe(st('kill',{tgt:T('unit','here','any',{weaker:true})}))]},
 'Proletariat':{abilities:[onDis(st('votes',{n:1,on:'target',tgt:T('unit')}))]},
 'Protestor':{votes:1,entrenched:'notPresident',abilities:[act(st('atk',{n:1,on:'self'}))]},
-'Proxy Pylon':{abilities:[note("This unit's Attack only counts toward other Districts.")]},
+'Proxy Pylon':{abilities:[pers('atkElsewhere','self')]},
 'Purity Tester':{abilities:[pers('chooseType','self'),act(st('votes',{n:2,on:'target',tgt:'self',if:'count:myCardsNot:=:0:chosen'}))]},
 'Q':{abilities:[when('activated','here',[st('atk',{n:2,on:'target',tgt:T('unit')})],{faction:'Conspiracy'})]},
 'Rally':{abilities:[actPay('pop',3,st('playTop',{}))]},
