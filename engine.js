@@ -683,6 +683,7 @@ function discardDoublers(pi){if(!G||!G.districts||pi==null)return 0;return new S
 // One event payload for every event: ev = {card|null, corp?, d, owner, by, src?, from?, to?, amount?}. (Old form fireEvent(name,card,by) is still accepted: tests/coverage.cjs uses it.)
 function fireEvent(name,ev,by){
   if(!G||!G.districts)return;if(ev&&ev.uid!=null)ev={card:ev,by};else{ev=ev||{};if(by!==undefined&&ev.by==null)ev.by=by}
+  if(!G.sim&&typeof botTalk==='function')botTalk(name,ev);
   const card=ev.card||null;if(card){if(ev.owner==null)ev.owner=card.owner;const dd=districtOf(card);if(dd>=0)ev.d=dd;else if(ev.d==null)ev.d=-1}else if(ev.d==null)ev.d=-1;
   const now=Date.now();if(!G.evT||now-G.evT>3000){G.evT=now;G.evCount=0}if(++G.evCount>300)return;
   const evs=[name];if(name==='killed'||name==='purged')evs.push('killOrPurge');if(name==='played'&&card&&isUnit(card))evs.push('unitPlayed');
