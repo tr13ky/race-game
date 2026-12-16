@@ -545,7 +545,7 @@ function onPlayed(c,d){
   const P=polOf(d);const o=G.players[c.owner];c.played=G.round;
   const ex=entXOf(def(c).rule);if(ex)c.entX=Math.max(c.entX||0,ex);if(typeof applyEntrenchGrants==='function')applyEntrenchGrants();
   if(typeof chooseTypeAb==='function'&&chooseTypeAb(c)&&!c.chosenType)G.pending.unshift({c,fn:c=>ensureChosen(c)});
-  fireEvent('played',c,c.owner);
+  fireEvent('played',{card:c,by:c.owner});
   if(c.__from==null)c.__from='hand';zoneMoved(c,'play');
   if(isUnit(c)&&(P.playAtk==='all'||(P.playAtk==='Progressive'&&factionsOf(c).includes('Progressive')))){c.atkMod+=1;log(`${def(c).name} gains +1 Attack from the policy in ${G.districts[d].name}.`)}
   if(P.corpCash&&factionsOf(c).includes('Corporate')){o.money+=1;log(`${o.name} gains $1 from the policy in ${G.districts[d].name}.`)}
@@ -564,7 +564,7 @@ async function placeAtk(p,n,why){
     if(t){t.atkMod++;log(`${p.name} places +1 Attack on ${def(t).name}${why?' ('+why+')':''}.`)}else log(`${p.name} has no unit for the Attack.`);
   }
 }
-function purge(c){if(inPlay(c)&&typeof hasCant==='function'&&hasCant(c,'leavePlay')){log(`${def(c).name} can't leave play.`);return}removeCard(c);resetCard(c);G.players[c.owner].purged.push(c);zoneMoved(c,'purge');log(`${def(c).name} is purged.`);fireEvent('purged',c,G.actor!=null?G.actor:c.owner);}
+function purge(c){if(inPlay(c)&&typeof hasCant==='function'&&hasCant(c,'leavePlay')){log(`${def(c).name} can't leave play.`);return}removeCard(c);resetCard(c);G.players[c.owner].purged.push(c);zoneMoved(c,'purge');log(`${def(c).name} is purged.`);fireEvent('purged',{card:c,by:G.actor!=null?G.actor:c.owner});}
 function discardCard(c){removeCard(c);resetCard(c);G.players[c.owner].discard.push(c);zoneMoved(c,'discard')}
 async function discardFromHand(c){const t=def(c).onDiscard;discardCard(c);if(t)await t(c)}
 async function flushPending(){
@@ -595,7 +595,7 @@ async function popBonus(p,kind){
   }
   render();
 }
-function createCorp(p,d){const D=G.districts[d];if(D.policy.noCorps){log(`No corporations can be created in ${D.name}.`);return}if(D.corps.length>=3){log(`${D.name} has no free corporation slot.`);return}D.corps.push({owner:p.idx,val:1,used:false});log(`${p.name} creates a corporation in ${D.name}.`);fireEvent('corpCreated',{__d:d},p.idx)}
+function createCorp(p,d){const D=G.districts[d];if(D.policy.noCorps){log(`No corporations can be created in ${D.name}.`);return}if(D.corps.length>=3){log(`${D.name} has no free corporation slot.`);return}D.corps.push({kind:'corp',owner:p.idx,val:1,used:false});log(`${p.name} creates a corporation in ${D.name}.`);fireEvent('corpCreated',{corp:D.corps[D.corps.length-1],d,owner:p.idx,by:p.idx})}
 function give(p,r,why){for(const [k,v] of Object.entries(r)){if(k==='money')p.money+=v;else if(k==='votes')G.pending.push({c:null,fn:()=>placeVotes(p,v,why)});else if(k==='pop')addPop(p,v);else if(k==='draw')drawCards(p,v)}log(`${p.name} gains ${rewardText(r)}${why?' ('+why+')':''}.`)}
 function drawPolicy(){if(!G.policyDeck.length){G.policyDeck=shuffle(G.policyDiscard);G.policyDiscard=[]}return G.policyDeck.pop()}
 function drawShop(){if(!G.shopDeck.length){if(!G.shopDiscard.length)return null;G.shopDeck=shuffle(G.shopDiscard);G.shopDiscard=[]}return G.shopDeck.pop()}
@@ -612,7 +612,7 @@ function slotClick(d,i){const D=G.districts[d];const id=D.slot[i];
 // Designer rule: a bought Foreigner goes into the buyer's discard pile; everything else goes on top of the deck.
 function buyDest(c){return factionsOf(c).includes('Foreigner')?'discard':'top'}
 function placeBought(p,c){const z=buyDest(c);if(z==='discard')p.discard.push(c);else p.deck.push(c);c.__from='shop';zoneMoved(c,z);return z}
-async function buyCard(p,i){const id=G.shop[i];const c=mk(id,p.idx);if(!(await payBuyCost(p,c)))return false;G.shop.splice(G.shop.indexOf(id),1);p.money-=C(id).cost;const z=placeBought(p,c);log(`${p.name} buys ${C(id).name} for $${C(id).cost} (${z==='discard'?'into discard':'on top of deck'}).`);await afterBuy(p,c);fireEvent('bought',c,p.idx);return true}
+async function buyCard(p,i){const id=G.shop[i];const c=mk(id,p.idx);if(!(await payBuyCost(p,c)))return false;G.shop.splice(G.shop.indexOf(id),1);p.money-=C(id).cost;const z=placeBought(p,c);log(`${p.name} buys ${C(id).name} for $${C(id).cost} (${z==='discard'?'into discard':'on top of deck'}).`);await afterBuy(p,c);fireEvent('bought',{card:c,by:p.idx});return true}
 const bigImg=id=>`<div class="insp"><div class="big" style="background-image:url('${C(id).img}')"></div></div>`;
 
 /* ---------- modal helpers ---------- */
@@ -816,7 +816,7 @@ async function election(){
     if(top.length>1){const bp=Math.max(...top.map(p=>p.pop));top=top.filter(p=>p.pop===bp);if(top.length===1)log('Tie broken by popularity.')}
     if(top.length===1)winner=top[0];else log('Nobody wins the presidency. The current President stays for turn order.');
   }
-  if(winner){G.president=winner.idx;fireEvent('becamePresident',{__d:-1},winner.idx);winner.vp+=2;log(`${winner.name} becomes President and gains 2 VP.`);render();await offerPolicy(winner,null)}
+  if(winner){G.president=winner.idx;fireEvent('becamePresident',{d:-1,owner:winner.idx,by:winner.idx});winner.vp+=2;log(`${winner.name} becomes President and gains 2 VP.`);render();await offerPolicy(winner,null)}
   // Held votes: each player spends them in any order on local elections (2 votes, once per District they control) or puts them on their cards in play.
   for(const p of order(G.president)){
     const held=new Set();
@@ -862,7 +862,7 @@ async function buyPhase(){
     const pick=await step('buy',p);
     if(pick==null){passes++;log(`${p.name} passes.`);continue}
     passes=0;
-    if(typeof pick==='object'){const D=G.districts[pick.d];const id=D.slot[pick.i];const c=mk(id,p.idx);if(await payBuyCost(p,c)){D.slot.splice(pick.i,1);p.money-=C(id).cost;const z=placeBought(p,c);log(`${p.name} buys ${C(id).name} from ${D.name} for $${C(id).cost} (${z==='discard'?'into discard':'on top of deck'}).`);await afterBuy(p,c);fireEvent('bought',c,p.idx)}else{if(p._nbR!==G.round){p._nbR=G.round;p._noBuy=[]}p._noBuy.push(id);passes++}}
+    if(typeof pick==='object'){const D=G.districts[pick.d];const id=D.slot[pick.i];const c=mk(id,p.idx);if(await payBuyCost(p,c)){D.slot.splice(pick.i,1);p.money-=C(id).cost;const z=placeBought(p,c);log(`${p.name} buys ${C(id).name} from ${D.name} for $${C(id).cost} (${z==='discard'?'into discard':'on top of deck'}).`);await afterBuy(p,c);fireEvent('bought',{card:c,by:p.idx})}else{if(p._nbR!==G.round){p._nbR=G.round;p._noBuy=[]}p._noBuy.push(id);passes++}}
     else if(!(await buyCard(p,pick))){const id=G.shop[pick];if(p._nbR!==G.round){p._nbR=G.round;p._noBuy=[]}p._noBuy.push(id);passes++}
     await flushPending();render();
   }
@@ -949,7 +949,7 @@ async function playClassified(p,c){
   const d=await chooseDistrict(`${esc(p.name)}: commit Classified ${esc(def(c).name)} to which district?`,i=>canPlayHere(p,i));if(d==null)return;
   p.classified.splice(p.classified.indexOf(c),1);c.faceUp=true;c.fresh=false;c.played=G.round;G.districts[d].cards.push(c);
   if(polOf(d).classifiedFree&&def(c).pop<0)log(`No popularity cost: Classified cards are free in ${G.districts[d].name}.`);else addPop(p,def(c).pop);onPlayed(c,d);
-  log(`${p.name} reveals Classified ${def(c).name} into ${G.districts[d].name}.`);fireEvent('classifiedPlayed',c,p.idx);
+  log(`${p.name} reveals Classified ${def(c).name} into ${G.districts[d].name}.`);fireEvent('classifiedPlayed',{card:c,by:p.idx});
   await flushPending();
   if(!c.silenced&&def(c).act&&(await askActivateOnPlay(c,p))){c.activated=true;c.acts=(c.acts||0)+1;await def(c).act({p,card:c,d})}
   else await responseWindow(def(c).name);
@@ -962,7 +962,7 @@ async function applyTool(c,v){
   if(typeof v==='string'&&v.startsWith('grant:')){const g=grantedActs(factionsOf(c))[+v.slice(6)];if(g&&!c.activated)await useGranted(c,g[0],g[1],p);return}
   switch(v){
     case 'fpurge':{c.activated=true;c.acts=(c.acts||0)+1;const dd=districtOf(c);const t=await chooseCard('Purge which of your cards here?',x=>x.owner===p.idx&&districtOf(x)===dd);if(t)purge(t);break}
-    case 'act':if(!p.ai)hintDone('activate');c.activated=true;c.acts=(c.acts||0)+1;log(`${p.name} activates ${def(c).name}.`);fireEvent('activated',c,p.idx);if(def(c).act)await def(c).act({p,card:c,d:districtOf(c)});break;
+    case 'act':if(!p.ai)hintDone('activate');c.activated=true;c.acts=(c.acts||0)+1;log(`${p.name} activates ${def(c).name}.`);fireEvent('activated',{card:c,by:p.idx});if(def(c).act)await def(c).act({p,card:c,d:districtOf(c)});break;
     case 'a+':c.atkMod++;log(`${cardLabel(c)}: +1 Attack.`);break;
     case 'a-':c.atkMod--;log(`${cardLabel(c)}: -1 Attack.`);break;
     case 'v+':c.votes++;log(`${cardLabel(c)}: +1 vote.`);break;
@@ -1008,9 +1008,9 @@ async function playerTools(){
 }
 // Corporations (Colin): no selling. Each has "Activate: gain 1 of its District's resource" (once per turn, in your Activate step).
 async function corpActivate(p,D,k){if(k.used)return;if(k.owner!==p.idx){log(`${p.name} can't activate a corporation in ${D.name}: ${G.players[k.owner].name} owns it.`);return}k.used=true;log(`${p.name} activates a corporation in ${D.name}.`);await sellYield(p,D,1,true);await flushPending();render()}
-async function sellYield(p,D,val,income){if(!income)fireEvent('corpSold',{__d:D.idx},p.idx);
+async function sellYield(p,D,val,income){if(!income)fireEvent('corpSold',{d:D.idx,owner:p.idx,by:p.idx});
   const P=D.policy;const y=PFAC[P.f].yield;if(!y){log(`${D.name} has no policy, so its corporations give nothing.`);return}const why=income?`${val} corporation${val>1?'s':''} in ${D.name}`:`sold a corporation in ${D.name}`;
-  if(y==='money'){const n=val*(P.yieldN||1);p.money+=n;log(`${p.name} gains $${n} (${why}).`);if(n>0)fireEvent('gainMoney',{__d:D.idx},p.idx)}
+  if(y==='money'){const n=val*(P.yieldN||1);p.money+=n;log(`${p.name} gains $${n} (${why}).`);if(n>0)fireEvent('gainMoney',{d:D.idx,owner:p.idx,by:p.idx,amount:n})}
   if(y==='pop'){addPop(p,2*val);log(`${p.name} gains ${2*val} popularity (${why}).`)}
   if(y==='atk')await placeAtk(p,val,why);
   if(y==='half')await placeVotes(p,val,why);
