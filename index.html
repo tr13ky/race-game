@@ -792,6 +792,7 @@ async function playRound(){
   await entrenchCheck();
   applyEntrenchGrants();
   for(const d of G.districts)for(const c of [...d.cards]){if(!staysEntrenched(c))discardCard(c);else{c.activated=false;c.acts=0;c.usedAct=null;c.exclUsed=false;c.grantUsed=false;if(c.entX>0)c.entX--}}
+  G.xUsed={};
   for(const p of P){const list=(p.skipDiscard||skipDiscardMod(p))&&p.hand.length?await chooseKeep(p):p.hand.slice();const n=list.length;p.money+=n;if(n)log(`${p.name} discards ${n} card(s) from hand for $${n}.`);if(p.hand.length>n)log(`${p.name} keeps ${p.hand.length-n} card(s) in hand.`);for(const c of list)await discardFromHand(c)}
   P.forEach(p=>p.skipDiscard=false);
   await flushPending();
@@ -965,7 +966,7 @@ const actShort=t=>t.replace(/^(You must activate this\. |If [^,]*, you must acti
 // Every Activate a card has right now, own and granted alike: {key, text, by, used}. Own abilities are used once each per turn (unless exclusive); a granted one is that card's only Activate that turn.
 function actEntries(c,loose){const out=[];if(!actBase(c,loose))return out;const al=actList(c);const multi=al.length>1;
   const ownOK=actsLeftOn(c)&&c.grantRound!==G.round&&!c.grantUsed;
-  if(def(c).act)al.forEach((a,i)=>out.push({key:i,text:abilityText(a),by:null,used:!ownOK||(multi&&!!((c.usedAct&&c.usedAct[i])||c.exclUsed)&&!((c.acts||0)<1+extraActs(c)))}));
+  if(def(c).act)al.forEach((a,i)=>out.push({key:i,text:abilityText(a),by:null,used:!ownOK||(multi&&!!((c.usedAct&&c.usedAct[i])||c.exclUsed)&&!(extraLeft(c)>0))}));
   grantedActs(factionsOf(c),c).forEach(([s,a],gi)=>out.push({key:'g'+gi,text:'Activate: '+(a.do||[]).map(stepText).join(', then '),by:def(s).name,used:!!c.activated||c.grantRound===G.round}));
   return out}
 function canQuickAct(c){return actEntries(c).some(e=>!e.used)}
@@ -1014,7 +1015,7 @@ async function applyTool(c,v){
   if(typeof v==='string'&&v.startsWith('act:')){c.__actPick=+v.slice(4);v='act'}
   if(typeof v==='string'&&v.startsWith('grant:')){const g=grantedActs(factionsOf(c),c)[+v.slice(6)];if(g&&!c.activated&&!c.grantUsed)await useGranted(c,g[0],g[1],p);return}
   switch(v){
-    case 'act':if(!p.ai)hintDone('activate');c.activated=true;c.acts=(c.acts||0)+1;log(`${p.name} activates ${def(c).name}.`);fireEvent('activated',{card:c,by:p.idx});if(def(c).act)await def(c).act({p,card:c,d:districtOf(c)});break;
+    case 'act':if(!p.ai)hintDone('activate');if(c.activated&&!ownLeftNow(c))useExtraAct(c);c.activated=true;c.acts=(c.acts||0)+1;log(`${p.name} activates ${def(c).name}.`);fireEvent('activated',{card:c,by:p.idx});if(def(c).act)await def(c).act({p,card:c,d:districtOf(c)});break;
     case 'a+':c.atkMod++;log(`${cardLabel(c)}: +1 Attack.`);break;
     case 'a-':c.atkMod--;log(`${cardLabel(c)}: -1 Attack.`);break;
     case 'v+':c.votes++;log(`${cardLabel(c)}: +1 vote.`);break;

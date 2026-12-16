@@ -725,10 +725,15 @@ function corpCap(d){const m=distMods('corpCap',d);return m.reduce((v,[s,a])=>Mat
 const stripsEntrench=c=>inPlay(c)&&modList('noEntrench').some(([s,a])=>pApplies(s,a,c));
 const noChoose=()=>{const L=modList('noChoose');return L.length?c=>inPlay(c)&&L.some(([s,a])=>pApplies(s,a,c)):()=>false};
 const whoRankOK=(w,p)=>!w||(w==='leastVP'?p.vp===Math.min(...G.players.map(q=>q.vp)):w==='mostVP'?p.vp===Math.max(...G.players.map(q=>q.vp)):true);
+// extraAct: a shared budget of extra activations (n per turn) for the player in that District, not per card. Spent by applyTool 'act' (useExtraAct).
 function extraActs(c){if(!inPlay(c))return 0;return modList('extraAct').filter(([s,a])=>pApplies(s,a,c)&&whoRankOK(a.who,G.players[c.owner])).reduce((v,[s,a])=>v+(a.n??1),0)}
-// Can this card still be activated this turn (first time, or an extra time from an extraAct rule)?
+const xaKey=c=>c.owner+':'+G.districts.findIndex(d=>d.cards.includes(c));
+function extraLeft(c){return inPlay(c)?extraActs(c)-((G.xUsed&&G.xUsed[xaKey(c)])||0):0}
+function useExtraAct(c){G.xUsed=G.xUsed||{};const k=xaKey(c);G.xUsed[k]=(G.xUsed[k]||0)+1}
+// Can this card still be activated this turn (first time, an unused own ability, or an extra activation from the District's shared budget)?
 function ownActsLeft(c){const a=def(c).acts||[];if(a.length<2||c.exclUsed)return false;return a.some((x,i)=>!(c.usedAct&&c.usedAct[i]))}
-const actsLeftOn=c=>!c.activated||(c.acts||0)<1+extraActs(c)||(ownActsLeft(c)&&c.grantRound!==G.round&&!c.grantUsed);
+const ownLeftNow=c=>ownActsLeft(c)&&c.grantRound!==G.round&&!c.grantUsed;
+const actsLeftOn=c=>!c.activated||ownLeftNow(c)||extraLeft(c)>0;
 function onEnterHere(c,d){for(const [s,a,M] of distMods('enter',d))M.enter(a,c,s)}
 function persistList(){return G&&G.districts?[...polSrcs(),...G.districts.flatMap(d=>d.cards).filter(s=>s.faceUp&&!s.silenced)].flatMap(s=>(def(s).rule.abilities||[]).filter(a=>a.on==='persistent'&&(!a.if||cond(a.if,ctxOf(s)))).map(a=>[s,a])):[]}
 function pApplies(s,a,c){
