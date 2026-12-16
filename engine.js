@@ -18,7 +18,7 @@ const facL=f=>f==='chosen'?'the chosen type':f;
 function chooseTypeAb(c){return c&&!c.silenced?(def(c).rule.abilities||[]).find(a=>a.on==='persistent'&&a.mod==='chooseType'):null}
 async function ensureChosen(c){const a=chooseTypeAb(c);if(!a||c.chosenType||!inPlay(c))return;const o=G.players[c.owner];
   const opts=FACTIONS.filter(f=>f&&f!==a.not);let f;
-  if(o.ai){const sc=f=>[...allInPlay().filter(k=>k.owner===o.idx&&k!==c),...o.hand].filter(k=>def(k).factions.includes(f)).length;f=opts.slice().sort((a,b)=>sc(b)-sc(a))[0]}
+  if(o.ai){const sc=f=>[...allInPlay().filter(k=>k.owner===o.idx&&k!==c),...o.hand].filter(k=>factionsOf(k).includes(f)).length;f=opts.slice().sort((a,b)=>sc(b)-sc(a))[0]}
   else{const a0=G.actor;G.actor=o.idx;f=await choose(`${esc(o.name)}: choose a card type for ${esc(def(c).name)}`,opts.map(f=>({label:f,value:f})));G.actor=a0}
   c.chosenType=f;log(`${o.name} chooses ${f} for ${def(c).name}.`)}
 function parseCount(k){const [,what,cmp,n,fac]=String(k).split(':');return {what:what||'unitsHere',cmp:cmp||'>=',n:n===''||n==null?1:+n,fac:fac||''}}
@@ -509,8 +509,8 @@ function pApplies(s,a,c){
     case 'myUnitsHere':return c.owner===s.owner&&cd===sd;
     case 'unitsHere':return cd===sd;
     case 'oppUnitsHere':return c.owner!==s.owner&&cd===sd;
-    case 'othersFaction':return c!==s&&c.owner===s.owner&&cd>=0&&(!a.faction||def(c).factions.includes(resF(a.faction,s)));
-    case 'allFaction':return c!==s&&cd>=0&&(!a.faction||def(c).factions.includes(resF(a.faction,s)));
+    case 'othersFaction':return c!==s&&c.owner===s.owner&&cd>=0&&(!a.faction||factionsOf(c).includes(resF(a.faction,s)));
+    case 'allFaction':return c!==s&&cd>=0&&(!a.faction||factionsOf(c).includes(resF(a.faction,s)));
   }return false}
 function persistAtk(c){const r={plus:0,dbl:0,noBonus:false,set:null};if(!G||!inPlay(c))return r;for(const [s,a] of persistList()){if(!pApplies(s,a,c))continue;if(a.mod==='atkPlus')r.plus+=+a.n||0;if(a.mod==='atkSet')r.set=+a.n||0;if(a.mod==='atkDouble')r.dbl++;if(a.mod==='noBonus')r.noBonus=true}return r}
 function persistVotes(c){if(!G||!inPlay(c))return 0;let v=0;for(const [s,a] of persistList())if(a.mod==='votesPlus'&&pApplies(s,a,c))v+=+a.n||0;return v}

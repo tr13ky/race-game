@@ -157,7 +157,7 @@ const R={
 'Mafia for Hire':{abilities:[actPay('money',1,st('kill',{tgt:T('unit'),if:'popNeg'}),{...corp(),if:'popNonNeg'})]},
 'Private Island Manager':{abilities:[actPay('money',1,st('silence',{tgt:T('card','any','any',{anyZone:true})}),st('untap',{tgt:'self'}))]},
 'Monkey Chimera':{abilities:[actPay('money',1,st('atk',{n:2,on:'target',tgt:'self'}),st('untap',{tgt:'self'}))]},
-'Lobbyist':{abilities:[actPay('money',1,st('holdVotes',{n:1}),st('untap',{tgt:'self'}))]},
+'Lobbyist':{abilities:[actPay('money',1,st('votes',{n:1,on:'self'}),st('untap',{tgt:'self'}))]},
 'Cartel':{abilities:[act(st('play',{tgt:{kind:'unit',where:'any',owner:'me',zones:['discard']},n:99,where:'choose',ctl:'owner',force:true}))]},
 'Black Squares Matter':{abilities:[act(st('entrench',{tgt:'self',n:99})),{on:'whenever',event:'targeted',scope:'oppMine',if:'selfEnt',do:[st('silence',{tgt:'source'}),st('purgeSelf',{})]},{on:'whenever',event:'playerTargeted',scope:'oppMine',if:'selfEnt',do:[st('silence',{tgt:'source'}),st('purgeSelf',{})]}]},
 'Chemtrails':{abilities:[act(st('move',{tgt:T('unit','any','me')}),st('move',{tgt:T('unit','any','opp')}))]},
