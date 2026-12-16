@@ -33,9 +33,41 @@
   #opps .seat{display:grid;grid-template-columns:auto auto;column-gap:14px;row-gap:2px;align-items:center;justify-items:center;padding:4px 10px}
   #opps .seat>.piles{grid-column:2;grid-row:1/4;gap:6px}
   #opps .seat .fan{height:44px}#opps .seat .fan .cb{width:31px;height:44px;margin-left:-16px}#opps .seat .fan .cb:first-child{margin-left:0}
-  .sbub{position:fixed;z-index:60;max-width:240px;background:#fffbe8;color:#222;border:2px solid;border-radius:12px;padding:6px 10px;font:bold 13px/1.25 sans-serif;box-shadow:0 3px 10px #0008;pointer-events:none;animation:sbpop .2s ease-out}
-  .sbub::before{content:'';position:absolute;top:-8px;left:50%;margin-left:-7px;border:7px solid transparent;border-top:0;border-bottom-color:inherit}
+  .avbubble{position:fixed;z-index:60;max-width:190px;width:max-content;background:#1b1523f5;color:var(--text);border:2px solid var(--gold);border-radius:10px;padding:4px 8px;font:bold 12px/1.25 sans-serif;box-shadow:0 4px 14px #000a;pointer-events:none;animation:sbpop .2s ease-out}
+  .avbubble::after{content:'';position:absolute;border:6px solid transparent}
+  .avbubble.l::after{right:-12px;top:10px;border-left-color:inherit}
+  .avbubble.u::after{left:14px;top:100%;border-top-color:inherit}
+  .avbubble.d::after{left:14px;bottom:100%;border-bottom-color:inherit}
   @keyframes sbpop{from{transform:scale(.6);opacity:0}to{transform:none;opacity:1}}
+  .avbox{position:relative;flex:none;border-radius:8px;border:2px solid #574e66;background:#14111a;overflow:hidden;image-rendering:pixelated}
+  .avbox .avf{position:absolute;inset:0;width:100%;height:100%;display:block}
+  .avbox .avf2{opacity:0}
+  @keyframes avToggle{0%,89%{opacity:0}90%,100%{opacity:1}}
+  @keyframes avToggleOff{0%,89%{opacity:1}90%,100%{opacity:0}}
+  @keyframes avBob{0%,89%{transform:translateY(0)}90%,100%{transform:translateY(-2px)}}
+  @keyframes avJump{0%,89%{transform:translateY(0)}90%,100%{transform:translateY(-4px)}}
+  @keyframes avShake{0%,89%{transform:translateX(0)}90%,94%{transform:translateX(-2px)}95%,100%{transform:translateX(2px)}}
+  .av-idle .avf1{animation:avToggleOff 8s steps(1,end) infinite}
+  .av-idle .avf2{animation:avToggle 8s steps(1,end) infinite}
+  .av-acting{border-color:var(--gold);animation:avBob 3s steps(1,end) infinite}
+  .av-acting .avf1{animation:avToggleOff 3s steps(1,end) infinite}
+  .av-acting .avf2{animation:avToggle 3s steps(1,end) infinite}
+  .av-winning{border-color:#3fb950;box-shadow:0 0 8px #3fb95066;animation:avJump 4s steps(1,end) infinite}
+  .av-winning .avf1{animation:avToggleOff 4s steps(1,end) infinite}
+  .av-winning .avf2{animation:avToggle 4s steps(1,end) infinite}
+  .av-victory{border-color:#3fb950;box-shadow:0 0 8px #3fb95066;animation:avJump 3s steps(1,end) infinite}
+  .av-victory .avf1{animation:avToggleOff 3s steps(1,end) infinite}
+  .av-victory .avf2{animation:avToggle 3s steps(1,end) infinite}
+  @keyframes avRage{0%,89%{box-shadow:0 0 6px #dc262655}90%,100%{box-shadow:0 0 12px #dc2626cc}}
+  .av-angry_win{border-color:#f97316;animation:avJump 3s steps(1,end) infinite,avRage 3s steps(1,end) infinite}
+  .av-angry_win .avf1{animation:avToggleOff 3s steps(1,end) infinite}
+  .av-angry_win .avf2{animation:avToggle 3s steps(1,end) infinite}
+  .av-hurt{border-color:var(--atk);animation:avShake 3s steps(1,end) infinite}
+  .av-hurt .avf1{animation:avToggleOff 3s steps(1,end) infinite}
+  .av-hurt .avf2{animation:avToggle 3s steps(1,end) infinite}
+  .avpick{display:inline-flex;align-items:center;gap:6px;cursor:pointer}
+  .bav.pxav{border:0;border-radius:0;background:none;width:auto;height:auto;display:inline-flex;vertical-align:middle;margin-right:6px}
+  #opps .seat.hasav>.bav.pxav{width:auto;height:auto;margin:0}
   .bav{width:56px;height:56px;border-radius:50%;object-fit:cover;border:2px solid var(--gold);background:#7fb3e6;flex:none}
   #opps .seat.hasav{grid-template-columns:auto auto auto}
   #opps .seat.hasav>.bav{grid-column:1;grid-row:1/4;width:56px;height:56px}
@@ -59,9 +91,17 @@
   .sheet{border-collapse:collapse;font-size:13px}.sheet th{text-align:left;color:var(--muted);font-weight:600;padding:2px 12px 2px 0}.sheet td{padding:2px 0}
   @keyframes pulse{0%,100%{box-shadow:0 0 0 3px #3fe6d8,0 0 14px #3fe6d8}50%{box-shadow:0 0 0 3px #3fe6d8,0 0 2px #3fe6d8}}
   .tgt{cursor:pointer!important;animation:pulse 1.2s infinite;border-color:#3fe6d8!important}
+  .district{position:relative;transition:transform .25s,box-shadow .25s}
+  .polbox{position:relative}
+  .polbox.policy-act,.mid .polbox.policy-act{z-index:20;overflow:visible;outline:2px solid #ffd166;animation:polglow 1.1s ease-in-out infinite}
+  @keyframes polglow{0%,100%{transform:scale(1);box-shadow:0 0 8px 2px #ffd16688}50%{transform:scale(1.06);box-shadow:0 0 22px 8px #ffd166dd}}
+  .polskip{position:absolute;top:-11px;right:-6px;z-index:25;padding:1px 9px;font-size:11px}
   .district.tgt{background:#3fe6d81a}
   #tbanner{position:fixed;bottom:var(--dock,10px);left:50%;transform:translateX(-50%);z-index:31;background:#0f2a2a;border:2px solid #3fe6d8;border-radius:12px;padding:8px 14px;display:flex;gap:12px;align-items:center;box-shadow:0 6px 24px #000a;max-width:92vw}
   #tbanner[hidden]{display:none}
+  #tbanner.compact{padding:5px 12px;gap:10px;border-radius:10px}
+  #tbanner.compact .kw{font-size:17px;color:#3fe6d8;letter-spacing:.3px}
+  #tbanner.compact button{padding:2px 10px;font-size:12px}
   /* prompts do not block the table: the board stays clickable beside a docked prompt */
   #modal:not(.opaque){pointer-events:none}
   #modal:not(.opaque) .box{pointer-events:auto}
@@ -141,6 +181,17 @@
   #bar.compact .msg{flex:none}
   #hint{position:fixed;left:50%;transform:translateX(-50%);bottom:12px;z-index:16;background:#2b2335;border:2px solid var(--gold);border-radius:10px;padding:8px 12px;max-width:min(640px,80vw);font-size:13px;box-shadow:0 6px 24px #000a;display:flex;gap:10px;align-items:center}
   #hint[hidden]{display:none}
+  .popbonus{position:fixed;z-index:17;pointer-events:none;transform:translateX(-50%);text-align:center;max-width:260px;padding:4px 16px 4px 14px;border-radius:999px;font-size:26px;font-weight:800;line-height:1;display:flex;align-items:center;justify-content:center;gap:8px;animation:popbob 1s ease-in-out infinite;background:#0a0a14cc;border:2px solid var(--gold);color:var(--gold);text-shadow:0 2px 4px #000,0 0 10px #ffd16688;box-shadow:0 0 14px 2px #ffd16666,0 6px 18px #000a;white-space:nowrap}
+  .popbonus.up{border-color:#ffd166;box-shadow:0 0 14px 2px #ffd16666,0 6px 18px #000a}
+  .popbonus.down{border-color:#ff5a5a;color:#ff8a80;text-shadow:0 2px 4px #000,0 0 10px #ff5a5a88;box-shadow:0 0 14px 2px #ff5a5a77,0 6px 18px #000a}
+  .popbonus span{display:block;line-height:40px}
+  .popbonus img{width:40px;height:40px;display:block;filter:drop-shadow(0 0 5px #ffd166aa) drop-shadow(0 2px 3px #000)}
+  .popbonus.down img{filter:drop-shadow(0 0 5px #ff5a5acc) drop-shadow(0 2px 3px #000)}
+  @keyframes popbob{0%,100%{transform:translateX(-50%) translateY(0)}50%{transform:translateX(-50%) translateY(-8px)}}
+  .popcursor{position:fixed;left:0;top:0;width:36px;height:36px;z-index:9999;pointer-events:none;display:none;filter:drop-shadow(0 0 5px #ffd166aa) drop-shadow(0 2px 3px #000)}
+  .popcursor.down{filter:drop-shadow(0 0 5px #ff5a5acc) drop-shadow(0 2px 3px #000)}
+  .popbonus small{display:block;font-weight:400;font-size:11px;color:var(--fg,#ddd);margin-top:3px}
+  @keyframes popbonus{0%{opacity:0;margin-top:8px}10%{opacity:1}75%{opacity:1}100%{opacity:0;margin-top:-46px}}
   #hint button{white-space:nowrap}
   .res{display:flex;align-items:center;gap:6px;width:100%}
   .res .pbar{flex:1;min-width:120px}
@@ -215,14 +266,15 @@
   .card.targeted{box-shadow:0 0 0 3px #ff5a5a,0 0 18px 4px #ff5a5a99}
   #arrows{position:fixed;left:0;top:0;width:100vw;height:100vh;pointer-events:none;z-index:25;overflow:visible}
   .card .hact{display:none;position:absolute;left:50%;bottom:6px;transform:translateX(-50%);z-index:3;padding:3px 10px;font-size:12px;border-radius:8px;background:#c9a227;color:#111;border:0;font-weight:700;cursor:pointer;box-shadow:0 2px 8px #000}
-  .card:hover .hact{display:block}
+  .card:hover .hact,.card .hact.show{display:block}
   .votepanel{display:flex;flex-direction:column;gap:6px;align-items:flex-start}.votepanel .vrow{display:flex;gap:10px;align-items:center;flex-wrap:wrap}.votepanel .vheld{font-size:13px}
   .votepanel .vnum{display:inline-flex;align-items:center;gap:3px}.votepanel .vnum input{width:54px;font-size:16px;text-align:center}.votepanel .vnum button{padding:2px 9px;font-size:16px}
   .card .hact.used{opacity:.45;text-decoration:line-through;background:#777}
   .card .hact .gby{font-size:8px;font-weight:400;opacity:.8;margin-left:3px}
   .bd.be{position:absolute;right:3px;top:3px;background:#3a6fd8;color:#fff;font-weight:800;border-radius:9px;padding:0 5px;font-size:11px;z-index:2}
   .card .hacts{display:none;position:absolute;left:3px;right:3px;bottom:4px;z-index:3;flex-direction:column;gap:3px}
-  .card:hover .hacts{display:flex}
+  .card:hover .hacts,.card .hacts.show{display:flex}
+  #tgtarrow{position:fixed;left:0;top:0;width:100vw;height:100vh;pointer-events:none;z-index:26;overflow:visible}
   .card .hacts .hact{display:block;position:static;transform:none;width:100%;font-size:10px;padding:3px 4px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
   #modal:not(.opaque){background:rgba(0,0,0,.12);place-items:end center;padding:0 10px var(--dock,10px)}
   #modal:not(.opaque) .box{max-height:46vh;box-shadow:0 -6px 30px rgba(0,0,0,.6);border-color:#c9a227;max-width:min(980px,98vw)}
@@ -299,7 +351,7 @@
   <div class="row"><label for="pool">Cards</label><select id="pool"><option value="all">All cards (some are applied by hand)</option><option value="auto" selected>Automatic cards only (every effect runs itself)</option></select></div>
   <p class="muted" style="margin:0">AI players work best with "Automatic cards only". In "All cards", an AI skips the parts of a card that are done by hand.</p>
   <div class="row"><label class="ck"><input type="checkbox" id="handoff" checked> Show "pass the device" screens between players</label></div>
-  <div class="row"><button class="primary" id="start">Start game</button><button onclick="openEditor()">Card editor</button><button onclick="openLab()">AI training lab</button></div>
+  <div class="row"><button class="primary" id="start">Start game</button><button onclick="openEditor()">Card editor</button></div>
 </div>
 
 <div id="game" hidden>
@@ -506,7 +558,7 @@ const vpWin=()=>(typeof G!=='undefined'&&G&&G.vpWin)||VP_DEFAULT;
 const fill=t=>t.replace(/\{(\w+)\}/g,(_,k)=>ic(k));
 function polYield(p){return p.yield||PFAC[p.f].yield}
 function yieldText(p){const y=polYield(p);if(!y)return '—';const k=y.res==='votes'?'vote':y.res;return `${y.n>1||y.res==='pop'||y.res==='votes'?y.n+' ':''}${ic(k)}`}
-function policyHTML(p){return `<div class="polbox" style="background:${PFAC[p.f].bg}" title="${esc(p.text.replace(/\{(\w+)\}/g,'$1'))}"><span>${fill(esc(p.text))}</span><span class="py" title="Corporation Activate here: gain this">${ic('corp')}→${yieldText(p)}</span></div>`}
+function policyHTML(p,act,skip){return `<div class="polbox${act?' policy-act':''}" style="background:${PFAC[p.f].bg}" title="${esc(p.text.replace(/\{(\w+)\}/g,'$1'))}"><span>${fill(esc(p.text))}</span><span class="py" title="Corporation Activate here: gain this">${ic('corp')}→${yieldText(p)}</span>${skip||''}</div>`}
 function policyText(p){return p.text.replace(/\{(\w+)\}/g,(_,k)=>({money:'$',vote:'votes',pop:'popularity',atk:'Attack',corp:'corporations'}[k]))}
 function rewardText(r){return Object.entries(r).map(([k,v])=>k==='money'?`$${v}`:`${v} ${k==='pop'?'popularity':k}`).join(', ')}
 const RES_NAME={money:'$',votes:'vote',pop:'popularity',draw:'card'};
@@ -583,8 +635,9 @@ function removeCard(c){c.zgen=(c.zgen||0)+1;c.__from=zoneKey(c);c.rev=null;c.lef
 function resetCard(c){if(c.trueOwner!=null){c.owner=c.trueOwner;delete c.trueOwner;delete c.ctrlUntil}Object.assign(c,{vSpent:false,entGiven:false,entGrant:null,vars:{},cants:{},extraFac:[],extraFacTurn:[],atkMod:0,votes:0,silenced:false,activated:false,faceUp:false,fresh:false,keep:false,entX:0,acts:0,played:0})}
 function onPlayed(c,d){
   c.played=G.round;
+  if(G.campaign&&c.up)campApplyUp(c); // CAMPAIGN HOOK: card upgrades apply when a card enters play
   const ex=entXOf(def(c).rule);if(ex)c.entX=Math.max(c.entX||0,ex);if(typeof applyEntrenchGrants==='function')applyEntrenchGrants();
-  fireEvent('played',{card:c,by:c.owner});
+  SFX_CARD=c;try{fireEvent('played',{card:c,by:c.owner})}finally{SFX_CARD=null}
   if(c.__from==null)c.__from='hand';zoneMoved(c,'play');
   onEnterHere(c,d); // District rules (enter hook): policies like "Units played here gain +1 Attack"
 }
@@ -622,15 +675,38 @@ function addPop(p,n){
   if(p.upop>=p.popStart+3&&!p.upHit){p.upHit=true;G.popQ.push({p,kind:'up'})}
   if(p.upop<=p.popStart-3&&!p.downHit){p.downHit=true;G.popQ.push({p,kind:'down'})}
 }
+let POPTAG=null,POPCUR=null,POPMX=null,POPMY=null;
+if(typeof document!=='undefined')document.addEventListener('mousemove',e=>{POPMX=e.clientX;POPMY=e.clientY;popCurMove()},true);
+function popCurMove(){const c=POPCUR;if(!c)return;if(POPMX==null){c.style.display='none';return}c.style.display='block';c.style.transform=`translate(${POPMX+14}px,${POPMY+14}px)`}
+function popCurClear(){if(POPCUR){POPCUR.remove();POPCUR=null}}
+function popTagPlace(){
+  const t=POPTAG;if(!t)return;
+  if(!t.el.isConnected)document.body.appendChild(t.el);
+  const bar=document.querySelector(`.pbar[data-pi="${t.p.idx}"]`);if(!bar)return;
+  const r=bar.getBoundingClientRect();if(!r.width&&!r.height)return;
+  if(POPCUR&&!POPCUR.isConnected)document.body.appendChild(POPCUR);
+  t.el.style.left=Math.max(70,Math.min(innerWidth-70,r.left+r.width/2))+'px';t.el.style.top=Math.max(4,r.top-8)+'px';
+}
+function popBonusToast(p,kind){
+  popTagClear();
+  if(G.sim||typeof document==='undefined')return;
+  if(!p.ai){const ci=document.createElement('img');ci.className='popcursor '+kind;ci.alt='';ci.src=kind==='up'?ICON.vote:ICON.atk;document.body.appendChild(ci);POPCUR=ci;popCurMove()}
+  const el=document.createElement('div');el.className='popbonus '+kind;
+  el.innerHTML=`<span>+1</span><img src="${kind==='up'?ICON.vote:ICON.atk}" alt="">`;
+  document.body.appendChild(el);POPTAG={el,p};popTagPlace();
+}
+function popTagClear(){popCurClear();if(POPTAG){POPTAG.el.remove();POPTAG=null}}
 async function popBonus(p,kind){
-  render();
+  render();popBonusToast(p,kind);
+  try{
   if(kind==='up'){
-    const t=await chooseCard(`${esc(p.name)} is up 3 popularity this turn: place 1 vote on any card in play.`,c=>c.faceUp);
+    const t=await chooseCard(`${esc(p.name)} is up 3 popularity this turn: place 1 vote on any card in play.`,c=>c.faceUp,{bare:true,kw:'Vote'});
     if(t){t.votes++;log(`${p.name} is up 3 popularity and places a vote on ${cardLabel(t)}.`)}else log(`${p.name} is up 3 popularity, but has no card in play for the vote, so it is lost.`)
   }else{
-    const t=await chooseCard(`${esc(p.name)} is down 3 popularity this turn: place +1 Attack on any unit in play.`,c=>c.faceUp&&isUnit(c));
+    const t=await chooseCard(`${esc(p.name)} is down 3 popularity this turn: place +1 Attack on any unit in play.`,c=>c.faceUp&&isUnit(c),{bare:true,kw:'+1 Attack'});
     if(t){t.atkMod++;log(`${p.name} is down 3 popularity and gives +1 Attack to ${cardLabel(t)}.`)}else log(`${p.name} is down 3 popularity, but there is no unit in play.`);
   }
+  }finally{popTagClear()}
   render();
 }
 function createCorp(p,d){const D=G.districts[d];if(corpCap(d)<=0){log(`No corporations can be created in ${D.name}.`);return}if(D.corps.length>=corpCap(d)){log(`${D.name} has no free corporation slot.`);return}D.corps.push({kind:'corp',owner:p.idx,val:1,used:false});log(`${p.name} creates a corporation in ${D.name}.`);fireEvent('corpCreated',{corp:D.corps[D.corps.length-1],d,owner:p.idx,by:p.idx})}
@@ -675,7 +751,21 @@ function choose(title,options,{html='',opaque=false,pos='',ai=null,pick=null,aut
 function dockPos(){const h=document.querySelector('#me');const g=$('#game');let v=10;if(h&&g&&!g.hidden&&h.offsetParent){const r=h.getBoundingClientRect();if(r.top>0&&r.top<innerHeight)v=Math.round(innerHeight-r.top+8)}document.documentElement.style.setProperty('--dock',v+'px')}
 addEventListener('resize',dockPos);
 const yesno=t=>choose(t,[{label:'Yes',value:true,primary:true},{label:'No',value:false}]);
-function pickTarget(v){const t=G.target;if(!t)return;if(!tgtAllowed())return;G.target=null;hidePview();render();t.res(v)}
+let TMX=null,TMY=null;
+// Card-sourced target choice: red arrow from the source card to the cursor (replaces the banner).
+function drawTgtArrow(){
+  let svg=document.getElementById('tgtarrow');const t=G&&G.target;
+  if(!t||t.src==null||!tgtMine()||G.sim){if(svg)svg.remove();return}
+  if(!svg){svg=document.createElementNS('http://www.w3.org/2000/svg','svg');svg.id='tgtarrow';svg.innerHTML='<defs><marker id="ah2" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0,0 L10,5 L0,10 z" fill="#ff5a5a"/></marker></defs><path stroke="#ff5a5a" stroke-width="4" fill="none" stroke-linecap="round" marker-end="url(#ah2)" opacity=".9"/><text font-size="14" font-weight="700" fill="#fff" stroke="#000" stroke-width="3" paint-order="stroke" text-anchor="start"></text>';document.body.append(svg)}
+  const el=document.querySelector(`[data-uid="${t.src}"]`),p=svg.querySelector('path');
+  if(!el){p.removeAttribute('d');return}
+  const r=el.getBoundingClientRect(),a=[r.left+r.width/2,r.top+r.height/2],b=TMX==null?a:[TMX,TMY];
+  const mx=(a[0]+b[0])/2,my=(a[1]+b[1])/2-Math.min(120,Math.abs(a[0]-b[0])*.25+40);
+  p.setAttribute('d',`M${a[0]},${a[1]} Q${mx},${my} ${b[0]},${b[1]}`);
+  const tx=svg.querySelector('text');if(tx)tx.textContent=''}
+document.addEventListener('mousemove',e=>{TMX=e.clientX;TMY=e.clientY;if(G&&G.target&&G.target.src!=null)drawTgtArrow()});
+document.addEventListener('contextmenu',e=>{if(G&&!G.sim&&G.target&&G.target.src!=null&&tgtMine()){e.preventDefault();if(G.target.cancel)pickTarget(null)}},true);
+function pickTarget(v){const t=G.target;if(!t)return;if(!tgtAllowed())return;G.target=null;hidePview();render();drawTgtArrow();t.res(v)}
 // Who may answer the open target prompt: everyone in hot-seat; online, the host does not click for a guest's seat.
 function tgtAllowed(){if(typeof NET!=='undefined'&&NET.role==='host'&&typeof isRemote==='function'&&typeof decider==='function'&&isRemote(decider())&&!window.__fromGuest)return false;return true}
 // The target prompt is shown to the player who has to answer it (guests only see it on their own turn).
@@ -704,21 +794,25 @@ function pickPrompt(title,options,pick,o){
     if(pick.players)t.kind='player',pick.players.forEach(q=>t.okP.add(q.idx));
     else if(pick.corps)t.kind='corp',pick.corps.forEach(([d,k],i)=>t.okC[d+','+k]=i);
     else (pick.cards||[]).forEach(c=>t.ok.add(c.uid));
+    {const sr=pick.src!=null?pick.src:window.CURSRC;if(sr!=null){t.bare=true;t.src=sr;t.kw=window.CURKW||null}}
     G.target=t;hideZoom();render()};go()});
 }
 function chooseDistrict(t,f=()=>true,ai=null){// ai: {kind:'district',harm,auto} for AI players; auto: skip the prompt when only one District is allowed
   const ok=new Set(G.districts.map((_,i)=>i).filter(f));
   if(!ok.size){log('No District is allowed here.');return Promise.resolve(null)}
   if(ai&&ai.auto&&ok.size===1)return Promise.resolve([...ok][0]);
-  return new Promise(res=>{G.target={kind:'district',title:t,ok,cancel:false,res};hideZoom();render()});
+  const src=window.CURSRC!=null?window.CURSRC:null;return new Promise(res=>{G.target={kind:'district',title:t,ok,cancel:false,res,src,bare:src!=null,kw:src!=null?(window.CURKW||null):null};hideZoom();render()});
 }
 async function choosePlayer(t,f=()=>true,ai=null){const ps=G.players.filter(f);if(!ps.length)return null;return choose(t,ps.map(p=>({label:esc(p.name),value:p})),{ai:ai||{kind:'player',harm:0},pick:{players:ps}})}
-async function chooseCard(t,f,{classified=false,optional=false,ai=null,auto=false}={}){// ai: {kind:'target',harm,verb} for AI players; auto: a single valid card is taken without asking
+async function chooseCard(t,f,{classified=false,optional=false,ai=null,auto=false,bare=false,district=null,src=null,kw=null}={}){// ai: {kind:'target',harm,verb} for AI players; auto: a single valid card is taken without asking
   let cs=G.districts.flatMap(d=>d.cards);if(classified)G.players.forEach(p=>cs.push(...p.classified));
   {const hid=noChoose();cs=cs.filter(c=>!hid(c))}cs=cs.filter(f);if(!cs.length){log('No valid target.');return null}
   if(auto&&cs.length===1&&!optional)return cs[0];
-  return new Promise(res=>{G.target={kind:'card',title:t,ok:new Set(cs.map(c=>c.uid)),cancel:true,optional,res};hideZoom();render()});
+  if(src==null&&district==null&&window.CURSRC!=null)src=window.CURSRC;if(src!=null)bare=true;
+  return new Promise(res=>{G.target={kind:'card',title:t,ok:new Set(cs.map(c=>c.uid)),cancel:true,optional,bare,src,dist:district,kw:kw||(src!=null?window.CURKW:null)||null,res};hideZoom();render()});
 }
+function polGlow(d,ms=1200){if(!G||G.sim)return;G.polfx={d,until:Date.now()+ms};render();setTimeout(()=>{if(G&&G.polfx&&Date.now()>=G.polfx.until-20)render()},ms+40)}
+const polActive=i=>{if(!G)return false;const t=G.target;if(t&&t.dist===i&&tgtMine())return true;return !!(G.polfx&&G.polfx.d===i&&Date.now()<G.polfx.until)};
 async function manipulate(p,n){
   let discarded=0,kept=0;topCard(p);
   for(let i=0;i<n;i++){
@@ -728,6 +822,14 @@ async function manipulate(p,n){
   }
   log(`${p.name} manipulates ${n}${discarded?` and discards ${discarded}`:''}.`);
   return discarded;
+}
+// Same pop-up as Manipulate (big card picture + buttons) for playing the top card of a deck: the player picks the District. AI / simulations use the normal District prompt.
+async function chooseDistrictCard(c,t,f=()=>true,ai=null){
+  const aiDec=typeof isAI==='function'&&typeof decider==='function'&&isAI(decider());
+  if(G.sim||aiDec||!$('#game')||$('#game').hidden)return chooseDistrict(t,f,ai);
+  const ok=G.districts.map((_,i)=>i).filter(f);
+  if(!ok.length){log('No District is allowed here.');return null}
+  return choose(t,ok.map(i=>({label:ok.length===1?`Play it in ${esc(G.districts[i].name)}`:`Play in ${esc(G.districts[i].name)}`,value:i,primary:ok.length===1})),{html:bigImg(c.id),ai:{kind:'human'}});
 }
 async function kill(p,filter=()=>true){
   const t=await chooseCard('Kill: choose a unit in play to put in its owner\'s discard pile.',c=>isUnit(c)&&c.faceUp&&filter(c),{ai:{kind:'target',harm:1,verb:'discard'}});
@@ -756,7 +858,7 @@ async function busy(fn){G.busy=true;render();try{await fn();await flushPending()
    ============================================================ */
 function newGame(names,handoffOn,cfg={}){
   UID=0;
-  G={players:names.map((n,i)=>({idx:i,name:n,color:PCOLORS[i],deck:shuffle(STARTER.map(id=>mk(id,i))),hand:[],discard:[],classified:[],purged:[],pop:0,net:0,popStart:0,upop:0,upHit:false,downHit:false,money:0,vp:0,bank:0})),
+  G={players:names.map((n,i)=>({idx:i,name:n,color:PCOLORS[i],avatar:(cfg.avatars&&cfg.avatars[i])||(typeof defaultAvatarFor==='function'?defaultAvatarFor(cfg.ai&&cfg.ai[i]&&cfg.ai[i].level,i):'obama'),deck:shuffle(STARTER.map(id=>mk(id,i))),hand:[],discard:[],classified:[],purged:[],pop:0,net:0,popStart:0,upop:0,upHit:false,downHit:false,money:0,vp:0,bank:0})),
      districts:DISTRICT_NAMES.map((n,i)=>({idx:i,name:n,policy:null,cards:[],corps:[]})),
      policyDeck:shuffle(POLICIES.map(p=>({...p}))),policyDiscard:[],
      shopDeck:shuffle(cfg.pool==='auto'?SHOP_POOL.filter(k=>CARDS[k].status==='auto'):[...SHOP_POOL]),shop:[],shopDiscard:[],pending:[],popQ:[],
@@ -765,6 +867,7 @@ function newGame(names,handoffOn,cfg={}){
   {const one=rnd(G.districts.length);G.districts.forEach((d,i)=>d.policy=i===one?drawPolicy():{...NO_POLICY})}
   if(G.sandbox)G.shop=[...ALL_IDS];else refillShop();
   (cfg.ai||[]).forEach((a,i)=>{if(a)G.players[i].ai=a});
+  if(cfg.campaign){G.campaign=cfg.campaign;campaignInit(G,cfg)} // CAMPAIGN HOOK: run decks, start popularity, flags (noShop, faceUp)
   if(!G.sim){$('#setup').hidden=true;$('#game').hidden=false}
   log(`${G.players[G.president].name} is the first President (random).`);
   G.players.forEach(p=>{if(p.ai)speak(p.idx,'start')});
@@ -850,7 +953,7 @@ async function election(){
   G.districts.forEach(d=>{if(votesStay(d.idx))return;d.cards.forEach(c=>{c.votes=0;c.vSpent=true})});
   log(`Votes picked up: ${P.map(p=>`${p.name} ${fist[p.idx]}`).join(', ')}.`);
   let winner=null;let commits=[];
-  if(over){winner=over;log(`${over.name} controls ${count[over.idx]} districts and OVERTHROWS the election!`)}
+  if(over){winner=over;log(`${over.name} controls ${count[over.idx]} districts and OVERTHROWS the election!`);if(G.campaign&&over.idx!==0){G.over=true;G.phase='Game over';G.winner=over.idx;render();await campaignRaceOver(over);return}} // CAMPAIGN HOOK: enemy overthrow = instant loss (run over)
   else{
     commits=[];
     for(const p of order(G.president)){
@@ -868,13 +971,13 @@ async function election(){
     if(top.length>1){const bp=Math.max(...top.map(p=>p.pop));top=top.filter(p=>p.pop===bp);if(top.length===1)log('Tie broken by popularity.')}
     if(top.length===1)winner=top[0];else log('Nobody wins the presidency. The current President stays for turn order.');
   }
-  if(winner){G.president=winner.idx;fireEvent('becamePresident',{d:-1,owner:winner.idx,by:winner.idx});winner.vp+=2;log(`${winner.name} becomes President and gains 2 VP.`);speak(winner.idx,'vp');render();await offerPolicy(winner,null)}
+  if(winner){G.president=winner.idx;fireEvent('becamePresident',{d:-1,owner:winner.idx,by:winner.idx});winner.vp+=2;log(`${winner.name} becomes President and gains 2 VP.`);if(typeof triggerAvatarElectionWin==='function')triggerAvatarElectionWin(winner,'pres');speak(winner.idx,'vp');render();await offerPolicy(winner,null)}
   // Held votes: each player spends them in any order on local elections (2 votes, once per District they control) or puts them on their cards in play.
   for(const p of order(G.president)){
     const held=new Set();const pl=commits[p.idx];
     if(pl&&pl.locs){// the human's combined plan: local elections first, then votes stored on cards, the rest are dropped
       G.actor=p.idx;
-      for(const i of pl.locs){if(G.over)break;if(ctl[i]!==p.idx||held.has(i)||fist[p.idx]<2)continue;held.add(i);fist[p.idx]-=2;p.vp+=1;log(`${p.name} wins a local election in ${G.districts[i].name}: +1 VP.`);speak(p.idx,'election');render();await offerPolicy(p,i)}
+      for(const i of pl.locs){if(G.over)break;if(ctl[i]!==p.idx||held.has(i)||fist[p.idx]<2)continue;held.add(i);fist[p.idx]-=2;p.vp+=1;log(`${p.name} wins a local election in ${G.districts[i].name}: +1 VP.`);if(typeof triggerAvatarElectionWin==='function')triggerAvatarElectionWin(p,'local');speak(p.idx,'election');render();await offerPolicy(p,i)}
       for(let n=0;n<(pl.store||0)&&fist[p.idx]>0&&!G.over;n++){
         const mine=G.districts.flatMap(d=>d.cards).filter(c=>c.owner===p.idx&&c.faceUp&&staysEntrenched(c));if(!mine.length)break;
         const t=mine.length===1?mine[0]:await choose(`${esc(p.name)}: put a held vote on which card?`,mine.map(c=>({label:`${esc(def(c).name)} in ${G.districts[districtOf(c)].name}`,value:c})),{ai:{kind:'voteSpend'}});
@@ -890,7 +993,7 @@ async function election(){
         .concat([{label:'Drop the rest',value:null}]);
       G.actor=p.idx;const t=await choose(`${esc(p.name)}: you have ${fist[p.idx]} held vote(s). Spend them on local elections or put them on your Entrenched cards in play.`,opts,{ai:{kind:'voteSpend'}});
       if(!t){log(`${p.name} drops ${fist[p.idx]} held vote(s).`);break}
-      if(t.loc!=null){const i=t.loc;held.add(i);fist[p.idx]-=2;p.vp+=1;log(`${p.name} wins a local election in ${G.districts[i].name}: +1 VP.`);speak(p.idx,'election');render();await offerPolicy(p,i);continue}
+      if(t.loc!=null){const i=t.loc;held.add(i);fist[p.idx]-=2;p.vp+=1;log(`${p.name} wins a local election in ${G.districts[i].name}: +1 VP.`);if(typeof triggerAvatarElectionWin==='function')triggerAvatarElectionWin(p,'local');speak(p.idx,'election');render();await offerPolicy(p,i);continue}
       t.votes++;fist[p.idx]--;log(`${p.name} stores a vote on ${def(t).name}.`);render();
     }
   }
@@ -898,12 +1001,13 @@ async function election(){
   const top=P.filter(p=>p.vp>=vpWin());
   if(top.length){
     const best=[...top].sort((a,b)=>b.vp-a.vp||b.pop-a.pop)[0];
-    G.over=true;G.phase='Game over';G.winner=best.idx;if(G.onOver)G.onOver(best);if(!G.sim)sfxPlay(P[best.idx].ai?'lose':'win');if(!G.sim)P.forEach(q=>{if(q.ai)speak(q.idx,q.idx===best.idx?'win':'lose',true)});if(G.sim)return;if(typeof learnFromGame==='function')learnFromGame(best.idx);render();
+    G.over=true;G.phase='Game over';G.winner=best.idx;if(G.onOver)G.onOver(best);if(!G.sim)sfxPlay(P[best.idx].ai?'lose':'win');if(!G.sim&&typeof triggerAvatarElectionWin==='function')triggerAvatarElectionWin(best,'game');if(!G.sim)P.forEach(q=>{if(q.ai)speak(q.idx,q.idx===best.idx?'win':'lose',true)});if(G.sim)return;if(G.campaign){render();await campaignRaceOver(best);return} /* CAMPAIGN HOOK: reward / end screens instead of New game */ if(typeof learnFromGame==='function')learnFromGame(best.idx);render();
     await choose(`${esc(best.name)} wins RACE!`,[{label:'New game',value:1,primary:true}],{html:`<p>${P.map(p=>`${esc(p.name)}: ${p.vp} VP, ${p.pop} popularity`).join('<br>')}</p>`,ai:{kind:'human'}});
     toMain();return;
   }
 }
 async function offerPolicy(p,district){
+  if(G.campaign&&G.campaign.fixedPol){log('Policies do not change during a campaign race.');return} // CAMPAIGN HOOK: fixed themed policies (President enact / local election draw disabled)
   const pol=drawPolicy();
   const opts=district==null?G.districts.map((d,i)=>({label:`Enact in ${d.name}`,value:i})).concat([{label:'Discard it',value:-1}]):[{label:`Enact in ${G.districts[district].name}`,value:district,primary:true},{label:'Discard it',value:-1}];
   const html=`<p>New policy:</p>${policyHTML(pol)}<p class="muted">Current policies:</p>${G.districts.map(d=>`<div><b>${d.name}</b>${policyHTML(d.policy)}</div>`).join('')}`;
@@ -912,6 +1016,7 @@ async function offerPolicy(p,district){
   const D=G.districts[v];if(!D.policy.none)G.policyDiscard.push(D.policy);D.policy=pol;fillSlots();log(`${p.name} enacts "${policyText(pol)}" in ${D.name}.`);render();
 }
 async function buyPhase(){
+  if(G.campaign&&G.campaign.noShop)return; // CAMPAIGN HOOK: no in-race shop
   const seq=order((G.president+1)%G.players.length);
   let passes=0,i=0;
   toggleDrawer('shopDrawer',true);
@@ -1172,7 +1277,7 @@ function actionable(c){
 function cardEl(c,size,{click=true,cls=''}={}){
   const owner=G.players[c.owner];const own=owner.color;
   const inHand=owner.hand.includes(c)||owner.classified.includes(c);
-  const hidden=(inHand&&!canSee(c,G.viewer))||(inPlay(c)&&!c.faceUp&&!canSee(c,G.viewer));
+  const hidden=((inHand&&!canSee(c,G.viewer))||(inPlay(c)&&!c.faceUp&&!canSee(c,G.viewer)))&&!(G.campaign&&campSee(c)); // CAMPAIGN HOOK: enemy face up
   const T=tgtOkCard(c);
   if(hidden)return `<div class="card ${size} back ${T?'tgt':''}" style="border-color:${own}" ${T?`onclick="tgtCard(${c.uid})"`:''}><span class="own" style="background:${own}"></span></div>`;
   const d=def(c);const b=[];
@@ -1182,18 +1287,22 @@ function cardEl(c,size,{click=true,cls=''}={}){
   if(inPlay(c)&&c.faceUp&&c.entX>0&&!c.silenced)b.push(`<span class="bd be" title="Entrench counter: stays in play through ${c.entX} more clean up${c.entX>1?'s':''}">⏳${c.entX}</span>`);
   if(st.length&&inPlay(c))b.push(`<span class="bd bt">${st.join(' · ')}</span>`);
   const oc=T?`onclick="tgtCard(${c.uid})"`:click?`onclick="cardClick(${c.uid})"`:'';
-  if(!T&&viewerMayAct(curP())){const es=actEntries(c);if(es.some(e=>!e.used)){if(es.length>1)b.push(`<div class="hacts">${es.map((e,n)=>`<button class="hact${e.used?' used':''}" ${e.used?'disabled':''} title="${esc(e.text)}${e.by?' (granted by '+esc(e.by)+')':''}" onclick="event.stopPropagation();quickAct(${c.uid},${typeof e.key==='string'?`'${e.key}'`:e.key})">${n+1}: ${esc(actShort(e.text))}${e.by?` <i class="gby">granted by ${esc(e.by)}</i>`:''}</button>`).join('')}</div>`);else b.push(`<button class="hact" onclick="event.stopPropagation();quickAct(${c.uid},${typeof es[0].key==='string'?`'${es[0].key}'`:'null'})">Activate${es[0].by?` <i class="gby">granted by ${esc(es[0].by)}</i>`:''}</button>`)}}
+  if(!T&&viewerMayAct(curP())){const es=actEntries(c);if(es.some(e=>!e.used)){if(es.length>1)b.push(`<div class="hacts show">${es.map((e,n)=>`<button class="hact${e.used?' used':''}" ${e.used?'disabled':''} title="${esc(e.text)}${e.by?' (granted by '+esc(e.by)+')':''}" onclick="event.stopPropagation();quickAct(${c.uid},${typeof e.key==='string'?`'${e.key}'`:e.key})">${n+1}: ${esc(actShort(e.text))}${e.by?` <i class="gby">granted by ${esc(e.by)}</i>`:''}</button>`).join('')}</div>`);else b.push(`<button class="hact show" onclick="event.stopPropagation();quickAct(${c.uid},${typeof es[0].key==='string'?`'${es[0].key}'`:'null'})">Activate${es[0].by?` <i class="gby">granted by ${esc(es[0].by)}</i>`:''}</button>`)}}
   const rs=G&&G.stack&&G.stack.some(e=>e.src===c.uid);const rt=G&&G.stack&&G.stack.some(e=>e.tg.includes(c.uid));
   return `<div data-uid="${c.uid}" class="card ${size} ${click||T?'click':''} ${T?'tgt':''} ${!T&&actionable(c)?'can':''} ${rs?'resolving':''} ${rt?'targeted':''} ${!c.faceUp&&inPlay(c)?'fd':''} ${cls}" data-img="${d.img}" style="background-image:url('${d.img}');border-color:${inPlay(c)?own:'#000'}" ${oc}>${inPlay(c)?`<span class="own" style="background:${own}"></span>`:''}${b.join('')}</div>`;
 }
 // One-time how-to pop-ups: shown until you first do the thing (saved in this browser).
 const HINT_KEY='race-hints-v1';let HINTS_DONE={};try{HINTS_DONE=JSON.parse(localStorage.getItem(HINT_KEY)||'{}')}catch(e){}
-function hint(k,text){const h=$('#hint');if(HINTS_DONE[k]||G.sim){h.hidden=true;return}h.innerHTML=`<span>${text}</span><button onclick="hintDone('${k}')">Got it</button>`;h.hidden=false;h.dataset.k=k}
+function hint(k,text){const h=$('#hint');if(HINTS_DONE[k]||G.sim||!PREF.tips){h.hidden=true;return}h.innerHTML=`<span>${text}</span><button onclick="hintDone('${k}')">Got it</button>`;h.hidden=false;h.dataset.k=k}
 function hintDone(k){HINTS_DONE[k]=1;try{localStorage.setItem(HINT_KEY,JSON.stringify(HINTS_DONE))}catch(e){}const h=$('#hint');if(h.dataset.k===k)h.hidden=true}
 function hideHint(){const h=$('#hint');if(h)h.hidden=true}
 function renderBanner(){
-  const b=$('#tbanner');const t=G.target;
+  const b=$('#tbanner');const t=G.target;drawTgtArrow();
   if(!t){b.hidden=true;return}
+  b.classList.remove('compact');
+  if(t.bare&&tgtMine()){
+    if(t.kw&&t.src!=null){b.hidden=false;dockPos();b.classList.add('compact');b.innerHTML=`<b class="kw">${esc(t.kw)}</b>${t.cancel?`<button onclick="pickTarget(null)" title="Esc">${t.optional?esc(t.noneLabel||'None'):'Cancel'}</button>`:''}`;return}
+    b.hidden=true;return}
   b.hidden=false;dockPos();
   if(!tgtMine()){b.innerHTML=`<span>🎯 ${t.title} <span class="muted">Waiting for the player to choose…</span></span>`;return}
   const how={card:'Click a highlighted card or pile (Discard, Purged, Classified, Deck).',district:'Click a highlighted District.',player:'Click a highlighted player.',corp:'Click a highlighted corporation.'}[t.kind]||'';
@@ -1210,11 +1319,11 @@ function hasActsLeft(p){
 }
 function autoPassCheck(){if(!G||G.sim||G.over||G.busy||G.target||!G.ui||G.ui.mode!=='activate')return;const p=G.players[G.ui.p];if(!p||p.ai)return;if(!$('#modal').hidden)return;
   if(hasActsLeft(p))return;const ui=G.ui;clearTimeout(G.__ap);G.__ap=setTimeout(()=>{if(G&&G.ui===ui&&!G.busy&&!G.target&&$('#modal').hidden&&!hasActsLeft(p)){log(`${p.name} has nothing left to activate, so their Activate step ends.`);endStep()}},700)}
-function render(){if(!G||G.sim)return;setTimeout(handHoverSync,0);setTimeout(placeBubbles,0);setTimeout(autoPassCheck,0);{const h=homeSeat();if(h!=null){G.seat=h;G.viewer=h}}if(!G.target&&pviewOpen()&&$('#pview').dataset.tgt)hidePview();renderBanner();renderTop();renderOpps();renderBoard();renderMe();renderShop();renderLog();drawArrows();if(HOVEL&&!document.contains(HOVEL))hideZoom();if(G.target&&tgtMine()&&window.__kfIdx!=null){const e=tgtEls()[window.__kfIdx];if(e)e.classList.add('kf')}else window.__kfIdx=null}
+function render(){if(!G||G.sim)return;setTimeout(handHoverSync,0);setTimeout(placeBubbles,0);setTimeout(autoPassCheck,0);{const h=homeSeat();if(h!=null){G.seat=h;G.viewer=h}}if(!G.target&&pviewOpen()&&$('#pview').dataset.tgt)hidePview();renderBanner();renderTop();renderOpps();renderBoard();renderMe();renderShop();renderLog();drawArrows();popTagPlace();if(HOVEL&&!document.contains(HOVEL))hideZoom();if(G.target&&tgtMine()&&window.__kfIdx!=null){const e=tgtEls()[window.__kfIdx];if(e)e.classList.add('kf')}else window.__kfIdx=null}
 function renderTop(){
   const pr=G.players[G.president];
   $('#top').innerHTML=`<span>Turn <b>${G.round}</b> · <span class="ph">${G.phase}</span> · President: <b style="color:${pr.color}">${esc(pr.name)}</b></span><span class="sp"></span>
-   <span class="menuw"><button onclick="toggleMenu(event)" aria-haspopup="true" aria-expanded="false" id="menuBtn">Menu ▾</button><div id="gmenu" hidden role="menu"><button role="menuitem" onclick="menuGo('main')">Back to main menu</button><button role="menuitem" onclick="menuGo('concede')">Concede…</button>${G.pool==='auto'?'':`<button role="menuitem" onclick="menuGo('editor')">Card editor</button>`}<button role="menuitem" onclick="menuGo('notes')">Rule guesses</button></div></span>${PREF.log?`<button onclick="toggleDrawer('logDrawer')" title="Game log (L)">Log</button>`:''}<button onclick="openHelp()" title="Keyboard shortcuts (?)" aria-label="Keyboard shortcuts">?</button><button onclick="openSettings()" title="Settings" aria-label="Settings">⚙</button><button class="primary" onclick="toggleDrawer('shopDrawer')" title="Shop (S)">Shop (${G.shop.length})</button>`;
+   <span class="menuw"><button onclick="toggleMenu(event)" aria-haspopup="true" aria-expanded="false" id="menuBtn">Menu ▾</button><div id="gmenu" hidden role="menu"><button role="menuitem" onclick="menuGo('main')">Back to main menu</button><button role="menuitem" onclick="menuGo('concede')">Concede…</button>${G.pool==='auto'?'':`<button role="menuitem" onclick="menuGo('editor')">Card editor</button>`}<button role="menuitem" onclick="menuGo('notes')">Rule guesses</button><button role="menuitem" onclick="menuGo('settings')">Settings</button><button role="menuitem" onclick="menuGo('help')">Help (?)</button></div></span>${PREF.log?`<button onclick="toggleDrawer('logDrawer')" title="Game log (L)">Log</button>`:''}${G.campaign&&G.campaign.noShop?'':`<button class="primary" onclick="toggleDrawer('shopDrawer')" title="Shop (S)">Shop (${G.shop.length})</button>`}`;/* CAMPAIGN HOOK: hide Shop button */
 }
 function skipDiscardMod(p){return allInPlay().some(c=>c.owner===p.idx&&selfHook(c,'skipDiscard'))}
 async function chooseKeep(p){
@@ -1235,7 +1344,7 @@ function resRow(p){return `<div class="res">${popGem(p)}${seatStats(p)}</div><di
 function popBar(p){
   const pos=v=>(Math.max(-10,Math.min(10,v))+10)*5;const st=p.popStart??p.pop;const up=st+3,dn=st-3;
   const th=(v,cls,hit,lbl,k)=>`<span class="th ${cls} ${hit?'hit':''}" style="left:${pos(v)}%" title="${lbl}">${ic(k)}${v}${hit?' ✓':''}</span>`;
-  return `<span class="pbar" title="Popularity ${p.pop} (-10 to 10). Started this turn at ${st}. Reach ${up} or more at any time this turn: +1 vote. Reach ${dn} or less: +1 Attack. Each once per turn, even at the ends. At -10 you cannot pick up votes from cards."><span class="trk"><span class="zero"></span><span class="st" style="left:${pos(st)}%" title="Start of turn: ${st}"></span>${th(dn,'dn',p.downHit,'+1 Attack at '+dn+(p.downHit?' (claimed)':''),'atk')}${th(up,'up',p.upHit,'+1 vote at '+up+(p.upHit?' (claimed)':''),'vote')}<span class="mk" style="left:${pos(p.pop)}%"></span></span></span>`;
+  return `<span class="pbar" data-pi="${p.idx}" title="Popularity ${p.pop} (-10 to 10). Started this turn at ${st}. Reach ${up} or more at any time this turn: +1 vote. Reach ${dn} or less: +1 Attack. Each once per turn, even at the ends. At -10 you cannot pick up votes from cards."><span class="trk"><span class="zero"></span><span class="st" style="left:${pos(st)}%" title="Start of turn: ${st}"></span>${th(dn,'dn',p.downHit,'+1 Attack at '+dn+(p.downHit?' (claimed)':''),'atk')}${th(up,'up',p.upHit,'+1 vote at '+up+(p.upHit?' (claimed)':''),'vote')}<span class="mk" style="left:${pos(p.pop)}%"></span></span></span>`;
 }
 const PILE_NAME={discard:'Discard',purged:'Purged',classified:'Classified',deck:'Deck'};
 function pileBox(p,z,bare){
@@ -1270,8 +1379,8 @@ function renderOpps(){
   const me=G.seat;const n=G.players.length;
   const opps=Array.from({length:n-1},(_,i)=>G.players[(me+1+i)%n]);
   $('#opps').innerHTML=opps.map(p=>{const PT=G.target&&G.target.kind==='player'&&G.target.okP.has(p.idx)&&tgtMine();return `<div data-pid="${p.idx}" class="seat ${botAvatar(p)?'hasav':''} ${G.ui.p===p.idx&&G.ui.mode!=='idle'?'active':''} ${PT?'tgt':''}" style="border-color:${p.color}" ${PT?`onclick="tgtPlayer(${p.idx})" title="Click to choose ${esc(p.name)}"`:''}>${botAvatar(p)}
-    <div><b style="color:${p.color}">${esc(p.name)}</b>${G.president===p.idx?' <span class="pres">★ President</span>':''}<span class="hc" title="Cards in hand">Hand ${p.hand.length}</span></div>
-    <div class="fan" title="${p.hand.length} cards in hand">${p.hand.map(c=>{const T=tgtOkCard(c);const oc=T?`onclick="event.stopPropagation();tgtCard(${c.uid})"`:'';return canSee(c,G.viewer)||T?`<div class="cb ${T?'tgt':''}" data-uid="${c.uid}" style="background-image:url('${def(c).img}');cursor:pointer" title="${esc(def(c).name)} ${T?'(click to choose)':'(revealed)'}" ${oc||`onclick="showCard('${c.id}')"`}></div>`:'<div class="cb"></div>'}).join('')||'<span class="muted" style="align-self:center">no cards in hand</span>'}</div>
+    <div><b style="color:${p.color}">${esc(p.name)}</b>${G.president===p.idx?' <span class="pres">★ President</span>':''}<span class="hc" title="Cards in hand">Hand ${p.hand.length}</span>${G.campaign?campIntent(p):''}</div>
+    <div class="fan" title="${p.hand.length} cards in hand">${p.hand.map(c=>{const T=tgtOkCard(c);const oc=T?`onclick="event.stopPropagation();tgtCard(${c.uid})"`:'';return canSee(c,G.viewer)||T||(G.campaign&&campSee(c))?`<div class="cb ${T?'tgt':''}" ${G.campaign?`data-img="${def(c).img}"`:''} data-uid="${c.uid}" style="background-image:url('${def(c).img}');cursor:pointer" title="${esc(def(c).name)} ${T?'(click to choose)':'(revealed)'}" ${oc||`onclick="showCard('${c.id}')"`}></div>`:'<div class="cb"></div>'}).join('')||'<span class="muted" style="align-self:center">no cards in hand</span>'}</div>
     <div class="piles" style="flex-direction:column;align-items:stretch;gap:2px">${resRow(p)}<div style="display:flex;gap:6px">${pileBox(p,'classified')}${pileBox(p,'deck')}${pileBox(p,'discard')}${pileBox(p,'purged')}</div></div></div>`}).join('');
 }
 function renderBoard(){
@@ -1287,10 +1396,12 @@ function renderBoard(){
     const pw=G.players.map(p=>`<span class="pw" style="background:${p.color}" title="${esc(p.name)}'s Attack">${power(i,p.idx)}</span>`).join('');
     const corps=d.corps.map((k,ki)=>{const CT=G.target&&G.target.kind==='corp'&&G.target.okC[i+','+ki]!=null&&tgtMine();return `<span class="corp ${k.used?'used':''} ${corpReady(i,ki)?'ready':''} ${CT?'tgt':''}" data-corp="${i},${ki}" style="background:${G.players[k.owner].color}" onclick="${CT?`tgtCorp(${i},${ki})`:`corpClick(${i},${ki})`}" oncontextmenu="event.preventDefault();corpClick(${i},${ki},true)">${k.used?"✓":"1"}</span>`}).join('');
     const DT=G.target&&G.target.kind==='district'&&G.target.ok.has(i)&&tgtMine();
+    const PA=polActive(i),PS=PA&&G.target&&G.target.dist===i&&G.target.bare&&G.target.optional&&tgtMine();
+    const skipBtn=PS?`<button class="polskip" onclick="event.stopPropagation();pickTarget(null)" title="Esc">Skip</button>`:'';
     return `<div data-di="${i}" class="district ${DT?'tgt':''}" ${DT?`onclick="pickTarget(${i})"`:''}>
       <div class="half theirs" style="${vT}">${theirs}</div>
       <div class="mid"><div class="row"><b class="dn">${d.name}</b>${d.slot&&d.slot.length?`<span class="slot" title="Held shop card${d.slot.length>1?'s':''}">${d.slot.map((id,si)=>`<span class="card s click" data-img="${C(id).img}" style="background-image:url('${C(id).img}')" onclick="slotClick(${i},${si})" title="Held shop card: ${esc(C(id).name)} $${C(id).cost}"></span>`).join('')}</span>`:''}<span class="sp" style="flex:1"></span><span>${w==null?'<span class="muted">No control</span>':`<b style="color:${G.players[w].color}">${esc(G.players[w].name)}</b> controls`}</span></div>
-        ${policyHTML(d.policy)}
+        ${policyHTML(d.policy,PA,skipBtn)}
         <div class="row"><span>Attack ${pw}</span><span>Corps ${corps||'<span class="muted">none</span>'} <span class="muted">${d.corps.length}/3</span></span></div></div>
       <div class="half mine ${lay&&canPlayHere(G.players[me],i)?'drop':''}" style="${vM}" ${lay&&canPlayHere(G.players[me],i)?`onclick="layTo(${i})"`:''}>${mine}${lay?(canPlayHere(G.players[me],i)?'<div class="muted">Click to place face down here</div>':'<div class="muted">The policy here blocks playing a card</div>'):''}</div>
     </div>`}).join('');
@@ -1318,11 +1429,11 @@ function renderMe(){
   else if(u.mode==='buy'){msg=`You have <b>$${p.money}</b>. Click a card in the shop to buy it (it goes on top of your deck), or press Done buying.`;btns=`<button onclick="toggleDrawer('shopDrawer',true)" title="Shop (S)">Open shop</button><button class="primary" id="mainBtn" title="Done buying (D, Space or Enter)" onclick="endStep(null)">Done buying</button>`}
   $('#me').innerHTML=`
     <div class="zone" style="display:flex;flex-direction:column;gap:8px"><div class="mypop">${resRow(p)}</div><div style="display:flex;gap:10px;align-items:flex-end">
-      <div id="myCls" class="${canClass&&u.sel?'cdrop':''}" ${canClass&&u.sel?`onclick="layTo('classified')" title="Click to classify the selected card"`:''}><h4>Classified (${p.classified.length}/2)</h4><div style="display:flex;gap:4px">${p.classified.map(c=>cardEl(c,'s')).join('')}${p.classified.length<2&&(canClass&&u.sel||!p.classified.length)?`<button class="pile" ${canClass&&u.sel?'':'disabled'}><span class="muted">${canClass&&u.sel?'Classify here':'empty'}</span></button>`:''}</div></div>
-      <div><h4>Deck (${p.deck.length}) <span class="muted">click to view</span></h4>${pileBox(p,'deck',true)}</div>
+      <div><h4>Purged (${p.purged.length})</h4>${pileBox(p,'purged',true)}</div>
       <div><h4>Discard (${p.discard.length})</h4>${pileBox(p,'discard',true)}</div>
-      <div><h4>Purged (${p.purged.length})</h4>${pileBox(p,'purged',true)}</div></div></div>
-    <div class="zone"><h4>${botAvatar(p)}${esc(p.name)}'s hand (${p.hand.length}) ${G.president===p.idx?'<span class="pres">★ President</span>':''}</h4>
+      <div><h4>Deck (${p.deck.length}) <span class="muted">click to view</span></h4>${pileBox(p,'deck',true)}</div>
+      <div id="myCls" class="${canClass&&u.sel?'cdrop':''}" ${canClass&&u.sel?`onclick="layTo('classified')" title="Click to classify the selected card"`:''}><h4>Classified (${p.classified.length}/2)</h4><div style="display:flex;gap:4px">${p.classified.map(c=>cardEl(c,'s')).join('')}${p.classified.length<2&&(canClass&&u.sel||!p.classified.length)?`<button class="pile" ${canClass&&u.sel?'':'disabled'}><span class="muted">${canClass&&u.sel?'Classify here':'empty'}</span></button>`:''}</div></div></div></div>
+    <div class="zone"><h4>${botAvatar(p,32)}${esc(p.name)}'s hand (${p.hand.length}) ${G.president===p.idx?'<span class="pres">★ President</span>':''}</h4>
       <div id="hand">${p.hand.map(c=>cardEl(c,'h',{cls:u.sel===c.uid?'sel':''})).join('')||'<span class="muted">no cards in hand</span>'}</div></div>
     <div id="bar" class="${!active||!show||u.mode==='lay'||u.mode==='activate'?'compact':''}"><span class="msg">${msg}</span>${btns}</div>`;
   if(active&&show&&u.mode==='lay'&&!p.ai)document.querySelectorAll('#hand .card').forEach(e=>e.draggable=true);
@@ -1361,7 +1472,10 @@ document.addEventListener('click',()=>{const m=$('#gmenu');if(m&&!m.hidden){m.hi
 async function menuGo(k){
   $('#gmenu').hidden=true;
   if(k==='editor'){if(G&&G.pool==='auto')return;return openEditor()}
+  if(k==='settings')return openSettings();
+  if(k==='help')return openHelp();
   if(k==='notes')return showNotes();
+  if(G&&G.campaign&&(k==='main'||k==='concede'))return campaignMenuLeave(); // CAMPAIGN HOOK
   if(k==='main'){if(!G.over&&!(await confirmBox('Leave this game and go back to the main menu? The game will be lost.')))return;return toMain()}
   if(k==='concede'){
     const p=await choose('Who concedes?',G.players.map(p=>({label:esc(p.name),value:p})).concat([{label:'Cancel',value:null}]),{ai:{kind:'human'},html:'<p class="muted">The player who concedes loses. The leader among the others (most VP, then popularity) wins.</p>'});
@@ -1373,7 +1487,7 @@ async function menuGo(k){
 }
 function confirmBox(t){const m=$('#modal');const wasOpen=!m.hidden;const prev=m.innerHTML,pc=m.className;return choose(t,[{label:'Yes',value:true,primary:true},{label:'No',value:false}]).then(v=>{if(wasOpen&&!v){m.innerHTML=prev;m.className=pc;m.hidden=false}return v})}
 function toMain(){hideHint();if(G)G.over=true;G=null;$('#modal').hidden=true;$('#modal').innerHTML='';$('#tbanner').hidden=true;['shopDrawer','logDrawer'].forEach(id=>$('#'+id).classList.remove('open'));$('#game').hidden=true;$('#setup').hidden=false}
-function toggleDrawer(id,open){if(G&&G.sim)return;if(id==='logDrawer'&&!PREF.log)return;const d=$('#'+id);d.classList.toggle('open',open);if(id==='logDrawer'&&d.classList.contains('open')){renderLog();const b=$('#logBody');b.scrollTop=b.scrollHeight}}
+function toggleDrawer(id,open){if(G&&G.sim)return;if(id==='shopDrawer'&&G&&G.campaign&&G.campaign.noShop)return; /* CAMPAIGN HOOK */ if(id==='logDrawer'&&!PREF.log)return;const d=$('#'+id);d.classList.toggle('open',open);if(id==='logDrawer'&&d.classList.contains('open')){renderLog();const b=$('#logBody');b.scrollTop=b.scrollHeight}}
 function showNotes(){choose('Rule guesses in this prototype',[{label:'Close',value:1}],{html:`<ul id="notes">${RULE_GUESSES.map(r=>`<li>${esc(r)}</li>`).join('')}</ul>`})}
 
 /* arrows from resolving cards to their targets */
@@ -1435,8 +1549,30 @@ document.addEventListener('dragend',()=>{dragBigHide();DRAG=null;document.queryS
 
 /* ---------- UI preferences (saved in this browser only) ---------- */
 const PREF_KEY='race-ui-v1';
-const PREF=Object.assign({hover:true,warn:true,log:true,chatter:true,sfx:true,vol:40,voice:false},(()=>{try{return JSON.parse(localStorage.getItem(PREF_KEY)||'{}')}catch(e){return {}}})());
-function setPref(k,v){PREF[k]=v;try{localStorage.setItem(PREF_KEY,JSON.stringify(PREF))}catch(e){}if(k==='vol')return;if(k==='voice'&&!v&&window.speechSynthesis)speechSynthesis.cancel();if(k==='hover')hideZoom();if(k==='log'&&!v)$('#logDrawer').classList.remove('open');if(G&&!G.sim)render()}
+const PREF=Object.assign({hover:true,warn:true,log:true,chatter:true,sfx:true,tips:true,bgm:true,bgmTrack:'auto',vol:40},(()=>{try{return JSON.parse(localStorage.getItem(PREF_KEY)||'{}')}catch(e){return {}}})());
+/* Background music: synthesized loops (public domain / CC0), fixed low volume, only after a user gesture, never during headless sims.
+   PREF.bgmTrack = 'auto' rotates to the next track when one ends; a track file name loops that one. Only the playing track is fetched. */
+const BGM_TRACKS=[
+  {file:'audio/bgm/race-theme.wav',name:'Campaign Chill'},
+  {file:'audio/bgm/boom-bap-capitol.wav',name:'Boom-Bap Capitol (rap beat)'},
+  {file:'audio/bgm/trap-campaign.wav',name:'Trap Campaign (rap beat)'},
+  {file:'audio/bgm/lofi-filibuster.wav',name:'Lo-Fi Filibuster (jazz-rap)'},
+  {file:'audio/bgm/mozart-eine-kleine.wav',name:'Mozart: Eine kleine Nachtmusik'},
+  {file:'audio/bgm/stars-and-stripes.wav',name:'Sousa: Stars & Stripes Forever'},
+  {file:'audio/bgm/yankee-doodle-battle.wav',name:'American Heritage Medley'},
+  {file:'audio/bgm/country-heartland.wav',name:'Country Heartland'},
+  {file:'audio/bgm/pop-primaries.wav',name:'Pop Primaries'}];
+let BGM=null,BGM_GESTURE=false,BGM_CUR=0;
+function bgmIdxOf(f){const i=BGM_TRACKS.findIndex(t=>t.file===f);return i<0?-1:i}
+function bgmLoad(i){BGM_CUR=((i%BGM_TRACKS.length)+BGM_TRACKS.length)%BGM_TRACKS.length;
+  if(!BGM){BGM=new Audio();BGM.volume=0.06;BGM.addEventListener('ended',()=>{if(PREF.bgmTrack==='auto'&&PREF.bgm&&!(G&&G.sim)){bgmLoad(BGM_CUR+1);BGM.play().catch(()=>{})}})}
+  BGM.loop=PREF.bgmTrack!=='auto';BGM.src=BGM_TRACKS[BGM_CUR].file}
+function bgmSync(){
+  const want=PREF.bgm&&BGM_GESTURE&&!(typeof G!=='undefined'&&G&&G.sim);
+  if(want){const sel=bgmIdxOf(PREF.bgmTrack);if(!BGM)bgmLoad(sel<0?0:sel);else if(sel>=0&&sel!==BGM_CUR)bgmLoad(sel);BGM.loop=PREF.bgmTrack!=='auto';if(BGM.paused)BGM.play().catch(()=>{})}
+  else if(BGM&&!BGM.paused)BGM.pause()}
+document.addEventListener('pointerdown',()=>{if(!BGM_GESTURE){BGM_GESTURE=true;bgmSync()}},{passive:true});
+function setPref(k,v){PREF[k]=v;try{localStorage.setItem(PREF_KEY,JSON.stringify(PREF))}catch(e){}if(k==='bgm'||k==='bgmTrack'){bgmSync();return}if(k==='vol')return;if(k==='hover')hideZoom();if(k==='log'&&!v)$('#logDrawer').classList.remove('open');if(G&&!G.sim)render()}
 
 
 /* ---------- sound effects (Web Audio, synthesized; never in headless sims) ---------- */
@@ -1461,15 +1597,21 @@ const SFX={
   turn:(a,t,v)=>{sfxTone(a,t,880,.5,'sine',v*.5);sfxTone(a,t+.01,1320,.4,'sine',v*.2)},
   win:(a,t,v)=>{[523,659,784,659,784,1047].forEach((f,i)=>sfxTone(a,t+i*.13,f,i==5?.6:.16,'triangle',v*.6))},
   lose:(a,t,v)=>{[392,370,349,294].forEach((f,i)=>sfxTone(a,t+i*.18,f,i==3?.6:.2,'triangle',v*.5))}};
+let SFX_CARD=null;
+const CARD_SFX={};[/* card voice clips go here once their public-domain source is verified */].forEach(n=>CARD_SFX[n]=`audio/sfx/${slug(n)}.wav`);
+const SFX_BUF={};/* url -> AudioBuffer | 'pending' | 'fail' */
+function sfxLoad(url){const a=AC;if(!a||SFX_BUF[url])return;SFX_BUF[url]='pending';
+  try{fetch(url).then(r=>{if(!r.ok)throw 0;return r.arrayBuffer()}).then(b=>new Promise((ok,no)=>a.decodeAudioData(b,ok,no))).then(buf=>{SFX_BUF[url]=buf}).catch(()=>{SFX_BUF[url]='fail'})}catch(e){SFX_BUF[url]='fail'}}
+['click','keydown','touchstart'].forEach(ev=>document.addEventListener(ev,()=>{if(sfxCtx())Object.values(CARD_SFX).forEach(sfxLoad)},{passive:true,once:true}));
+function sfxCard(c){if(typeof G!=='undefined'&&G&&G.sim)return false;if(!PREF.sfx)return false;const n=c&&typeof def==='function'&&def(c)&&def(c).name,url=n&&CARD_SFX[n];if(!url)return false;
+  const a=AC,b=SFX_BUF[url];if(!a||a.state!=='running'){return false}if(!(b instanceof AudioBuffer)){sfxLoad(url);return false}
+  try{const s=a.createBufferSource(),g=a.createGain();s.buffer=b;g.gain.value=Math.min(1,Math.max(0,PREF.vol/100));s.connect(g);g.connect(a.destination);s.start();return true}catch(e){return false}}
 function sfxPlay(k){if(typeof G!=='undefined'&&G&&G.sim)return;if(!PREF.sfx||!SFX[k])return;const a=AC;if(!a||a.state!=='running')return;
   try{SFX[k](a,a.currentTime+.01,Math.min(1,Math.max(0,PREF.vol/100))*.5)}catch(e){}}
-function sfxEvent(name){if(name==='played'||name==='classifiedPlayed')sfxPlay('play');else if(name==='activated')sfxPlay('act');else if(name==='bought')sfxPlay('buy');
+function sfxEvent(name){if(name==='played'||name==='classifiedPlayed'){if(!sfxCard(SFX_CARD))sfxPlay('play')}else if(name==='activated')sfxPlay('act');else if(name==='bought')sfxPlay('buy');
   else if(name==='killed'||name==='purged')sfxPlay('kill');else if(name==='becamePresident')sfxPlay('vp')}
 function sfxLog(m){if(/ (places|stores) a vote| gains \d+ vote|: \+1 vote/.test(m))sfxPlay('vote');else if(/ gains \d+ VP|\+\d VP/.test(m))sfxPlay('vp');
   else if(/ gains \d+ popularity|takes \d+ popularity/.test(m))sfxPlay('popUp');else if(/ loses \d+ popularity/.test(m))sfxPlay('popDown')}
-/* ---------- voice (speechSynthesis, default system voice, per-bot pitch/rate) ---------- */
-const BOT_VOICE={hard:[.85,.95],easy:[1.1,.9],medium:[1.0,1.05],overthrow:[.75,1.0],rl:[.9,.85]};
-function sayAloud(p,line){if(!PREF.voice||!window.speechSynthesis||(G&&G.sim))return;try{const u=new SpeechSynthesisUtterance(line),v=BOT_VOICE[p.ai.level]||[1,1];u.pitch=v[0];u.rate=v[1];u.volume=.8;speechSynthesis.cancel();speechSynthesis.speak(u)}catch(e){}}
 
 /* ---------- hover preview (cards) and tooltips (corporations, opponents) ---------- */
 const Z=$('#zoom'),TIP=$('#tip');
@@ -1566,10 +1708,12 @@ function openSettings(){openOvl('settings',`<h3>Settings</h3><p class="muted">Sa
   <label class="ck"><input type="checkbox" ${PREF.hover?'checked':''} onchange="setPref('hover',this.checked)"> Hover previews (cards, corporations, opponents)</label>
   <label class="ck"><input type="checkbox" ${PREF.warn?'checked':''} onchange="setPref('warn',this.checked)"> Warn about unused activations when ending the Activate step</label>
   <label class="ck"><input type="checkbox" ${PREF.log?'checked':''} onchange="setPref('log',this.checked)"> Show the game log</label>
-  <label class="ck"><input type="checkbox" ${PREF.chatter?'checked':''} onchange="setPref('chatter',this.checked)"> Bot chatter (speech bubbles)</label>
+  <label class="ck"><input type="checkbox" ${PREF.chatter?'checked':''} onchange="setPref('chatter',this.checked)"> Speech bubbles (bot chatter and avatar quips)</label>
+  <label class="ck"><input type="checkbox" ${PREF.tips?'checked':''} onchange="setPref('tips',this.checked)"> Tooltips (how-to hints and bonus explanations)</label>
   <label class="ck"><input type="checkbox" ${PREF.sfx?'checked':''} onchange="setPref('sfx',this.checked)"> Sound effects</label>
-  <label class="ck">Volume <input type="range" min="0" max="100" value="${PREF.vol}" aria-label="Sound effects volume" oninput="setPref('vol',+this.value)" onchange="sfxPlay('buy')"></label>
-  <label class="ck"><input type="checkbox" ${PREF.voice?'checked':''} onchange="setPref('voice',this.checked)"> Voice (read bot lines aloud)</label>`)}
+  <label class="ck"><input type="checkbox" ${PREF.bgm?'checked':''} onchange="setPref('bgm',this.checked)"> Quiet background music (starts after your first click)</label>
+  <label class="ck">Music track <select aria-label="Music track" onchange="setPref('bgmTrack',this.value)"><option value="auto" ${PREF.bgmTrack==='auto'?'selected':''}>Auto (rotate)</option>${BGM_TRACKS.map(t=>`<option value="${esc(t.file)}" ${PREF.bgmTrack===t.file?'selected':''}>${esc(t.name)}</option>`).join('')}</select></label>
+  <label class="ck">Volume <input type="range" min="0" max="100" value="${PREF.vol}" aria-label="Sound effects volume" oninput="setPref('vol',+this.value)" onchange="sfxPlay('buy')"></label>`)}
 
 /* ---------- keyboard ---------- */
 function escClose(){
@@ -1664,34 +1808,47 @@ const BOT_LINES={
     win:['Yes we can.','Change we can believe in.'],
     lose:['Let me be clear.','Yes we can.']}};
 const BOT_SAY={gap:8000,show:3000};
+function sayLine(p,line,force){
+  if(!G||G.sim||!PREF.chatter||!p||!line)return;
+  const now=Date.now();if(!force&&p._sayT&&now-p._sayT<BOT_SAY.gap)return;
+  if(!force){if(p._say&&now<p._sayUntil)return;if(p._sayRound!=null&&G.round-p._sayRound<2)return}p._sayRound=G.round;p._sayT=now;p._say=line;p._sayUntil=now+BOT_SAY.show;log(`${p.name}: "${line}"`);
+  clearTimeout(p._sayTO);p._sayTO=setTimeout(()=>{if(p._say===line){p._say=null;placeBubbles()}},BOT_SAY.show);placeBubbles()}
 function speak(pi,key,force){
   if(!G||G.sim||!PREF.chatter)return;const p=G.players&&G.players[pi];if(!p||!p.ai)return;
   const L=(BOT_LINES[p.ai.level]||{})[key];if(!L||!L.length)return;
-  const now=Date.now();if(!force&&p._sayT&&now-p._sayT<BOT_SAY.gap)return;
-  p._sayT=now;const line=L[Math.floor(Math.random()*L.length)];
-  p._say=line;p._sayUntil=now+BOT_SAY.show;sayAloud(p,line);log(`${p.name}: "${line}"`);
-  clearTimeout(p._sayTO);p._sayTO=setTimeout(()=>{if(p._say===line){p._say=null;placeBubbles()}},BOT_SAY.show);placeBubbles()}
+  sayLine(p,L[Math.floor(Math.random()*L.length)],force)}
 function botTalk(name,ev){
   if(!G||G.sim||!PREF.chatter||!ev)return;const by=ev.by,c=ev.card;
   if(name==='played'&&c&&ev.by!=null&&G.players[ev.by]&&c.owner===ev.by&&C(c.id).cost>=5)speak(ev.by,'strong');
   else if(name==='bought'&&by!=null)speak(by,'buy');
+  if(name==='played'&&c&&by!=null&&G.players[by]&&!G.players[by].ai&&c.owner===by&&Math.random()<.08&&typeof AVATAR_QUIPS!=='undefined'){const q=AVATAR_QUIPS[G.players[by].avatar];const qk=by+':'+c.id;if(!G.quipShownCards)G.quipShownCards={};if(q&&!G.quipShownCards[qk]&&!(G.players[by]._say&&Date.now()<G.players[by]._sayUntil)&&!(G.players[by]._sayRound!=null&&G.round-G.players[by]._sayRound<2)){G.quipShownCards[qk]=1;sayLine(G.players[by],q[Math.floor(Math.random()*q.length)])}}
   else if((name==='killed'||name==='purged')&&c&&by!=null&&by!==c.owner)speak(c.owner,'lostCard');
   else if(name==='becamePresident'&&ev.owner!=null)speak(ev.owner,'election')}
 function placeBubbles(){
-  document.querySelectorAll('.sbub').forEach(e=>e.remove());if(!G||G.sim||!PREF.chatter)return;
-  for(const p of G.players){if(!p._say||Date.now()>p._sayUntil)continue;const s=document.querySelector(`#opps .seat[data-pid="${p.idx}"]`);if(!s)continue;
-    const r=s.getBoundingClientRect(),b=document.createElement('div');b.className='sbub';b.textContent=p._say;b.style.borderColor=p.color;document.body.appendChild(b);
-    const w=b.offsetWidth;b.style.left=Math.max(4,Math.min(r.left+r.width/2-w/2,innerWidth-w-4))+'px';b.style.top=(r.bottom+8)+'px'}}
-function botAvatar(p){const u=p&&p.ai&&BOT_AVATARS[p.ai.level];return u?`<img class="bav" src="${u}" alt="" title="${esc(p.name)}">`:''}
+  document.querySelectorAll('.avbubble').forEach(e=>e.remove());if(!G||G.sim||!PREF.chatter)return;
+  for(const p of G.players){if(!p._say||Date.now()>p._sayUntil)continue;
+    const anc=document.querySelector(`#opps .seat[data-pid="${p.idx}"] .bav`)||(G.ui&&G.ui.p===p.idx?document.querySelector('#me .zone h4 .bav'):null)||document.querySelector(`#opps .seat[data-pid="${p.idx}"]`);if(!anc)continue;
+    const r=anc.getBoundingClientRect(),b=document.createElement('div');b.className='avbubble';b.textContent=p._say;b.style.borderColor=p.color;document.body.appendChild(b);
+    const w=b.offsetWidth,h=b.offsetHeight;let cls='l',left=r.left-w-12,top=r.top-6;
+    if(left<4){cls=r.top-h-12>4?'u':'d';left=Math.max(4,Math.min(r.left,innerWidth-w-4));top=cls==='u'?r.top-h-12:r.bottom+10}
+    b.classList.add(cls);b.style.left=left+'px';b.style.top=Math.max(4,top)+'px'}}
+function botAvatar(p,sz){if(p&&typeof renderAvatarSVG==='function'&&typeof avatarStateFor==='function')return `<span class="bav pxav">${renderAvatarSVG(p.avatar,avatarStateFor(p),sz||56)}</span>`;const u=p&&p.ai&&BOT_AVATARS[p.ai.level];return u?`<img class="bav" src="${u}" alt="" title="${esc(p.name)}">`:''}
 const BOT_NAMES={easy:'BIDEN',medium:'BERNIE',hard:'TRUMP',overthrow:'DESANTIS',rl:'OBAMA'};
-function drawNames(){const n=+$('#np').value;$('#names').innerHTML=Array.from({length:n},(_,i)=>`<div class="row"><span style="color:${PCOLORS[i]}">■</span><input type="text" value="${i===0?'Player 1':'Player '+(i+1)}" id="nm${i}" aria-label="Player ${i+1} name"><select id="who${i}" aria-label="Player ${i+1} is"><option value="">Human</option><option value="easy">BIDEN (Easy)</option><option value="medium">BERNIE (Medium)</option><option value="hard" ${i>0?'selected':''}>TRUMP (Hard)</option><option value="overthrow">DESANTIS (Overthrow)</option><option value="online">Online friend</option></select></div>`).join('')}
+function syncAvatarPreview(i){const el=document.getElementById('avp'+i),sel=document.getElementById('av'+i);if(el&&sel&&typeof renderAvatarSVG==='function')el.innerHTML=renderAvatarSVG(sel.value,'idle',40)}
+function syncSeatAvatarLock(i){const who=document.getElementById('who'+i)?.value,sel=document.getElementById('av'+i),el=document.getElementById('avp'+i);if(!sel)return;const isBot=!!(who&&who!=='online');
+  if(isBot){if(typeof defaultAvatarFor==='function')sel.value=defaultAvatarFor(who,i);sel.disabled=true;if(el){el.title='Locked to this AI bot';el.style.cursor='default'}}
+  else{sel.disabled=false;if(el){el.title='Click to change avatar';el.style.cursor='pointer'}}
+  syncAvatarPreview(i)}
+function cycleAvatar(i){const sel=document.getElementById('av'+i);if(!sel||sel.disabled)return;sel.selectedIndex=(sel.selectedIndex+1)%sel.options.length;sel.dataset.manual='1';syncAvatarPreview(i)}
+function drawNames(){const n=+$('#np').value;const avOpts=typeof AVATAR_LIST!=='undefined'?AVATAR_LIST:[{id:'obama',name:'Commander'}];$('#names').innerHTML=Array.from({length:n},(_,i)=>{const defAv=typeof defaultAvatarFor==='function'?defaultAvatarFor(i>0?'hard':'',i):avOpts[i%avOpts.length].id;return `<div class="row"><span style="color:${PCOLORS[i]}">■</span><span id="avp${i}" class="avpick" title="Click to change avatar" onclick="cycleAvatar(${i})">${typeof renderAvatarSVG==='function'?renderAvatarSVG(defAv,'idle',40):''}</span><select id="av${i}" aria-label="Player ${i+1} avatar" ${i>0?'disabled':''} onchange="this.dataset.manual='1';syncAvatarPreview(${i})">${avOpts.map(a=>`<option value="${a.id}" ${a.id===defAv?'selected':''}>${esc(a.name)}</option>`).join('')}</select><input type="text" value="${i===0?'Player 1':'Player '+(i+1)}" id="nm${i}" aria-label="Player ${i+1} name"><select id="who${i}" aria-label="Player ${i+1} is" onchange="syncSeatAvatarLock(${i})"><option value="">Human</option><option value="easy">BIDEN (Easy)</option><option value="medium">BERNIE (Medium)</option><option value="hard" ${i>0?'selected':''}>TRUMP (Hard)</option><option value="overthrow">DESANTIS (Overthrow)</option><option value="online">Online friend</option></select></div>`}).join('')}
 $('#np').onchange=drawNames;drawNames();
 $('#start').onclick=()=>{const n=+$('#np').value;const kinds=Array.from({length:n},(_,i)=>$('#who'+i).value);const ai=kinds.map(k=>k&&k!=='online'?makeAI(k):null);
   const botSeen={};
   const names=Array.from({length:n},(_,i)=>$('#nm'+i).value.trim()||`Player ${i+1}`).map((nm,i)=>{if(!ai[i]||!/^Player \d$/.test(nm))return nm;const b=BOT_NAMES[ai[i].level]||ai[i].level.toUpperCase();botSeen[b]=(botSeen[b]||0)+1;return botSeen[b]>1?`${b} ${botSeen[b]}`:b});
   if(typeof netAssignSeats==='function'&&!netAssignSeats(kinds,names))return;
-  const humans=kinds.filter(k=>!k).length;newGame(names,$('#handoff').checked&&humans>1,{ai,pool:$('#pool').value,sandbox:$('#sandbox').checked,vp:+$('#vpTarget').value||VP_DEFAULT});if(typeof netStartGuests==='function')netStartGuests()};
+  const humans=kinds.filter(k=>!k).length;const avatars=Array.from({length:n},(_,i)=>$('#av'+i)?.value||(typeof defaultAvatarFor==='function'?defaultAvatarFor(kinds[i],i):'obama'));newGame(names,$('#handoff').checked&&humans>1,{ai,avatars,pool:$('#pool').value,sandbox:$('#sandbox').checked,vp:+$('#vpTarget').value||VP_DEFAULT});if(typeof netStartGuests==='function')netStartGuests()};
 </script>
+<script src="avatars.js"></script>
 <script src="data/card-text.js"></script>
 <script src="data/rules.js"></script>
 <script src="data/policies.js"></script>
@@ -1703,5 +1860,6 @@ $('#start').onclick=()=>{const n=+$('#np').value;const kinds=Array.from({length:
 <script src="net.js"></script>
 <script src="data/rl-weights.js"></script>
 <script src="rl.js"></script>
+<script src="campaign.js"></script><!-- CAMPAIGN HOOK: campaign mode (adds a Campaign button to the setup screen) -->
 </body>
 </html>
