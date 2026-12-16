@@ -137,7 +137,7 @@ const R={
 'Subversive Socialist':{abilities:[pers('votesPlus','self',{n:1,if:'popNonNeg'}),pers('atkSet','self',{n:4,if:'popNonPos'})]},
 'Supreme Commander':{entX:1,abilities:[peIf('noEnemyHere',st('vp',{n:1}))]},
 'Synthetic Flock':{entrenched:'oppGainedVP',abilities:[enter(byD([st('money',{n:1,who:'me'})],[st('atk',{n:1,on:'self'})],[st('pop',{n:2,who:'me'})])),act(st('move',{tgt:'self'}))]},
-'T.A.R.O.T. W.I.T.C.H.':{abilities:[act(st('choose',{what:'cardName',as:'named'}),st('revealTop'),st('play',{tgt:'last',where:'choose',if:{eq:[{v:'last.name'},{v:'var:named'}]}}),st('untap',{tgt:'self',may:true,if:'count:actsThis:<:2:'}))]},
+'T.A.R.O.T. W.I.T.C.H.':{abilities:[act(st('choose',{what:'cardName',from:'mine',as:'named'}),st('revealTop'),st('play',{tgt:'last',where:'choose',if:{eq:[{v:'last.name'},{v:'var:named'}]}}),st('untap',{tgt:'self',may:true,if:'count:actsThis:<:2:'}))]},
 'Tech Bro':{abilities:[act(corp(),st('playAI',{who:'me'}))]},
 'Terrorist':{abilities:[buyAb(),onDis(st('destroyCorp',{}),st('kill',{tgt:T('unit')}))]},
 'Think Tank':{abilities:[chooseType('Citizen'),isChosen(),act(st('votes',{n:{count:{owner:'me',where:'here',corps:true,faction:'var:type'}},on:'target',tgt:'self'}))]},

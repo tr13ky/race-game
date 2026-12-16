@@ -115,13 +115,15 @@ function revealCard(c,toIdx,until){c.rev={all:toIdx==null,to:toIdx==null?[]:[toI
 function corpList(x,s){const ok=[];G.districts.forEach((D,di)=>{if(s.where==='here'&&di!==x.d)return;D.corps.forEach(k=>{if(s.owner==='me'&&k.owner!==x.p.idx)return;if(s.owner==='opp'&&k.owner===x.p.idx)return;if(s.owner==='president'&&k.owner!==G.president)return;ok.push({D,k,di})})});return ok}
 const corpLbl=o=>`${G.players[o.k.owner].name}'s corporation in ${o.D.name}`;
 async function corpTargeted(x,o){const n0=G.pending.length;log(`${cn(x)} targets ${corpLbl(o)}.`);fireEvent('targeted',{corp:o.k,d:o.di,owner:o.k.owner,by:x.p.idx,src:x.card});if(G.pending.length>n0){const a0=G.actor;await flushPending();G.actor=a0}}
-async function pickCorp(x,s,what){const ok=corpList(x,s);if(!ok.length){log('No corporation to target.');return null}const v=await choose(`${cn(x)}: ${what} which corporation?`,ok.map((o,i)=>({label:esc(corpLbl(o)),value:i})));const o=ok[v];if(!o)return null;await corpTargeted(x,o);return o.D.corps.includes(o.k)?o:null}
+async function pickCorp(x,s,what){const ok=corpList(x,s);if(!ok.length){log('No corporation to target.');return null}const v=await choose(`${cn(x)}: ${what} which corporation?`,ok.map((o,i)=>({label:esc(corpLbl(o)),value:i})),{auto:true,pick:{corps:ok.map(o=>[o.di,o.D.corps.indexOf(o.k)])}});const o=ok[v];if(!o)return null;await corpTargeted(x,o);return o.D.corps.includes(o.k)?o:null}
 async function moveCorpTo(x,o){const okD=i=>i!==o.di&&G.districts[i].corps.length<corpCap(i);if(!G.districts.some((_,i)=>okD(i))){log('No District has room for that corporation.');return false}
-  const d=await chooseDistrict(`${cn(x)}: move ${esc(corpLbl(o))} to which District?`,okD);o.D.corps.splice(o.D.corps.indexOf(o.k),1);G.districts[d].corps.push(o.k);setD(x,d);log(`${cn(x)} moves ${G.players[o.k.owner].name}'s corporation from ${o.D.name} to ${G.districts[d].name}.`);return true}
+  const d=await chooseDistrict(`${cn(x)}: move ${esc(corpLbl(o))} to which District?`,okD,{kind:'district',harm:0,auto:true});o.D.corps.splice(o.D.corps.indexOf(o.k),1);G.districts[d].corps.push(o.k);setD(x,d);log(`${cn(x)} moves ${G.players[o.k.owner].name}'s corporation from ${o.D.name} to ${G.districts[d].name}.`);return true}
 // Typed answers: a text box in a pop-up (works for online friends too). Card-name suggestions come from #cardNameList.
-async function askText(p,title,ph){
+// Names of every card a player owns (bought or starting): deck, hand, discard, purge, Classified and in play. With duplicates.
+function ownedNames(p){const L=[];for(const z of ['deck','hand','discard','purged','classified'])p[z].forEach(c=>L.push(def(c).name));allInPlay().filter(c=>c.owner===p.idx).forEach(c=>L.push(def(c).name));return L}
+async function askText(p,title,ph,names){
   if(p.ai)return null;const a0=G.actor;G.actor=p.idx;window.__chooseText='';
-  try{const v=await choose(title,[{label:'Guess',value:'__text',primary:true}],{html:`<input type="text" data-ans="1" list="cardNameList" maxlength="60" placeholder="${esc(ph||'')}" autocomplete="off">`});
+  try{const v=await choose(title,[{label:'Guess',value:'__text',primary:true}],{html:`<input type="text" data-ans="1" list="cardNameList" ${names&&names.length?`data-names="${esc(names.join('|'))}" `:''}maxlength="60" placeholder="${esc(ph||'')}" autocomplete="off">`});
     if(v&&typeof v==='object'&&v.__text!=null)return v.__text;return window.__chooseText||''}finally{G.actor=a0}}
 function cardByName(t){t=String(t||'').toLowerCase().replace(/[^a-z0-9]/g,'');if(!t)return null;return Object.values(CARDS).find(d=>d.name.toLowerCase().replace(/[^a-z0-9]/g,'')===t)||null}
 function ensureNameList(){if(typeof document==='undefined'||document.getElementById('cardNameList'))return;const dl=document.createElement('datalist');dl.id='cardNameList';dl.innerHTML=[...new Set(Object.values(CARDS).map(d=>d.name))].sort().map(n=>`<option value="${esc(n)}">`).join('');document.body.append(dl)}
@@ -162,10 +164,10 @@ const PILE={ // moves of whole piles / the top of a deck / cards of a hand (from
   'top>discard':{who:()=>'discards from the top of their deck',run:async(x,s,q)=>{let k=0;for(let i=0;i<num(x,s.n);i++){const c=topCard(q);if(!c)break;q.deck.pop();q.discard.push(c);c.__from='top';zoneMoved(c,'discard');k++}log(`${q.name} discards ${k} card(s) from the top of their deck (${cn(x)}).`)}},
   'deck>discard':{who:()=>'puts their deck into their discard',run:async(x,s,q)=>{const moved=q.deck.splice(0);q.discard.push(...moved);moved.forEach(c=>{c.__from='deck';zoneMoved(c,'discard')});log(`${q.name}'s deck goes into their discard (${cn(x)}).`)}},
   'discard>deck':{who:()=>'shuffles',run:async(x,s,q)=>{q.deck.push(...q.discard.splice(0));shuffle(q.deck);log(`${q.name} shuffles their discard into their deck (${cn(x)}).`)}},
-  'hand>purge':{run:async(x,s,q)=>{x.did=false;for(let i=0;i<num(x,s.n);i++){if(!q.hand.length)break;const c=await choose(`${cn(x)}: purge which card from your hand?`,q.hand.map(c=>({label:esc(def(c).name),value:c})).concat([{label:'None',value:null}]),{ai:{kind:'handCard',verb:'purge',harm:1}});if(!c)break;purge(c);x.did=true}}},
+  'hand>purge':{run:async(x,s,q)=>{x.did=false;for(let i=0;i<num(x,s.n);i++){if(!q.hand.length)break;const c=await choose(`${cn(x)}: purge which card from your hand?`,q.hand.map(c=>({label:esc(def(c).name),value:c})).concat([{label:'None',value:null}]),{ai:{kind:'handCard',verb:'purge',harm:1},pick:{cards:q.hand}});if(!c)break;purge(c);x.did=true}}},
   'hand>discard':{who:(x,s)=>s.random?'discards at random':null,run:async(x,s,q)=>{
     if(s.random){for(let i=0;i<num(x,s.n)&&q.hand.length;i++){const c=q.hand[rnd(q.hand.length)];log(`${q.name} discards ${def(c).name} at random (${cn(x)}).`);await discardFromHand(c)}return}
-    x.did=false;for(let i=0;i<num(x,s.n);i++){if(!q.hand.length)break;const c=await choose(`${cn(x)}: discard which card from your hand?`,q.hand.map(c=>({label:esc(def(c).name),value:c})).concat([{label:'None',value:null}]),{ai:{kind:'handCard',verb:'discard',harm:1}});if(!c)break;log(`${q.name} discards ${def(c).name} (${cn(x)}).`);await discardFromHand(c);x.did=true}}},
+    x.did=false;for(let i=0;i<num(x,s.n);i++){if(!q.hand.length)break;const c=await choose(`${cn(x)}: discard which card from your hand?`,q.hand.map(c=>({label:esc(def(c).name),value:c})).concat([{label:'None',value:null}]),{ai:{kind:'handCard',verb:'discard',harm:1},pick:{cards:q.hand}});if(!c)break;log(`${q.name} discards ${def(c).name} (${cn(x)}).`);await discardFromHand(c);x.did=true}}},
   // a shop card held in this District (policy rule shopSlots) goes to your deck/discard as if you bought it, free
   'slot>bought':{run:async(x,s,q)=>{const D=G.districts[x.d];let k=0;for(let i=0;i<num(x,s.n??1);i++){const id=D&&D.slot&&D.slot.shift();if(id==null)break;const z=placeBought(q,mk(id,q.idx));log(`${q.name} takes ${C(id).name} free from ${D.name} (${z==='discard'?'into discard':'on top of deck'}).`);k++}x.did=k>0}},
   // shop piles ($1 / $2 / $3+ / main deck): into your discard, or play the top card of one you choose under your control
@@ -264,7 +266,7 @@ PRIM.modify={cat:'stat',label:'Change a stat (Attack, votes, Entrench X) of card
     harm:s=>(s.stat==='votes'&&(s.remove||s.moveTo))||(s.stat==='atk'&&typeof s.n==='number'&&s.n<0)?1:0,tags:s=>['stat'],make:s=>s.stat==='corp'?['corp']:[]},
   pre:s=>((s.stat==='votes'||s.stat==='atk')&&s.on==='target')||s.stat==='entX'||(s.stat==='votes'&&(s.remove||s.moveTo)),
   run:async(x,s)=>{
-  if(s.stat==='corp'){const ok=[];G.districts.forEach(D=>D.corps.forEach(k=>{if(k.owner===x.p.idx&&k.val<3)ok.push({D,k})}));x.did=false;if(!ok.length)return;const v=await choose(`${cn(x)}: grow which corporation?`,ok.map((o,i)=>({label:`${esc(o.D.name)} (at ${o.k.val})`,value:i})));ok[v].k.val+=num(x,s.n??1)||1;log(`${x.p.name} grows a corporation in ${ok[v].D.name} (${cn(x)}).`);x.did=true;return}
+  if(s.stat==='corp'){const ok=[];G.districts.forEach(D=>D.corps.forEach(k=>{if(k.owner===x.p.idx&&k.val<3)ok.push({D,k})}));x.did=false;if(!ok.length)return;const v=await choose(`${cn(x)}: grow which corporation?`,ok.map((o,i)=>({label:`${esc(o.D.name)} (at ${o.k.val})`,value:i})),{auto:true,pick:{corps:ok.map(o=>[G.districts.indexOf(o.D),o.D.corps.indexOf(o.k)])}});ok[v].k.val+=num(x,s.n??1)||1;log(`${x.p.name} grows a corporation in ${ok[v].D.name} (${cn(x)}).`);x.did=true;return}
   if(s.stat==='entX'){const t=await pickT(x,s.tgt||'self','is Entrenched',inPlay,s.tgt&&s.tgt.quiet?{search:true}:{});x.did=!!t;if(t){x.last=t;t.entX=Math.max(t.entX||0,num(x,s.n));log(`${cardLabel(t)} is Entrenched for ${num(x,s.n)} turn(s) (${cn(x)}).`)}return}
   if(s.stat==='votes'&&s.remove){
     if(s.each&&!x.__each){let any=false;const a0=G.actor;for(const q of order(x.p.idx)){const y={...x,__each:true,__q:q};G.actor=q.idx;await PRIM.modify.run(y,s);any=any||y.did}G.actor=a0;x.did=any;return}
@@ -306,16 +308,18 @@ PRIM.createCard={cat:'create',label:'Create a card (the token, or a copy of that
     else if(s.to==='deck'){q.deck.push(c);shuffle(q.deck);log(`${art==='an'?'An':'A'} ${nm} is shuffled into ${q.name}'s deck (${cn(x)}).`)}
     else{const z={hand:q.hand,deckTop:q.deck,discard:q.discard}[s.to||'discard'];z.push(c);log(s.copy?`${q.name} puts a copy of ${nm} in their ${s.to==='deckTop'?'deck':s.to||'discard'} (${cn(x)}).`:`${q.name} gets ${art} ${nm} (${cn(x)}).`)}}
   x.did=true}};
+const corpRoom=i=>corpCap(i)>0&&G.districts[i].corps.length<corpCap(i);
 PRIM.createCorp={cat:'create',label:'Create corporations',params:[P_N,['where','whereCorp','Where']],ai:{w:2,tags:['corp'],make:['corp']},run:async(x,s)=>{
     const n=num(x,s.n);let ds=[];
-    if(s.where==='each')ds=G.districts.map((_,i)=>i);else if(s.where==='choose'){ds=[await chooseDistrict(`${cn(x)}: create a corporation in which District?`)];setD(x,ds[0])}else ds=[x.d>=0?x.d:await chooseDistrict(`${cn(x)}: create a corporation in which District?`)];
+    if(s.where==='each')ds=G.districts.map((_,i)=>i);else if(s.where==='choose'){ds=[await chooseDistrict(`${cn(x)}: create a corporation in which District?`,corpRoom,{kind:'district',harm:0,auto:true})];if(ds[0]!=null)setD(x,ds[0])}else ds=[x.d>=0?x.d:await chooseDistrict(`${cn(x)}: create a corporation in which District?`,corpRoom,{kind:'district',harm:0,auto:true})];
+    ds=ds.filter(d=>d!=null);if(!ds.length){log('No District has room for a corporation.');x.did=false;return}
     for(const d of ds)for(let i=0;i<n;i++)createCorp(x.p,d);x.did=true}};
 PRIM.destroyCorp={cat:'zone',label:'Destroy target corporation (removed from play)',params:[['where','whereCorpT','Where'],['owner','ownerCorp','Whose']],ai:{w:2,harm:1,tags:['corp']},run:async(x,s)=>{
     x.did=false;const o=await pickCorp(x,s,'destroy');if(!o)return;o.D.corps.splice(o.D.corps.indexOf(o.k),1);log(`${cn(x)} destroys ${G.players[o.k.owner].name}'s corporation in ${o.D.name}.`);x.did=true}};
 PRIM.moveCorp={cat:'zone',label:'Move target corporation to another District',params:[['where','whereCorpT','Where'],['owner','ownerCorp','Whose']],ai:{w:1,tags:['corp']},run:async(x,s)=>{x.did=false;const o=await pickCorp(x,s,'move');if(o)x.did=await moveCorpTo(x,o)}};
 /* info */
 PRIM.reveal={cat:'info',label:'Reveal target card (any zone)',params:[P_TGT,['to','revTo','Reveal to'],['until','revUntil','Until']],ai:{w:0.3,tags:['info']},run:async(x,s)=>{const t=await pickT(x,s.tgt,'is revealed');x.did=!!t;if(!t)return;x.last=t;revealCard(t,s.to==='me'?x.p.idx:null,s.until||'zone');log(`${cn(x)} reveals ${def(t).name}${s.to==='me'?' to '+x.p.name:''}.`)}};
-PRIM.choose={text:s=>`choose ${({faction:'a card type'+(s.not?' other than '+s.not:''),cardName:'a card name',district:'a District',number:'a number',player:'a player'})[s.what||'cardName']} (called "${s.as||({district:'district',cardName:'named',faction:'type'}[s.what||'cardName']||s.what)}"${s.scope==='card'?', kept while this card is in play':''})`,cat:'info',label:'Choose something (a card type, a card name, a District, a number, a player) and remember it in a variable ("var:name")',params:[['what','chooseWhat','Choose'],['as','text1','Remember as'],['scope','varScope','Kept on'],['not','factionNot','Not allowed']],ai:{w:0,tags:['info']},run:async(x,s)=>{
+PRIM.choose={text:s=>`choose ${({faction:'a card type'+(s.not?' other than '+s.not:''),cardName:'a card name',district:'a District',number:'a number',player:'a player'})[s.what||'cardName']} (called "${s.as||({district:'district',cardName:'named',faction:'type'}[s.what||'cardName']||s.what)}"${s.scope==='card'?', kept while this card is in play':''})`,cat:'info',label:'Choose something (a card type, a card name, a District, a number, a player) and remember it in a variable ("var:name")',params:[['what','chooseWhat','Choose'],['from','nameFrom','Suggest names from'],['as','text1','Remember as'],['scope','varScope','Kept on'],['not','factionNot','Not allowed']],ai:{w:0,tags:['info']},run:async(x,s)=>{
   const what=s.what||'cardName',nm=s.as||({district:'district',cardName:'named',faction:'type'}[what]||what),sc=s.scope;
   if(what==='district'){const d=await chooseDistrict(`${cn(x)}: choose a District.`);setVar(x,nm,d,sc);log(`${cn(x)}: ${G.districts[d].name} is chosen.`);x.did=true;return}
   if(what==='faction'){const o=x.p;const opts=FACTIONS.filter(f=>f&&f!==s.not);let f;
@@ -324,9 +328,9 @@ PRIM.choose={text:s=>`choose ${({faction:'a card type'+(s.not?' other than '+s.n
     setVar(x,nm,f,sc);log(`${o.name} chooses ${f} for ${cn(x)}.`);x.did=true;return}
   if(what==='number'){const lo=num(x,s.min??0),hi=num(x,s.max??10);const v=await choose(`${cn(x)}: choose a number`,Array.from({length:Math.max(1,hi-lo+1)},(_,i)=>({label:String(lo+i),value:lo+i,primary:i===0})));setVar(x,nm,v,sc);x.did=true;return}
   if(what==='player'){const q=await choosePlayer(`${cn(x)}: choose a player.`);if(q)await onPlayerTargeted(x,q);setVar(x,nm,q?q.idx:null,sc);x.did=!!q;return}
-  ensureNameList();let nme;
-  if(x.p.ai){const cnt={};x.p.deck.forEach(c=>cnt[def(c).name]=(cnt[def(c).name]||0)+1);nme=Object.entries(cnt).sort((a,b)=>b[1]-a[1])[0]?.[0]||CARDS[STARTER_IDS[0]].name}
-  else nme=await askText(x.p,`${cn(x)}: name a card`,'Type a card name');
+  ensureNameList();let nme;const own=s.from==='mine'?ownedNames(x.p):null;   // from:'mine' = only cards this player owns (any zone)
+  if(x.p.ai){const cnt={};(own||x.p.deck.map(c=>def(c).name)).forEach(n=>cnt[n]=(cnt[n]||0)+1);nme=Object.entries(cnt).sort((a,b)=>b[1]-a[1])[0]?.[0]||CARDS[STARTER_IDS[0]].name}
+  else nme=await askText(x.p,`${cn(x)}: name a card`,'Type a card name',own?[...new Set(own)].sort():null);
   const d=cardByName(nme),nv=d?d.name:String(nme||'').trim();setVar(x,nm,nv,sc);log(`${x.p.name} names "${nv}"${d||!nv?'':' (not a card in the game)'} (${cn(x)}).`);x.did=!!nv}};
 PRIM.set={text:s=>`set "${s.as||'value'}" to ${nText(s.value)}`,cat:'info',label:'Set a variable to a value (a number, an expression, or another variable)',params:[['as','text1','Variable'],['value','num','Value'],['scope','varScope','Kept on']],ai:{w:0,tags:['info']},run:async(x,s)=>{
   const v=s.value&&typeof s.value==='object'?cx(s.value,'n')(x):typeof s.value==='string'&&s.value.startsWith('var:')?getVar(x,s.value.slice(4)):typeof s.value==='string'&&!/^count:/.test(s.value)&&!NUM_ALIASES[s.value]&&isNaN(+s.value)?s.value:num(x,s.value);
@@ -480,7 +484,7 @@ async function pickT(x,t,what,extra,opts={}){
     }
     if(zs.includes('shop'))G.shop.forEach((id,i)=>{const c=mk(id,x.p.idx);c.shopIdx=i;if(f(c))pool.push([c,'shop'])});
     if(!pool.length){log('No valid target.');return null}
-    if((pool.length===1&&zs.length===1&&zs[0]==='top')||(opts.force&&pool.length===1))r=pool[0][0];else r=await choose(`${cn(x)}: which card ${what}?`,pool.map(([c,w])=>({label:`${esc(def(c).name)} <span class="muted">(${w})</span>`,value:c})).concat(opts.force?[]:[{label:'None',value:null}]),{ai:aiDesc(x,what)});
+    if((pool.length===1&&zs.length===1&&zs[0]==='top')||(opts.force&&pool.length===1))r=pool[0][0];else r=await choose(`${cn(x)}: which card ${what}?`,pool.map(([c,w])=>({label:`${esc(def(c).name)} <span class="muted">(${w})</span>`,value:c})).concat(opts.force?[]:[{label:'None',value:null}]),{ai:aiDesc(x,what),...(zs.includes('shop')?{}:{pick:{cards:pool.map(e=>e[0])}})});
     if(r&&r.shopIdx!=null){G.shop.splice(G.shop.indexOf(r.id),1);delete r.shopIdx;(G.limbo=G.limbo||[]).push(r);log(`${def(r).name} is taken from the shop.`)}
   }
   if(r&&t.distinct)(x.chosenD=x.chosenD||[]).push(r);
@@ -1051,6 +1055,7 @@ function stepEditor(listId,i,s,depth){
     else if(type==='stat')h+=`<label>${label} ${sel(id,k,{atk:'Attack',votes:'Votes',entX:'Entrench X',corp:'Corporation size'},s[k]||'atk')}</label>`;
     else if(type==='status')h+=`<label>${label} ${sel(id,k,{silenced:'Silenced until end of turn',activated:'Can activate again',entrenched:'Loses Entrenched',skipDiscard:'May skip discarding',cant:"Can't...",faction:'Gains a faction type',noTargetUnits:"Units can't be targeted"},s[k]||'silenced')}</label>`;
     else if(type==='zoneNew')h+=`<label>${label} ${sel(id,k,{play:'Play (into a District)',hand:'Hand',deckTop:'Top of deck',deck:'Shuffled into deck',discard:'Discard'},s[k]||'discard')}</label>`;
+    else if(type==='nameFrom')h+=`<label>${label} ${sel(id,k,{'':'Every card in the game',mine:'Only cards this player owns (any zone)'},s[k]||'')}</label>`;
     else if(type==='chooseWhat')h+=`<label>${label} ${sel(id,k,{cardName:'A card name',faction:'A card type',district:'A District',number:'A number',player:'A player'},s[k]||'cardName')}</label>`;
     else if(type==='auctionRes')h+=`<label>${label} ${sel(id,k,{pop:'Popularity',money:'$'},s[k]||'pop')}</label>`;
     else if(type==='text1')h+=`<label>${label} <input type="text" size="8" value="${esc(s[k]||'')}" placeholder="name" onchange="edSet(${id},'${k}',this.value)"></label>`;
