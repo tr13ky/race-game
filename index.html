@@ -858,7 +858,7 @@ async function buyPhase(){
     const pick=await step('buy',p);
     if(pick==null){passes++;log(`${p.name} passes.`);continue}
     passes=0;
-    if(typeof pick==='object'){const D=G.districts[pick.d];const id=D.slot[pick.i];const c=mk(id,p.idx);if(await payBuyCost(p,c)){D.slot.splice(pick.i,1);p.money-=C(id).cost;p.deck.push(c);log(`${p.name} buys ${C(id).name} from ${D.name} for $${C(id).cost}.`);await afterBuy(p,c);fireEvent('bought',c,p.idx)}}
+    if(typeof pick==='object'){const D=G.districts[pick.d];const id=D.slot[pick.i];const c=mk(id,p.idx);if(await payBuyCost(p,c)){D.slot.splice(pick.i,1);p.money-=C(id).cost;p.deck.push(c);log(`${p.name} buys ${C(id).name} from ${D.name} for $${C(id).cost}.`);await afterBuy(p,c);fireEvent('bought',c,p.idx)}else{if(p._nbR!==G.round){p._nbR=G.round;p._noBuy=[]}p._noBuy.push(id);passes++}}
     else if(!(await buyCard(p,pick))){const id=G.shop[pick];if(p._nbR!==G.round){p._nbR=G.round;p._noBuy=[]}p._noBuy.push(id);passes++}
     await flushPending();render();
   }
