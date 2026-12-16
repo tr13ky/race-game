@@ -1,6 +1,6 @@
 // Default card rules: what each card does, as data the game runs.
 // The in-game Card editor changes these; edits are saved in the browser and can be exported as JSON.
-// Step and trigger reference: see PRIM and TRIGGERS and CONDS in engine.js, and KEYWORDS / ACTION_ALIASES in data/keywords.js.
+// Step and trigger reference: see PRIM, MODS (persistent effects), TRIGGERS and replacement effects (on:'replace') in engine.js, KEYWORDS / ACTION_ALIASES in data/keywords.js, and expressions (conditions, amounts) in data/conditions.js.
 const DEFAULT_RULES=(()=>{
 const T=(kind='unit',where='any',owner='any',x={})=>({kind,where,owner,...x});
 const st=(a,p={})=>({a,...p});
