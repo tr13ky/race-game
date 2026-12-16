@@ -25,7 +25,212 @@ LOG_COLS = ["iter", "games", "decisions", "mean_return", "policy_loss", "value_l
             "train_winrate_vs_hard", "eval_vs_hard", "sec_iter", "sec_rollout", "sec_update", "games_per_sec", "decisions_per_sec",
             "phase", "eval_opp", "eval_vs_champion", "champion_iter"]
 MIX_HARD = {"self": 0.5, "hard": 0.35, "medium": 0.05, "snap": 0.1}
-MIX_SELF = {"self": 0.6, "snap": 0.4}
+MIX_SELF = {"self": 0.55, "snap": 0.40, "hard": 0.05}
+STARTERS = {"protestor", "rally", "intern", "hoa", "shadow", "silence", "voter", "dark-money", "ai", "card-back"}
+GENE_BOUNDS = {
+    "flip": (0.0, 0.8),
+    "threat": (0.0, 0.8),
+    "vpUrgency": (0.0, 0.8),
+    "localVP": (0.0, 0.8),
+    "combo": (0.0, 0.6),
+    "shopPlan": (0.0, 0.8),
+    "shopMoney": (0.0, 0.8),
+    "deckSync": (0.0, 0.8),
+    "corpW": (0.0, 0.8),
+    "corpPlay": (0.0, 0.8),
+    "sfSearch": (0.0, 1.0),
+    "wpaW": (0.0, 0.8),
+    "clsHold": (-0.5, 0.5),
+    "tempScale": (0.75, 1.35),
+    "layBias": (-0.35, 0.35),
+    "buyBias": (-0.35, 0.35),
+}
+
+
+SPECIALISTS = {
+    "vp_rush": ("flip", "vpUrgency", "localVP"),
+    "shop_deck": ("shopPlan", "shopMoney", "deckSync", "combo"),
+    "corp_policy": ("corpW", "corpPlay", "combo"),
+    "counter_opp": ("threat", "clsHold"),
+    "stockfish_gto": ("sfSearch", "wpaW", "threat", "tempScale"),
+    "tempo_aggro": ("tempScale", "layBias", "buyBias"),
+    "hybrid": tuple(GENE_BOUNDS.keys()),
+}
+SPEC_NAMES = list(SPECIALISTS.keys())
+
+
+def _clamp_gene(k, v):
+    lo, hi = GENE_BOUNDS[k]
+    return round(max(lo, min(hi, float(v))), 4)
+
+
+def random_gene(gid, elites=None, spec=None):
+    spec = spec or random.choice(SPEC_NAMES)
+    focus = set(SPECIALISTS.get(spec, ()))
+    g = {"id": gid, "extra": True, "spec": spec}
+    donor = random.choice(elites) if elites else None
+    for k, (lo, hi) in GENE_BOUNDS.items():
+        if donor and k in donor and random.random() < (0.65 if k in focus else 0.45):
+            g[k] = _clamp_gene(k, donor[k] + random.uniform(-0.15, 0.15) * (hi - lo))
+        elif spec != "hybrid" and k in focus and lo >= 0:
+            # Specialists strongly emphasize their own variables over others
+            g[k] = round(random.uniform(lo + 0.55 * (hi - lo), hi), 4)
+        elif spec != "hybrid" and k not in focus and lo >= 0:
+            g[k] = round(random.uniform(lo, lo + 0.35 * (hi - lo)), 4)
+        else:
+            g[k] = round(random.uniform(lo, hi), 4)
+    return g
+
+
+def breed_gene(gid, a, b, scale=0.12, spec=None):
+    g = {"id": gid, "extra": True, "spec": spec or a.get("spec", "hybrid")}
+    for k, (lo, hi) in GENE_BOUNDS.items():
+        va = a.get(k, (lo + hi) * 0.5)
+        vb = b.get(k, (lo + hi) * 0.5)
+        v = va if random.random() < 0.5 else vb
+        if random.random() < 0.35:
+            v += random.uniform(-scale, scale) * (hi - lo)
+        g[k] = _clamp_gene(k, v)
+    return g
+
+
+def synthesize_shared_gene(gid, scored, spec_best, base_gene=None):
+    """Combine the best-performing variables ever seen for each specialist archetype into one shared strategy."""
+    g = dict(base_gene or (scored[0][4] if scored else {}))
+    g["id"] = gid
+    g["extra"] = True
+    g["spec"] = "shared"
+    for spec, keys in SPECIALISTS.items():
+        if spec == "hybrid":
+            continue
+        spec_now = next((x for x in scored if x[4].get("spec") == spec and x[3] > 0), None)
+        if spec_now and spec_now[1] >= 0.45:
+            src = spec_now[4]
+        else:
+            src = spec_best.get(spec) or (spec_now[4] if spec_now else (scored[0][4] if scored else None))
+        if not src:
+            continue
+        for k in keys:
+            if k in src:
+                g[k] = src[k]
+    return g
+
+
+def pick_one_trick_card(cards, card_wpa):
+    pool = [c for c in cards if c not in STARTERS]
+    if not pool:
+        return None
+    weights = [1.0 / (1.0 + (card_wpa.get(c, [0.0, 0])[1]) ** 0.7) for c in pool]
+    return random.choices(pool, weights=weights, k=1)[0]
+
+
+def make_one_trick_gene(gid, target_card, elites=None):
+    g = random_gene(gid, elites=elites, spec="stockfish_gto")
+    g["spec"] = "one_trick"
+    g["oneTrick"] = {"card": target_card, "weight": 2.0}
+    return g
+
+
+def build_wpa_priors(gs):
+    cw = gs.get("cardWpa") or {}
+    pw = gs.get("pairWpa") or {}
+    cards_out = {}
+    for cid, (ws, n) in cw.items():
+        if n >= 8:
+            cards_out[cid] = round(max(-0.5, min(0.5, (ws / n) * 2.5)), 4)
+    if len(cards_out) > 60:
+        top_c = sorted(cards_out.items(), key=lambda x: abs(x[1]), reverse=True)[:60]
+        cards_out = dict(top_c)
+    pairs_out = {}
+    for pk, (ws, n) in pw.items():
+        if n >= 4:
+            pairs_out[pk] = round(max(-0.5, min(0.5, (ws / n) * 2.0)), 4)
+    if len(pairs_out) > 80:
+        top_p = sorted(pairs_out.items(), key=lambda x: abs(x[1]), reverse=True)[:80]
+        pairs_out = dict(top_p)
+    return {"cards": cards_out, "pairs": pairs_out}
+
+
+def effective_extra_rate(base_rate, gs, cards):
+    if base_rate <= 0:
+        return 0.0
+    shop_cards = [c for c in cards if c not in STARTERS]
+    cw = gs.get("cardWpa") or {}
+    covered = sum(1 for c in shop_cards if cw.get(c, [0, 0])[1] >= 10)
+    cov = covered / max(1, len(shop_cards))
+    # Explore more heavily early / when card WPA coverage is low, then taper smoothly
+    return round(min(0.25, max(base_rate, base_rate + 0.14 * (1.0 - cov))), 3)
+
+
+def init_gene_state(pool_size, cards=None):
+    pool = [random_gene(f"g1_{i}", spec=SPEC_NAMES[i % len(SPEC_NAMES)]) for i in range(max(2, pool_size))]
+    if cards and pool_size >= 4:
+        tc = pick_one_trick_card(cards, {})
+        if tc:
+            pool[-1] = make_one_trick_gene(f"g1_ot0", tc)
+    return {"gen": 1, "pool": pool, "stats": {}, "elites": [], "specBest": {}, "cardWpa": {}, "pairWpa": {}, "best": None}
+
+
+def evolve_genes(gs, pool_size, cards=None):
+    stats = gs.get("stats") or {}
+    base = stats.get("_base", [0, 0, 0.0, 0])
+    base_wr = base[0] / base[1] if base[1] else 0.5
+    base_ret = base[2] / base[3] if base[3] else 0.0
+    scored = []
+    for g in gs["pool"]:
+        w, dec, rsum, n = stats.get(g["id"], [0, 0, 0.0, 0])
+        wr = w / dec if dec else 0.0
+        mr = rsum / n if n else -1.0
+        scored.append((wr + 0.15 * mr, wr, mr, n, g))
+    scored.sort(key=lambda x: x[0], reverse=True)
+    spec_best = gs.setdefault("specBest", {})
+    for sc, wr, mr, n, g in scored:
+        sp = g.get("spec")
+        if sp in SPECIALISTS and sp != "hybrid" and n >= 6:
+            prev_sp = spec_best.get(sp)
+            if not prev_sp or wr >= prev_sp.get("winrate", 0.0):
+                rec = dict(g); rec["winrate"] = round(wr, 4); rec["meanReturn"] = round(mr, 4)
+                spec_best[sp] = rec
+    winners = [x for x in scored if x[3] > 0 and (x[1] >= base_wr or x[2] >= base_ret)]
+    top = [x[4] for x in (winners if len(winners) >= 2 else scored[:max(2, pool_size // 3)])]
+    shared = synthesize_shared_gene(f"g{gs['gen'] + 1}_shared", scored, spec_best, gs.get("best"))
+    elites = ([shared] + [x for x in top[:3] if x.get("spec") != "one_trick"] + gs.get("elites", []))[:8]
+    if scored and scored[0][3] >= 8:
+        best_score, best_wr, best_mr, best_n, best_g = scored[0]
+        prev = gs.get("best")
+        cand = dict(best_g); cand.pop("oneTrick", None)
+        cand["apply"] = bool(best_wr > base_wr and best_n >= 12)
+        cand["winrate"] = round(best_wr, 4)
+        cand["meanReturn"] = round(best_mr, 4)
+        if not prev or best_wr >= prev.get("winrate", 0.0):
+            gs["best"] = cand
+    ng = gs["gen"] + 1
+    nxt = [shared]
+    for i, e in enumerate(top[:1]):
+        if e.get("spec") == "one_trick":
+            continue
+        c = dict(e); c["id"] = f"g{ng}_elite{i}"
+        nxt.append(c)
+    n_ot = 2 if (cards and pool_size >= 6) else (1 if cards and pool_size >= 4 else 0)
+    n_imm = max(2, round(pool_size * 0.30))
+    while len(nxt) < max(2, pool_size - n_imm - n_ot):
+        a, b = random.choice(top), random.choice(elites)
+        nxt.append(breed_gene(f"g{ng}_{len(nxt)}", a, b, spec="hybrid"))
+    while len(nxt) < max(2, pool_size - n_ot):
+        sp = SPEC_NAMES[(ng + len(nxt)) % (len(SPEC_NAMES) - 1)]
+        nxt.append(random_gene(f"g{ng}_{len(nxt)}", elites=elites, spec=sp))
+    for k_ot in range(n_ot):
+        tc = pick_one_trick_card(cards, gs.get("cardWpa") or {})
+        if tc:
+            nxt.append(make_one_trick_gene(f"g{ng}_ot{k_ot}", tc, elites=elites))
+    gs["gen"] = ng
+    gs["pool"] = nxt
+    gs["stats"] = {}
+    gs["elites"] = elites
+    b = scored[0] if scored else (0, 0, 0, 0, {})
+    priors = build_wpa_priors(gs)
+    return (f"  [genes gen {gs['gen'] - 1}->{ng}] base={base_wr:.3f} ({base[3]}g) | "
+            f"best={b[4].get('spec', '?')}:{b[1]:.3f} ret={b[2]:+.3f} ({b[3]}g) | wpa={len(priors['cards'])}c/{len(priors['pairs'])}p")
 
 
 def parse():
@@ -45,6 +250,9 @@ def parse():
     ap.add_argument("--target-kl", type=float, default=0.05, help="stop PPO epochs early when approx KL exceeds this (0 = off)")
     ap.add_argument("--eval-every", type=int, default=10)
     ap.add_argument("--eval-games", type=int, default=200)
+    ap.add_argument("--eval-hard-every", type=int, default=20, help="phase self: also benchmark vs Hard every N iters (0 = off)")
+    ap.add_argument("--eval-hard-games", type=int, default=100, help="games per Hard benchmark during phase self")
+    ap.add_argument("--promote-confirm", type=int, default=100, help="extra confirmation games if champion eval is in [promote_at, promote_at+0.05)")
     ap.add_argument("--drop-hard-at", type=float, default=0.6, help="once eval vs Hard reaches this, switch to phase 'self' (champion play only); 0 disables")
     ap.add_argument("--promote-at", type=float, default=0.55, help="phase self: win rate vs champion (decided games) needed to become the new champion")
     ap.add_argument("--snap-every", type=int, default=20)
@@ -55,6 +263,9 @@ def parse():
     ap.add_argument("--chunk", type=int, default=8, help="games per rollout work unit")
     ap.add_argument("--temp", type=float, default=1.0, help="sampling temperature during rollouts")
     ap.add_argument("--seed", type=int, default=None)
+    ap.add_argument("--extra-rate", type=float, default=0.10, help="fraction of rollout games testing extra tactical/behavioral genes (0 = off)")
+    ap.add_argument("--gene-pool", type=int, default=6, help="number of candidate genes evolved across generations")
+    ap.add_argument("--gene-gen-every", type=int, default=5, help="evolve and spread winning genes every N iters")
     ap.add_argument("--resume", action="store_true")
     ap.add_argument("--no-publish", action="store_true", help="do not write data/rl-weights.js")
     return ap.parse_args()
@@ -200,9 +411,24 @@ def main():
             with open(log_path, "w", newline="") as fh:
                 csv.writer(fh).writerow(LOG_COLS)
         gen = torch.Generator(); gen.manual_seed(args.seed or 0)
+        genes_path = os.path.join(run, "genes.json")
+        if args.resume and os.path.exists(genes_path):
+            gene_state = load_json(genes_path)
+            gene_state.setdefault("cardWpa", {})
+            gene_state.setdefault("pairWpa", {})
+        else:
+            gene_state = init_gene_state(args.gene_pool, cards)
+        if args.extra_rate > 0:
+            save_json(gene_state, genes_path)
 
         def meta(it, ev=None):
-            return {"iter": it, "games": games_total, "evalVsHard": ev, "date": datetime.date.today().isoformat()}
+            m = {"iter": it, "games": games_total, "evalVsHard": ev, "date": datetime.date.today().isoformat()}
+            if gene_state.get("best"):
+                m["bestGene"] = gene_state["best"]
+            priors = build_wpa_priors(gene_state)
+            if priors["cards"] or priors["pairs"]:
+                m["wpaPriors"] = priors
+            return m
 
         champ_path = os.path.join(run, "champion.json")
         state_path = os.path.join(run, "state.json")
@@ -255,14 +481,33 @@ def main():
                 ddir = os.path.join(run, "data", f"iter-{it:05d}")
                 if os.path.exists(ddir):
                     shutil.rmtree(ddir)
+                cur_extra_rate = effective_extra_rate(args.extra_rate, gene_state, cards)
                 res = ro.rollout(cur_w, ddir, args.games_per_iter, snap=snap, temp=args.temp,
-                              mix=(MIX_SELF if phase == "self" else MIX_HARD))
+                              mix=(MIX_SELF if phase == "self" else MIX_HARD),
+                              extraRate=cur_extra_rate,
+                              genes=(gene_state["pool"] if cur_extra_rate > 0 else None))
                 t1 = time.time()
                 d = D.load_dir(ddir)
                 if d is None:
                     print("no data collected this iteration", flush=True)
                     continue
                 st = d["stats"]
+                for wkey in ("cardWpa", "pairWpa"):
+                    if st.get(wkey):
+                        acc = gene_state.setdefault(wkey, {})
+                        for ck_id, cv in st[wkey].items():
+                            cur_c = acc.get(ck_id, [0.0, 0])
+                            acc[ck_id] = [cur_c[0] + cv[0], cur_c[1] + cv[1]]
+                if cur_extra_rate > 0 and st.get("geneStats"):
+                    gs_acc = gene_state.setdefault("stats", {})
+                    for gk, gv in st["geneStats"].items():
+                        cur_g = gs_acc.get(gk, [0, 0, 0.0, 0])
+                        gs_acc[gk] = [cur_g[0] + gv[0], cur_g[1] + gv[1], cur_g[2] + gv[2], cur_g[3] + gv[3]]
+                    if it % args.gene_gen_every == 0:
+                        msg = evolve_genes(gene_state, args.gene_pool, cards)
+                        print(msg, flush=True)
+                if cur_extra_rate > 0 or st.get("cardWpa"):
+                    save_json(gene_state, genes_path)
                 games_total += st["games"]
                 tt = D.to_torch(d, dev)
                 net.train()
@@ -297,14 +542,52 @@ def main():
                                   f"Phase 'self' from iter {it + 1}; champion = iter {it} ***", flush=True)
                     else:
                         eval_opp = "champion"
+                        bg = gene_state.get("best")
+                        sg = next((x for x in gene_state.get("pool", []) if x.get("spec") == "shared"), None)
+                        cands = []
+                        if bg and bg.get("apply"):
+                            cands.append(bg)
+                        if sg and (not bg or sg.get("id") != bg.get("id")):
+                            sg_eval = dict(sg); sg_eval["apply"] = True
+                            cands.append(sg_eval)
                         r = ro.eval(wpath, args.eval_games, opp_weights=champ_path)
-                        dec = r["w"] + r["l"]
-                        evc = r["w"] / dec if dec else 0.5
-                        print(f"  eval vs champion (iter {champ_iter}): {r['w']}W {r['l']}L {r['t']}T -> {evc:.3f}", flush=True)
+                        w, l, t_cnt = r["w"], r["l"], r["t"]
+                        dec = w + l
+                        evc = w / dec if dec else 0.5
+                        best_cand = None
+                        print(f"  eval vs champion (iter {champ_iter}): {w}W {l}L {t_cnt}T -> {evc:.3f}", flush=True)
+                        for cg in cands:
+                            rg = ro.eval(wpath, args.eval_games, opp_weights=champ_path, gene=cg)
+                            wg, lg, tg = rg["w"], rg["l"], rg["t"]
+                            decg = wg + lg
+                            evg = wg / decg if decg else 0.5
+                            print(f"  eval+gene ({cg.get('spec','?')}) vs champion (iter {champ_iter}): {wg}W {lg}L {tg}T -> {evg:.3f}", flush=True)
+                            if evg > evc:
+                                w, l, t_cnt, dec, evc = wg, lg, tg, decg, evg
+                                best_cand = cg
+                        if evc >= args.promote_at and evc < args.promote_at + 0.05 and args.promote_confirm > 0 and dec > 0:
+                            r2 = ro.eval(wpath, args.promote_confirm, opp_weights=champ_path, gene=best_cand)
+                            w += r2["w"]; l += r2["l"]; t_cnt += r2["t"]
+                            dec = w + l
+                            evc = w / dec if dec else 0.5
+                            print(f"  confirm vs champion (+{args.promote_confirm}g): {w}W {l}L {t_cnt}T -> {evc:.3f}", flush=True)
                         if evc >= args.promote_at and dec > 0:
                             wj["meta"]["evalVsChampion"] = evc
+                            if best_cand:
+                                wj["meta"]["bestGene"] = best_cand
                             set_champion(wj, it)
                             print(f"  *** NEW CHAMPION: iter {it} (beat previous {evc:.3f} >= {args.promote_at}) ***", flush=True)
+                        if args.eval_hard_every > 0 and (it % args.eval_hard_every == 0 or it == args.iters):
+                            rh = ro.eval(wpath, args.eval_hard_games)
+                            nh = rh["w"] + rh["l"] + rh["t"]
+                            ev = (rh["w"] + 0.5 * rh["t"]) / max(1, nh)
+                            print(f"  bench vs Hard ({args.eval_hard_games}g): {rh['w']}W {rh['l']}L {rh['t']}T -> {ev:.3f}", flush=True)
+                            hard_g = best_cand or (cands[0] if cands else None)
+                            if hard_g:
+                                rhg = ro.eval(wpath, args.eval_hard_games, gene=hard_g)
+                                nhg = rhg["w"] + rhg["l"] + rhg["t"]
+                                evhg = (rhg["w"] + 0.5 * rhg["t"]) / max(1, nhg)
+                                print(f"  bench+gene ({hard_g.get('spec','?')}) vs Hard ({args.eval_hard_games}g): {rhg['w']}W {rhg['l']}L {rhg['t']}T -> {evhg:.3f}", flush=True)
                 elif it == it0 + 1 and best_eval < 0 and not args.no_publish:
                     write_js(net.export(cards, meta(it)), js_path)  # the game always has some weights
                 if it % args.save_every == 0 or it == args.iters:
