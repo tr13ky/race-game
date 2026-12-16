@@ -295,7 +295,7 @@ function openLab(){
   const prRow=([[a,b],r,n])=>`${nm(a)} + ${nm(b)}: ${(r*100).toFixed(0)}% <span class="muted">(${n})</span>`;
   const latest=h?`<p><b>Latest generation (${h.gen}):</b> best strategy won ${h.best} of ${per} games (${Math.round(100*h.best/per)}%). Average strategy ${h.avg!=null?Math.round(100*h.avg/per)+'%':'?'}. ${h.winners} of ${(AI_DATA.genWins||[]).length||24} strategies won at least once.${AI_DATA.genWins?'<br><span class="muted">Each strategy this generation: '+AI_DATA.genWins.map(w=>Math.round(100*w/per)+'%').join(', ')+'</span>':''}</p>`:'';
   m.className='center';m.innerHTML=`<div class="box lab"><h3>AI training lab</h3>
-   <p class="muted">A population of AI strategies plays the "Automatic cards only" version. Each strategy has genes for how it values each card and faction combos, how often it buys, and its goal mix (overthrow, president, shop, local elections). Strategies that win no games are dropped. Winners breed: children mix genes from two winners with small mutations, the top 3 survive unchanged, and 20% brand-new random strategies join each generation. Medium and Hard AIs use the best one. Trained so far: ${AI_DATA.gens||0} generations, ${AI_DATA.games||0} games.</p>
+   <p class="muted">A population of AI strategies plays the "Automatic cards only" version. Each strategy has genes for how it values each card and faction combos, how often it buys, and its goal mix (overthrow, president, shop, local elections). Strategies that win no games are dropped. Winners breed: children mix genes from two winners with small mutations, the top 3 survive unchanged, and 20% brand-new random strategies join each generation. Medium uses the best one; Hard uses the shipped champion. Both buy cards using the card and pair win rates, which also learn from finished games with human players (each counts ${HUMAN_W}x, or ${HUMAN_BEAT_AI_W}x when a human beats the AI). Trained so far: ${AI_DATA.gens||0} generations, ${AI_DATA.games||0} games. Learned from ${AI_DATA.humanGames||0} game(s) with human players in this browser.</p>
    <div class="srow"><label>Generations <select id="labG">${[1,3,5,10,20].map(n=>`<option ${n===5?'selected':''}>${n}</option>`).join('')}</select></label> <button class="primary" id="labGo">Train</button> <button id="labReset">Reset training</button> <button id="labClose">Close</button></div>
    <p id="labOut" class="muted"></p>${latest}
    <details><summary>Current weights</summary><pre style="white-space:pre-wrap;font-size:12px">${esc(Object.entries(AI_DATA.w).filter(([,v])=>typeof v==='number').map(([k,v])=>`${k}: ${(+v).toFixed(2)}`).join('   '))}
@@ -333,4 +333,20 @@ function presCommit(p,f){
     let best=-1e9;for(let a=A-1;a>=0;a--){let s2=0;for(let b=0;b<B;b++)s2+=cb[b]*pay(a,b);if(s2>best+1e-9){best=s2;ia=a}}
     let worst=1e9;for(let b=B-1;b>=0;b--){let s2=0;for(let a=0;a<A;a++)s2+=ca[a]*pay(a,b);if(s2<worst-1e-9){worst=s2;ib=b}}}
   let r=Math.random()*ca.reduce((x,y)=>x+y,0);for(let a=0;a<A;a++){r-=ca[a];if(r<0)return a}return f;
+}
+// Learn from real games: when a game with at least one human seat ends with a winner, every player's
+// cards (deck, hand, discard, purge, Classified, in play) update the card and pair win rates the AIs buy with.
+// A human game counts HUMAN_W times, since self-play adds tens of thousands of games.
+const HUMAN_W=5,HUMAN_BEAT_AI_W=10;// a human win over the AI counts double: those are the games the AI most needs to learn from
+function learnFromGame(winner){
+  if(!G||G.sim||winner==null||G.learned||!G.players.some(p=>!p.ai))return;G.learned=true;
+  const gw=G.players[winner].ai?HUMAN_W:HUMAN_BEAT_AI_W;
+  const card=AI_DATA.card||(AI_DATA.card={}),pair=AI_DATA.pair||(AI_DATA.pair={});
+  G.players.forEach((pl,k)=>{const won=winner===k?gw:0;
+    const ids=new Set([...pl.deck,...pl.discard,...pl.hand,...pl.purged,...pl.classified,...G.districts.flatMap(d=>d.cards).filter(c=>c.owner===k)].map(c=>c.id));
+    ids.forEach(id=>{const s2=card[id]||(card[id]=[0,0]);s2[1]+=gw;s2[0]+=won});
+    const b=[...ids].filter(id=>!STARTER_IDS.includes(id)&&id!=='ai').sort();
+    for(let i=0;i<b.length;i++)for(let j=i+1;j<b.length;j++){const s2=pair[b[i]+'|'+b[j]]||(pair[b[i]+'|'+b[j]]=[0,0]);s2[1]+=gw;s2[0]+=won}});
+  AI_DATA.humanGames=(AI_DATA.humanGames||0)+1;AI_DATA._avg=null;
+  try{localStorage.setItem(AI_KEY,JSON.stringify(AI_DATA))}catch(e){}
 }
