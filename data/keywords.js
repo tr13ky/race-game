@@ -1,7 +1,10 @@
-// KEYWORDS and ACTION_ALIASES: pure data. A keyword is a named macro of primitive steps (the PRIM registry in engine.js);
-// '$name' in a step is replaced by that parameter of the step that uses the keyword (omitted if it is not set);
-// {when:'$name'} keeps a step only if the parameter is set; the category comes from the first primitive step.
+// LAYER 2 of 3 (1: PRIM in engine.js = the only code that changes the game; 3: card/policy rules in data/rules.js and data/policies.js).
+// A keyword is a named macro of primitive steps, in the form  name:{label, params:[[field,editorType,label]..], steps:[{a:<primitive>, ...}]}.
+//   '$name' in a step is replaced by that parameter of the step that uses the keyword (omitted if it is not set);
+//   {when:'$name'} keeps a step only if the parameter is set; the category comes from the first primitive step; hidden:true = not in the editor menu.
 // Rules (data/rules.js, the card editor, saved custom rules) may use keywords or primitives interchangeably.
+// To add a keyword: one line in KEYWORDS under its category (same field order: label, params, steps). Use a primitive's own parameter names (tgt, n, who, to, as ...).
+// ACTION_ALIASES keeps every action name that ever existed working (saved custom rules use them): name -> {to, map?, set?}.
 const KP={n:['n','num','Amount'],who:['who','who','Who'],tgt:['tgt','tgt','Target']};
 const KEYWORDS={
   // resources
@@ -9,7 +12,6 @@ const KEYWORDS={
   pop:{label:'Gain popularity (negative = lose)',params:[KP.n,KP.who],steps:[{a:'gain',res:'pop',n:'$n',who:'$who'}]},
   vp:{label:'Gain VP',params:[KP.n],steps:[{a:'gain',res:'vp',n:'$n'}]},
   holdVotes:{label:'Gain votes (placed on your cards in play)',params:[KP.n],steps:[{a:'gain',res:'votes',n:'$n'}]},
-  halfVote:{hidden:true,label:'Gain votes',params:[KP.n],steps:[{a:'gain',res:'votes',n:'$n'}]},
   stealMoney:{label:'Take $ from a player',params:[KP.n,KP.who],steps:[{a:'gain',res:'money',give:'me',n:'$n',who:'$who'}]},
   stealPop:{label:'Take popularity from a player',params:[KP.n,KP.who],steps:[{a:'gain',res:'pop',give:'me',n:'$n',who:'$who'}]},
   // stats
@@ -30,7 +32,7 @@ const KEYWORDS={
   // zones: kill = from play to discard, purge = to purge, draw = deck to hand ...
   kill:{label:'Kill target unit (put a unit in play into its discard)',params:[KP.tgt],steps:[{a:'moveZone',tgt:'$tgt',to:'discard'}]},
   purge:{label:'Purge target card',params:[KP.tgt],steps:[{a:'moveZone',tgt:'$tgt',to:'purge'}]},
-  purgeSelf:{hidden:true,label:'Purge this card',params:[],steps:[{a:'moveZone',tgt:'self',to:'purge'}]},
+  purgeSelf:{label:'Purge this card',params:[],steps:[{a:'moveZone',tgt:'self',to:'purge'}],hidden:true},
   toZone:{label:'Put target card into a zone',params:[KP.tgt,['zone','zone','Zone'],['each','check','Each player does it with a card of their own (if they have one)'],['force','check','Must choose a card if able (no None)']],steps:[{a:'moveZone',tgt:'$tgt',to:'$zone',ctl:'$to',each:'$each',force:'$force'}]},
   move:{label:'Move target card to another District',params:[KP.tgt],steps:[{a:'moveZone',tgt:'$tgt',to:'district'}]},
   multiMove:{label:'Move several target cards and/or corporations (pick them all, then move each)',params:[['n','num','How many']],steps:[{a:'moveZone',to:'district',multi:true,n:'$n'}]},
@@ -52,8 +54,8 @@ const KEYWORDS={
   shopPile:{label:'Put cards from a shop pile ($1, $2 or $3+) into your discard',params:[KP.n,['cost','shopCost','Pile']],steps:[{a:'moveZone',from:'shop',to:'discard',pile:'$cost',n:'$n'}]},
   playShopTop:{label:'Play the top card of a shop deck you choose (under your control)',params:[],steps:[{a:'moveZone',from:'shop',to:'play',pile:'choose'}]},
   // play (primitive) and its older spellings
-  playSelf:{hidden:true,label:'Play this card into a District',params:[],steps:[{a:'play',tgt:'self',where:'choose'}]},
-  playFromHand:{hidden:true,label:'Play cards from your hand (99 = any number)',params:[KP.n],steps:[{a:'play',tgt:{kind:'card',where:'any',owner:'me',zones:['hand']},n:'$n',where:'choose'}]},
+  playSelf:{label:'Play this card into a District',params:[],steps:[{a:'play',tgt:'self',where:'choose'}],hidden:true},
+  playFromHand:{label:'Play cards from your hand (99 = any number)',params:[KP.n],steps:[{a:'play',tgt:{kind:'card',where:'any',owner:'me',zones:['hand']},n:'$n',where:'choose'}],hidden:true},
   // create
   playAI:{label:'Play a token card (an AI): it activates',params:[KP.who],steps:[{a:'createCard',to:'play',who:'$who'}]},
   copyCard:{label:'Create a copy of target card in your discard',params:[KP.tgt],steps:[{a:'target',tgt:'$tgt',what:'is copied',silent:true},{a:'createCard',copy:'last',to:'discard',who:'me',if:'did'}]},
