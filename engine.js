@@ -53,7 +53,7 @@ const ON_VOTE={target:'A card (choose below)',allHere:'Every card here',bank:'On
 const ON_ATK={target:'A unit (choose below)',myUnits:'All your units',myUnitsHere:'Your units here',district:'All units in a District you choose',lastD:'All units in that District (chosen in an earlier step)',allHere:'All units here'};
 const WHERE_CORP={here:'Here',choose:'A District you choose',each:'Each District'};
 const ZONE_TO={hand:"Owner's hand",top:"Top of owner's deck",discard:"Owner's discard (a unit in play is killed)",classified:"Owner's Classified",purge:"Purge pile (purge it)",deck:"Shuffle into owner's deck"};
-const NUM_SPECIAL={lastAtk:"Attack of the card purged in the step before",popGained3:'1 per 3 popularity gained this turn',printedAtk:"This card's printed Attack",popHalf:'1 per 2 popularity you have'};
+const NUM_SPECIAL={oppVP3:'1 per 3 VP your opponents have',lastAtk:"Attack of the card purged in the step before",popGained3:'1 per 3 popularity gained this turn',printedAtk:"This card's printed Attack",popHalf:'1 per 2 popularity you have'};
 const UNTIL={turn:'End of turn',leaves:'It leaves play'};
 function takeControl(t,p,until){if(t.owner===p.idx)return;if(t.trueOwner==null)t.trueOwner=t.owner;t.owner=p.idx;t.ctrlUntil=until;if(t.trueOwner===p.idx){delete t.trueOwner;delete t.ctrlUntil}log(`${p.name} takes control of ${def(t).name} ${until==='turn'?'until end of turn':'until it leaves play'}.`)}
 const TGT_KIND={unit:'Unit',card:'Card'};
@@ -175,6 +175,12 @@ const ACTIONS={
     if(zs.includes('top'))G.players.forEach(q=>{const c=q.deck[q.deck.length-1];if(c&&f(c)&&!pool.includes(c))pool.push(c)});
     let k=0;for(const c of [...new Set(pool)])if(await sendTo(x,c,s.zone||'hand',true))k++;
     log(`${cn(x)}: ${k} card(s) go to ${(ZONE_TO[s.zone||'hand']||'').replace(/ \(.*\)$/,'').toLowerCase()}.`);x.did=k>0}},
+  shopPile:{label:'Put cards from a shop pile ($1, $2 or $3+) into your discard',params:[P_N,['cost','shopCost','Pile']],run:async(x,s)=>{const n=num(x,s.n);let k=0;for(let i=0;i<n;i++){const id=drawShopCost(+s.cost||1);if(id==null)break;const c=mk(id,x.p.idx);x.p.discard.push(c);c.__from='shop';zoneMoved(c,'discard');k++}log(`${x.p.name} puts ${k} card(s) from the $${+s.cost||1}${+s.cost>=3?"+":""} shop pile into their discard (${cn(x)}).`);x.did=k>0}},
+  playShopTop:{label:'Play the top card of a shop deck you choose (under your control)',params:[],run:async(x,s)=>{
+    const v=await choose(`${cn(x)}: play the top card of which shop deck?`,[{label:'The $1 pile',value:1},{label:'The $2 pile',value:2},{label:'The $3+ pile',value:3},{label:'The main shop deck',value:0}]);
+    const id=v?drawShopCost(v):drawShop();if(id==null){log('That shop deck is empty.');x.did=false;return}
+    const c=mk(id,x.p.idx);const d=await chooseDistrict(`${esc(def(c).name)}: play it in which District?`,i=>canPlayHere(x.p,i));c.faceUp=true;G.districts[d].cards.push(c);c.__from='shop';addPop(x.p,def(c).pop);onPlayed(c,d);
+    log(`${x.p.name} plays ${def(c).name} from the shop into ${G.districts[d].name} (${cn(x)}).`);x.last=c;x.did=true;await activateNow(c,x.p)}},
   noTargetUnits:{label:"Until end of turn, units can't be targeted",params:[],run:async(x,s)=>{G.noTgtUnits=true;log(`Until end of turn, units can't be targeted (${cn(x)}).`);x.did=true}},
   copyCard:{label:'Create a copy of target card in your discard',params:[P_TGT],run:async(x,s)=>{const t=await pickT(x,s.tgt,'is copied');x.did=!!t;if(t){const c=mk(t.id,x.p.idx);x.p.discard.push(c);log(`${x.p.name} puts a copy of ${def(t).name} in their discard (${cn(x)}).`)}}},
   vp:{label:'Gain VP',params:[P_N],run:async(x,s)=>{const n=num(x,s.n);x.p.vp+=n;log(`${x.p.name} gains ${n} VP (${cn(x)}).`);x.did=true}},
@@ -192,7 +198,7 @@ const NEW_STEP={money:{n:1,who:'me'},pop:{n:1,who:'me'},draw:{n:1,who:'me'},vote
 const cn=x=>def(x.card).name;
 const allInPlay=()=>G.districts.flatMap(d=>d.cards).filter(c=>c.faceUp);
 const hereCards=x=>x.d>=0?cardsAt(x.d).filter(c=>c.faceUp):[];
-function num(x,n){if(typeof n==='number')return n;if(typeof n==='string'&&n.startsWith('count:')){const q=parseCount(n);return countOf(x,q.what,q.fac)*(q.n||1)}if(n==='lastAtk')return x.val||0;if(n==='popGained3')return Math.floor(Math.max(0,x.p.net)/3);if(n==='popHalf')return Math.floor(Math.max(0,x.p.pop)/2);if(n==='printedAtk'){const a=def(x.card).atk;return typeof a==='number'?a:0}return +n||0}
+function num(x,n){if(typeof n==='number')return n;if(n==='oppVP3')return Math.floor(G.players.filter(q=>q!==x.p).reduce((a,q)=>a+q.vp,0)/3);if(typeof n==='string'&&n.startsWith('count:')){const q=parseCount(n);return countOf(x,q.what,q.fac)*(q.n||1)}if(n==='lastAtk')return x.val||0;if(n==='popGained3')return Math.floor(Math.max(0,x.p.net)/3);if(n==='popHalf')return Math.floor(Math.max(0,x.p.pop)/2);if(n==='printedAtk'){const a=def(x.card).atk;return typeof a==='number'?a:0}return +n||0}
 async function whoList(x,who,what){
   if(who==='each')return order(x.p.idx);
   if(who==='opponents')return order(x.p.idx).filter(q=>q!==x.p);
@@ -587,6 +593,8 @@ function stepText(s){
     case 'shuffleIn':t=`shuffle ${tgtText(s.tgt)} into its owner's deck${s.addAI?', and an AI into that deck':''}`;break;
     case 'search':t=`search ${massText(s.tgt,'your deck and discard')} for ${s.n===99?'any number of cards':(nText(s.n??1)+' card'+((s.n??1)===1?'':'s'))}${s.min?` (at least ${s.min})`:''} and put them into ${(ZONE_TO[s.zone||'hand']||'').replace(/ \(.*\)$/,'').toLowerCase()}`;break;
     case 'massZone':t=`put all ${massText(s.tgt,'cards in play')}${s.pickD?' in a District you choose':''} into ${(ZONE_TO[s.zone||'hand']||'').replace(/ \(.*\)$/,'').toLowerCase()}`;break;
+    case 'shopPile':t=`put ${nText(s.n)} card(s) from the $${s.cost||1}${+s.cost>=3?"+":""} shop pile into your discard`;break;
+    case 'playShopTop':t='play the top card of any shop deck';break;
     case 'noTargetUnits':t="until end of turn, units can't be targeted";break;
     case 'destroyCorp':t=`destroy ${({any:'target',me:'target',opp:'target'})[s.owner||'any']} ${s.owner==='me'?'corporation you own':s.owner==='opp'?"opponent's corporation":'corporation'}${s.where==='here'?' here':''}`;break;
     case 'control':t=`take control of ${tgtText(s.tgt)} until ${s.until==='leaves'?'it leaves play':'end of turn'}`;break;
@@ -681,7 +689,7 @@ function tgtEditor(sid,t){
 const ACT_GROUPS=[
   ['Targeting (chooses a card or player, can set off "when targeted")',['target','kill','purge','toZone','killEach','move','silence','removeVote','moveVotes','gainFaction','cant','control','entrench','unentrench','untap','copyCard','trigAct','trigPE','play','votes','atk','destroyCorp','noTargetUnits','shuffleIn']],
   ['Resources',['money','pop','draw','holdVotes','vp','stealMoney','stealPop','becomePresident']],
-  ['Your hand and deck',['search','manipulate','purgeTop','purgeHand','discardHand','classifyTop','deckToDiscard','discardTop','shuffleDeck','discardRandom','skipDiscard','buy','refresh']],
+  ['Your hand and deck',['search','manipulate','purgeTop','purgeHand','discardHand','classifyTop','deckToDiscard','discardTop','shuffleDeck','discardRandom','skipDiscard','buy','refresh','shopPile','playShopTop']],
   ['Area effects and board (no target)',['massZone','corp','growCorp','playAI','killAll','killStrongest']],
   ['Choices and other',['pickDistrict','inThatD','forEachDistrict','chooseOne','byDistrict','againByPurge','manual']]];
 function actSelect(id,opts,val){const seen=new Set();let h=`<select onchange="edSetAction(${id},this.value)">`;
@@ -701,6 +709,7 @@ function stepEditor(listId,i,s,depth){
     else if(type==='gfac')h+=`<label>${label} <select onchange="edSet(${id},'gfac',this.value)"><option value="choose" ${s.gfac==='choose'?'selected':''}>You choose</option>${FACTIONS.filter(Boolean).map(f=>`<option value="${f}" ${(s.gfac||'Fascist')===f?'selected':''}>${f}</option>`).join('')}</select></label>`;
     else if(type==='dur')h+=`<label>${label} ${sel(id,k,{turn:'Until end of turn',perm:'While it stays in play'},s[k]||'turn')}</label>`;
     else if(type==='cantSel')h+=`<label>${label} ${sel(id,k,CANTS,s[k]||'targetOpp')}</label>`;
+    else if(type==='shopCost')h+=`<label>${label} ${sel(id,k,{1:'$1 pile',2:'$2 pile',3:'$3+ pile'},String(s[k]||1))}</label>`;
     else if(type==='zone')h+=`<label>${label} ${sel(id,k,ZONE_TO,s[k]||'hand')}</label>`;
     else if(type==='faction'&&['allHere','myUnits','myUnitsHere','district','lastD'].includes(s.on))h+=`<label>${label} <select onchange="edSet(${id},'faction',this.value)">${FACTIONS.map(f=>`<option value="${f}" ${(s.faction||'')===f?'selected':''}>${f||'Any'}</option>`).join('')}</select></label>`;
     else if(type==='mass')h+=`<label>${label} ${tgtEditor(id,s.tgt&&typeof s.tgt==='object'?s.tgt:{kind:'card',where:'any',owner:'any'})}</label>`;

@@ -587,7 +587,11 @@ function createCorp(p,d){const D=G.districts[d];if(D.policy.noCorps){log(`No cor
 function give(p,r,why){for(const [k,v] of Object.entries(r)){if(k==='money')p.money+=v;else if(k==='votes')G.pending.push({c:null,fn:()=>placeVotes(p,v,why)});else if(k==='pop')addPop(p,v);else if(k==='draw')drawCards(p,v)}log(`${p.name} gains ${rewardText(r)}${why?' ('+why+')':''}.`)}
 function drawPolicy(){if(!G.policyDeck.length){G.policyDeck=shuffle(G.policyDiscard);G.policyDiscard=[]}return G.policyDeck.pop()}
 function drawShop(){if(!G.shopDeck.length){if(!G.shopDiscard.length)return null;G.shopDeck=shuffle(G.shopDiscard);G.shopDiscard=[]}return G.shopDeck.pop()}
-function refillShop(){G.shopDiscard.push(...G.shop);G.shop=[];const n=2*G.players.length;while(G.shop.length<n){const c=drawShop();if(!c)break;G.shop.push(c)}fillSlots()}
+// Shop piles: $1, $2 and $3+ (k=3 means 3 or more).
+const costIs=(c,k)=>k>=3?c>=3:c===k;
+function drawShopCost(cost){const f=()=>{for(let i=G.shopDeck.length-1;i>=0;i--)if(costIs(C(G.shopDeck[i]).cost,cost))return G.shopDeck.splice(i,1)[0];return null};let c=f();if(c==null&&G.shopDiscard.some(id=>costIs(C(id).cost,cost))){G.shopDeck=shuffle([...G.shopDeck,...G.shopDiscard]);G.shopDiscard=[];c=f()}return c}
+// The shop always has a $1, a $2 and a $3+ card (when any are left); the other slots are random.
+function refillShop(){G.shopDiscard.push(...G.shop);G.shop=[];const n=2*G.players.length;for(const k of [1,2,3]){const c=drawShopCost(k);if(c!=null)G.shop.push(c)}while(G.shop.length<n){const c=drawShop();if(!c)break;G.shop.push(c)}fillSlots()}
 function fillSlots(){if(!G.districts)return;G.districts.forEach(d=>{const h=d.policy&&d.policy.holdShop||0;d.slot=d.slot||[];while(d.slot.length>h)G.shopDiscard.push(d.slot.pop());while(d.slot.length<h){const c=drawShop();if(!c)break;d.slot.push(c)}})}
 function slotClick(d,i){const D=G.districts[d];const id=D.slot[i];
   if(G.ui.mode==='buy'&&D.policy.holdShop===2&&!D.policy.freeShop&&controller(d)===G.ui.p&&C(id).cost<=curP().money)endStep({d,i});else showCard(id)}
