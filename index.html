@@ -60,11 +60,11 @@
   @keyframes pulse{0%,100%{box-shadow:0 0 0 3px #3fe6d8,0 0 14px #3fe6d8}50%{box-shadow:0 0 0 3px #3fe6d8,0 0 2px #3fe6d8}}
   .tgt{cursor:pointer!important;animation:pulse 1.2s infinite;border-color:#3fe6d8!important}
   .district.tgt{background:#3fe6d81a}
-  #tbanner{position:fixed;top:52px;left:50%;transform:translateX(-50%);z-index:15;background:#0f2a2a;border:2px solid #3fe6d8;border-radius:12px;padding:8px 14px;display:flex;gap:12px;align-items:center;box-shadow:0 6px 24px #000a;max-width:92vw}
+  #tbanner{position:fixed;bottom:var(--dock,10px);left:50%;transform:translateX(-50%);z-index:31;background:#0f2a2a;border:2px solid #3fe6d8;border-radius:12px;padding:8px 14px;display:flex;gap:12px;align-items:center;box-shadow:0 6px 24px #000a;max-width:92vw}
   #tbanner[hidden]{display:none}
   /* prompts do not block the table: the board stays clickable beside a docked prompt */
-  #modal:not(.opaque):not(.center):not(.anchored){pointer-events:none}
-  #modal:not(.opaque):not(.center):not(.anchored) .box{pointer-events:auto}
+  #modal:not(.opaque){pointer-events:none}
+  #modal:not(.opaque) .box{pointer-events:auto}
   #pview{position:fixed;inset:0;z-index:40;background:rgba(0,0,0,.55);display:grid;place-items:center}
   #pview[hidden]{display:none}
   #pview .box{background:var(--panel);border:2px solid #7d8cff;border-radius:14px;padding:14px 16px;max-width:min(820px,95vw);max-height:88vh;overflow:auto;min-width:300px;box-shadow:0 10px 40px #000}
@@ -224,17 +224,12 @@
   .card .hacts{display:none;position:absolute;left:3px;right:3px;bottom:4px;z-index:3;flex-direction:column;gap:3px}
   .card:hover .hacts{display:flex}
   .card .hacts .hact{display:block;position:static;transform:none;width:100%;font-size:10px;padding:3px 4px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
-  #modal:not(.opaque){background:rgba(0,0,0,.12);place-items:end center;padding:0 10px 10px}
+  #modal:not(.opaque){background:rgba(0,0,0,.12);place-items:end center;padding:0 10px var(--dock,10px)}
   #modal:not(.opaque) .box{max-height:46vh;box-shadow:0 -6px 30px rgba(0,0,0,.6);border-color:#c9a227;max-width:min(980px,98vw)}
   #modal:not(.opaque) .box h3{margin:0 0 6px}
   #modal:not(.opaque) .box{overflow:hidden}
   #modal:not(.opaque) .insp .big{height:min(364px,26vh);width:auto;aspect-ratio:260/364;background-size:contain}
-  #modal.center{background:rgba(0,0,0,.65);place-items:center;padding:0}
-  #modal.center .box{max-height:90vh;max-width:min(820px,95vw);box-shadow:none;border-color:var(--line)}
-  #modal.center .box.lab{max-width:min(1300px,97vw);width:97vw;max-height:95vh}
   #modal .box.lab details div{columns:3!important}
-  #modal.anchored{background:transparent;pointer-events:none}
-  #modal.anchored .box{position:fixed;pointer-events:auto;max-width:320px;padding:12px}
   #modal .opts{margin:6px 0 10px}
   #modal .box{background:var(--panel);border:1px solid var(--line);border-radius:14px;padding:18px;max-width:min(820px,95vw);max-height:90vh;overflow:auto;min-width:300px}
   #modal .opts{display:flex;flex-wrap:wrap;gap:6px;margin:6px 0 10px}
@@ -667,16 +662,18 @@ function choose(title,options,{html='',opaque=false,pos='',ai=null,pick=null,aut
   if(pick&&G&&!G.sim&&G.players&&$('#game')&&!$('#game').hidden)return pickPrompt(title,options,pick,{html,opaque,pos,ai});
   return new Promise(res=>{const open=()=>{const m=$('#modal');if(m&&!m.hidden){setTimeout(open,60);return}show(res)};open()});
   function show(res){
-    const m=$('#modal');m.className=opaque?'opaque':pos;hideZoom();
+    const m=$('#modal');m.className=opaque?'opaque':'';hideZoom();dockPos();
     m.innerHTML=`<div class="box"><h3>${title}</h3><div class="opts"></div><div class="mhtml">${html}</div></div>`;
     const o=m.querySelector('.opts');
     options.forEach(op=>{const b=document.createElement('button');b.innerHTML=op.label;if(op.primary)b.className='primary';b.disabled=!!op.disabled;b.onclick=()=>{const ti=m.querySelector('input[data-ans]');window.__chooseText=ti?ti.value:'';m.hidden=true;m.innerHTML='';res(op.value)};o.append(b)});
     m.hidden=false;
     {const ti=m.querySelector('input[data-ans]');if(ti){const nm=(ti.getAttribute('data-names')||'').split('|').filter(Boolean);if(nm.length){let dl=document.getElementById('cardNameListMine');if(dl)dl.remove();dl=document.createElement('datalist');dl.id='cardNameListMine';dl.innerHTML=nm.map(n=>`<option value="${esc(n)}">`).join('');document.body.append(dl);ti.setAttribute('list','cardNameListMine')}}}
     {const ti=m.querySelector('input[data-ans]');if(ti){ti.focus();ti.onkeydown=e=>{if(e.key==='Enter'){const pb=o.querySelector('button.primary');if(pb)pb.click()}}}}
-    if(pos==='anchored'){const a=$('#myCls');const bx=m.querySelector('.box');if(a&&bx){const r=a.getBoundingClientRect();bx.style.left=Math.max(8,r.left)+'px';bx.style.bottom=Math.max(8,innerHeight-r.top+8)+'px'}}
     }
 }
+// One docked position for every prompt: centered, just above the hand (--dock = gap from the window bottom to the top of the player's area).
+function dockPos(){const h=document.querySelector('#me');const g=$('#game');let v=10;if(h&&g&&!g.hidden&&h.offsetParent){const r=h.getBoundingClientRect();if(r.top>0&&r.top<innerHeight)v=Math.round(innerHeight-r.top+8)}document.documentElement.style.setProperty('--dock',v+'px')}
+addEventListener('resize',dockPos);
 const yesno=t=>choose(t,[{label:'Yes',value:true,primary:true},{label:'No',value:false}]);
 function pickTarget(v){const t=G.target;if(!t)return;if(!tgtAllowed())return;G.target=null;hidePview();render();t.res(v)}
 // Who may answer the open target prompt: everyone in hot-seat; online, the host does not click for a guest's seat.
@@ -1197,7 +1194,7 @@ function hideHint(){const h=$('#hint');if(h)h.hidden=true}
 function renderBanner(){
   const b=$('#tbanner');const t=G.target;
   if(!t){b.hidden=true;return}
-  b.hidden=false;
+  b.hidden=false;dockPos();
   if(!tgtMine()){b.innerHTML=`<span>🎯 ${t.title} <span class="muted">Waiting for the player to choose…</span></span>`;return}
   const how={card:'Click a highlighted card or pile (Discard, Purged, Classified, Deck).',district:'Click a highlighted District.',player:'Click a highlighted player.',corp:'Click a highlighted corporation.'}[t.kind]||'';
   b.innerHTML=`<span>🎯 ${t.title} <span class="muted">${how} <span class="kbd">Tab cycles, Enter picks</span></span></span>${t.list?`<button onclick="tgtList()" title="Pick from a list instead">List</button>`:''}${t.cancel?`<button onclick="pickTarget(null)" title="Esc">${t.optional?esc(t.noneLabel||'None'):'Cancel'}</button>`:''}`;
@@ -1556,7 +1553,6 @@ function openHelp(){openOvl('help',`<h3>Keyboard shortcuts</h3><table>
   <tr><td><kbd>D</kbd></td><td>Done buying (ends your Buy step)</td></tr>
   <tr><td><kbd>S</kbd></td><td>Show or hide the shop</td></tr>
   <tr><td><kbd>L</kbd></td><td>Show or hide the game log</td></tr>
-  <tr><td><kbd>1</kbd> to <kbd>9</kbd></td><td>In a prompt: choose option 1 to 9. While picking a target: mark the Nth highlighted target (Enter picks it)</td></tr>
   <tr><td><kbd>Tab</kbd> / <kbd>Shift</kbd>+<kbd>Tab</kbd></td><td>While picking a target: move through the valid targets (cards, piles, Districts, players). <kbd>Enter</kbd> picks the marked one</td></tr>
   <tr><td><kbd>Esc</kbd></td><td>Close the card or pile viewer first, then a dialog, drawer or overlay; cancel or skip a target pick when allowed; deselect a hand card</td></tr>
   <tr><td><kbd>?</kbd></td><td>This help</td></tr></table>
@@ -1606,9 +1602,7 @@ document.addEventListener('keydown',e=>{
   if(G.target&&tgtMine()){   // picking a target on the table
     if(e.key==='Tab'){e.preventDefault();tgtKey(e.shiftKey?-1:1);return}
     if(e.key==='Enter'&&tgtEnter()){e.preventDefault();return}
-    if(/^[1-9]$/.test(e.key)){const els=tgtEls();const el=els[+e.key-1];if(el){e.preventDefault();els.forEach(x=>x.classList.remove('kf'));window.__kfIdx=+e.key-1;el.classList.add('kf');el.scrollIntoView({block:'nearest'})}return}
     return}
-  if(/^[1-9]$/.test(e.key)&&modalOpen){const bs=[...$('#modal').querySelectorAll('.opts button')];const b=bs[+e.key-1];if(b&&!b.disabled){e.preventDefault();b.click()}return}
   if((e.key===' '||e.key==='Enter')&&!modalOpen){
     if(tg&&/^(BUTTON|A)$/.test(tg.tagName))return;   // the focused button handles it natively
     if(G.busy||G.target)return;
