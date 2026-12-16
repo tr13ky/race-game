@@ -509,6 +509,9 @@ function power(d,pi){let v=cardsAt(d).filter(c=>c.owner===pi&&c.faceUp&&!atkElse
   G.districts.forEach((D,i)=>{if(i!==d)D.cards.forEach(c=>{if(c.owner===pi&&atkElsewhere(c))v+=atkOf(c)})});return v}
 // Popularity control: total printed popularity of a player's face-up cards in this District.
 function popAt(d,pi){return cardsAt(d).filter(c=>c.owner===pi&&c.faceUp).reduce((s,c)=>s+(def(c).pop||0),0)}
+// Overthrow: control 2+ more Districts than anyone else, unless something says you can't (Phase End Police).
+function canOverthrow(p){return !allInPlay().some(c=>c.owner===p.idx&&!c.silenced&&(def(c).rule.abilities||[]).some(a=>a.on==='persistent'&&a.mod==='noOverthrow'&&(!a.if||cond(a.if,{p,card:c,d:districtOf(c)}))))}
+function wouldOverthrow(p){const cnt=q=>G.districts.filter((_,i)=>controller(i)===q.idx).length;const mine=cnt(p);const others=Math.max(0,...G.players.filter(q=>q!==p).map(cnt));return mine>=others+2&&canOverthrow(p)}
 function controller(d){
   if(G.districts[d].policy.popControl){
     const ps=G.players.filter(p=>cardsAt(d).some(c=>c.owner===p.idx&&c.faceUp));
@@ -608,8 +611,9 @@ function choose(title,options,{html='',opaque=false,pos=''}={}){
     const m=$('#modal');m.className=opaque?'opaque':pos;hideZoom();
     m.innerHTML=`<div class="box"><h3>${title}</h3><div class="opts"></div><div class="mhtml">${html}</div></div>`;
     const o=m.querySelector('.opts');
-    options.forEach(op=>{const b=document.createElement('button');b.innerHTML=op.label;if(op.primary)b.className='primary';b.disabled=!!op.disabled;b.onclick=()=>{m.hidden=true;m.innerHTML='';res(op.value)};o.append(b)});
+    options.forEach(op=>{const b=document.createElement('button');b.innerHTML=op.label;if(op.primary)b.className='primary';b.disabled=!!op.disabled;b.onclick=()=>{const ti=m.querySelector('input[data-ans]');window.__chooseText=ti?ti.value:'';m.hidden=true;m.innerHTML='';res(op.value)};o.append(b)});
     m.hidden=false;
+    {const ti=m.querySelector('input[data-ans]');if(ti){ti.focus();ti.onkeydown=e=>{if(e.key==='Enter'){const pb=o.querySelector('button.primary');if(pb)pb.click()}}}}
     if(pos==='anchored'){const a=$('#myCls');const bx=m.querySelector('.box');if(a&&bx){const r=a.getBoundingClientRect();bx.style.left=Math.max(8,r.left)+'px';bx.style.bottom=Math.max(8,innerHeight-r.top+8)+'px'}}
   });
 }
@@ -770,7 +774,8 @@ async function election(){
   const ctl=G.districts.map((_,i)=>controller(i));
   const count=P.map(p=>ctl.filter(x=>x===p.idx).length);
   let over=null;
-  for(const p of P){const others=Math.max(0,...P.filter(q=>q!==p).map(q=>count[q.idx]));if(count[p.idx]>=others+2)over=p}
+  for(const p of P){if(wouldOverthrow(p))over=p}
+  G.overthrew=over?{p:over.idx,round:G.round}:null;
   const fist=P.map(p=>{
     let v=0;
     G.districts.forEach(d=>{if(d.policy.noVotePick)return;d.cards.forEach(c=>{if(c.owner===p.idx&&c.faceUp){v+=votesOn(c);c.votes=0}})});
@@ -899,6 +904,7 @@ function inspect(c){
   const dd=districtOf(c);const twice=dd>=0&&polOf(dd).twiceLeast&&leastVP(p)&&(c.acts||0)<2;
   const can=mine&&inPlay(c)&&c.faceUp&&!c.silenced&&(!c.activated||twice)&&c.grantRound!==G.round;
   const grants=mine&&inPlay(c)&&c.faceUp&&!c.activated&&G.ui.mode==='activate'?grantedActs(factionsOf(c)):[];
+  const zacts=mine&&G.ui.mode==='activate'&&canZoneAct(c,p)?zoneActs(c):[];
   const fp=mine&&inPlay(c)&&c.faceUp&&!c.silenced&&!c.activated&&polOf(dd).fascistPurge&&factionsOf(c).includes('Fascist');
   const html=`<div class="insp"><div class="big" style="background-image:url('${d.img}')"></div><div class="tools">
     ${cardSheet(c)}
@@ -906,6 +912,7 @@ function inspect(c){
   </div></div>`;
   const o=[];
   grants.forEach(([s,a],gi)=>o.push({label:`${esc(def(s).name)} grants: ${esc((a.do||[]).map(stepText).join(', then '))}`,value:'grant:'+gi,primary:true}));
+  zacts.forEach((a,i)=>o.push({label:`Activate from ${esc(ZKEYS[zoneKey(c)].toLowerCase())}: ${esc((a.do||[]).map(stepText).join(', then '))}`,value:'zact:'+i,primary:true}));
   if(can)o.push({label:(d.act?'Activate':'Mark activated')+(c.activated?' again (policy)':''),value:'act',primary:true});
   if(fp)o.push({label:'Policy Activate: purge a card you control here',value:'fpurge'});
   if(inPlay(c)&&c.faceUp){
@@ -915,7 +922,7 @@ function inspect(c){
   if(!mine&&inPlay(c)&&c.faceUp)o.push({label:'Take control until end of turn',value:'ctlT'},{label:'Take control until it leaves play',value:'ctlL'});
   o.push({label:'Move to…',value:'moveto'});
   o.push({label:'Close',value:null});
-  choose(esc(d.name),o,{html,pos:'center'}).then(v=>{if(v)busy(()=>applyTool(c,v)).then(()=>{if(!['act','commit','moveto','fpurge'].includes(v)&&!String(v).startsWith('grant:')&&findCard(c.uid))inspect(c)})});
+  choose(esc(d.name),o,{html,pos:'center'}).then(v=>{if(v)busy(()=>applyTool(c,v)).then(()=>{if(!['act','commit','moveto','fpurge'].includes(v)&&!String(v).startsWith('grant:')&&!String(v).startsWith('zact:')&&findCard(c.uid))inspect(c)})});
 }
 async function playClassified(p,c){
   const d=await chooseDistrict(`${esc(p.name)}: commit Classified ${esc(def(c).name)} to which district?`,i=>canPlayHere(p,i));if(d==null)return;
@@ -928,6 +935,7 @@ async function playClassified(p,c){
 }
 async function applyTool(c,v){
   const p=curP();const owner=G.players[c.owner];
+  if(typeof v==='string'&&v.startsWith('zact:')){const a=zoneActs(c)[+v.slice(5)];if(a&&canZoneAct(c,p))await useZoneAct(c,a,p);return}
   if(typeof v==='string'&&v.startsWith('grant:')){const g=grantedActs(factionsOf(c))[+v.slice(6)];if(g&&!c.activated)await useGranted(c,g[0],g[1],p);return}
   switch(v){
     case 'fpurge':{c.activated=true;c.acts=(c.acts||0)+1;const dd=districtOf(c);const t=await chooseCard('Purge which of your cards here?',x=>x.owner===p.idx&&districtOf(x)===dd);if(t)purge(t);break}

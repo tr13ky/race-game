@@ -200,6 +200,8 @@ async function aiActivate(p){
     if(pay&&((pay.pop&&p.pop-pay.pop<w.popFloor)||(pay.money&&p.money<pay.money))){c.activated=true;continue}
     await applyTool(c,'act');await flushPending();await pause();if(G.over)return;
   }
+  // abilities usable from hand / discard / purge pile / Classified
+  for(const c of [...p.hand,...p.discard,...p.purged,...p.classified])if(canZoneAct(c,p)){const a=zoneActs(c).find(a=>!a.if||cond(a.if,{p,card:c,d:-1}));if(a){await useZoneAct(c,a,p);await flushPending();await pause();if(G.over)return}}
   // corporations: Activate each for its District's resource
   for(const D of G.districts)for(const k of D.corps.slice())if(k.owner===p.idx&&!k.used&&D.corps.includes(k)){await corpActivate(p,D,k);await pause();if(G.over)return}
 }
