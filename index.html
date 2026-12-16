@@ -33,6 +33,15 @@
   #opps .seat{display:grid;grid-template-columns:auto auto;column-gap:14px;row-gap:2px;align-items:center;justify-items:center;padding:4px 10px}
   #opps .seat>.piles{grid-column:2;grid-row:1/4;gap:6px}
   #opps .seat .fan{height:44px}#opps .seat .fan .cb{width:31px;height:44px;margin-left:-16px}#opps .seat .fan .cb:first-child{margin-left:0}
+  .sbub{position:fixed;z-index:60;max-width:240px;background:#fffbe8;color:#222;border:2px solid;border-radius:12px;padding:6px 10px;font:bold 13px/1.25 sans-serif;box-shadow:0 3px 10px #0008;pointer-events:none;animation:sbpop .2s ease-out}
+  .sbub::before{content:'';position:absolute;top:-8px;left:50%;margin-left:-7px;border:7px solid transparent;border-top:0;border-bottom-color:inherit}
+  @keyframes sbpop{from{transform:scale(.6);opacity:0}to{transform:none;opacity:1}}
+  .bav{width:56px;height:56px;border-radius:50%;object-fit:cover;border:2px solid var(--gold);background:#7fb3e6;flex:none}
+  #opps .seat.hasav{grid-template-columns:auto auto auto}
+  #opps .seat.hasav>.bav{grid-column:1;grid-row:1/4;width:56px;height:56px}
+  #opps .seat.hasav>.piles{grid-column:3}
+  #opps .seat.hasav>:not(.bav):not(.piles){grid-column:2}
+  #me .zone h4 .bav{width:32px;height:32px;vertical-align:middle;margin-right:6px;display:inline-block}
   #opps{padding:4px}
   .fan{display:flex;justify-content:center;height:62px}
   .fan .cb{width:44px;height:62px;border-radius:5px;background:url(cards/card-back.webp) center/cover;margin-left:-22px;border:1px solid #000;box-shadow:-2px 0 4px #0008}
@@ -751,9 +760,10 @@ function newGame(names,handoffOn,cfg={}){
   (cfg.ai||[]).forEach((a,i)=>{if(a)G.players[i].ai=a});
   if(!G.sim){$('#setup').hidden=true;$('#game').hidden=false}
   log(`${G.players[G.president].name} is the first President (random).`);
+  G.players.forEach(p=>{if(p.ai)speak(p.idx,'start')});
   loop();
 }
-async function loop(){const g=G;while(!g.over&&G===g){g.round++;await playRound();if(g.sim&&g.round>=40&&!g.over){g.over=true;g.winner=null;if(g.onOver)g.onOver(null)}}}
+async function loop(){const g=G;while(!g.over&&G===g){g.round++;if(!g.sim&&g.round>1)g.players.forEach(p=>{if(p.ai&&g.players.some(o=>o!==p&&o.vp-p.vp>=3))speak(p.idx,'losing')});await playRound();if(g.sim&&g.round>=40&&!g.over){g.over=true;g.winner=null;if(g.onOver)g.onOver(null)}}}
 
 async function playRound(){
   const P=G.players;
@@ -851,13 +861,13 @@ async function election(){
     if(top.length>1){const bp=Math.max(...top.map(p=>p.pop));top=top.filter(p=>p.pop===bp);if(top.length===1)log('Tie broken by popularity.')}
     if(top.length===1)winner=top[0];else log('Nobody wins the presidency. The current President stays for turn order.');
   }
-  if(winner){G.president=winner.idx;fireEvent('becamePresident',{d:-1,owner:winner.idx,by:winner.idx});winner.vp+=2;log(`${winner.name} becomes President and gains 2 VP.`);render();await offerPolicy(winner,null)}
+  if(winner){G.president=winner.idx;fireEvent('becamePresident',{d:-1,owner:winner.idx,by:winner.idx});winner.vp+=2;log(`${winner.name} becomes President and gains 2 VP.`);speak(winner.idx,'vp');render();await offerPolicy(winner,null)}
   // Held votes: each player spends them in any order on local elections (2 votes, once per District they control) or puts them on their cards in play.
   for(const p of order(G.president)){
     const held=new Set();const pl=commits[p.idx];
     if(pl&&pl.locs){// the human's combined plan: local elections first, then votes stored on cards, the rest are dropped
       G.actor=p.idx;
-      for(const i of pl.locs){if(G.over)break;if(ctl[i]!==p.idx||held.has(i)||fist[p.idx]<2)continue;held.add(i);fist[p.idx]-=2;p.vp+=1;log(`${p.name} wins a local election in ${G.districts[i].name}: +1 VP.`);render();await offerPolicy(p,i)}
+      for(const i of pl.locs){if(G.over)break;if(ctl[i]!==p.idx||held.has(i)||fist[p.idx]<2)continue;held.add(i);fist[p.idx]-=2;p.vp+=1;log(`${p.name} wins a local election in ${G.districts[i].name}: +1 VP.`);speak(p.idx,'election');render();await offerPolicy(p,i)}
       for(let n=0;n<(pl.store||0)&&fist[p.idx]>0&&!G.over;n++){
         const mine=G.districts.flatMap(d=>d.cards).filter(c=>c.owner===p.idx&&c.faceUp&&staysEntrenched(c));if(!mine.length)break;
         const t=mine.length===1?mine[0]:await choose(`${esc(p.name)}: put a held vote on which card?`,mine.map(c=>({label:`${esc(def(c).name)} in ${G.districts[districtOf(c)].name}`,value:c})),{ai:{kind:'voteSpend'}});
@@ -873,7 +883,7 @@ async function election(){
         .concat([{label:'Drop the rest',value:null}]);
       G.actor=p.idx;const t=await choose(`${esc(p.name)}: you have ${fist[p.idx]} held vote(s). Spend them on local elections or put them on your Entrenched cards in play.`,opts,{ai:{kind:'voteSpend'}});
       if(!t){log(`${p.name} drops ${fist[p.idx]} held vote(s).`);break}
-      if(t.loc!=null){const i=t.loc;held.add(i);fist[p.idx]-=2;p.vp+=1;log(`${p.name} wins a local election in ${G.districts[i].name}: +1 VP.`);render();await offerPolicy(p,i);continue}
+      if(t.loc!=null){const i=t.loc;held.add(i);fist[p.idx]-=2;p.vp+=1;log(`${p.name} wins a local election in ${G.districts[i].name}: +1 VP.`);speak(p.idx,'election');render();await offerPolicy(p,i);continue}
       t.votes++;fist[p.idx]--;log(`${p.name} stores a vote on ${def(t).name}.`);render();
     }
   }
@@ -881,7 +891,7 @@ async function election(){
   const top=P.filter(p=>p.vp>=vpWin());
   if(top.length){
     const best=[...top].sort((a,b)=>b.vp-a.vp||b.pop-a.pop)[0];
-    G.over=true;G.phase='Game over';G.winner=best.idx;if(G.onOver)G.onOver(best);if(G.sim)return;if(typeof learnFromGame==='function')learnFromGame(best.idx);render();
+    G.over=true;G.phase='Game over';G.winner=best.idx;if(G.onOver)G.onOver(best);if(!G.sim)P.forEach(q=>{if(q.ai)speak(q.idx,q.idx===best.idx?'win':'lose',true)});if(G.sim)return;if(typeof learnFromGame==='function')learnFromGame(best.idx);render();
     await choose(`${esc(best.name)} wins RACE!`,[{label:'New game',value:1,primary:true}],{html:`<p>${P.map(p=>`${esc(p.name)}: ${p.vp} VP, ${p.pop} popularity`).join('<br>')}</p>`,ai:{kind:'human'}});
     toMain();return;
   }
@@ -1193,7 +1203,7 @@ function hasActsLeft(p){
 }
 function autoPassCheck(){if(!G||G.sim||G.over||G.busy||G.target||!G.ui||G.ui.mode!=='activate')return;const p=G.players[G.ui.p];if(!p||p.ai)return;if(!$('#modal').hidden)return;
   if(hasActsLeft(p))return;const ui=G.ui;clearTimeout(G.__ap);G.__ap=setTimeout(()=>{if(G&&G.ui===ui&&!G.busy&&!G.target&&$('#modal').hidden&&!hasActsLeft(p)){log(`${p.name} has nothing left to activate, so their Activate step ends.`);endStep()}},700)}
-function render(){if(!G||G.sim)return;setTimeout(autoPassCheck,0);{const h=homeSeat();if(h!=null){G.seat=h;G.viewer=h}}if(!G.target&&pviewOpen()&&$('#pview').dataset.tgt)hidePview();renderBanner();renderTop();renderOpps();renderBoard();renderMe();renderShop();renderLog();drawArrows();if(HOVEL&&!document.contains(HOVEL))hideZoom();if(G.target&&tgtMine()&&window.__kfIdx!=null){const e=tgtEls()[window.__kfIdx];if(e)e.classList.add('kf')}else window.__kfIdx=null}
+function render(){if(!G||G.sim)return;setTimeout(placeBubbles,0);setTimeout(autoPassCheck,0);{const h=homeSeat();if(h!=null){G.seat=h;G.viewer=h}}if(!G.target&&pviewOpen()&&$('#pview').dataset.tgt)hidePview();renderBanner();renderTop();renderOpps();renderBoard();renderMe();renderShop();renderLog();drawArrows();if(HOVEL&&!document.contains(HOVEL))hideZoom();if(G.target&&tgtMine()&&window.__kfIdx!=null){const e=tgtEls()[window.__kfIdx];if(e)e.classList.add('kf')}else window.__kfIdx=null}
 function renderTop(){
   const pr=G.players[G.president];
   $('#top').innerHTML=`<span>Turn <b>${G.round}</b> · <span class="ph">${G.phase}</span> · President: <b style="color:${pr.color}">${esc(pr.name)}</b></span><span class="sp"></span>
@@ -1252,7 +1262,7 @@ function openPile(pi,z){
 function renderOpps(){
   const me=G.seat;const n=G.players.length;
   const opps=Array.from({length:n-1},(_,i)=>G.players[(me+1+i)%n]);
-  $('#opps').innerHTML=opps.map(p=>{const PT=G.target&&G.target.kind==='player'&&G.target.okP.has(p.idx)&&tgtMine();return `<div data-pid="${p.idx}" class="seat ${G.ui.p===p.idx&&G.ui.mode!=='idle'?'active':''} ${PT?'tgt':''}" style="border-color:${p.color}" ${PT?`onclick="tgtPlayer(${p.idx})" title="Click to choose ${esc(p.name)}"`:''}>
+  $('#opps').innerHTML=opps.map(p=>{const PT=G.target&&G.target.kind==='player'&&G.target.okP.has(p.idx)&&tgtMine();return `<div data-pid="${p.idx}" class="seat ${botAvatar(p)?'hasav':''} ${G.ui.p===p.idx&&G.ui.mode!=='idle'?'active':''} ${PT?'tgt':''}" style="border-color:${p.color}" ${PT?`onclick="tgtPlayer(${p.idx})" title="Click to choose ${esc(p.name)}"`:''}>${botAvatar(p)}
     <div><b style="color:${p.color}">${esc(p.name)}</b>${G.president===p.idx?' <span class="pres">★ President</span>':''}<span class="hc" title="Cards in hand">Hand ${p.hand.length}</span></div>
     <div class="fan" title="${p.hand.length} cards in hand">${p.hand.map(c=>{const T=tgtOkCard(c);const oc=T?`onclick="event.stopPropagation();tgtCard(${c.uid})"`:'';return canSee(c,G.viewer)||T?`<div class="cb ${T?'tgt':''}" data-uid="${c.uid}" style="background-image:url('${def(c).img}');cursor:pointer" title="${esc(def(c).name)} ${T?'(click to choose)':'(revealed)'}" ${oc||`onclick="showCard('${c.id}')"`}></div>`:'<div class="cb"></div>'}).join('')||'<span class="muted" style="align-self:center">no cards in hand</span>'}</div>
     <div class="piles" style="flex-direction:column;align-items:stretch;gap:2px">${resRow(p)}<div style="display:flex;gap:6px">${pileBox(p,'classified')}${pileBox(p,'deck')}${pileBox(p,'discard')}${pileBox(p,'purged')}</div></div></div>`}).join('');
@@ -1305,7 +1315,7 @@ function renderMe(){
       <div><h4>Deck (${p.deck.length}) <span class="muted">click to view</span></h4>${pileBox(p,'deck',true)}</div>
       <div><h4>Discard (${p.discard.length})</h4>${pileBox(p,'discard',true)}</div>
       <div><h4>Purged (${p.purged.length})</h4>${pileBox(p,'purged',true)}</div></div></div>
-    <div class="zone"><h4>${esc(p.name)}'s hand (${p.hand.length}) ${G.president===p.idx?'<span class="pres">★ President</span>':''}</h4>
+    <div class="zone"><h4>${botAvatar(p)}${esc(p.name)}'s hand (${p.hand.length}) ${G.president===p.idx?'<span class="pres">★ President</span>':''}</h4>
       <div id="hand">${p.hand.map(c=>cardEl(c,'h',{cls:u.sel===c.uid?'sel':''})).join('')||'<span class="muted">no cards in hand</span>'}</div></div>
     <div id="bar" class="${!active||!show||u.mode==='lay'||u.mode==='activate'?'compact':''}"><span class="msg">${msg}</span>${btns}</div>`;
   if(active&&show&&u.mode==='lay'&&!p.ai)document.querySelectorAll('#hand .card').forEach(e=>e.draggable=true);
@@ -1382,7 +1392,7 @@ document.addEventListener('dragend',()=>{DRAG=null;document.querySelectorAll('.d
 
 /* ---------- UI preferences (saved in this browser only) ---------- */
 const PREF_KEY='race-ui-v1';
-const PREF=Object.assign({hover:true,warn:true,log:true},(()=>{try{return JSON.parse(localStorage.getItem(PREF_KEY)||'{}')}catch(e){return {}}})());
+const PREF=Object.assign({hover:true,warn:true,log:true,chatter:true},(()=>{try{return JSON.parse(localStorage.getItem(PREF_KEY)||'{}')}catch(e){return {}}})());
 function setPref(k,v){PREF[k]=v;try{localStorage.setItem(PREF_KEY,JSON.stringify(PREF))}catch(e){}if(k==='hover')hideZoom();if(k==='log'&&!v)$('#logDrawer').classList.remove('open');if(G&&!G.sim)render()}
 
 /* ---------- hover preview (cards) and tooltips (corporations, opponents) ---------- */
@@ -1479,7 +1489,8 @@ function openHelp(){openOvl('help',`<h3>Keyboard shortcuts</h3><table>
 function openSettings(){openOvl('settings',`<h3>Settings</h3><p class="muted">Saved in this browser.</p>
   <label class="ck"><input type="checkbox" ${PREF.hover?'checked':''} onchange="setPref('hover',this.checked)"> Hover previews (cards, corporations, opponents)</label>
   <label class="ck"><input type="checkbox" ${PREF.warn?'checked':''} onchange="setPref('warn',this.checked)"> Warn about unused activations when ending the Activate step</label>
-  <label class="ck"><input type="checkbox" ${PREF.log?'checked':''} onchange="setPref('log',this.checked)"> Show the game log</label>`)}
+  <label class="ck"><input type="checkbox" ${PREF.log?'checked':''} onchange="setPref('log',this.checked)"> Show the game log</label>
+  <label class="ck"><input type="checkbox" ${PREF.chatter?'checked':''} onchange="setPref('chatter',this.checked)"> Bot chatter (speech bubbles)</label>`)}
 
 /* ---------- keyboard ---------- */
 function escClose(){
@@ -1522,6 +1533,78 @@ document.addEventListener('keydown',e=>{
 });
 
 /* setup */
+const BOT_AVATARS={hard:'icons/bot-trump.svg',easy:'icons/bot-biden.svg',medium:'icons/bot-bernie.svg',overthrow:'icons/bot-desantis.svg',rl:'icons/bot-obama.svg'};
+// Bot chatter: BOT_LINES[level][eventKey] = [lines]. Add a level here to give another bot a voice.
+const BOT_LINES={hard:{
+  start:['Tremendous game. The best game. Believe me.','Nobody has ever seen a District like this.','Get ready for a lot of winning.'],
+  election:['We won the election. Biggest win. Maybe ever.','Tremendous. Everybody says so.','Winning so much, you will be tired of winning.'],
+  vp:['Look at those points. Beautiful points.','VP, VP, VP. Very strong.'],
+  strong:['Tremendous play. The best play.','That card? Beautiful. Everybody loves it.','Huge card. Really huge.'],
+  lostCard:['Fake card!','Sad!','That was a total disaster. Rigged!','Very unfair. Very, very unfair.'],
+  buy:['Great deal. Nobody makes deals like me.','Bought it cheap. The best price.','Smart shopping. Very smart.'],
+  losing:['We are losing? Not for long. Sad!','Everybody is cheating. Total disaster.','Do not worry. We will win bigger.'],
+  win:['We won so much. Tremendous. You are tired of it.','Greatest victory in the history of RACE.'],
+  lose:['Rigged game. Total disaster. Sad!','I demand a recount.']},
+  easy:{
+    start:["Here's the deal, folks.", 'Look, no joke, this is a big deal.', "Let's go, man."],
+    election:['Come on, man, I won fair and square.', "That's a big deal, folks."],
+    vp:["Not a joke: that's a lot of points.", "VP, folks. Here's the deal."],
+    strong:['Nice one, no joke.', "That's a big deal, folks."],
+    lostCard:['Come on, man!', "That's not who we are."],
+    buy:["Here's the deal: it was a bargain.", 'Cheap, folks. Real cheap.'],
+    losing:['Come on, man. Not like this.', "Look, we're gonna be fine, folks."],
+    win:['I told you, folks. No joke.', "That's a big deal, man."],
+    lose:['Come on, man.', 'Well, folks, that happens.']},
+  medium:{
+    start:['Once again, the game is rigged.', 'The top 1% of Districts!', "Let's get to work for working families."],
+    election:['Once again, the people have spoken.', 'A political revolution!'],
+    vp:['Points for working people!', 'Once again, more points.'],
+    strong:['That is what a movement looks like!', 'Not me. Us.'],
+    lostCard:['Once again, the billionaires win!', 'This is a rigged system.'],
+    buy:['Everybody gets a card. Everybody!', 'Cards for all, not just the top 1%.'],
+    losing:['Once again, we are being outspent.', 'We will fight on!'],
+    win:['The movement wins!', 'Not me, us. We did it.'],
+    lose:['Once again, a rigged game.', 'The struggle continues.']},
+  overthrow:{
+    start:['Welcome to the free State of RACE.', 'Where woke cards go to die.'],
+    election:['Another win for the Free State.', 'Mission accomplished.'],
+    vp:['Points are up. Woke is down.', 'Winning, Florida style.'],
+    strong:['Strong play. No lockdowns here.', "Let's go, State of RACE!"],
+    lostCard:['Not on my watch.', 'Sunshine State, not sad state.'],
+    buy:['Open for business.', 'Sold. Freedom prices.'],
+    losing:['We will fight. Never back down.', 'Down, but never woke.'],
+    win:['Florida wins again.', 'Where woke cards go to die.'],
+    lose:['A temporary setback.', 'We will be back.']},
+  rl:{
+    start:['Let me be clear: this will be a good game.', 'Yes we can.', 'Now, look...'],
+    election:['Yes we did.', 'Let me be clear: that was a good win.'],
+    vp:['Points, folks. Points.', 'That is progress.'],
+    strong:['Now that is a play. Make no mistake.', 'Yes we can!'],
+    lostCard:['Not a good day. Let me be clear.', 'Well, that is a setback.'],
+    buy:['A smart investment. Let me be clear.', 'Hope, change, and a good price.'],
+    losing:["Don't boo, vote.", "Let's keep hope alive."],
+    win:['Yes we did.', 'Let me be clear: good game, everybody.'],
+    lose:['Well, that is how it goes. Good game.', "We'll get them next time."]}};
+const BOT_SAY={gap:8000,show:3000};
+function speak(pi,key,force){
+  if(!G||G.sim||!PREF.chatter)return;const p=G.players&&G.players[pi];if(!p||!p.ai)return;
+  const L=(BOT_LINES[p.ai.level]||{})[key];if(!L||!L.length)return;
+  const now=Date.now();if(!force&&p._sayT&&now-p._sayT<BOT_SAY.gap)return;
+  p._sayT=now;const line=L[Math.floor(Math.random()*L.length)];
+  p._say=line;p._sayUntil=now+BOT_SAY.show;log(`${p.name}: "${line}"`);
+  clearTimeout(p._sayTO);p._sayTO=setTimeout(()=>{if(p._say===line){p._say=null;placeBubbles()}},BOT_SAY.show);placeBubbles()}
+function botTalk(name,ev){
+  if(!G||G.sim||!PREF.chatter||!ev)return;const by=ev.by,c=ev.card;
+  if(name==='played'&&c&&ev.by!=null&&G.players[ev.by]&&c.owner===ev.by&&C(c.id).cost>=5)speak(ev.by,'strong');
+  else if(name==='bought'&&by!=null)speak(by,'buy');
+  else if((name==='killed'||name==='purged')&&c&&by!=null&&by!==c.owner)speak(c.owner,'lostCard');
+  else if(name==='becamePresident'&&ev.owner!=null)speak(ev.owner,'election')}
+function placeBubbles(){
+  document.querySelectorAll('.sbub').forEach(e=>e.remove());if(!G||G.sim||!PREF.chatter)return;
+  for(const p of G.players){if(!p._say||Date.now()>p._sayUntil)continue;const s=document.querySelector(`#opps .seat[data-pid="${p.idx}"]`);if(!s)continue;
+    const r=s.getBoundingClientRect(),b=document.createElement('div');b.className='sbub';b.textContent=p._say;b.style.borderColor=p.color;document.body.appendChild(b);
+    const w=b.offsetWidth;b.style.left=Math.max(4,Math.min(r.left+r.width/2-w/2,innerWidth-w-4))+'px';b.style.top=(r.bottom+8)+'px'}}
+function botAvatar(p){const u=p&&p.ai&&BOT_AVATARS[p.ai.level];return u?`<img class="bav" src="${u}" alt="" title="${esc(p.name)}">`:''}
 const BOT_NAMES={easy:'BIDEN',medium:'BERNIE',hard:'TRUMP',overthrow:'DESANTIS',rl:'OBAMA'};
 function drawNames(){const n=+$('#np').value;$('#names').innerHTML=Array.from({length:n},(_,i)=>`<div class="row"><span style="color:${PCOLORS[i]}">■</span><input type="text" value="${i===0?'Player 1':'Player '+(i+1)}" id="nm${i}" aria-label="Player ${i+1} name"><select id="who${i}" aria-label="Player ${i+1} is"><option value="">Human</option><option value="easy">BIDEN (Easy)</option><option value="medium">BERNIE (Medium)</option><option value="hard" ${i>0?'selected':''}>TRUMP (Hard)</option><option value="overthrow">DESANTIS (Overthrow)</option><option value="online">Online friend</option></select></div>`).join('')}
 $('#np').onchange=drawNames;drawNames();
