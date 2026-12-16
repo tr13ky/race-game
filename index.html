@@ -1522,10 +1522,12 @@ document.addEventListener('keydown',e=>{
 });
 
 /* setup */
-function drawNames(){const n=+$('#np').value;$('#names').innerHTML=Array.from({length:n},(_,i)=>`<div class="row"><span style="color:${PCOLORS[i]}">■</span><input type="text" value="${i===0?'Player 1':'Player '+(i+1)}" id="nm${i}" aria-label="Player ${i+1} name"><select id="who${i}" aria-label="Player ${i+1} is"><option value="">Human</option><option value="easy">AI: Easy</option><option value="medium">AI: Medium</option><option value="hard" ${i>0?'selected':''}>AI: Hard</option><option value="overthrow">AI: Hard (Overthrow)</option><option value="online">Online friend</option></select></div>`).join('')}
+const BOT_NAMES={easy:'BIDEN',medium:'BERNIE',hard:'TRUMP',overthrow:'DESANTIS',rl:'OBAMA'};
+function drawNames(){const n=+$('#np').value;$('#names').innerHTML=Array.from({length:n},(_,i)=>`<div class="row"><span style="color:${PCOLORS[i]}">■</span><input type="text" value="${i===0?'Player 1':'Player '+(i+1)}" id="nm${i}" aria-label="Player ${i+1} name"><select id="who${i}" aria-label="Player ${i+1} is"><option value="">Human</option><option value="easy">BIDEN (Easy)</option><option value="medium">BERNIE (Medium)</option><option value="hard" ${i>0?'selected':''}>TRUMP (Hard)</option><option value="overthrow">DESANTIS (Overthrow)</option><option value="online">Online friend</option></select></div>`).join('')}
 $('#np').onchange=drawNames;drawNames();
 $('#start').onclick=()=>{const n=+$('#np').value;const kinds=Array.from({length:n},(_,i)=>$('#who'+i).value);const ai=kinds.map(k=>k&&k!=='online'?makeAI(k):null);
-  const names=Array.from({length:n},(_,i)=>$('#nm'+i).value.trim()||`Player ${i+1}`).map((nm,i)=>ai[i]&&/^Player \d$/.test(nm)?`AI ${i+1} (${ai[i].level})`:nm);
+  const botSeen={};
+  const names=Array.from({length:n},(_,i)=>$('#nm'+i).value.trim()||`Player ${i+1}`).map((nm,i)=>{if(!ai[i]||!/^Player \d$/.test(nm))return nm;const b=BOT_NAMES[ai[i].level]||ai[i].level.toUpperCase();botSeen[b]=(botSeen[b]||0)+1;return botSeen[b]>1?`${b} ${botSeen[b]}`:b});
   if(typeof netAssignSeats==='function'&&!netAssignSeats(kinds,names))return;
   const humans=kinds.filter(k=>!k).length;newGame(names,$('#handoff').checked&&humans>1,{ai,pool:$('#pool').value,sandbox:$('#sandbox').checked,vp:+$('#vpTarget').value||VP_DEFAULT});if(typeof netStartGuests==='function')netStartGuests()};
 </script>

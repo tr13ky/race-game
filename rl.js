@@ -144,7 +144,7 @@ function rlPickDistrict(p,title,ds,desc){
     const d=inPlay(c)?districtOf(c):null;return rlPick(p,'activate',[rlOpt('activate',p,{id:c.id,c,d,yes:1}),rlOpt('activate',p,{id:c.id,c,d,no:1})])===0}}
   const _mk=makeAI;makeAI=function(level,w){if(level==='rl'){const a=_mk('hard');a.level='rl';a.rl=true;a.temp=0.3;if(!RL.net)a.rl=false;return a}return _mk(level,w)};
   if(typeof drawNames==='function'){const _dn=drawNames;drawNames=function(){_dn();if(!RL.net)return;
-    document.querySelectorAll('select[id^="who"]').forEach(s=>{const o=document.createElement('option');o.value='rl';o.textContent='AI: RL (neural net)';s.insertBefore(o,s.querySelector('option[value="online"]'))})};
+    document.querySelectorAll('select[id^="who"]').forEach(s=>{const o=document.createElement('option');o.value='rl';o.textContent='OBAMA (Neural net)';s.insertBefore(o,s.querySelector('option[value="online"]'))})};
     try{if(document.querySelector('select[id^="who"]'))drawNames()}catch(e){}}
 }
 if(typeof RL_WEIGHTS!=='undefined')RL.net=rlLoad(RL_WEIGHTS);
