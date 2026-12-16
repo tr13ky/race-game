@@ -160,6 +160,8 @@
   #hand .card.collapsed{width:0!important;margin-right:-6px;border-width:0;padding:0;overflow:hidden;opacity:0;pointer-events:none}
   #handBig{position:fixed;z-index:60;pointer-events:none;transform-origin:bottom center;transform:scale(1.9);box-shadow:0 10px 30px #000d;margin:0!important}
   #handBig[hidden]{display:none}
+  #dragBig{position:fixed;z-index:61;pointer-events:none;transform-origin:center;transform:scale(1.9);box-shadow:0 10px 30px #000d;margin:0!important}
+  #dragBig[hidden]{display:none}
   @media (prefers-reduced-motion:reduce){#hand .card{transition:none}}
   #bar .msg{flex:1}
   .card{position:relative;border-radius:7px;background:#000 center/cover no-repeat;border:2px solid #000;flex:none;box-shadow:0 2px 6px #0009}
@@ -1416,11 +1418,23 @@ function handHoverSync(){if(DRAG!=null)return;if(HSRC&&!document.contains(HSRC))
   if(!HBIG||HBIG.hidden){const el=document.elementFromPoint(HMX,HMY);const c=el&&el.closest&&el.closest('#hand .card');if(c&&HMX+HMY>0)showHandBig(c)}
   else if(HSRC)showHandBig(HSRC)}
 let DRAG=null;
+const BLANK_IMG=new Image();BLANK_IMG.src='data:image/gif;base64,R0lGODlhAQABAIAAAAAAAP///yH5BAEAAAAALAAAAAABAAEAAAIBRAA7';
+let DGHOST=null;
+function dragBigMove(x,y){if(!DGHOST)return;const w=DGHOST.offsetWidth,h=DGHOST.offsetHeight;DGHOST.style.left=(x-w/2)+'px';DGHOST.style.top=(y-h/2)+'px'}
+function dragBigShow(c,x,y){
+  if(!DGHOST){DGHOST=document.createElement('div');DGHOST.id='dragBig';document.body.appendChild(DGHOST)}
+  const r=c.getBoundingClientRect();
+  DGHOST.className=c.className.replace(/\b(ph|collapsed|dragging)\b/g,'').trim();
+  DGHOST.style.cssText=c.style.cssText;DGHOST.innerHTML=c.innerHTML;
+  DGHOST.style.width=r.width+'px';DGHOST.style.height=r.height+'px';
+  DGHOST.hidden=false;dragBigMove(x,y);
+}
+function dragBigHide(){if(DGHOST)DGHOST.hidden=true}
 function dropTarget(e){const cls=e.target.closest('#myCls');if(cls)return {t:'classified',el:cls};const d=e.target.closest('.district');if(!d)return null;const i=+d.dataset.di;const p=curP();if(!p||!canPlayHere(p,i))return null;return {t:i,el:d.querySelector('.half.mine')||d}}
-document.addEventListener('dragstart',e=>{const c=e.target.closest&&e.target.closest('#hand .card');if(!c||!G||G.ui.mode!=='lay'){return}DRAG=+c.dataset.uid;hideZoom();e.dataTransfer.effectAllowed='move';try{if(HBIG&&!HBIG.hidden&&HSRC===c){const br=HBIG.getBoundingClientRect();e.dataTransfer.setDragImage(HBIG,e.clientX-br.left,e.clientY-br.top)}}catch(_){}setTimeout(()=>{hideHandBig();c.classList.add('collapsed')},0);try{e.dataTransfer.setData('text/plain',String(DRAG))}catch(_){}});
-document.addEventListener('dragover',e=>{if(DRAG==null)return;const t=dropTarget(e);document.querySelectorAll('.dragover').forEach(x=>x.classList.remove('dragover'));if(t){e.preventDefault();e.dataTransfer.dropEffect='move';t.el.classList.add('dragover')}});
-document.addEventListener('drop',e=>{if(DRAG==null)return;const t=dropTarget(e);e.preventDefault();const uid=DRAG;DRAG=null;document.querySelectorAll('.dragover').forEach(x=>x.classList.remove('dragover'));if(t&&G.ui.mode==='lay'){G.ui.sel=uid;layTo(t.t)}});
-document.addEventListener('dragend',()=>{DRAG=null;document.querySelectorAll('#hand .card.collapsed').forEach(x=>x.classList.remove('collapsed'));document.querySelectorAll('.dragover').forEach(x=>x.classList.remove('dragover'))});
+document.addEventListener('dragstart',e=>{const c=e.target.closest&&e.target.closest('#hand .card');if(!c||!G||G.ui.mode!=='lay'){return}DRAG=+c.dataset.uid;hideZoom();e.dataTransfer.effectAllowed='move';try{e.dataTransfer.setDragImage(BLANK_IMG,0,0)}catch(_){}dragBigShow(c,e.clientX,e.clientY);setTimeout(()=>{hideHandBig();c.classList.add('collapsed')},0);try{e.dataTransfer.setData('text/plain',String(DRAG))}catch(_){}});
+document.addEventListener('dragover',e=>{if(DRAG==null)return;dragBigMove(e.clientX,e.clientY);const t=dropTarget(e);document.querySelectorAll('.dragover').forEach(x=>x.classList.remove('dragover'));if(t){e.preventDefault();e.dataTransfer.dropEffect='move';t.el.classList.add('dragover')}});
+document.addEventListener('drop',e=>{dragBigHide();if(DRAG==null)return;const t=dropTarget(e);e.preventDefault();const uid=DRAG;DRAG=null;document.querySelectorAll('.dragover').forEach(x=>x.classList.remove('dragover'));if(t&&G.ui.mode==='lay'){G.ui.sel=uid;layTo(t.t)}});
+document.addEventListener('dragend',()=>{dragBigHide();DRAG=null;document.querySelectorAll('#hand .card.collapsed').forEach(x=>x.classList.remove('collapsed'));document.querySelectorAll('.dragover').forEach(x=>x.classList.remove('dragover'))});
 
 /* ---------- UI preferences (saved in this browser only) ---------- */
 const PREF_KEY='race-ui-v1';
