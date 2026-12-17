@@ -117,7 +117,7 @@ C['Coyote']=[
 C['Crisis Actor']=[
   t('activate a Phase End ability of target Conspiracy here',{me:{deck:['Voter']},d0:['Crisis Actor','Antifa',OV('o',{atkMod:5})]},[ACT()],{d:{'me.hand':1}},{picks:['Activate its Phase End','Antifa']}),
   t('copy a Phase End ability of target Conspiracy here',{me:{deck:['Voter']},d0:['Crisis Actor','Antifa',OV('o',{atkMod:5})]},[ACT()],{d:{'me.hand':1}},{picks:['Copy its Phase End','Antifa']})];
-C['Dark Money']=t('target player gains $2 (choose myself)',{d0:['Dark Money']},[ACT()],{d:{'me.money':2,'opp.money':0}},{picks:['me'],note:'audit: in 1v1 it auto-picks you without counting as targeting a player'});
+C['Dark Money']=t('target player gains $3 (choose myself; designer edit: was $2)',{d0:['Dark Money']},[ACT()],{d:{'me.money':3,'opp.money':0}},{picks:['me'],note:'audit: in 1v1 it auto-picks you without counting as targeting a player'});
 C['DD']=[
   t('control: remove 1 vote from target card here, gain +2 votes',{d0:['DD',OV('o',{votes:1})]},[ACT()],{card:{o:{votes:-1},S:{votes:2}}},{picks:['o']}),
   t('not controlling: nothing',{d0:['DD',OV('o',{votes:1,atkMod:5})]},[ACT()],{card:{o:{votes:0},S:{votes:0}}},{picks:['o']})];
@@ -369,7 +369,7 @@ C['Tech Bro']=t('create a corporation; play an AI',{d0:['Tech Bro']},[ACT()],{d:
 C['Terrorist']=t('when put in discard from hand: destroy target corporation and target unit',{me:{hand:['Terrorist']},corps:{d1:[['opp',1]]},d0:[OV('o')]},[['discardHand','S']],{d:{'d1.corps':-1},loc:{o:'opp.discard'}},{picks:['o']});
 C['Think Tank']=[
   t('is the chosen type; Activate: +1 vote per card of chosen type I control here',{d0:['Think Tank',{c:'Pride Boys',tag:'f1'},{c:'Pride Boys',tag:'f2'},V('v')]},[ACT()],{card:{S:{votes:3,fac:'Fascist'}}},{picks:['Fascist','Fascist'],note:'Think Tank itself counts as the chosen type'})];
-C['To the Moon']=t('whenever I gain $ from a card effect: gain 2 more',{d0:['To the Moon','Dark Money']},[['act',0,'Dark Money']],{d:{'me.money':4}},{picks:['me']});
+C['To the Moon']=t('whenever I gain $ from a card effect: gain 2 more (designer edit: Dark Money now $3)',{d0:['To the Moon','Dark Money']},[['act',0,'Dark Money']],{d:{'me.money':5}},{picks:['me']});
 C['Trading Card Scalper']=[
   t('if possible all targets must target this card',{president:'me',d0:['Trading Card Scalper',V('m')],d1:[{c:'Assassinate',o:'opp'}],shopDeck:['Fast Food']},[['act',0,'Assassinate',{by:'opp'}]],{loc:{S:'me.discard',m:'d0'}},{picks:['m']}),
   t('when put in discard: play the top card of any shop deck',{me:{hand:['Trading Card Scalper']},shopDeck:['Fast Food']},[['discardEffect','S']],{check:[['shop card played',a=>/^d/.test(a.cards['new:Fast Food']?.loc)]]}),
