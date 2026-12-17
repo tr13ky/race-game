@@ -61,7 +61,7 @@ const R={
 'Clockwork Elves':{abilities:[act(st('playTop',{who:'each',ctl:'you',where:'choose'}),st('playFromHand',{n:99}))]},
 'Coyote':{entX:1,abilities:[buyAb(),pers('doubleDiscard','self')]},
 'Crisis Actor':{abilities:[act(pick(['Activate its Phase End',st('trigPE',{tgt:T('card','here','any',{faction:'Conspiracy',notSelf:true}),reuse:true})],['Copy its Phase End',st('trigPE',{tgt:T('card','here','any',{faction:'Conspiracy',notSelf:true}),copy:true})]))]},
-'Dark Money':{abilities:[act(st('money',{n:2,who:'choose1v1'}))]},
+'Dark Money':{abilities:[act(st('money',{n:3,who:'choose1v1'}))]},
 'DD':{abilities:[actIf('controlHere',st('removeVote',{n:1,tgt:T('card','here')}),st('votes',{n:2,on:'self'}))]},
 'Deepfake':{abilities:[ALLT,act(st('playAI',{who:'me'}),st('trigAct',{tgt:T('card','here','any',{notSelf:true}),reuse:true,copy:true,noPre:true}))]},
 'Dove':{abilities:[act(st('move',{tgt:'self'})),grant('Progressive',st('draw',{n:1,who:'choose'}))]},
