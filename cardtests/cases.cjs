@@ -1,0 +1,443 @@
+// Per-card behaviour cases. Expectations come from the PRINTED CARD TEXT (data/card-text.txt/.js) and the audit
+// (reports/card-rules-audit.md), NOT from what the code does. A card that fails on baseline is a baseline failure.
+//
+// Case = {n, setup, run, picks, expect, [manual], [note], [skip]}
+//  setup  : {me:{money,pop,vp,hand,deck(top first),discard,purged,classified}, opp:{...}, d0:[...],d1:[...],d2:[...],
+//            corps:{d0:[['me'|'opp',value]]}, president:'me'|'opp', policy:{d0:{...}}, shop:[names], shopDeck:[names (top first)]}
+//           cards: 'Name' | 'opp:Name' (owner; districts default to me) | {c:'Name',tag,o:'opp',votes,atkMod,fac:['Fascist'],entX,act,sil,fd}
+//           tags: first copy = 'Name', later copies 'Name#2'... or explicit tag. 'S' = the card under test (first copy of its own name).
+//           In districts cards are face up.  Players: me = seat 0, opp = seat 1.
+//  run    : steps: ['act',i,tag='S',{by}] activate the i-th Activate (UI path); ['grant',tag,'Source'] granted Activate;
+//           ['zact',tag,i] Activate from hand/discard/purge; ['pe'] all Phase End abilities; ['play',tag,d] reveal into District d (no pop);
+//           ['playClassified',tag]; ['kill',tag]; ['discardEffect',tag]; ['discardHand',tag]; ['purge',tag]; ['moveTo',tag,zone];
+//           ['buy','Card',{by}]; ['entCosts']; ['forced']; ['set','me.money',n]; ['addPop','me',n]; ['probe',name,expr]
+//  picks  : scripted answers consumed in order by every prompt (choose option text/tag, card tag, 'd1', 'me'/'opp', 'none').
+//           Unscripted prompts take the default (primary option / first candidate).
+//  expect : {d:{'me.money':+2,'opp.hand':-1,'d0.corps':+1}  (deltas; '=n' absolute)
+//            loc:{tag:'opp.discard'|'d1'|['d0','d1']}, card:{tag:{atk:+1,votes:+1,votesOn:'=1',ent:true,sil:true,act:true,ctl:'me',fac:'X'}},
+//            ctl:{d0:'me'|'opp'|null}, corps:{d0:['me']}, eq:{'me.skipDiscard':true}, same:['me.money'], probe:{..}, check:[[label,(after,before,run)=>bool]]}
+const t=(n,setup,run,expect,x={})=>({n,setup,run,expect,...x});
+const V=(tag,x={})=>({c:'Voter',tag,...x});               // plain 1-atk Citizen unit, no abilities (1 static vote)
+const OV=(tag,x={})=>({c:'Voter',tag,o:'opp',...x});       // opponent's
+const ACT=(i=0)=>['act',i];
+const NP=(re,n)=>[`${n} prompts matching ${re}`,(a,b,r)=>r.trace.filter(x=>re.test(x)).length===n];
+const ENT=(name,n=1)=>t(`Entrench ${n} on play`,{me:{hand:[name]},d1:[V('x')]},[['play','S',0]],{card:{S:{ent:true,entX:'='+n}}});
+const ENT_ALWAYS=(name)=>t('Entrenched: stays in play at clean up',{d0:[name]},[],{card:{S:{ent:true}}});
+const C={};
+module.exports=C;
+
+C['5G Tower']=[
+  t('move target card + gain $1',{d0:['5G Tower',OV('ov')]},[ACT()],{loc:{ov:'d1'},d:{'me.money':1}},{picks:['Move target card','ov','d1']}),
+  t('move target corporation + gain $1',{corps:{d0:[['opp',1]]},d0:['5G Tower']},[ACT()],{d:{'d0.corps':-1,'d1.corps':1,'me.money':1}},{picks:['Move target corporation','d1']}),
+  ENT('5G Tower')];
+C['Adderall']=[
+  t('move target unit you control',{d0:['Adderall',V('m'),OV('o')]},[ACT()],{loc:{m:'d1',o:'d0'}},{picks:['Move target unit','m','d1']}),
+  t('move target corporation you control',{corps:{d0:[['me',1],['opp',1]]},d0:['Adderall']},[ACT()],{d:{'d0.corps':-1,'d1.corps':1},check:[['my corp moved (opp corp stays)',a=>a.d1.corps[0]&&a.d1.corps[0].o==='me'&&a.d0.corps[0].o==='opp']]},{picks:['corporation','d1']})];
+C['Adrenochrome']=t('purge my unit; my units gain atk equal to its atk',{d0:['Adrenochrome',V('v1',{atkMod:2}),V('v2'),OV('o')]},[ACT()],{loc:{v1:'me.purged'},card:{v2:{atk:3},o:{atk:0}}},{picks:['v1']});
+C['AI']=[
+  t('discard a card from hand, gain $2',{me:{hand:['Voter']},d0:['AI']},[ACT()],{d:{'me.money':2,'me.hand':-1,'me.discard':1}}),
+  t('no card in hand: no money',{d0:['AI']},[ACT()],{d:{'me.money':0}})];
+C['AI Creative Cosiety']=t('create a corp; each player plays an AI',{d0:['AI Creative Cosiety']},[ACT()],{d:{'d0.corps':1},check:[['two AIs in play',a=>/^d/.test(a.cards['new:AI']?.loc)&&/^d/.test(a.cards['new:AI#2']?.loc)],['one AI each',a=>a.cards['new:AI']?.ctl!==a.cards['new:AI#2']?.ctl]]});
+C['AI Polycule']=[
+  t('play two AI',{d0:['AI Polycule']},[ACT()],{check:[['two AIs in play',a=>/^d/.test(a.cards['new:AI']?.loc)&&/^d/.test(a.cards['new:AI#2']?.loc)],['both mine',a=>a.cards['new:AI']?.ctl==='me'&&a.cards['new:AI#2']?.ctl==='me']]}),
+  t('Parasites are also Progressive',{d0:['AI Polycule','AI','opp:AI']},[],{card:{AI:{fac:'Progressive'},'AI#2':{fac:'Progressive'}}})];
+C['Alcohol']=[
+  t('trigger Phase End + Activate another card you control, purge it (Fast Food)',{d0:['Alcohol','Fast Food']},[ACT()],{d:{'d0.corps':1},loc:{'Fast Food':'me.purged'}},{picks:['Fast Food']}),
+  t('trigger its Phase End (Victim: not controlling -> draw)',{me:{deck:['Voter']},d0:['Alcohol','Victim',OV('o',{atkMod:5})]},[ACT()],{d:{'me.hand':1},loc:{Victim:'me.purged'}},{picks:['Victim']})];
+C['Alien']=[
+  t('put target card in play on top of its controller\'s deck',{opp:{deck:['Protestor']},d0:['Alien',OV('ov')]},[ACT()],{loc:{ov:'opp.deck'},eq:{'opp.deck.0':'ov'}},{picks:['ov']}),
+  t('target card in a discard pile (any zone)',{opp:{discard:['Protestor'],deck:['Voter']},d0:['Alien']},[ACT()],{loc:{Protestor:'opp.deck'},eq:{'opp.deck.0':'Protestor'}},{picks:['Protestor']}),
+  t('target card in hand (any zone)',{opp:{hand:['Protestor']},d0:['Alien']},[ACT()],{loc:{Protestor:'opp.deck'}},{picks:['Protestor']})];
+C['All Natural Test']=t('double each of my units attack (not the opponent\'s)',{d0:['All Natural Test',V('m'),OV('o')]},[],{card:{m:{atk:'=2'},o:{atk:'=1'}}});
+C['Antifa']=[
+  t('PE: opponent controls this District -> draw',{me:{deck:['Voter']},d0:['Antifa',OV('o',{atkMod:5})]},[['pe']],{d:{'me.hand':1}}),
+  t('PE: I control it -> no draw',{me:{deck:['Voter']},d0:['Antifa']},[['pe']],{d:{'me.hand':0}})];
+C['Anunnaki']=[
+  t('exactly 3 units here: take control of target unit here',{d0:['Anunnaki',V('m'),OV('o')]},[ACT()],{card:{o:{ctl:'me'}}},{picks:['o']}),
+  t('not exactly 3 units: nothing',{d0:['Anunnaki',OV('o')]},[ACT()],{card:{o:{ctl:'opp'}}},{picks:['o']})];
+C['Assassinate']=[
+  t('kill target unit',{president:'opp',d0:[OV('o')],d1:['Assassinate']},[ACT()],{loc:{o:'opp.discard'}},{picks:['o'],subject:'Assassinate'}),
+  t('President may Classify it',{president:'me',d0:[OV('o')],d1:['Assassinate']},[ACT()],{loc:{o:'opp.classified'}},{picks:['o','Yes'],subject:'Assassinate'}),
+  t('not President: stays in discard',{president:'opp',d0:[OV('o')],d1:['Assassinate']},[ACT()],{loc:{o:'opp.discard'}},{picks:['o'],subject:'Assassinate'})];
+C['Assassination Attempt']=[
+  t('1 vote if I control this District',{d0:['Assassination Attempt',V('m')]},[],{card:{S:{votesOn:'=1'}}}),
+  t('0 votes if I do not control it',{d0:['Assassination Attempt',OV('o')]},[],{card:{S:{votesOn:'=0'}}}),
+  t('my units played here gain +1 attack',{me:{hand:['Voter']},d0:['Assassination Attempt']},[['play','Voter',0]],{card:{Voter:{atk:'=2'}}}),
+  t('units played in another District do not',{me:{hand:['Voter']},d0:['Assassination Attempt']},[['play','Voter',1]],{card:{Voter:{atk:'=1'}}})];
+C['Asylum Seeker']=t('put all cards of target player\'s deck into their discard',{opp:{deck:['Voter','Protestor','Rally']},d0:['Asylum Seeker']},[ACT()],{d:{'opp.deck':-3,'opp.discard':3}},{picks:['opp']});
+C['Auto Gecko']=[
+  t('Activate: purge top card of my deck',{me:{deck:['Voter','Protestor']},d0:['Auto Gecko']},[ACT()],{d:{'me.purged':1,'me.deck':-1},eq:{'me.purged.0':'Voter'}}),
+  t('negative pop: must activate (forced)',{me:{pop:-2,deck:['Voter']},d0:['Auto Gecko']},[['forced']],{d:{'me.purged':1}}),
+  t('non-negative pop: not forced',{me:{pop:2,deck:['Voter']},d0:['Auto Gecko']},[['forced']],{d:{'me.purged':0}})];
+C['Baby Rattler']=t('for each player kill target unit they control',{d0:['Baby Rattler',V('m'),OV('o')]},[ACT()],{loc:{m:'me.discard',o:'opp.discard'}},{picks:['m','o']});
+C['Ban Shrooms']=t('remove 1 vote, manipulate 2',{me:{deck:['Voter','Protestor','Rally']},d0:['Ban Shrooms',OV('o',{votes:2})]},[ACT()],{card:{o:{votes:-1}},d:{'me.discard':1,'me.deck':-1},check:[NP(/Manipulate/,2)]},{picks:['o','Discard','Keep']});
+C['Bat']=[
+  t('Activate: move',{d0:['Bat']},[ACT()],{loc:{S:'d1'}},{picks:['d1']}),
+  t('put in discard by a card effect: kill all units in target District',{d0:['Bat'],d1:[V('m'),OV('o')]},[['discardEffect','S']],{loc:{m:'me.discard',o:'opp.discard'}},{picks:['d1']}),
+  t('put in discard from hand: kill all units in target District',{me:{hand:['Bat']},d1:[V('m'),OV('o')]},[['discardHand','S']],{loc:{m:'me.discard',o:'opp.discard'}},{picks:['d1']})];
+C['Battle Droid']=[
+  t('buy: purge a Parasite from discard as extra cost',{me:{money:2,discard:['AI']},shop:[]},[['buy','Battle Droid']],{loc:{AI:'me.purged'},d:{'me.money':-2},check:[['bought into discard (Foreigner)',a=>a.bought===true]]},{picks:['Yes','AI'],subject:false}),
+  t('buy impossible without a Parasite',{me:{money:2,discard:['Voter']}},[['buy','Battle Droid']],{d:{'me.money':0},check:[['not bought',a=>a.bought===false]]},{subject:false}),
+  t('Activate: shuffle an AI and target card into its owner\'s deck',{opp:{deck:['Protestor']},d0:['Battle Droid',OV('ov')]},[ACT()],{loc:{ov:'opp.deck'},check:[['an AI is shuffled in a deck',a=>/deck$/.test(a.cards['new:AI']?.loc)]]},{picks:['ov']})];
+C['Bear']=[
+  t('whenever I buy: may purge a card from my discard',{me:{money:0,discard:['Protestor']},d0:['Bear']},[['buy','Voter']],{loc:{Protestor:'me.purged'}},{picks:['Yes','Protestor']}),
+  t('Entrenched if less than $3',{me:{money:2},d0:['Bear']},[],{card:{S:{ent:true}}}),
+  t('not Entrenched with $3 or more',{me:{money:3},d0:['Bear']},[],{card:{S:{ent:false}}})];
+C['Black Bloc']=[
+  t('counts as being in all Districts',{d0:[{c:'Black Bloc',atkMod:3}]},[],{ctl:{d0:'me',d1:'me',d2:'me'}}),
+  t('PE: classify target Progressive',{d0:['Black Bloc',OV('o',{fac:['Progressive']})]},[['pe']],{loc:{o:'opp.classified'}},{picks:['o']})];
+C['Blonde']=ENT_ALWAYS('Blonde');
+C['Book Worm']=[
+  t('atk equals cards in my purge pile',{me:{purged:['Voter','Voter','Protestor']},d0:['Book Worm']},[],{card:{S:{atk:'=3'}}}),
+  t('Entrenched: pay by purging a card from discard',{me:{discard:['Protestor']},d0:['Book Worm']},[['entCosts']],{loc:{Protestor:'me.purged'},card:{S:{ent:true}}}),
+  t('cannot stay Entrenched with empty discard',{d0:['Book Worm']},[['entCosts']],{card:{S:{ent:false}}})];
+C['Brat']=t('discard a card from hand: another unit here gains +2 votes',{me:{hand:['Protestor']},d0:['Brat',OV('o')]},[ACT()],{loc:{Protestor:'me.discard'},card:{o:{votes:2}}},{picks:['o','Protestor']});
+C['Bull']=[
+  t('once per turn when you would buy: may refresh shop slots (available while in play)',{d0:['Bull']},[['probe','can','A.canBull(me)']],{probe:{can:true}}),
+  t('(control) not available without Bull',{d0:['Voter']},[['probe','can','A.canBull(me)']],{probe:{can:false}},{subject:false}),
+  t('Entrenched if more than $3',{me:{money:4},d0:['Bull']},[],{card:{S:{ent:true}}}),
+  t('not Entrenched with $3 or less',{me:{money:3},d0:['Bull']},[],{card:{S:{ent:false}}})];
+C['Bureaucrat']=[
+  t('Activate: create a corporation',{d0:['Bureaucrat']},[ACT(0)],{d:{'d0.corps':1}}),
+  t('Activate: move cards equal to corporations here',{corps:{d0:[['me',1],['me',1]]},d0:['Bureaucrat',V('v1'),V('v2'),V('v3')]},[ACT(1)],{check:[['two cards moved to another District',a=>[a.cards.v1,a.cards.v2,a.cards.v3].filter(c=>c.loc!=='d0').length===2]]},{picks:['Voter','Voter','d1','d1']})];
+
+C['Cancel']=[
+  t('target non-Progressive non-unit card loses abilities; both players draw and may skip discarding',{me:{deck:['Voter']},opp:{deck:['Voter']},d0:['Cancel'],d1:[{c:'Fast Food',o:'opp'}]},[ACT()],
+    {card:{'Fast Food':{sil:true}},d:{'me.hand':1,'opp.hand':1},eq:{'me.skipDiscard':true,'opp.skipDiscard':true}},{picks:['Fast Food']}),
+  t('no legal target (only a Progressive non-unit and a unit): nothing happens, no draws',{me:{deck:['Voter']},opp:{deck:['Voter']},d0:['Cancel',OV('ov')],d1:[{c:'Molotov Cocktail',o:'opp'}]},[ACT()],
+    {d:{'me.hand':0,'opp.hand':0},eq:{'me.skipDiscard':false}},{note:'audit: still draws and skips discard when nothing was targeted'})];
+C['Chinese Businessman']=[
+  t('when put in discard (from hand): create a corporation',{me:{hand:['Chinese Businessman']}},[['discardHand','S']],{d:{'d1.corps':1}},{picks:['d1']}),
+  t('when put in discard (by effect from play): create a corporation',{d0:['Chinese Businessman']},[['discardEffect','S']],{d:{'d2.corps':1}},{picks:['d2']})];
+C['Clockwork Elves']=t('play top card of each player\'s deck under my control, and cards from my hand',{me:{deck:['Voter'],hand:['Protestor']},opp:{deck:['Rally']},d0:['Clockwork Elves']},[ACT()],
+  {loc:{Voter:['d0','d1','d2'],Rally:['d0','d1','d2'],Protestor:['d0','d1','d2']},card:{Rally:{ctl:'me'}}},{picks:[]});
+C['Coyote']=[
+  t('discard-trigger abilities I control trigger an extra time',{me:{hand:['Proletariat']},d0:['Coyote',V('v')]},[['discardHand','Proletariat']],{card:{v:{votes:2}}},{picks:['v','v']}),
+  ENT('Coyote')];
+C['Crisis Actor']=[
+  t('activate a Phase End ability of target Conspiracy here',{me:{deck:['Voter']},d0:['Crisis Actor','Antifa',OV('o',{atkMod:5})]},[ACT()],{d:{'me.hand':1}},{picks:['Activate its Phase End','Antifa']}),
+  t('copy a Phase End ability of target Conspiracy here',{me:{deck:['Voter']},d0:['Crisis Actor','Antifa',OV('o',{atkMod:5})]},[ACT()],{d:{'me.hand':1}},{picks:['Copy its Phase End','Antifa']})];
+C['Dark Money']=t('target player gains $2 (choose myself)',{d0:['Dark Money']},[ACT()],{d:{'me.money':2,'opp.money':0}},{picks:['me'],note:'audit: in 1v1 it auto-picks you without counting as targeting a player'});
+C['DD']=[
+  t('control: remove 1 vote from target card here, gain +2 votes',{d0:['DD',OV('o',{votes:1})]},[ACT()],{card:{o:{votes:-1},S:{votes:2}}},{picks:['o']}),
+  t('not controlling: nothing',{d0:['DD',OV('o',{votes:1,atkMod:5})]},[ACT()],{card:{o:{votes:0},S:{votes:0}}},{picks:['o']})];
+C['Deepfake']=[
+  t('Has all card types',{d0:['Deepfake']},[],{card:{S:{fac:'Fascist'}},check:[['has Progressive too',a=>a.cards.Deepfake.fac.includes('Progressive')&&a.cards.Deepfake.fac.includes('Child')]]}),
+  t('play an AI, then copy target Activate of another card here',{d0:['Deepfake','Fast Food']},[ACT()],{d:{'d0.corps':1},check:[['AI in play',a=>/^d/.test(a.cards['new:AI']?.loc)]]},{picks:['d0','Fast Food']})];
+C['Dove']=[
+  t('Activate: Move',{d0:['Dove']},[ACT()],{loc:{S:'d1'}},{picks:['d1']}),
+  t('Progressives have Activate: target player draws a card (and it is their only Activate)',{me:{deck:['Voter']},opp:{deck:['Voter']},d0:['Dove',V('p',{fac:['Progressive']})]},[['grant','p','Dove']],{d:{'opp.hand':1},card:{p:{act:true}}},{picks:['opp']})];
+C['Drain the Swamp']=[
+  t('whenever a card is purged: gain +1 vote',{d0:['Drain the Swamp',OV('o')]},[['purge','o']],{card:{S:{votes:1}}}),
+  t('Activate: control another Fascist: purge a card I own in play',{d0:['Drain the Swamp',V('f',{fac:['Fascist']}),V('x')]},[ACT()],{loc:{x:'me.purged'}},{picks:['x']}),
+  t('Activate: no other Fascist: nothing',{d0:['Drain the Swamp',V('x')]},[ACT()],{loc:{x:'d0'}},{picks:['x']})];
+C['Education Camp']=[
+  t('opponents\' units here lose bonus attack (mine keep it)',{d0:['Education Camp',OV('o',{atkMod:2}),V('m',{atkMod:2})]},[],{card:{o:{atk:'=1'},m:{atk:'=3'}}}),
+  t('when put in discard: purge target card in a discard that costs $1 or less',{me:{hand:['Education Camp']},opp:{discard:['Voter']}},[['discardHand','S']],{loc:{Voter:'opp.purged'}},{picks:['Voter']})];
+C['Ex CEO']=[
+  t('enters District A: create 2 corporations',{me:{hand:['Ex CEO']}},[['play','S',0]],{d:{'d0.corps':2}}),
+  t('enters District B: destroy a corporation, gain +2 votes',{me:{hand:['Ex CEO']},corps:{d1:[['opp',1]]}},[['play','S',1]],{d:{'d1.corps':-1},card:{S:{votes:2}}}),
+  t('enters District C: purge target Parasite in play; my units gain 1 atk',{me:{hand:['Ex CEO']},d0:[V('m')],d2:[{c:'AI',o:'opp'}]},[['play','S',2]],{loc:{AI:'opp.purged'},card:{m:{atk:1}}},{picks:['AI']})];
+C['Exorcist']=t('PE: play target card in any purge pile here',{me:{purged:['Voter']},opp:{purged:['Protestor']},d0:['Exorcist']},[['pe']],{loc:{Protestor:'d0'},card:{Protestor:{ctl:'me'}}},{picks:['Protestor']});
+C['Fast Food']=t('create a corporation',{d0:['Fast Food']},[ACT()],{d:{'d0.corps':1},corps:{d0:['me']}});
+C['Feminist']=[
+  t('+1 vote per 3 popularity gained this turn',{d0:['Feminist',V('v')]},[['addPop','me',6],ACT()],{card:{S:{votes:2}}},{picks:['v','v']}),
+  t('less than 3 popularity gained: no votes',{d0:['Feminist',V('v')]},[['addPop','me',2],ACT()],{card:{S:{votes:0}}})];
+C['Fentanyl']=t('once per turn when a card I target is targeted: may purge it',{president:'opp',d0:[OV('ov')],d1:['Fentanyl','Assassinate']},[['act',0,'Assassinate']],{loc:{ov:'opp.purged'}},{picks:['ov','Yes']});
+C['Fish Ins']=[
+  t('when put in discard: return it to my hand',{me:{hand:['Fish Ins']}},[['discardHand','S']],{loc:{S:'me.hand'}}),
+  t('Activate: control this District: draw',{me:{deck:['Voter']},d0:['Fish Ins']},[ACT()],{d:{'me.hand':1}}),
+  t('Activate: not controlling: no draw',{me:{deck:['Voter']},d0:['Fish Ins',OV('o',{atkMod:5})]},[ACT()],{d:{'me.hand':0}})];
+C['Florida Man']=[
+  t('when put in discard from a card effect: play it',{me:{hand:['Florida Man']}},[['discardEffect','S']],{loc:{S:['d0','d1','d2']}}),
+  t('when purged: play it',{me:{hand:['Florida Man']}},[['moveTo','S','purge']],{loc:{S:['d0','d1','d2']}}),
+  t('NOT when discarded from hand at Clean up (not a card effect)',{phase:'Clean up',me:{hand:['Florida Man']}},[['discardHand','S']],{loc:{S:'me.discard'}},{note:'audit: also triggers when discarded from hand at clean up'})];
+C['Foreign Aid']=[
+  t('atk equals cards in my discard',{me:{discard:['Voter','Voter','Rally']},d0:['Foreign Aid']},[],{card:{S:{atk:'=3'}}}),
+  t('when put in discard: 1$ shop pile cards into my discard, 1 per 3 VP opponents have',{opp:{vp:6},shopDeck:['Fast Food','Adderall','Molotov Cocktail'],me:{hand:['Foreign Aid']}},[['discardHand','S']],{d:{'me.discard':3}})];
+C['FOX']=[
+  t('up to two other target Fascist units gain +1 atk',{d0:['FOX',V('f1',{fac:['Fascist']}),V('f2',{fac:['Fascist']})]},[ACT()],{card:{f1:{atk:1},f2:{atk:1}}},{picks:['f1','f2']}),
+  t('two targets must be different units',{d0:['FOX',V('f1',{fac:['Fascist']}),V('f2',{fac:['Fascist']})]},[ACT()],{card:{f1:{atk:1}}},{picks:['f1','f1'],note:'audit: can pick the same Fascist twice for +2'})];
+C['Freedom Fighter']=[
+  t('kill target unit the President controls',{president:'opp',d0:['Freedom Fighter',OV('o'),V('m')]},[ACT()],{loc:{o:'opp.discard',m:'d0'}},{picks:['Kill target unit','o']}),
+  t('destroy target corporation the President controls',{president:'opp',corps:{d1:[['opp',1],['me',1]]},d0:['Freedom Fighter']},[ACT()],{d:{'d1.corps':-1},corps:{d1:['me']}},{picks:['Destroy target corporation']})];
+
+C['Gay Frogs']=[
+  t('reduce atk of all units in target District by 1, may purge itself to activate again',{d0:['Gay Frogs'],d1:[OV('o',{atkMod:3})]},[ACT()],{card:{o:{atk:-2}},loc:{S:'me.purged'}},{picks:['d1','Yes','d1']}),
+  t('declining the repeat keeps Gay Frogs',{d0:['Gay Frogs'],d1:[OV('o',{atkMod:3})]},[ACT()],{card:{o:{atk:-1}},loc:{S:'d0'}},{picks:['d1','No']})];
+C['Ghostly Grifter']=[
+  t('Has all card types',{d0:['Ghostly Grifter']},[],{check:[['all types',a=>['Progressive','Fascist','Conspiracy','Citizen'].every(f=>a.cards['Ghostly Grifter'].fac.includes(f))]]}),
+  t('when put into your deck: Manipulate 1',{me:{hand:['Ghostly Grifter'],deck:['Voter']}},[['moveTo','S','top']],{check:[NP(/Manipulate/,1)]},{picks:['Keep']}),
+  t('when purged: target unit gains +1 vote, then move self to discard (designer edit 2026-12-17; differs from printed text); discard trigger gives +2 pop',{d0:['Ghostly Grifter',V('v')]},[['purge','S']],{card:{v:{votes:1}},loc:{S:'me.discard'},d:{'me.pop':2}},{picks:['v'],note:'designer edit: purge then goes to discard (not a kill), firing gain 2 popularity'}),
+  t('when put in discard: gain 2 popularity',{me:{hand:['Ghostly Grifter']}},[['discardHand','S']],{d:{'me.pop':2}},{picks:['Voter']})];
+C['Ghosts']=[
+  t('if put in the discard: purge it instead',{d0:['Ghosts']},[['discardEffect','S']],{loc:{S:'me.purged'}}),
+  t('Activate from purge pile: shuffle into deck, then purge target card with a vote',{me:{purged:['Ghosts'],deck:['Voter']},d0:[OV('o',{votes:1})]},[['zact','S']],{loc:{S:'me.deck',o:'opp.purged'}},{picks:['o']})];
+C['GOD']=[
+  ENT_ALWAYS('GOD'),
+  t('Activate: play target card from any purge pile',{me:{purged:['Voter']},opp:{purged:['Protestor']},d0:['GOD']},[ACT()],{loc:{Protestor:['d0','d1','d2']},card:{Protestor:{ctl:'me'}}},{picks:['Protestor']}),
+  t('Can\'t be Classified (targeted by Redact)',{d0:['GOD'],d1:['Redact']},[['act',0,'Redact']],{loc:{GOD:'d0'}},{picks:['GOD']}),
+  t('Can\'t be Classified (top of deck classified by Round Earth)',{me:{deck:['GOD']},d0:['Round Earth']},[['act',0,'Round Earth']],{loc:{GOD:'me.deck'}},{note:'audit: only checked for targeted moves'})];
+C['Hawk']=[
+  t('Activate: remove 1 vote from a card here',{d0:['Hawk',OV('o',{votes:2})]},[ACT(0)],{card:{o:{votes:-1}}},{picks:['o']}),
+  t('Activate: Move',{d0:['Hawk']},[ACT(1)],{loc:{S:'d1'}},{picks:['d1']}),
+  ENT('Hawk')];
+C['HOA']=[
+  t('not controlling this District: purge a card I control in play or discard',{me:{discard:['Protestor']},d0:['HOA',OV('o',{atkMod:5})]},[ACT()],{loc:{Protestor:'me.purged'}},{picks:['Protestor']}),
+  t('controlling this District: still purges (designer edit 2026-12-17: no control condition; differs from printed text)',{me:{discard:['Protestor']},d0:['HOA']},[ACT()],{loc:{Protestor:'me.purged'}},{picks:['Protestor']})];
+C['Hollow Earth']=t('classify the top 2 cards of my deck',{me:{deck:['Voter','Protestor','Rally']},d0:['Hollow Earth']},[ACT()],{d:{'me.classified':2,'me.deck':-2},loc:{Voter:'me.classified',Protestor:'me.classified'}});
+C['Houthi Pirates']=t('when put in discard: may buy a card from the shop, then draw a card',{me:{money:2,hand:['Houthi Pirates'],deck:['Voter']},shop:['Fast Food']},[['discardHand','S']],{d:{'me.money':-1,'me.hand':'=1'},check:[['Fast Food bought from the shop',a=>a.shop.length===0]]},{picks:['Yes','Fast Food']});
+C['Hyperstition']=t('target a card in the shop/discard/purge; players wager popularity; highest plays the card',{me:{pop:5},opp:{pop:2,discard:['Voter']},d0:['Hyperstition']},[ACT()],
+  {check:[['someone played the targeted card',a=>/^d/.test(a.cards.Voter.loc)]]},{manual:true,picks:['Voter']});
+C['ICE']=[
+  t('Activate: move target non-Citizen unit',{d0:['ICE',{c:'Pride Boys',tag:'o',o:'opp'}]},[ACT()],{loc:{o:'d1'}},{picks:['o','d1']}),
+  t('Activate: if it is a Citizen, kill it instead',{d0:['ICE',OV('o')]},[ACT()],{loc:{o:'opp.discard'}},{picks:['o']}),
+  t('PE: if I am President, classify this card',{president:'me',d0:['ICE']},[['pe']],{loc:{S:'me.classified'}}),
+  t('PE: not President: stays',{president:'opp',d0:['ICE']},[['pe']],{loc:{S:'d0'}})];
+C['Illuminati Initiate']=[
+  t('exactly 3 units here: +1 vote and classify top card',{me:{deck:['Voter']},d0:['Illuminati Initiate',V('a'),V('b')]},[ACT()],{card:{S:{votes:1}},d:{'me.classified':1}}),
+  t('not exactly 3 units: nothing',{me:{deck:['Voter']},d0:['Illuminati Initiate',V('a')]},[ACT()],{card:{S:{votes:0}},d:{'me.classified':0}})];
+C['Info Radio Host']=[
+  t('Activate: create a corporation; each player purges a Classified card they control',{me:{classified:['Voter']},opp:{classified:['Protestor']},d0:['Info Radio Host']},[ACT()],{d:{'d0.corps':1},loc:{Voter:'me.purged',Protestor:'opp.purged'}}),
+  t('whenever a Classified card is played here: gain 1 atk',{me:{classified:['Voter']},d0:['Info Radio Host']},[['playClassified','Voter']],{card:{S:{atk:1}}},{picks:['d0']})];
+C['Inside Trader']=[
+  ENT_ALWAYS('Inside Trader'),
+  t('whenever I buy a card: put it into my hand',{me:{money:1},d0:['Inside Trader']},[['buy','Fast Food']],{check:[['bought card in hand',a=>a.me.hand.length===1]]})];
+C['Intern']=[
+  t('when put in discard from hand: choose gain $1',{me:{hand:['Intern']}},[['discardHand','S']],{d:{'me.money':1}},{picks:['Gain']}),
+  t('when purged: choose buy a card from the shop',{me:{money:1,hand:['Intern']},shop:['Fast Food']},[['moveTo','S','purge']],{d:{'me.money':-1}},{picks:['Buy','Fast Food']}),
+  t('when put in discard by effect: choose refresh a card in the shop',{me:{hand:['Intern']},shop:['Fast Food'],shopDeck:['Adderall']},[['discardEffect','S']],{check:[['shop card refreshed',a=>a.shop.length===1&&a.shop[0]!=='Fast Food']]},{picks:['Refresh','Fast Food']})];
+C['Internet Forum Consultant']=t('target two other units here: one gains +1 vote, other\'s controller draws and may skip discarding',{opp:{deck:['Voter']},d0:['Internet Forum Consultant',V('a'),OV('b')]},[ACT()],{card:{a:{votes:1}},d:{'opp.hand':1},eq:{'opp.skipDiscard':true}},{picks:['a','b']});
+C['Israel']=[
+  t('Activate: purge a card I own in play or discard',{me:{discard:['Voter']},d0:['Israel']},[ACT()],{loc:{Voter:'me.purged'}},{picks:['Voter']}),
+  t('whenever I activate a Conspiracy: Manipulate 2 (plus its own Manipulate 1)',{me:{deck:['Voter','Voter','Voter']},d0:['Israel','Shadow']},[['act',0,'Shadow']],{check:[NP(/Manipulate/,3)]})];
+C['Lame Stream Media']=t('create a corporation; gain 1 popularity (designer edit 2026-12-17: flat 1; differs from printed sum-of-resources text)',{corps:{d1:[['opp',2]],d2:[['me',3]]},d0:['Lame Stream Media']},[ACT()],
+  {d:{'d0.corps':1},check:[['gained pop = flat 1',(a,b)=>a.me.pop-b.me.pop===1]]},{manual:true});
+C['Lizard']=[
+  ENT_ALWAYS('Lizard'),
+  t('whenever I activate a Conspiracy: +1 vote',{me:{deck:['Voter']},d0:['Lizard','Shadow']},[['act',0,'Shadow']],{card:{Lizard:{votes:1}}}),
+  t('activating a non-Conspiracy: no vote',{d0:['Lizard','Fast Food']},[['act',0,'Fast Food']],{card:{Lizard:{votes:0}}})];
+C['M.E.T.A']=[
+  t('Activate: create 2 corporations',{d0:['M.E.T.A']},[ACT(0)],{d:{'d0.corps':2}}),
+  t('Activate $2: gain +1 vote',{me:{money:2},d0:['M.E.T.A']},[ACT(1)],{d:{'me.money':-2},card:{S:{votes:1}}}),
+  t('cannot pay $2 with $1',{me:{money:1},d0:['M.E.T.A']},[ACT(1)],{d:{'me.money':0},card:{S:{votes:0}}})];
+C['Macro Plastics']=t('create a corporation in each District',{d0:['Macro Plastics']},[ACT()],{d:{'d0.corps':1,'d1.corps':1,'d2.corps':1}});
+C['Mail in Voting']=t('has 10 votes',{d0:['Mail in Voting']},[],{card:{S:{votesOn:'=10'}}});
+C['Masons']=[
+  t('all 3 Districts have exactly 3 units (any owner counts): A manipulate 5, B corp, C classify 2',{me:{deck:['Voter','Voter','Voter','Voter','Voter','Voter','Voter']},d0:['Masons',V('a'),OV('b')],d1:[V('c'),OV('d'),V('e')],d2:[V('f'),V('g'),OV('h')]},[ACT()],{d:{'d0.corps':0,'d1.corps':1,'d2.corps':0,'me.classified':2},check:[NP(/Manipulate/,5)]}),
+  t('only A has exactly 3: only Manipulate 5 (no corp, nothing classified)',{me:{deck:['Voter','Voter','Voter','Voter','Voter','Voter','Voter']},d0:['Masons',V('a'),V('b')],d1:[V('c'),V('d')],d2:[V('f'),V('g'),V('h'),V('i')]},[ACT()],{d:{'d0.corps':0,'d1.corps':0,'d2.corps':0,'me.classified':0},check:[NP(/Manipulate/,5)]}),
+  t('only B has exactly 3: only a corporation, in B',{me:{deck:['Voter','Voter','Voter','Voter','Voter','Voter','Voter']},d0:['Masons',V('a')],d1:[V('c'),V('d'),V('e')],d2:[V('f')]},[ACT()],{d:{'d0.corps':0,'d1.corps':1,'d2.corps':0,'me.classified':0},check:[NP(/Manipulate/,0)]}),
+  t('only C has exactly 3: only classify 2 (opponent unit counts)',{me:{deck:['Voter','Voter','Voter','Voter','Voter','Voter','Voter']},d0:['Masons'],d1:[V('c')],d2:[V('f'),OV('g'),V('h')]},[ACT()],{d:{'d0.corps':0,'d1.corps':0,'d2.corps':0,'me.classified':2},check:[NP(/Manipulate/,0)]}),
+  t('no District has exactly 3 (2 and 4 do not count): nothing happens',{me:{deck:['Voter','Voter','Voter','Voter','Voter','Voter','Voter']},d0:['Masons',V('a')],d1:[V('c'),V('d'),V('e'),V('x')],d2:[V('f')]},[ACT()],{d:{'d0.corps':0,'d1.corps':0,'d2.corps':0,'me.classified':0},check:[NP(/Manipulate/,0)]}),
+  t('A and C have exactly 3, B does not: Manipulate 5 and classify 2, no corp',{me:{deck:['Voter','Voter','Voter','Voter','Voter','Voter','Voter']},d0:['Masons',V('a'),V('b')],d1:[V('c')],d2:[V('f'),V('g'),V('h')]},[ACT()],{d:{'d0.corps':0,'d1.corps':0,'d2.corps':0,'me.classified':2},check:[NP(/Manipulate/,5)]}),
+  t('Masons in A, exactly 3 units only in A: only that District effect',{me:{deck:['Voter','Voter','Voter','Voter','Voter','Voter','Voter']},d0:['Masons',V('a'),OV('b')],d1:[V('s1')],d2:[V('s2')]},[ACT()],{d:{'d0.corps':0,'d1.corps':0,'d2.corps':0,'me.classified':0},check:[NP(/Manipulate/,5)]}),
+  t('Masons in A, exactly 3 units only in B: only that District effect',{me:{deck:['Voter','Voter','Voter','Voter','Voter','Voter','Voter']},d0:['Masons',V('s0')],d1:[V('p1'),V('q1'),OV('r1')],d2:[V('s2')]},[ACT()],{d:{'d0.corps':0,'d1.corps':1,'d2.corps':0,'me.classified':0},check:[NP(/Manipulate/,0)]}),
+  t('Masons in A, exactly 3 units only in C: only that District effect',{me:{deck:['Voter','Voter','Voter','Voter','Voter','Voter','Voter']},d0:['Masons',V('s0')],d1:[V('s1')],d2:[V('p2'),V('q2'),OV('r2')]},[ACT()],{d:{'d0.corps':0,'d1.corps':0,'d2.corps':0,'me.classified':2},check:[NP(/Manipulate/,0)]}),
+  t('Masons in B, exactly 3 units only in A: only that District effect',{me:{deck:['Voter','Voter','Voter','Voter','Voter','Voter','Voter']},d0:[V('p0'),V('q0'),OV('r0')],d1:['Masons',V('s1')],d2:[V('s2')]},[ACT()],{d:{'d0.corps':0,'d1.corps':0,'d2.corps':0,'me.classified':0},check:[NP(/Manipulate/,5)]}),
+  t('Masons in B, exactly 3 units only in B: only that District effect',{me:{deck:['Voter','Voter','Voter','Voter','Voter','Voter','Voter']},d0:[V('s0')],d1:['Masons',V('a'),OV('b')],d2:[V('s2')]},[ACT()],{d:{'d0.corps':0,'d1.corps':1,'d2.corps':0,'me.classified':0},check:[NP(/Manipulate/,0)]}),
+  t('Masons in B, exactly 3 units only in C: only that District effect',{me:{deck:['Voter','Voter','Voter','Voter','Voter','Voter','Voter']},d0:[V('s0')],d1:['Masons',V('s1')],d2:[V('p2'),V('q2'),OV('r2')]},[ACT()],{d:{'d0.corps':0,'d1.corps':0,'d2.corps':0,'me.classified':2},check:[NP(/Manipulate/,0)]}),
+  t('Masons in C, exactly 3 units only in A: only that District effect',{me:{deck:['Voter','Voter','Voter','Voter','Voter','Voter','Voter']},d0:[V('p0'),V('q0'),OV('r0')],d1:[V('s1')],d2:['Masons',V('s2')]},[ACT()],{d:{'d0.corps':0,'d1.corps':0,'d2.corps':0,'me.classified':0},check:[NP(/Manipulate/,5)]}),
+  t('Masons in C, exactly 3 units only in B: only that District effect',{me:{deck:['Voter','Voter','Voter','Voter','Voter','Voter','Voter']},d0:[V('s0')],d1:[V('p1'),V('q1'),OV('r1')],d2:['Masons',V('s2')]},[ACT()],{d:{'d0.corps':0,'d1.corps':1,'d2.corps':0,'me.classified':0},check:[NP(/Manipulate/,0)]}),
+  t('Masons in C, exactly 3 units only in C: only that District effect',{me:{deck:['Voter','Voter','Voter','Voter','Voter','Voter','Voter']},d0:[V('s0')],d1:[V('s1')],d2:['Masons',V('a'),OV('b')]},[ACT()],{d:{'d0.corps':0,'d1.corps':0,'d2.corps':0,'me.classified':2},check:[NP(/Manipulate/,0)]}),
+  t('Masons in B, no District has 3 (Masons own District has 2): nothing',{me:{deck:['Voter','Voter','Voter','Voter','Voter','Voter','Voter']},d0:[V('a'),V('b'),V('c'),V('d')],d1:['Masons',V('e')],d2:[V('f')]},[ACT()],{d:{'d0.corps':0,'d1.corps':0,'d2.corps':0,'me.classified':0},check:[NP(/Manipulate/,0)]}),
+  t('Masons in C, no District has 3 (Masons own District has 4): nothing',{me:{deck:['Voter','Voter','Voter','Voter','Voter','Voter','Voter']},d0:[V('a'),V('b')],d1:[V('c')],d2:['Masons',V('f'),V('g'),V('h')]},[ACT()],{d:{'d0.corps':0,'d1.corps':0,'d2.corps':0,'me.classified':0},check:[NP(/Manipulate/,0)]}),
+  t('Masons in B with exactly 3 in A and C: manipulate 5 and classify 2, no corp',{me:{deck:['Voter','Voter','Voter','Voter','Voter','Voter','Voter']},d0:[V('a'),V('b'),V('c')],d1:['Masons'],d2:[V('f'),V('g'),V('h')]},[ACT()],{d:{'d0.corps':0,'d1.corps':0,'d2.corps':0,'me.classified':2},check:[NP(/Manipulate/,5)]})];
+C['Master Debater']=[
+  t('when killed: return to play with its votes + 1',{d0:[{c:'Master Debater',votes:2}]},[['kill','S']],{loc:{S:['d0','d1','d2']},card:{S:{votes:'=3'}}}),
+  t('when purged: return to play with its votes + 1',{d0:[{c:'Master Debater',votes:2}]},[['purge','S']],{loc:{S:['d0','d1','d2']},card:{S:{votes:'=3'}}})];
+C['Migrant Worker']=[
+  t('Activate: draw a card',{me:{deck:['Voter']},d0:['Migrant Worker']},[ACT()],{d:{'me.hand':1}}),
+  t('may play from discard into a District with a corporation',{me:{discard:['Migrant Worker']},corps:{d1:[['me',1]]}},[['zact','S']],{loc:{S:'d1'}},{picks:['d1']})];
+C['MK Ultra']=[
+  t('President: gain control of target unit until end of turn',{president:'me',d0:['MK Ultra',OV('o')]},[ACT()],{card:{o:{ctl:'me'}}},{picks:['o']}),
+  t('not President: nothing',{president:'opp',d0:['MK Ultra',OV('o')]},[ACT()],{card:{o:{ctl:'opp'}}},{picks:['o']})];
+C['Molotov Cocktail']=[
+  t('kill the unit with the most attack here',{d0:['Molotov Cocktail',V('m',{atkMod:3}),OV('o')]},[ACT()],{loc:{m:'me.discard',o:'d0'}},{picks:['Kill the unit']}),
+  t('target Progressive gains +2 attack',{d0:['Molotov Cocktail',OV('p',{fac:['Progressive']})]},[ACT()],{card:{p:{atk:2}}},{picks:['Progressive','p']})];
+C['Moon']=[
+  t('Activate: play a card from my hand',{me:{hand:['Voter']},d0:['Moon']},[ACT()],{loc:{Voter:['d0','d1','d2']}}),
+  ENT('Moon')];
+C['Music Cultists']=[
+  t('Activate paying 5 popularity: target card in any zone loses all abilities',{me:{pop:6},d0:['Music Cultists',OV('x'),{c:'Fast Food',o:'opp'}]},[ACT()],{d:{'me.pop':-5},card:{'Fast Food':{sil:true}}},{picks:['Fast Food','Voter']}),
+  ENT('Music Cultists')];
+
+C['Old Enough to Vote']=[
+  t('Has all card types',{d0:['Old Enough to Vote']},[],{check:[['all types',a=>['Progressive','Fascist','Citizen','Child'].every(f=>a.cards['Old Enough to Vote'].fac.includes(f))]]}),
+  t('1 vote if I am not the President',{president:'opp',d0:['Old Enough to Vote']},[],{card:{S:{votesOn:'=1'}}}),
+  t('0 votes if I am the President',{president:'me',d0:['Old Enough to Vote']},[],{card:{S:{votesOn:'=0'}}}),
+  t('opponents must pay 3 popularity to target this unit',{president:'me',opp:{pop:5},d0:['Old Enough to Vote'],d1:[{c:'Assassinate',o:'opp'}]},[['act',0,'Assassinate',{by:'opp'}]],{d:{'opp.pop':-3}},{picks:['Old Enough to Vote']})];
+C['Operative']=[
+  t('Has 1 vote',{d0:['Operative']},[],{card:{S:{votesOn:'=1'}}}),
+  t('Activate as President: Manipulate 2',{president:'me',me:{deck:['Voter','Voter','Voter']},d0:['Operative']},[ACT()],{d:{'me.discard':1},check:[NP(/Manipulate/,2)]},{picks:['Discard','Keep']}),
+  t('Activate when not President: nothing',{president:'opp',me:{deck:['Voter','Voter','Voter']},d0:['Operative']},[ACT()],{d:{'me.discard':0},check:[NP(/Manipulate/,0)]})];
+C['Operative Paperclip']=[
+  t('enters District A: Manipulate 2',{me:{hand:['Operative Paperclip'],deck:['Voter','Voter','Voter']}},[['play','S',0]],{d:{'me.discard':1},check:[NP(/Manipulate/,2)]},{picks:['Discard','Keep']}),
+  t('enters District B: gain 3 popularity',{me:{hand:['Operative Paperclip']}},[['play','S',1]],{d:{'me.pop':3}}),
+  t('enters District C: purge a card from my discard',{me:{hand:['Operative Paperclip'],discard:['Voter']}},[['play','S',2]],{loc:{Voter:'me.purged'}})];
+C['Panther']=[
+  t('Has 2 votes and +1 atk per vote on it',{d0:['Panther']},[],{card:{S:{votesOn:'=2',atk:'=5'}}}),
+  t('when played, pay 4 popularity: cannot be targeted by opponents',{me:{pop:5,hand:['Panther']},d1:[{c:'Assassinate',o:'opp'}]},[['play','S',0],['act',0,'Assassinate',{by:'opp'}]],{d:{'me.pop':-4},loc:{S:'d0'}},{picks:['Yes','Panther']}),
+  t('declining the payment: opponents can target it',{me:{pop:5,hand:['Panther']},d1:[{c:'Assassinate',o:'opp'}]},[['play','S',0],['act',0,'Assassinate',{by:'opp'}]],{d:{'me.pop':0},loc:{S:'me.discard'}},{picks:['No','Panther']}),
+  ENT('Panther')];
+C['Patriots']=t('when put in discard: target unit gains attack equal to this unit\'s attack (incl. bonuses)',{d0:[{c:'Patriots',atkMod:2},V('v')]},[['discardEffect','S']],{card:{v:{atk:4}}},{picks:['v'],note:'Patriots has +2 attack bonus here, printed 2; audit: uses printed attack'}); 
+C['Phase End Police']=[
+  t('you cannot overthrow elections',{d0:['Phase End Police']},[['probe','can','A.canOverthrow(me)']],{probe:{can:false}}),
+  t('(control) without it you can overthrow',{d0:['Black Bloc']},[['probe','can','A.canOverthrow(me)']],{probe:{can:true}},{subject:false}),
+  t('Activate as President: move target unit',{president:'me',d0:['Phase End Police',OV('o')]},[ACT()],{loc:{o:'d1'}},{picks:['o','d1']}),
+  t('Activate when not President: nothing',{president:'opp',d0:['Phase End Police',OV('o')]},[ACT()],{loc:{o:'d0'}},{picks:['o','d1']})];
+C['Plane 2-4']=[
+  t('Activate: Move',{d0:['Plane 2-4']},[ACT(0)],{loc:{S:'d1'}},{picks:['d1']}),
+  t('Activate: destroy target corporation; my units gain +1 atk',{corps:{d1:[['opp',1]]},d0:['Plane 2-4']},[ACT(1)],{d:{'d1.corps':-1},card:{S:{atk:1}}},{picks:['Destroy']}),
+  t('Activate: kill a unit I control; my units gain +1 atk',{d0:['Plane 2-4',V('v'),V('w')]},[ACT(1)],{loc:{v:'me.discard'},card:{S:{atk:1},w:{atk:1}}},{picks:['Kill a unit','v']})];
+C['Popstar']=[
+  t('enters District A: Progressives here gain +1 vote',{me:{hand:['Popstar']},d0:[V('p',{fac:['Progressive']}),V('x')]},[['play','S',0]],{card:{p:{votes:1},x:{votes:0}}}),
+  t('enters District B: gain 10 popularity',{me:{hand:['Popstar']}},[['play','S',1]],{d:{'me.pop':10}}),
+  t('enters District C: draw 2 and may skip discarding',{me:{hand:['Popstar'],deck:['Voter','Voter','Voter']}},[['play','S',2]],{d:{'me.hand':1},eq:{'me.skipDiscard':true}})];
+C['Post Birth Abortion']=[
+  t('you may skip discarding next Clean up',{d0:['Post Birth Abortion']},[['probe','skip','A.skipsDiscard(me)']],{probe:{skip:true}}),
+  t('Progressives have Activate: purge a card I control or in my discard to draw a card',{me:{discard:['Protestor'],deck:['Voter']},d0:['Post Birth Abortion',V('p',{fac:['Progressive']})]},[['grant','p','Post Birth Abortion']],{loc:{Protestor:'me.purged'},d:{'me.hand':1},card:{p:{act:true}}},{picks:['Protestor']})];
+C['Pride Boys']=t('PE: kill target unit here with less attack',{d0:['Pride Boys',V('w'),OV('s',{atkMod:3})]},[['pe']],{loc:{w:'me.discard',s:'d0'}},{picks:['w']});
+C['Proletariat']=t('when put in discard: target unit gains +1 vote',{me:{hand:['Proletariat']},d0:[V('v')]},[['discardHand','S']],{card:{v:{votes:1}}},{picks:['v']});
+C['Protestor']=[
+  t('Has 1 vote',{d0:['Protestor']},[],{card:{S:{votesOn:'=1'}}}),
+  t('Activate: gain +1 atk',{d0:['Protestor']},[ACT()],{card:{S:{atk:1}}}),
+  t('Entrenched if I am not President',{president:'opp',d0:['Protestor']},[],{card:{S:{ent:true}}}),
+  t('not Entrenched when President',{president:'me',d0:['Protestor']},[],{card:{S:{ent:false}}})];
+C['Proxy Pylon']=t('atk only counts toward other Districts',{d0:[{c:'Proxy Pylon',atkMod:3}]},[],{ctl:{d0:null,d1:'me',d2:'me'}});
+C['Purity Tester']=[
+  t('Activate: all my cards in play are the chosen type: +2 votes',{d0:['Purity Tester',V('v')]},[ACT()],{card:{S:{votes:2}}},{picks:['Citizen','Citizen']}),
+  t('Activate: not all my cards are the chosen type: nothing',{d0:['Purity Tester',{c:'Pride Boys'}]},[ACT()],{card:{S:{votes:0}}},{picks:['Citizen','Citizen']})];
+C['Q']=t('whenever a Conspiracy is activated here: target unit gains +2 atk',{me:{deck:['Voter']},d0:['Q','Shadow',V('v')]},[['act',0,'Shadow']],{card:{v:{atk:2}}},{picks:['Keep','v']});
+C['Rally']=[
+  t('Activate paying 3 popularity: play the top card of my deck',{me:{pop:5,deck:['Black Bloc']},d0:['Rally']},[ACT()],{d:{'me.pop':-3},loc:{'Black Bloc':['d0','d1','d2']}}),
+];
+C['Real Fake News']=t('each opponent loses 3 popularity; Manipulate 2',{me:{deck:['Voter','Voter']},opp:{pop:2},d0:['Real Fake News']},[ACT()],{d:{'opp.pop':-3,'me.pop':0},check:[NP(/Manipulate/,2)]});
+C['Red-40']=t('create a corporation in any district; units there lose atk equal to corporations in that District',{d0:['Red-40'],d1:[OV('o',{atkMod:3})]},[ACT()],{d:{'d1.corps':1},card:{o:{atk:-1}}},{picks:['d1']});
+C['Redact']=t('classify target card in play',{d0:['Redact',OV('o')]},[ACT()],{loc:{o:'opp.classified'}},{picks:['o']});
+C['Resentment']=[
+  t('if an opponent would kill another player\'s unit: kill target unit they control instead',{d0:[V('m')],d1:[{c:'Assassinate',o:'opp'},{c:'Resentment'},OV('o')]},[['act',0,'Assassinate',{by:'opp'}]],{loc:{m:'d0',o:'opp.discard'}},{picks:['m','o']}),
+];
+C['Round Earth']=[ENT_ALWAYS('Round Earth'),t('classify the top card of my deck',{me:{deck:['Voter','Protestor']},d0:['Round Earth']},[ACT()],{loc:{Voter:'me.classified'}})];
+C['Russain Bot FARM']=[ENT_ALWAYS('Russain Bot FARM'),t('target player plays an AI',{d0:['Russain Bot FARM']},[ACT()],{check:[['opponent plays an AI',a=>/^d/.test(a.cards['new:AI']?.loc)&&a.cards['new:AI'].ctl==='opp']]},{picks:['opp','d1']})];
+C['Rust Belt Worker']=t('purge a card from hand to gain $2',{me:{hand:['Voter']},d0:['Rust Belt Worker']},[ACT()],{d:{'me.money':2,'me.purged':1,'me.hand':-1}});
+C['Satan']=[ENT_ALWAYS('Satan'),t('whenever a card is activated here its controller draws',{me:{deck:['Voter']},opp:{deck:['Voter']},d0:['Satan',{c:'Fast Food',o:'opp'}]},[['act',0,'Fast Food',{by:'opp'}]],{d:{'opp.hand':1,'me.hand':0}})];
+C['Seeing Stone']=[
+  t('Activate: create a corporation',{d0:['Seeing Stone']},[ACT()],{d:{'d0.corps':1}}),
+  t('may look at Classified cards and top of decks (seeHidden)',{d0:['Seeing Stone']},[['probe','see','A.sees(me.idx)']],{probe:{see:true}})];
+
+C['Self Insert']=[
+  t('Has all card types',{d0:['Self Insert']},[],{check:[['all types',a=>['Progressive','Fascist','Citizen'].every(f=>a.cards['Self Insert'].fac.includes(f))]]}),
+  t('Activate: return all other cards in play to their controllers\' hands',{d0:['Self Insert',V('m'),OV('o')],d1:['Fast Food']},[ACT()],{loc:{m:'me.hand',o:'opp.hand','Fast Food':'me.hand','Self Insert':'d0'}}),
+  t('Phase End: lose 3 popularity',{d0:['Self Insert']},[['pe']],{d:{'me.pop':-3}},{picks:['Self Insert']})];
+C['Semi-Auto Assault Rifle']=[
+  t('control this District: kill target unit',{d0:['Semi-Auto Assault Rifle',V('m',{atkMod:2}),OV('o')]},[ACT()],{loc:{o:'opp.discard'}},{picks:['o']}),
+  t('not controlling: target Fascist gains +3 atk (no kill)',{d0:['Semi-Auto Assault Rifle',V('m'),OV('o',{atkMod:2}),{c:'Pride Boys',tag:'f'}]},[ACT()],{card:{f:{atk:3}},loc:{o:'d0',m:'d0'}},{picks:['f','f']})];
+C['Shadow']=t('Manipulate 1',{me:{deck:['Voter','Rally']},d0:['Shadow']},[ACT()],{loc:{Voter:'me.discard'}},{picks:['Discard']});
+C['Silence']=[
+  t('target card in play loses all abilities until end of turn; purge Silence',{d0:['Silence',{c:'Fast Food',o:'opp'}]},[ACT()],{card:{'Fast Food':{sil:true}},loc:{Silence:'me.purged'}},{picks:['Fast Food']}),
+  t('hand cards are no longer valid targets (face down)',{opp:{hand:['Fast Food']},d0:['Silence']},[ACT()],{card:{'Fast Food':{sil:false}}},{picks:['Fast Food']}),
+  t('an opponent discard card (face up) can be silenced',{opp:{discard:['Fast Food']},d0:['Silence']},[ACT()],{card:{'Fast Food':{sil:true}}},{picks:['Fast Food']})];
+C['Space Laser']=[
+  t('choose Move',{d0:['Space Laser',OV('o')]},[ACT()],{loc:{o:'d1'}},{picks:['Move','o','d1']}),
+  t('choose Classify',{d0:['Space Laser',OV('o')]},[ACT()],{loc:{o:'opp.classified'}},{picks:['Classify','o']}),
+  t('choose put on top of controller\'s deck',{opp:{deck:['Rally']},d0:['Space Laser',OV('o')]},[ACT()],{loc:{o:'opp.deck'},eq:{'opp.deck.0':'o'}},{picks:['Top of','o']}),
+  t('choose put in controller\'s hand',{d0:['Space Laser',OV('o')]},[ACT()],{loc:{o:'opp.hand'}},{picks:['hand','o']})];
+C['State-Assigned Body']=[
+  t('Has all card types',{d0:['State-Assigned Body']},[],{check:[['all types',a=>['Progressive','Fascist','Child'].every(f=>a.cards['State-Assigned Body'].fac.includes(f))]]}),
+  t('Activate: play the top card of my deck',{me:{deck:['Voter','Rally']},d0:['State-Assigned Body']},[ACT()],{loc:{Voter:['d0','d1','d2']},d:{'me.deck':-1}})];
+C['Student Activist']=t('Progressives have Activate: gain 2 popularity (their only Activate)',{d0:['Student Activist',V('p',{fac:['Progressive']})]},[['grant','p','Student Activist']],{d:{'me.pop':2},card:{p:{act:true}}});
+C['Subversive Socialist']=[
+  t('pop 3: 1 vote, printed attack',{me:{pop:3},d0:['Subversive Socialist']},[],{card:{S:{votesOn:'=1',atk:'=2'}}}),
+  t('pop -2: no vote, attack 4',{me:{pop:-2},d0:['Subversive Socialist']},[],{card:{S:{votesOn:'=0',atk:'=4'}}}),
+  t('pop 0: 1 vote and attack 4',{me:{pop:0},d0:['Subversive Socialist']},[],{card:{S:{votesOn:'=1',atk:'=4'}}})];
+C['Supreme Commander']=[
+  t('PE: no enemy units here: gain 1 VP',{d0:['Supreme Commander']},[['pe']],{d:{'me.vp':1}}),
+  t('PE: enemy unit here: no VP',{d0:['Supreme Commander',OV('o')]},[['pe']],{d:{'me.vp':0}}),
+  ENT('Supreme Commander',1)];
+C['Synthetic Flock']=[
+  t('enters District A: gain $1',{me:{hand:['Synthetic Flock']}},[['play','S',0]],{d:{'me.money':1}}),
+  t('enters District B: gain 1 atk',{me:{hand:['Synthetic Flock']}},[['play','S',1]],{card:{S:{atk:'=1'}}}),
+  t('enters District C: gain 2 popularity',{me:{hand:['Synthetic Flock']}},[['play','S',2]],{d:{'me.pop':2}}),
+  t('Activate: Move',{d0:['Synthetic Flock']},[ACT()],{loc:{S:'d1'}},{picks:['d1']}),
+  t('Entrenched if an opponent gained VP this turn',{d0:['Synthetic Flock']},[['set','opp.vp',1]],{card:{S:{ent:true}}}),
+  t('not Entrenched otherwise',{d0:['Synthetic Flock']},[],{card:{S:{ent:false}}})];
+C['T.A.R.O.T. W.I.T.C.H.']=[
+  t('name a card, reveal top: if it is the named card, play it',{me:{deck:['Voter']},d0:['T.A.R.O.T. W.I.T.C.H.']},[ACT()],{loc:{Voter:['d0','d1','d2']}},{picks:['Voter','d0','Yes']}),
+  t('wrong guess: not played',{me:{deck:['Rally']},d0:['T.A.R.O.T. W.I.T.C.H.']},[ACT()],{loc:{Rally:'me.deck'}},{picks:['Voter','No']}),
+  t('may Activate a second time',{me:{deck:['Rally']},d0:['T.A.R.O.T. W.I.T.C.H.']},[ACT()],{card:{S:{act:false}}},{picks:['Voter','Yes']})];
+C['Tech Bro']=t('create a corporation; play an AI',{d0:['Tech Bro']},[ACT()],{d:{'d0.corps':1},check:[['AI mine in play',a=>/^d/.test(a.cards['new:AI']?.loc)&&a.cards['new:AI'].ctl==='me']]});
+C['Terrorist']=t('when put in discard from hand: destroy target corporation and target unit',{me:{hand:['Terrorist']},corps:{d1:[['opp',1]]},d0:[OV('o')]},[['discardHand','S']],{d:{'d1.corps':-1},loc:{o:'opp.discard'}},{picks:['o']});
+C['Think Tank']=[
+  t('is the chosen type; Activate: +1 vote per card of chosen type I control here',{d0:['Think Tank',{c:'Pride Boys',tag:'f1'},{c:'Pride Boys',tag:'f2'},V('v')]},[ACT()],{card:{S:{votes:3,fac:'Fascist'}}},{picks:['Fascist','Fascist'],note:'Think Tank itself counts as the chosen type'})];
+C['To the Moon']=t('whenever I gain $ from a card effect: gain 2 more',{d0:['To the Moon','Dark Money']},[['act',0,'Dark Money']],{d:{'me.money':4}},{picks:['me']});
+C['Trading Card Scalper']=[
+  t('if possible all targets must target this card',{president:'me',d0:['Trading Card Scalper',V('m')],d1:[{c:'Assassinate',o:'opp'}],shopDeck:['Fast Food']},[['act',0,'Assassinate',{by:'opp'}]],{loc:{S:'me.discard',m:'d0'}},{picks:['m']}),
+  t('when put in discard: play the top card of any shop deck',{me:{hand:['Trading Card Scalper']},shopDeck:['Fast Food']},[['discardEffect','S']],{check:[['shop card played',a=>/^d/.test(a.cards['new:Fast Food']?.loc)]]}),
+  ENT('Trading Card Scalper')];
+C['Transition']=t('kill target unit; its controller plays a different unit from their discard; it gains a type of my choice',{opp:{discard:['Protestor']},d0:['Transition',OV('o')]},[ACT()],{loc:{o:'opp.discard',Protestor:['d0','d1','d2']},card:{Protestor:{fac:'Fascist',ctl:'opp'}}},{picks:['o','Protestor','d0','Fascist']});
+C['TV Ad']=[
+  t('2 votes above +5 popularity',{me:{pop:6},d0:['TV Ad']},[],{card:{S:{votesOn:'=2'}}}),
+  t('2 votes below -5 popularity',{me:{pop:-6},d0:['TV Ad']},[],{card:{S:{votesOn:'=2'}}}),
+  t('no votes at +5',{me:{pop:5},d0:['TV Ad']},[],{card:{S:{votesOn:'=0'}}})];
+C['UFC Announcer']=[
+  t('Activate: control a Conspiracy here: create a corporation',{d0:['UFC Announcer','Shadow']},[ACT()],{d:{'d0.corps':1}}),
+  t('Activate: no Conspiracy here: nothing',{d0:['UFC Announcer']},[ACT()],{d:{'d0.corps':0}}),
+  t('whenever a Classified card is played here: gain 1 atk',{me:{classified:['Voter']},d0:['UFC Announcer']},[['playClassified','Voter']],{card:{S:{atk:1}}},{picks:['d0']})];
+C['Unalive Vest']=[
+  t('purge my unit here, then kill 1 other unit here',{d0:['Unalive Vest',V('m'),OV('o')]},[ACT()],{loc:{m:'me.purged',o:'opp.discard'}},{picks:['Purge','m','o']}),
+  t('kill my unit here, then kill 1 other unit here',{d0:['Unalive Vest',V('m'),OV('o')]},[ACT()],{loc:{m:'me.discard',o:'opp.discard'}},{picks:['Kill','m','o']})];
+C['Unhoused']=[ENT_ALWAYS('Unhoused'),t('while Entrenched can\'t leave play',{d0:['Unhoused']},[['kill','S']],{loc:{S:'d0'}})];
+C['Union Worker']={manualOnly:'whole ability (sell corporations at any time, choose resources) is by hand; nothing observable to assert'};
+C['Vaccination Station']=t('create a corporation; until end of turn units cannot be targeted',{d0:['Vaccination Station',V('m')],d1:[{c:'Assassinate',o:'opp'}]},[ACT(),['act',0,'Assassinate',{by:'opp'}]],{d:{'d0.corps':1},loc:{m:'d0'}},{picks:['m']});
+C['Vampiric Recycler']=t('whenever I purge or kill a card: target unit gains +1 atk',{d0:['Vampiric Recycler',OV('o'),V('v')]},[['kill','o']],{card:{v:{atk:1}}},{picks:['v']});
+C['Victim']=[
+  t('No Activate ability (designer edit 2026-12-17: "Activate: lose the game" removed; differs from printed text)',{d0:['Victim']},[ACT()],{eq:{over:false}}),
+  t('PE: not controlling: draw and may skip discarding',{me:{deck:['Voter']},d0:['Victim',OV('o',{atkMod:5})]},[['pe']],{d:{'me.hand':1},eq:{'me.skipDiscard':true}}),
+  t('PE: controlling: nothing',{me:{deck:['Voter']},d0:['Victim']},[['pe']],{d:{'me.hand':0}}),
+  ENT('Victim')];
+C['Victim Blamer']=[
+  t('Has all card types',{d0:['Victim Blamer']},[],{check:[['all types',a=>['Progressive','Fascist','Citizen'].every(f=>a.cards['Victim Blamer'].fac.includes(f))]]}),
+  t('whenever a card is targeted: gain 1 popularity',{d0:['Victim Blamer',OV('o')],d1:['Assassinate']},[['act',0,'Assassinate']],{d:{'me.pop':1}},{picks:['o']})];
+C['Viking']=[
+  t('playing a unit in another District: it gains +1 atk',{me:{hand:['Voter']},d0:['Viking']},[['play','Voter',1]],{card:{Voter:{atk:'=2'}}}),
+  t('playing in the same District: no bonus',{me:{hand:['Voter']},d0:['Viking']},[['play','Voter',0]],{card:{Voter:{atk:'=1'}}})];
+C['Voter']=t('has 1 vote',{d0:['Voter']},[],{card:{S:{votesOn:'=1'}}});
+C['Voter Fraud']=[
+  t('control this District: remove 1 vote from target card, gain +1 vote',{d0:['Voter Fraud',V('m',{atkMod:2}),OV('o',{votes:2})]},[ACT()],{card:{o:{votes:-1},S:{votes:1}}},{picks:['o']}),
+  t('not controlling: nothing',{d0:['Voter Fraud',OV('o',{votes:2,atkMod:4})]},[ACT()],{card:{o:{votes:0},S:{votes:0}}},{picks:['o']})];
+C['Voter ID']=t('each player removes 2 votes and purges a card from hand',{me:{hand:['Protestor']},opp:{hand:['Rally']},d0:['Voter ID',V('m',{votes:3})],d1:[OV('o',{votes:3})]},[ACT()],
+  {loc:{Protestor:'me.purged',Rally:'opp.purged'},check:[['4 votes removed in total',a=>a.cards.m.votes+a.cards.o.votes===2]]},{picks:['m','Protestor','o','Rally'],note:'audit: pre-chosen target used for the first player, not each player choosing'});
+C['Weather']=t('Manipulate 3',{me:{deck:['Voter','Voter','Voter']},d0:['Weather']},[ACT()],{check:[NP(/Manipulate/,3)]});
+C['Weed']=[
+  t('other Progressives have Entrench 1',{me:{hand:[{c:'Voter',fac:['Progressive']}]},d0:['Weed']},[['play','Voter',1]],{card:{Voter:{ent:true,entX:'=1'},Weed:{entX:'=0'}}})];
+C['Wiki Leaks']=t('play any number of cards from my hand',{me:{hand:['Voter','Protestor']},d0:['Wiki Leaks']},[ACT()],{loc:{Voter:['d0','d1','d2'],Protestor:['d0','d1','d2']}});
+C['Mafia for Hire']=[
+  t('Activate $1: negative popularity: kill target unit',{me:{money:1,pop:-1},d0:['Mafia for Hire',OV('o')]},[ACT()],{d:{'me.money':-1},loc:{o:'opp.discard'}},{picks:['o']}),
+  t('Activate $1: non-negative popularity: create a corporation',{me:{money:1,pop:1},d0:['Mafia for Hire',OV('o')]},[ACT()],{d:{'me.money':-1,'d0.corps':1},loc:{o:'d0'}},{picks:['o']})];
+C['Private Island Manager']=t('Activate $1, may activate multiple times: targets lose abilities',{me:{money:2},opp:{hand:['Fast Food','Fast Food']},d0:['Private Island Manager']},[ACT(),ACT()],{d:{'me.money':-2},card:{'Fast Food':{sil:true},'Fast Food#2':{sil:true}}},{picks:['Fast Food','Fast Food#2']});
+C['Monkey Chimera']=t('Activate $1 (multiple times): gain +2 atk each',{me:{money:2},d0:['Monkey Chimera']},[ACT(),ACT()],{d:{'me.money':-2},card:{S:{atk:4}}});
+C['Lobbyist']=t('Activate $1 (multiple times): gain +1 vote each',{me:{money:2},d0:['Lobbyist']},[ACT(),ACT()],{d:{'me.money':-2},card:{S:{votes:2}}});
+C['Cartel']=[
+  t('Activate: play all units in my discard',{me:{discard:['Voter','Protestor','Black Bloc','Redact']},d0:['Cartel']},[ACT()],{loc:{Voter:['d0','d1','d2'],Protestor:['d0','d1','d2'],'Black Bloc':['d0','d1','d2'],Redact:'me.discard'}})];
+C['Black Squares Matter']=[
+  t('Activate: Entrench',{d0:['Black Squares Matter']},[ACT()],{card:{S:{ent:true}}}),
+  t('while Entrenched: card targeting my card loses abilities; purge this card',{president:'opp',d0:[{c:'Black Squares Matter',entX:2},V('m')],d1:[{c:'Assassinate',o:'opp'}]},[['act',0,'Assassinate',{by:'opp'}]],{card:{Assassinate:{sil:true}},loc:{S:'me.purged',m:'d0'}},{picks:['m']}),
+  t('while Entrenched: card targeting Black Squares Matter itself also triggers',{president:'opp',d0:[{c:'Black Squares Matter',entX:2}],d1:[{c:'Assassinate',o:'opp'}]},[['act',0,'Assassinate',{by:'opp'}]],{card:{Assassinate:{sil:true}},loc:{S:'me.purged'}},{picks:['Black Squares Matter'],note:'audit: does not trigger when an opponent targets BSM itself'})];
+C['Chemtrails']=t('move target unit I control and target unit another player controls',{d0:['Chemtrails',V('m'),OV('o')]},[ACT()],{loc:{m:'d1',o:'d2'}},{picks:['m','d1','o','d2']});
+C['Deep State']=t('whenever a card changes zones by my card effect: may pay 1 popularity to move it to any zone',{me:{pop:3},d0:['Deep State',OV('o')],d1:['Assassinate']},[['act',0,'Assassinate']],{d:{'me.pop':-1},loc:{o:'opp.hand'}},{manual:true,picks:['o','Yes','Hand']});
+C['UFO']=[
+  t('Activate: take control of target unit here and add it to my hand',{d0:['UFO',OV('o')]},[ACT()],{loc:{o:'me.hand'}},{picks:['o']})];
+C['Pump and Dump']=[
+  t('gain $1 per 2 popularity',{me:{pop:5},d0:['Pump and Dump']},[ACT()],{d:{'me.money':2}}),
+  t('negative popularity: nothing',{me:{pop:-3},d0:['Pump and Dump']},[ACT()],{d:{'me.money':0}})];
+C['Resentment']=[].concat(C['Resentment'],[t('Buy: purge a card I control (in play/hand/discard)',{me:{money:2,hand:['Voter']}},[['buy','Resentment']],{loc:{Voter:'me.purged'}},{picks:['Voter'],subject:false})]);
+
+// Owner ruling: cards that merely count as Foreigner (has all card types) do NOT go to the discard when bought (only printed Foreigners do).
+C['Ghostly Grifter']=[].concat(C['Ghostly Grifter']||[],[t('Buy: all-types card goes on top of deck, not discard',{me:{money:9}},[['buy','Ghostly Grifter']],{loc:{bought:'me.deck'}},{subject:false})]);
+// Cards whose own 'When put in Discard' trigger legitimately fires when bought into the discard are not given the generic buy check.
+const NOGEN=['Education Camp','Fish Ins','Houthi Pirates','Florida Man'];
+// Buy box: Foreigner cards go to the discard pile when bought (rule-wide), everything else on top of the deck.
+['Cartel','UFO','Alien','Asylum Seeker','Bat','Brat','Chinese Businessman','Coyote','Education Camp','Ex CEO','Fentanyl','Fish Ins','Florida Man','Foreign Aid','GOD','Houthi Pirates','Israel','Migrant Worker','Plane 2-4','Russain Bot FARM','Satan','Terrorist','Trading Card Scalper','Unalive Vest','Unhoused'].forEach(n=>{
+  if(!C[n])C[n]=[];if(!Array.isArray(C[n]))C[n]=C[n].manualOnly?C[n]:[C[n]];
+  if(Array.isArray(C[n])&&!NOGEN.includes(n))C[n].push(t('Buy: put in discard',{me:{money:9}},[['buy',n]],{loc:{bought:'me.discard'}},{subject:false}));
+});

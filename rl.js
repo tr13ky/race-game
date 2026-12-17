@@ -117,12 +117,46 @@ function rlLogits(net,s,opts){
   return out;
 }
 const _rlRuleTags=new WeakMap();
-function _rlHasCorpAb(cd){
-  const r=cd&&cd.rule;if(!r||!r.abilities)return false;
-  let v=_rlRuleTags.get(r);
-  if(v===undefined){v=/corp/i.test(JSON.stringify(r.abilities));_rlRuleTags.set(r,v)}
-  return v;
+function _rlCardTags(cd){
+  const r=cd&&cd.rule;if(!r||!r.abilities)return null;
+  let t=_rlRuleTags.get(r);
+  if(t===undefined){
+    const abs=r.abilities,js=JSON.stringify(abs);
+    t={
+      corp:/corp/i.test(js),
+      disrupt:/"a":"(toZone|kill|purge|move|silence|control|removeVote|moveVotes|destroyCorp|unentrench|swap)"/.test(js),
+      manip:/"a":"manipulate"/.test(js),
+      playTop:/"a":"play"[^}]*"zones":\[[^\]]*"top"/.test(js)||/"a":"playTop"/.test(js),
+      atkBuff:/"stat":"atk"/.test(js),
+      ent:!!(r.entrenched||r.entX||/entX|entrenched/.test(js)),
+      move:/"a":"move"/.test(js),
+      enter:/"a":"byDistrict"/.test(js)||abs.some(a=>(a.on==='enter')||(a.on==='zone'&&Array.isArray(a.to)&&a.to.includes('play'))),
+      draw:/"to":"hand"|"a":"draw"/.test(js),
+      playHand:/"a":"play"[^}]*"zones":\[[^\]]*"hand"/.test(js),
+      discardTrig:/"to":"discard"/.test(js)||abs.some(a=>a.on==='discard'||a.on==='discardOrPurge'||(a.on==='zone'&&Array.isArray(a.to)&&a.to.includes('discard'))),
+      skipDiscard:/skipDiscard/.test(js),
+      moneySink:/"pay":\{[^}]*"money"/.test(js),
+      costHigh:(cd.cost||0)>=3,
+      selfKillPurge:/"owner":"me"/.test(js)&&(/"a":"(kill|purge)"/.test(js)||/"to":"(discard|purge)"/.test(js)),
+      handDiscard:/"from":"hand"[^}]*"to":"discard"|"a":"discard"/.test(js),
+      count3:/hereUnits.*3|exact.*3|3 units|===3/i.test(js),
+      ctlCare:/here\.ctl|\bctl\b/i.test(js),
+      mover:/"a":"(move|moveZone|toZone)"/.test(js),
+      extraBuy:/"a":"buy"|from":"shop"/.test(js),
+      moneyGain:/"res":"money"/.test(js),
+      discardScale:/discard.*(N|cnt|length)|zones":\[[^\]]*"discard"/.test(js),
+      pileDiscard:/"from":"(deck|hand|top)"[^}]*"to":"discard"|"a":"manipulate"/.test(js),
+      giveOppAI:/"a":"createCard"[^}]*("who":"(opponents|each)"|"id":"ai")/.test(js)&&/"who":"(opponents|each)"/.test(js),
+      oppPopHurt:/"res":"pop"[^}]*("who":"(opponents|each)"|"give":true)/.test(js),
+      needPres:/"if":"president"/.test(js),
+      needNotPres:r.votesIf==='notPresident'||r.entrenched==='notPresident'||/"owner":"president"/.test(js)||/"if":"notPresident"/.test(js),
+      careFac:(js.match(/"faction":"(Progressive|Fascist|Foreigner|Corporate|Conspiracy|Citizen)"/)||[])[1]||null
+    };
+    _rlRuleTags.set(r,t);
+  }
+  return t;
 }
+const _rlHasCorpAb=cd=>{const t=_rlCardTags(cd);return !!(t&&t.corp)};
 // Extra-variable & behavioral gene adjustment applied during 10% probe rollouts (and optional evolved inference).
 function _rlExtraCtx(p){
   const VW=rlVW();let maxOpp=0;
@@ -139,17 +173,46 @@ function _rlExtraCtx(p){
   for(let d=0;d<G.districts.length;d++){const cs=G.districts[d].cards;for(let i=0;i<cs.length;i++)if(cs[i].owner===p.idx){ownedSet.add(cs[i].id);const fs=(CARDS[cs[i].id]&&CARDS[cs[i].id].factions)||[];for(let j=0;j<fs.length;j++)facOwned[fs[j]]=(facOwned[fs[j]]||0)+1}}
   const topDeck=p.deck.slice(-5);
   for(let i=0;i<topDeck.length;i++){const fs=(CARDS[topDeck[i].id]&&CARDS[topDeck[i].id].factions)||[];for(let j=0;j<fs.length;j++)topFacs.add(fs[j])}
-  let oppBuyAtk=0,oppBuyVotes=0;
-  const countOpp=(c)=>{if(typeof STARTER_IDS!=='undefined'&&STARTER_IDS.includes(c.id))return;const cd=CARDS[c.id];if(!cd)return;oppBuyAtk+=typeof cd.atk==='number'?cd.atk:0;oppBuyVotes+=(cd.rule&&cd.rule.votes)||0};
+  let oppBuyAtk=0,oppBuyVotes=0,oppBuyDisrupt=0,oppLowPopVotes=0;
+  const countOpp=(c)=>{const cd=CARDS[c.id];if(!cd)return;if(typeof _rlCardTags==='function'){const ct=_rlCardTags(cd);if(ct&&ct.disrupt)oppBuyDisrupt++}if(typeof STARTER_IDS!=='undefined'&&STARTER_IDS.includes(c.id))return;oppBuyAtk+=typeof cd.atk==='number'?cd.atk:0;oppBuyVotes+=(cd.rule&&cd.rule.votes)||0};
   for(let i=0;i<G.players.length;i++){const q=G.players[i];if(q===p)continue;for(let j=0;j<q.discard.length;j++)countOpp(q.discard[j])}
   for(let d=0;d<G.districts.length;d++){const cs=G.districts[d].cards;for(let i=0;i<cs.length;i++)if(cs[i].faceUp&&cs[i].owner!==p.idx)countOpp(cs[i])}
   let bestPlus2=0,bestNow=0;
   for(let i=0;i<G.shop.length;i++){const cd=CARDS[G.shop[i]];if(!cd)continue;const nv=((cd.rule&&cd.rule.votes)||0)*1.6+(typeof cd.atk==='number'?cd.atk:0)*0.7;
     if(cd.cost<=p.money)bestNow=Math.max(bestNow,nv);if(cd.cost<=p.money+2)bestPlus2=Math.max(bestPlus2,nv)}
-  let myBoardVotes=0,oppMaxVotes=0;
-  for(let i=0;i<G.players.length;i++){const q=G.players[i];let pv=0;for(let d=0;d<G.districts.length;d++){const cs=G.districts[d].cards;for(let j=0;j<cs.length;j++)if(cs[j].owner===q.idx&&cs[j].faceUp)pv+=typeof votesOn==='function'?votesOn(cs[j]):0}if(q===p)myBoardVotes=pv;else if(pv>oppMaxVotes)oppMaxVotes=pv}
+  let myBoardVotes=0,oppMaxVotes=0,myBoardAtk=0,oppMaxBoardAtk=0;
+  for(let i=0;i<G.players.length;i++){const q=G.players[i];let pv=0,pa=0;for(let d=0;d<G.districts.length;d++){const cs=G.districts[d].cards;for(let j=0;j<cs.length;j++)if(cs[j].owner===q.idx&&cs[j].faceUp){pv+=typeof votesOn==='function'?votesOn(cs[j]):0;if(typeof isUnit==='function'&&isUnit(cs[j])&&typeof atkOf==='function')pa+=atkOf(cs[j])}}if(q===p){myBoardVotes=pv;myBoardAtk=pa}else{if(pv>oppMaxVotes)oppMaxVotes=pv;if(pa>oppMaxBoardAtk)oppMaxBoardAtk=pa;if(q.pop<=-4&&(pv>=2||oppBuyVotes>=3))oppLowPopVotes=1}}
+  const polLimit=G.districts.some(D=>D.policy&&(D.policy.onePerTurn||D.policy.noPlay))?1:0;
+  const polFacs=new Set();
+  for(let d=0;d<G.districts.length;d++){const P=G.districts[d].policy||{};if(P.playAtk==='Progressive')polFacs.add('Progressive');if(P.corpCash)polFacs.add('Corporate');if(P.foreignEntrench)polFacs.add('Foreigner');if(P.fascistPurge)polFacs.add('Fascist');if(P.addConspiracy)polFacs.add('Conspiracy')}
   const presClose=Math.abs(myBoardVotes-oppMaxVotes)<=2?1:0;
-  return {VW,urgent,myCtl,oppMaxCtl,facOwned,ownedSet,topFacs,oppBuyAtk,oppBuyVotes,presClose,extraDrawMoney:Math.max(0,bestPlus2-bestNow)};
+  const ownedTags={corp:0,manip:0,playTop:0,atkBuff:0,ent:0,move:0,enter:0,draw:0,playHand:0,discardTrig:0,skipDiscard:0,moneySink:0,costHigh:0,selfKillPurge:0,handDiscard:0,count3:0,ctlCare:0,mover:0,extraBuy:0,moneyGain:0,discardScale:0,pileDiscard:0,needPres:0,needNotPres:0};
+  ownedSet.forEach(cid=>{const tg=_rlCardTags(CARDS[cid]);if(!tg)return;for(const k in ownedTags)if(tg[k])ownedTags[k]++});
+  const deckSize=p.deck.length+p.discard.length+p.hand.length+p.classified.length,remDeck=p.deck.length;
+  const iAmPres=G.president===p.idx?1:0,presP=G.players[G.president]||null;
+  let presHasCorps=0,presHasEnt=0,presBoardVotes=0,presBoardAtk=0;
+  if(presP){
+    for(let d=0;d<G.districts.length;d++){const D=G.districts[d];
+      for(let j=0;j<(D.corps||[]).length;j++)if(D.corps[j].owner===presP.idx)presHasCorps++;
+      for(let j=0;j<D.cards.length;j++){const c=D.cards[j];if(c.owner===presP.idx&&c.faceUp){presBoardVotes+=typeof votesOn==='function'?votesOn(c):0;if(typeof isUnit==='function'&&isUnit(c)){if(typeof atkOf==='function')presBoardAtk+=atkOf(c);if(typeof staysEntrenched==='function'&&staysEntrenched(c))presHasEnt++}}}}
+  }
+  const oppLayD=[0,0,0];let oppLayTot=0,oppLayAtk=0,oppVoteFist=0,oppVotePres=0,oppVoteN=0;
+  let oppClsHolding=0,oppClsLaid=0,oppClsRev=0,oppClsRevAtk=0,oppClsRevDisrupt=0;
+  for(let i=0;i<G.players.length;i++){const q=G.players[i];if(q===p)continue;
+    oppClsHolding+=q.classified.length;
+    const op=typeof oppPat==='function'?oppPat(q.idx):(G.oppPat&&G.oppPat[q.idx]);if(!op)continue;
+    for(let d=0;d<3;d++)oppLayD[d]+=(op.layD&&op.layD[d])||0;
+    oppLayTot+=op.layTot||0;oppLayAtk+=op.layAtk||0;
+    oppClsLaid+=op.clsLaid||0;oppClsRev+=op.clsRev||0;oppClsRevAtk+=op.clsRevAtk||0;oppClsRevDisrupt+=op.clsRevDisrupt||0;
+    oppVoteFist+=op.voteFist||0;oppVotePres+=op.votePres||0;oppVoteN+=op.voteN||0;
+  }
+  const oppLayShare=oppLayTot?[oppLayD[0]/oppLayTot,oppLayD[1]/oppLayTot,oppLayD[2]/oppLayTot]:[0.33,0.33,0.33];
+  const oppAtkRate=oppLayTot?oppLayAtk/oppLayTot:0.5;
+  const oppPresRatio=(oppVoteN>0&&oppVoteFist>0)?oppVotePres/oppVoteFist:0.5;
+  const oppClsAtkRate=oppClsRev>0?oppClsRevAtk/oppClsRev:0;
+  const oppClsDisruptRate=oppClsRev>0?oppClsRevDisrupt/oppClsRev:0;
+  return {VW,maxOpp,urgent,myCtl,oppMaxCtl,facOwned,ownedSet,ownedTags,topFacs,oppBuyAtk,oppBuyVotes,oppBuyDisrupt,oppLowPopVotes,polLimit,polFacs,myBoardAtk,oppMaxBoardAtk,myBoardVotes,oppMaxVotes,presClose,deckSize,remDeck,extraDrawMoney:Math.max(0,bestPlus2-bestNow),
+    iAmPres,presHasCorps,presHasEnt,presBoardVotes,presBoardAtk,oppLayShare,oppLayTot,oppAtkRate,oppPresRatio,oppVoteN,oppClsHolding,oppClsLaid,oppClsRev,oppClsAtkRate,oppClsDisruptRate};
 }
 function _rlProjectWP(net,s,p,type,op,ctx){
   if(!net||!net.V1)return 0.5;
@@ -191,6 +254,7 @@ function _rlGeneAdjust(p,type,opts,z,gene,s,net){
       if(type==='buy'&&gene.buyBias)dz+=gene.buyBias;
       if(ctx&&ctx.urgent&&gene.vpUrgency)dz-=gene.vpUrgency*0.6;
       if(ctx&&type==='lay'&&(gene.shopPlan||gene.shopMoney)&&ctx.extraDrawMoney>=1.2)dz+=(gene.shopMoney||gene.shopPlan)*0.45;
+      if(gene.holdFlipAtk&&type==='lay'&&p.hand.some(c=>typeof def(c).atk==='number'&&def(c).atk>=2)&&ctx.myCtl===0)dz+=0.5*gene.holdFlipAtk;
       if(ctx&&gene.sfSearch&&wp0)dz+=gene.sfSearch*3.5*(_rlProjectWP(net,s,p,type,op,ctx)-wp0);
     }else if(ctx){
       const dIdx=op.d!=null&&op.d>=0?op.d:-1,D=dIdx>=0?G.districts[dIdx]:null,P=D&&D.policy||{};
@@ -227,6 +291,209 @@ function _rlGeneAdjust(p,type,opts,z,gene,s,net){
         if(gene.wpaW&&wpaPairs&&type==='buy'){let pw=0,pn=0;for(const [k,v] of Object.entries(wpaPairs)){if(!k.includes(id))continue;const [a0,b0]=k.split('|');const oth=a0===id?b0:b0===id?a0:null;if(oth&&ctx.ownedSet&&ctx.ownedSet.has(oth)){pw+=v;pn++}}if(pn)dz+=gene.wpaW*(pw/pn)}
       }
       if(gene.sfSearch&&wp0)dz+=gene.sfSearch*3.5*(_rlProjectWP(net,s,p,type,op,ctx)-wp0);
+      if(gene.clsDarkMoney&&type==='lay'&&id==='dark-money'){if(a[32]===1)dz+=2.8*gene.clsDarkMoney;else if(!p.upHit||p.pop>=-1)dz-=1.8*gene.clsDarkMoney}
+      if(gene.silenceDisc&&type==='lay'&&id==='silence'&&p.idx!==G.president){if(a[32]===1)dz+=2.8*gene.silenceDisc;else dz-=2.5*gene.silenceDisc}
+      if(type==='target'&&op.c&&/silence/i.test(G.target&&G.target.title||'')){if(op.c.owner===p.idx)dz-=8.0}
+      if(gene.internTech){
+        if(type==='target'&&id==='intern'&&a[35]===1)dz+=2.2*gene.internTech;
+        if(type==='buy'&&cd&&(allInPlay().some(k=>k.owner===p.idx&&!k.activated&&!k.silenced&&k.id==='rally')||p.hand.some(k=>k.id==='rally'))){
+          const vts=(cd.rule&&cd.rule.votes)||0,atk=typeof cd.atk==='number'?cd.atk:0;
+          if(!(cd.factions||[]).includes('Foreigner')&&(vts>0||atk>=2))dz+=1.2*gene.internTech;
+        }
+      }
+      if(gene.secEcon&&p.idx!==G.president&&(type==='lay'||type==='buy')&&cd){
+        const vts=(cd.rule&&cd.rule.votes)||0,popv=cd.pop||0;
+        if(ctx.myCtl>=1){if(vts>0||popv>0)dz+=0.9*gene.secEcon;if(_rlHasCorpAb(cd))dz+=0.8*gene.secEcon}
+      }
+      if(gene.shadowRally&&type==='activate'&&(id==='rally'||id==='state-assigned-body')){
+        if(allInPlay().some(k=>k.owner===p.idx&&k.faceUp&&!k.activated&&!k.silenced&&k.id==='shadow'))dz-=4.0*gene.shadowRally;
+      }
+      if(gene.buyDeny&&type==='buy'&&cd){
+        const tg=_rlCardTags(cd),vts=(cd.rule&&cd.rule.votes)||0,atk=typeof cd.atk==='number'?cd.atk:0;
+        const oppThreat=(ctx.oppBuyVotes>=3||ctx.oppBuyAtk>=4||ctx.urgent)?1.0:0.45;
+        if(tg&&tg.disrupt)dz+=1.15*gene.buyDeny*oppThreat;
+        if(vts>=2||atk>=3||(tg&&tg.draw))dz+=0.75*gene.buyDeny*oppThreat;
+        if(tg&&tg.corp&&(ctx.oppBuyVotes>=3||ctx.oppBuyAtk>=4))dz+=0.55*gene.buyDeny;
+      }
+      if(gene.comboSyn&&cd){
+        const tg=_rlCardTags(cd),ot=ctx.ownedTags;
+        if(tg){
+          const mult=type==='buy'?1.0:(type==='lay'?0.65:0.45);
+          if(tg.manip&&ot.playTop)dz+=1.2*gene.comboSyn*mult;
+          if(tg.playTop&&ot.manip)dz+=1.2*gene.comboSyn*mult;
+          if(tg.atkBuff&&ot.ent)dz+=0.95*gene.comboSyn*mult;
+          if(tg.ent&&ot.atkBuff)dz+=0.95*gene.comboSyn*mult;
+          if(tg.move&&ot.enter)dz+=1.0*gene.comboSyn*mult;
+          if(tg.enter&&ot.move)dz+=1.0*gene.comboSyn*mult;
+          if(tg.draw&&(ot.playHand||ot.discardTrig||ot.skipDiscard))dz+=0.95*gene.comboSyn*mult;
+          if((tg.playHand||tg.discardTrig||tg.skipDiscard)&&ot.draw)dz+=0.9*gene.comboSyn*mult;
+          if(tg.skipDiscard&&(ot.discardTrig||ot.playHand))dz+=0.85*gene.comboSyn*mult;
+          if(tg.discardTrig&&(ot.skipDiscard||ot.manip))dz+=0.85*gene.comboSyn*mult;
+        }
+      }
+      if(gene.policyCorp&&cd){
+        const tg=_rlCardTags(cd);
+        if(tg&&tg.corp){
+          if(D&&type==='lay'){const y=typeof PFAC!=='undefined'&&P.f&&PFAC[P.f]?PFAC[P.f].yield:null;
+            const yv=P.noCorps?-2.5:(D.corps||[]).length>=3?-0.6:(y==='half'?1.6:y==='atk'?1.3:y==='money'?1.1:y==='pop'?0.8:0.2);
+            dz+=gene.policyCorp*yv}
+          else if(type==='buy'){let bestY=0;for(let di=0;di<G.districts.length;di++){const P0=G.districts[di].policy||{};if(P0.noCorps||(G.districts[di].corps||[]).length>=3)continue;const y0=typeof PFAC!=='undefined'&&P0.f&&PFAC[P0.f]?PFAC[P0.f].yield:null;const v0=y0==='half'?1.5:y0==='atk'?1.2:y0==='money'?1.0:y0==='pop'?0.75:0.2;if(v0>bestY)bestY=v0}
+            dz+=gene.policyCorp*(bestY?bestY:-0.8)}
+        }
+      }
+      if(gene.shopCombo&&cd){
+        const tg=_rlCardTags(cd),ot=ctx.ownedTags;
+        if(tg){const mult=type==='buy'?1.0:0.45;
+          // Corporations + +Atk to Entrenched cards
+          if((tg.corp&&(ot.atkBuff||ot.ent))||(tg.atkBuff&&ot.corp&&ot.ent)||(tg.ent&&ot.corp&&ot.atkBuff))dz+=1.15*gene.shopCombo*mult;
+          // Corporations + expensive cards / money sinks
+          if((tg.corp&&(ot.costHigh||ot.moneySink))||((tg.costHigh||tg.moneySink)&&ot.corp))dz+=1.05*gene.shopCombo*mult;
+          // Kill/purge own cards + discard-cares
+          if((tg.selfKillPurge&&ot.discardTrig)||(tg.discardTrig&&ot.selfKillPurge))dz+=1.1*gene.shopCombo*mult;
+          // Manipulate + discard from hand + discard-cares
+          if((tg.handDiscard&&(ot.manip||ot.discardTrig))||((tg.manip||tg.discardTrig)&&ot.handDiscard))dz+=1.05*gene.shopCombo*mult;
+          // 3-in-zone / control-cares + movement / zone movers
+          if(((tg.count3||tg.ctlCare)&&ot.mover)||(tg.mover&&(ot.count3||ot.ctlCare)))dz+=1.1*gene.shopCombo*mult;
+        }
+      }
+      if(gene.atkOverthrow&&cd){
+        const atk=typeof cd.atk==='number'?cd.atk:0,tg=_rlCardTags(cd);
+        if(ctx.myBoardAtk>=ctx.oppMaxBoardAtk){
+          if(type==='buy'&&(atk>=2||(tg&&tg.atkBuff)))dz+=gene.atkOverthrow*(atk*0.4+(tg&&tg.atkBuff?0.7:0));
+          if(type==='lay'&&flips&&(atk>0||(tg&&tg.atkBuff)))dz+=gene.atkOverthrow*1.1;
+        }
+      }
+      if(gene.gtoAtkPlace&&type==='lay'&&cd&&dIdx>=0){
+        const addAtk=typeof cd.atk==='number'?cd.atk:0;
+        if(addAtk>0&&typeof power==='function'&&typeof oppPow==='function'){
+          const dMine=power(dIdx,p.idx),dOpp=oppPow(dIdx,p.idx),lead=dMine-dOpp;
+          if(ctx.oppMaxCtl>=1&&lead>=0&&lead<=2)dz+=0.9*gene.gtoAtkPlace;
+          else if(ctx.myCtl>=1&&lead<0&&dMine+addAtk>dOpp)dz+=1.3*gene.gtoAtkPlace;
+          else if(lead>=4)dz-=0.75*gene.gtoAtkPlace;
+        }
+      }
+      if(gene.holdFlipAtk&&type==='lay'&&cd&&a[32]===1){
+        const atk=typeof cd.atk==='number'?cd.atk:0;
+        if(atk>=2)dz+=gene.holdFlipAtk*(ctx.myCtl>=1?1.7:1.2);
+      }
+      if(gene.typePolCombo&&cd){
+        const tg=_rlCardTags(cd),fs=cd.factions||[];
+        if(ctx.polLimit&&tg&&(tg.move||tg.mover))dz+=1.1*gene.typePolCombo;
+        if(fs.some(f=>ctx.polFacs.has(f)))dz+=0.85*gene.typePolCombo;
+        if(tg&&tg.careFac){const have=ctx.facOwned[tg.careFac]||0;dz+=gene.typePolCombo*(0.35*Math.min(4,have)+(ctx.polFacs.has(tg.careFac)?0.7:0))}
+      }
+      if(gene.popLockOpp&&ctx.oppLowPopVotes&&cd){
+        const tg=_rlCardTags(cd);
+        if(tg&&(tg.giveOppAI||tg.oppPopHurt))dz+=1.45*gene.popLockOpp;
+      }
+      if(gene.spreadVotes&&ctx.oppBuyDisrupt>0&&type==='lay'&&cd&&dIdx>=0&&((cd.rule&&cd.rule.votes)||0)>0){
+        const mv=G.districts[dIdx].cards.filter(c=>c.owner===p.idx&&c.faceUp&&votesOn(c)>0).length;
+        dz+=mv===0?1.1*gene.spreadVotes:-0.7*mv*gene.spreadVotes;
+      }
+      if(gene.econDiscard&&cd){
+        const tg=_rlCardTags(cd),ot=ctx.ownedTags;
+        if(tg){const mult=type==='buy'?1.0:0.45;
+          if((tg.moneyGain||tg.corp)&&ot.extraBuy)dz+=1.0*gene.econDiscard*mult;
+          if(tg.extraBuy&&(ot.moneyGain||ot.corp||p.money>=3))dz+=1.0*gene.econDiscard*mult;
+          if(tg.costHigh&&(ot.moneyGain||ot.extraBuy))dz+=0.8*gene.econDiscard*mult;
+          if(tg.discardScale&&ot.pileDiscard)dz+=1.15*gene.econDiscard*mult;
+          if(tg.pileDiscard&&ot.discardScale)dz+=1.15*gene.econDiscard*mult;
+        }
+      }
+      if(gene.deckTempo&&cd){
+        const tg=_rlCardTags(cd),vts=(cd.rule&&cd.rule.votes)||0,isFor=(cd.factions||[]).includes('Foreigner');
+        if(type==='buy'){
+          if(ctx.deckSize>=12&&(cd.cost||0)<=1&&vts===0&&(!tg||(!tg.draw&&!tg.selfKillPurge)))dz-=0.85*gene.deckTempo;
+          if(!isFor&&ctx.remDeck<=5&&(vts>0||(typeof cd.atk==='number'&&cd.atk>=2)||(tg&&tg.draw)))dz+=0.8*gene.deckTempo;
+          if(tg&&(tg.draw||tg.selfKillPurge||tg.manip))dz+=0.75*gene.deckTempo;
+        }
+      }
+      if(gene.purgeOpt&&cd){
+        const tg=_rlCardTags(cd),vts=(cd.rule&&cd.rule.votes)||0,maxVP=Math.max(p.vp,ctx.maxOpp||0);
+        if(type==='target'&&op.c&&op.c.owner===p.idx&&a[35]===1){
+          if((id==='hoa'||id==='ai'||id==='intern')&&ctx.deckSize>=10)dz+=2.0*gene.purgeOpt;
+          if(id==='voter'&&ctx.deckSize>=13)dz+=1.2*gene.purgeOpt;
+          if(vts>=2||(tg&&(tg.ent||tg.draw))||(cd.cost||0)>=3||ctx.deckSize<=9)dz-=2.2*gene.purgeOpt;
+        }
+        if(type==='buy'){
+          const greenPhase=maxVP>=ctx.VW*0.55;
+          if(!greenPhase&&tg&&(tg.selfKillPurge||tg.draw||tg.moneyGain||tg.corp))dz+=0.8*gene.purgeOpt;
+          if(greenPhase&&(vts>0||(typeof cd.atk==='number'&&cd.atk>=3)))dz+=0.95*gene.purgeOpt;
+        }
+      }
+      if(gene.drawEngine&&cd){
+        const tg=_rlCardTags(cd),ot=ctx.ownedTags;
+        if(tg&&tg.draw&&(type==='buy'||type==='lay'||type==='activate')){
+          const eng=(ot.atkBuff+ot.corp+ot.playTop+ot.moneySink>=2||ctx.deckSize<=12)?1.0:0.55;
+          dz+=1.05*gene.drawEngine*eng;
+        }
+      }
+      if(gene.presCare&&cd){
+        const tg=_rlCardTags(cd),vts=(cd.rule&&cd.rule.votes)||0;
+        if(tg&&tg.needPres){
+          const mult=type==='buy'?1.5:(type==='lay'?0.95:0.75);
+          if(ctx.iAmPres)dz+=mult*gene.presCare;
+          else dz-=0.85*gene.presCare*(type==='buy'?1.0:0.5);
+        }
+        if(tg&&tg.needNotPres){
+          const mult=type==='buy'?1.35:(type==='lay'?0.9:0.7);
+          if(!ctx.iAmPres){
+            let bonus=mult;
+            if(id==='freedom-fighter'&&(ctx.presHasCorps>0||ctx.presHasEnt>0))bonus+=0.95;
+            else if(ctx.presBoardVotes>=ctx.myBoardVotes)bonus+=0.35;
+            dz+=bonus*gene.presCare;
+          }else{
+            dz-=(id==='freedom-fighter'?1.35:0.95)*gene.presCare*(type==='buy'?1.0:0.6);
+          }
+        }
+        if(type==='buy'){
+          if(ctx.iAmPres&&ctx.ownedTags.needPres>=1&&(vts>=2||(cd.pop||0)>=2))dz+=0.55*gene.presCare;
+          if(!ctx.iAmPres&&ctx.ownedTags.needNotPres>=2&&(_rlHasCorpAb(cd)||vts>=1))dz+=0.35*gene.presCare;
+        }
+      }
+      if(gene.exploitVote&&ctx.oppVoteN>=1&&cd){
+        const vts=(cd.rule&&cd.rule.votes)||0,tg=_rlCardTags(cd);
+        if(ctx.oppPresRatio>=0.75){
+          if(type==='buy'&&tg&&(tg.corp||tg.ent))dz+=0.6*gene.exploitVote;
+          if(type==='lay'&&a[23]===1&&a[27]===1&&vts>0)dz+=0.55*gene.exploitVote;
+        }else if(ctx.oppPresRatio<=0.35&&vts>0&&(type==='buy'||type==='lay')){
+          dz+=0.65*gene.exploitVote;
+        }
+      }
+      if(gene.exploitPlace&&ctx.oppLayTot>=3&&cd){
+        if(type==='lay'&&dIdx>=0&&typeof power==='function'&&typeof oppPow==='function'){
+          const sh=ctx.oppLayShare[dIdx]??0.33,dMine=power(dIdx,p.idx),dOpp=oppPow(dIdx,p.idx),lead=dMine-dOpp;
+          if(sh<0.24&&(flips||a[27]===1))dz+=0.85*gene.exploitPlace;
+          else if(sh>=0.44){
+            if(flips||(a[27]===1&&lead>=0&&lead<=2))dz+=0.75*gene.exploitPlace;
+            else if(lead<=-3)dz-=0.9*gene.exploitPlace;
+          }
+          if(ctx.oppAtkRate<0.42){
+            if(flips)dz+=0.8*gene.exploitPlace;
+            if(a[27]===1&&lead>=2&&a[1]===1)dz-=0.65*gene.exploitPlace;
+          }else if(ctx.oppAtkRate>=0.68){
+            if(a[27]===1&&lead>=0&&lead<=2&&a[1]===1)dz+=0.75*gene.exploitPlace;
+          }
+        }
+        if(type==='buy'&&ctx.oppAtkRate>=0.68&&typeof cd.atk==='number'&&cd.atk>=2)dz+=0.55*gene.exploitPlace;
+      }
+      if(gene.exploitCls&&ctx.oppClsHolding+ctx.oppClsLaid>=1&&cd){
+        const hasRisk=ctx.oppClsHolding>0&&(ctx.oppClsAtkRate>=0.25||(ctx.oppClsLaid>=2&&ctx.oppClsRev>0));
+        if(type==='lay'&&dIdx>=0&&typeof power==='function'&&typeof oppPow==='function'){
+          const dMine=power(dIdx,p.idx),dOpp=oppPow(dIdx,p.idx),lead=dMine-dOpp;
+          if(hasRisk&&a[27]===1&&lead>=0&&lead<=2&&a[1]===1)dz+=0.95*gene.exploitCls;
+          if(ctx.oppClsHolding>0&&ctx.oppClsDisruptRate>=0.25&&((cd.rule&&cd.rule.votes)||0)>0){
+            const mv=G.districts[dIdx].cards.filter(c=>c.owner===p.idx&&c.faceUp&&votesOn(c)>0).length;
+            dz+=(mv===0?0.65:-0.65*mv)*gene.exploitCls;
+          }
+          if(ctx.oppClsHolding>0&&ctx.oppClsLaid>=2&&ctx.oppClsRev===0&&flips)dz+=0.7*gene.exploitCls;
+          if(a[32]===1&&(id==='silence'||typeof disrupts==='function'&&disrupts(op.c||cd))&&ctx.oppLayTot>=3)dz+=0.85*gene.exploitCls;
+        }
+        if(type==='activate'&&ctx.oppClsHolding>0&&ctx.oppClsDisruptRate>=0.25&&op.c){
+          const hi=(votesOn(op.c)>=2||(typeof atkOf==='function'&&atkOf(op.c)>=3))?1:0;
+          dz+=(a[33]===1?(hi?-0.6:0.35):0)*gene.exploitCls;
+        }
+      }
     }
     if(dz)z[i]+=dz;
   }
@@ -238,6 +505,8 @@ function rlPick(p,type,opts){
   if(opts.length>RL_MAXOPT){idx=opts.map((_,i)=>i);const last=idx.pop();idx=shuffle(idx).slice(0,RL_MAXOPT-1);idx.push(last);opts=idx.map(i=>opts[i])}
   const ai=p.ai,net=ai.net||RL.net;const s=rlState(p);
   const z=rlLogits(net,s,opts);
+  let rawLp=null;
+  if(ai.rec&&ai.gene){let rm=z[0];for(let i=1;i<z.length;i++)if(z[i]>rm)rm=z[i];let rs=0;for(let i=0;i<z.length;i++)rs+=Math.exp(z[i]-rm);rawLp={m:rm,lse:rm+Math.log(rs),z:z.slice()}}
   if(ai.gene)_rlGeneAdjust(p,type,opts,z,ai.gene,s,net);
   const T=(ai.temp??0.3)*(ai.gene&&ai.gene.tempScale?ai.gene.tempScale:1);
   let k=0,m=z[0];for(let i=1;i<z.length;i++)if(z[i]>m){m=z[i];k=i}
@@ -247,10 +516,10 @@ function rlPick(p,type,opts){
     for(let i=0;i<z.length;i++){const v=Math.exp((z[i]-m)/T);e[i]=v;tot+=v}
     let r=Math.random()*tot;k=e.length-1;for(let i=0;i<e.length;i++){r-=e[i];if(r<=0){k=i;break}}
   }
-  if(ai.rec){let sum=0;for(let i=0;i<z.length;i++)sum+=Math.exp(z[i]-m);lse=m+Math.log(sum);
+  if(ai.rec){let lpVal;if(rawLp){lpVal=rawLp.z[k]-rawLp.lse}else{let sum=0;for(let i=0;i<z.length;i++)sum+=Math.exp(z[i]-m);lse=m+Math.log(sum);lpVal=z[k]-lse}
     const chosenId=opts[k]&&opts[k].id?opts[k].id:null;
     const wp=net&&net.V1?rlWP(net,s):0.5;
-    ai.buf.push({s,o:opts.map(o=>[o.id?(net.ix.get(o.id)||0):0,o.a]),k,lp:z[k]-lse,t:RL_TYPES.indexOf(type),id:chosenId,wp})}
+    ai.buf.push({s,o:opts.map(o=>[o.id?(net.ix.get(o.id)||0):0,o.a]),k,lp:lpVal,t:RL_TYPES.indexOf(type),id:chosenId,wp})}
   return idx?idx[k]:k;
 }
 const isRL=p=>!!(p&&p.ai&&p.ai.rl&&(p.ai.net||RL.net));
@@ -313,6 +582,7 @@ function rlPickDistrict(p,title,ds,desc){
     if(isRL(p)&&desc&&desc.kind==='buy'){const ok=options.filter(o=>!o.disabled&&o.value!=null&&G.shop[o.value]);if(ok.length)return rlBuyFrom(p,ok.map(o=>o.value))}
     return _ch(p,title,options,desc)};
   if(typeof aiWantsActivate==='function'){const _wa=aiWantsActivate;aiWantsActivate=function(c,p,...r){if(!isRL(p))return _wa(c,p,...r);
+    if(c.id==='silence'&&!allInPlay().some(t=>t.owner!==p.idx&&silenceable(t)))return false;
     const d=inPlay(c)?districtOf(c):null;return rlPick(p,'activate',[rlOpt('activate',p,{id:c.id,c,d,yes:1}),rlOpt('activate',p,{id:c.id,c,d,no:1})])===0}}
   const _mk=makeAI;makeAI=function(level,w){if(level==='rl'){const a=_mk('hard');a.level='rl';a.rl=true;a.temp=0.3;a.gene=(typeof RL_WEIGHTS!=='undefined'&&RL_WEIGHTS&&RL_WEIGHTS.meta&&RL_WEIGHTS.meta.bestGene&&RL_WEIGHTS.meta.bestGene.apply)?RL_WEIGHTS.meta.bestGene:null;if(!RL.net)a.rl=false;return a}return _mk(level,w)};
   if(typeof drawNames==='function'){const _dn=drawNames;drawNames=function(){_dn();if(!RL.net)return;
@@ -329,17 +599,25 @@ function _rlHard(){return makeAI('hard')}
 // Play `games` games and return the recorded decisions of every RL seat that has rec:true.
 // mix: probabilities of opponent kinds {self, hard, medium, snap}; sizes: probabilities of 2/3/4 players.
 // extraRate + genes: run `extraRate` (default 10%) of games with candidate extra-variable genes and track per-gene results.
-async function rlRollout({games=32,mix={self:0.5,hard:0.35,medium:0.05,snap:0.1},sizes={2:0.7,3:0.15,4:0.15},temp=1,pool='auto',extraRate=0,genes=null}={}){
-  const net=RL.train,snap=RL.snap||net;
+async function rlRollout({games=32,mix={self:0.5,hard:0.35,medium:0.05,snap:0.1},sizes={2:1},temp=1,pool='auto',extraRate=0,genes=null}={}){
+  const net=RL.train,snap=RL.snap||net,poolNets=(RL.snapPool&&RL.snapPool.length)?RL.snapPool:[snap];
+  // Rolling Opponent Pool: ~70-75% latest network, ~20-25% older snapshots, ~5-10% Hard AI
+  const pickOldSnap=()=>poolNets[Math.floor(Math.random()*poolNets.length)];
   const S=[],O=[],I=[],OF=[0],K=[],LP=[],R=[],T=[],GID=[];
-  const st={games:0,wins:0,decided:0,vsHard:[0,0],rounds:0,hung:0,dec:0,geneStats:{},cardWpa:{},pairWpa:{}};
+  const st={games:0,wins:0,decided:0,vsHard:[0,0],rounds:0,hung:0,dec:0,geneStats:{},cardWpa:{},pairWpa:{},cardWin:{}};
   const pickK=o=>{let r=Math.random();for(const [k,v] of Object.entries(o)){r-=v;if(r<=0)return k}return Object.keys(o)[0]};
   const gList=Array.isArray(genes)&&genes.length?genes:null;
   for(let g=0;g<games;g++){
     const n=+pickK(sizes),kind=pickK(mix);const me=Math.floor(Math.random()*n);
     const useExtra=!!(gList&&extraRate>0&&Math.random()<extraRate);
     const activeGene=useExtra?gList[Math.floor(Math.random()*gList.length)]:null;
-    const seats=Array.from({length:n},(_,i)=>i===me||kind==='self'?rlAgent(net,temp,true,i===me?activeGene:null):kind==='snap'?rlAgent(snap,temp,false):makeAI(kind==='medium'?'medium':'hard'));
+    const seats=Array.from({length:n},(_,i)=>{
+      if(i===me)return rlAgent(net,temp,true,activeGene);
+      if(kind==='self')return rlAgent(net,temp,true,null);
+      if(kind==='league'){return Math.random()<0.72?rlAgent(net,temp,false):rlAgent(pickOldSnap(),temp,false)}
+      if(kind==='snap')return rlAgent(pickOldSnap(),temp,false);
+      return makeAI(kind==='medium'?'medium':'hard');
+    });
     const out=await simGame(seats,pool);st.games++;st.rounds+=G?G.round:0;if(out.hung)st.hung++;
     const VW=rlVW();
     out.players.forEach((pl,i)=>{const a=seats[i];if(!a.rec)return;
@@ -375,6 +653,11 @@ async function rlRollout({games=32,mix={self:0.5,hard:0.35,medium:0.05,snap:0.1}
         }else if(arr.length<=10){
           for(let x=0;x<arr.length;x++)for(let y=x+1;y<arr.length;y++){const pk=arr[x]+'|'+arr[y];const pw=st.pairWpa[pk]||(st.pairWpa[pk]=[0,0]);pw[0]+=netWpa;pw[1]++}
         }
+      }
+      if(i===me&&out.winner!=null){
+        const pOwned=new Set([...pl.deck,...pl.discard,...pl.hand,...pl.classified,...pl.purged,...(out.inPlay||[]).filter(c=>c.owner===i)].map(c=>c.id));
+        const won=out.winner===i?1:0;
+        pOwned.forEach(cid=>{if(typeof STARTER_IDS!=='undefined'&&STARTER_IDS.includes(cid))return;if(cid==='ai')return;const cw2=st.cardWin[cid]||(st.cardWin[cid]=[0,0]);cw2[0]+=won;cw2[1]++});
       }
       st.dec+=a.buf.length;a.buf=[]});
   }

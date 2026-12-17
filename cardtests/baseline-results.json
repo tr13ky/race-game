@@ -1,0 +1,3295 @@
+{
+ "codeDir": "/tmp/baseline",
+ "date": "2026-12-16T12:18:20.269Z",
+ "cards": {
+  "5G Tower": {
+   "status": "pass",
+   "cases": [
+    {
+     "name": "move target card + gain $1",
+     "manual": false,
+     "status": "pass",
+     "fails": [],
+     "misses": [],
+     "leftover": 0
+    },
+    {
+     "name": "move target corporation + gain $1",
+     "manual": false,
+     "status": "pass",
+     "fails": [],
+     "misses": [
+      "choose: scripted pick \"d1\" matched nothing for \"5G Tower: move which corporation?\""
+     ],
+     "leftover": 0
+    },
+    {
+     "name": "Entrench 1 on play",
+     "manual": false,
+     "status": "pass",
+     "fails": [],
+     "misses": [],
+     "leftover": 0
+    }
+   ]
+  },
+  "AI": {
+   "status": "pass",
+   "cases": [
+    {
+     "name": "discard a card from hand, gain $2",
+     "manual": false,
+     "status": "pass",
+     "fails": [],
+     "misses": [],
+     "leftover": 0
+    },
+    {
+     "name": "no card in hand: no money",
+     "manual": false,
+     "status": "pass",
+     "fails": [],
+     "misses": [],
+     "leftover": 0
+    }
+   ]
+  },
+  "AI Creative Cosiety": {
+   "status": "pass",
+   "cases": [
+    {
+     "name": "create a corp; each player plays an AI",
+     "manual": false,
+     "status": "pass",
+     "fails": [],
+     "misses": [],
+     "leftover": 0
+    }
+   ]
+  },
+  "AI Polycule": {
+   "status": "pass",
+   "cases": [
+    {
+     "name": "play two AI",
+     "manual": false,
+     "status": "pass",
+     "fails": [],
+     "misses": [],
+     "leftover": 0
+    },
+    {
+     "name": "Parasites are also Progressive",
+     "manual": false,
+     "status": "pass",
+     "fails": [],
+     "misses": [],
+     "leftover": 0
+    }
+   ]
+  },
+  "Adderall": {
+   "status": "pass",
+   "cases": [
+    {
+     "name": "move target unit you control",
+     "manual": false,
+     "status": "pass",
+     "fails": [],
+     "misses": [],
+     "leftover": 0
+    },
+    {
+     "name": "move target corporation you control",
+     "manual": false,
+     "status": "pass",
+     "fails": [],
+     "misses": [
+      "choose: scripted pick \"d1\" matched nothing for \"Adderall: move which corporation?\""
+     ],
+     "leftover": 0
+    }
+   ]
+  },
+  "Adrenochrome": {
+   "status": "pass",
+   "cases": [
+    {
+     "name": "purge my unit; my units gain atk equal to its atk",
+     "manual": false,
+     "status": "pass",
+     "fails": [],
+     "misses": [],
+     "leftover": 0
+    }
+   ]
+  },
+  "Alcohol": {
+   "status": "pass",
+   "cases": [
+    {
+     "name": "trigger Phase End + Activate another card you control, purge it (Fast Food)",
+     "manual": false,
+     "status": "pass",
+     "fails": [],
+     "misses": [],
+     "leftover": 0
+    },
+    {
+     "name": "trigger its Phase End (Victim: not controlling -> draw)",
+     "manual": false,
+     "status": "pass",
+     "fails": [],
+     "misses": [],
+     "leftover": 0
+    }
+   ]
+  },
+  "Alien": {
+   "status": "pass",
+   "cases": [
+    {
+     "name": "put target card in play on top of its controller's deck",
+     "manual": false,
+     "status": "pass",
+     "fails": [],
+     "misses": [],
+     "leftover": 0
+    },
+    {
+     "name": "target card in a discard pile (any zone)",
+     "manual": false,
+     "status": "pass",
+     "fails": [],
+     "misses": [],
+     "leftover": 0
+    },
+    {
+     "name": "target card in hand (any zone)",
+     "manual": false,
+     "status": "pass",
+     "fails": [],
+     "misses": [],
+     "leftover": 0
+    },
+    {
+     "name": "Buy: put in discard",
+     "manual": false,
+     "status": "pass",
+     "fails": [],
+     "misses": [],
+     "leftover": 0
+    }
+   ]
+  },
+  "All Natural Test": {
+   "status": "pass",
+   "cases": [
+    {
+     "name": "double each of my units attack (not the opponent's)",
+     "manual": false,
+     "status": "pass",
+     "fails": [],
+     "misses": [],
+     "leftover": 0
+    }
+   ]
+  },
+  "Antifa": {
+   "status": "pass",
+   "cases": [
+    {
+     "name": "PE: opponent controls this District -> draw",
+     "manual": false,
+     "status": "pass",
+     "fails": [],
+     "misses": [],
+     "leftover": 0
+    },
+    {
+     "name": "PE: I control it -> no draw",
+     "manual": false,
+     "status": "pass",
+     "fails": [],
+     "misses": [],
+     "leftover": 0
+    }
+   ]
+  },
+  "Anunnaki": {
+   "status": "pass",
+   "cases": [
+    {
+     "name": "exactly 3 units here: take control of target unit here",
+     "manual": false,
+     "status": "pass",
+     "fails": [],
+     "misses": [],
+     "leftover": 0
+    },
+    {
+     "name": "not exactly 3 units: nothing",
+     "manual": false,
+     "status": "pass",
+     "fails": [],
+     "misses": [],
+     "leftover": 1
+    }
+   ]
+  },
+  "Assassinate": {
+   "status": "pass",
+   "cases": [
+    {
+     "name": "kill target unit",
+     "manual": false,
+     "status": "pass",
+     "fails": [],
+     "misses": [],
+     "leftover": 0
+    },
+    {
+     "name": "President may Classify it",
+     "manual": false,
+     "status": "pass",
+     "fails": [],
+     "misses": [],
+     "leftover": 0
+    },
+    {
+     "name": "not President: stays in discard",
+     "manual": false,
+     "status": "pass",
+     "fails": [],
+     "misses": [],
+     "leftover": 0
+    }
+   ]
+  },
+  "Assassination Attempt": {
+   "status": "pass",
+   "cases": [
+    {
+     "name": "1 vote if I control this District",
+     "manual": false,
+     "status": "pass",
+     "fails": [],
+     "misses": [],
+     "leftover": 0
+    },
+    {
+     "name": "0 votes if I do not control it",
+     "manual": false,
+     "status": "pass",
+     "fails": [],
+     "misses": [],
+     "leftover": 0
+    },
+    {
+     "name": "my units played here gain +1 attack",
+     "manual": false,
+     "status": "pass",
+     "fails": [],
+     "misses": [],
+     "leftover": 0
+    },
+    {
+     "name": "units played in another District do not",
+     "manual": false,
+     "status": "pass",
+     "fails": [],
+     "misses": [],
+     "leftover": 0
+    }
+   ]
+  },
+  "Asylum Seeker": {
+   "status": "pass",
+   "cases": [
+    {
+     "name": "put all cards of target player's deck into their discard",
+     "manual": false,
+     "status": "pass",
+     "fails": [],
+     "misses": [],
+     "leftover": 0
+    },
+    {
+     "name": "Buy: put in discard",
+     "manual": false,
+     "status": "pass",
+     "fails": [],
+     "misses": [],
+     "leftover": 0
+    }
+   ]
+  },
+  "Auto Gecko": {
+   "status": "pass",
+   "cases": [
+    {
+     "name": "Activate: purge top card of my deck",
+     "manual": false,
+     "status": "pass",
+     "fails": [],
+     "misses": [],
+     "leftover": 0
+    },
+    {
+     "name": "negative pop: must activate (forced)",
+     "manual": false,
+     "status": "pass",
+     "fails": [],
+     "misses": [],
+     "leftover": 0
+    },
+    {
+     "name": "non-negative pop: not forced",
+     "manual": false,
+     "status": "pass",
+     "fails": [],
+     "misses": [],
+     "leftover": 0
+    }
+   ]
+  },
+  "Baby Rattler": {
+   "status": "pass",
+   "cases": [
+    {
+     "name": "for each player kill target unit they control",
+     "manual": false,
+     "status": "pass",
+     "fails": [],
+     "misses": [],
+     "leftover": 0
+    }
+   ]
+  },
+  "Ban Shrooms": {
+   "status": "pass",
+   "cases": [
+    {
+     "name": "remove 1 vote, manipulate 2",
+     "manual": false,
+     "status": "pass",
+     "fails": [],
+     "misses": [],
+     "leftover": 0
+    }
+   ]
+  },
+  "Bat": {
+   "status": "pass",
+   "cases": [
+    {
+     "name": "Activate: move",
+     "manual": false,
+     "status": "pass",
+     "fails": [],
+     "misses": [],
+     "leftover": 0
+    },
+    {
+     "name": "put in discard by a card effect: kill all units in target District",
+     "manual": false,
+     "status": "pass",
+     "fails": [],
+     "misses": [],
+     "leftover": 0
+    },
+    {
+     "name": "put in discard from hand: kill all units in target District",
+     "manual": false,
+     "status": "pass",
+     "fails": [],
+     "misses": [],
+     "leftover": 0
+    },
+    {
+     "name": "Buy: put in discard",
+     "manual": false,
+     "status": "pass",
+     "fails": [],
+     "misses": [],
+     "leftover": 0
+    }
+   ]
+  },
+  "Battle Droid": {
+   "status": "pass",
+   "cases": [
+    {
+     "name": "buy: purge a Parasite from discard as extra cost",
+     "manual": false,
+     "status": "pass",
+     "fails": [],
+     "misses": [],
+     "leftover": 0
+    },
+    {
+     "name": "buy impossible without a Parasite",
+     "manual": false,
+     "status": "pass",
+     "fails": [],
+     "misses": [],
+     "leftover": 0
+    },
+    {
+     "name": "Activate: shuffle an AI and target card into its owner's deck",
+     "manual": false,
+     "status": "pass",
+     "fails": [],
+     "misses": [],
+     "leftover": 0
+    }
+   ]
+  },
+  "Bear": {
+   "status": "pass",
+   "cases": [
+    {
+     "name": "whenever I buy: may purge a card from my discard",
+     "manual": false,
+     "status": "pass",
+     "fails": [],
+     "misses": [],
+     "leftover": 0
+    },
+    {
+     "name": "Entrenched if less than $3",
+     "manual": false,
+     "status": "pass",
+     "fails": [],
+     "misses": [],
+     "leftover": 0
+    },
+    {
+     "name": "not Entrenched with $3 or more",
+     "manual": false,
+     "status": "pass",
+     "fails": [],
+     "misses": [],
+     "leftover": 0
+    }
+   ]
+  },
+  "Black Bloc": {
+   "status": "pass",
+   "cases": [
+    {
+     "name": "counts as being in all Districts",
+     "manual": false,
+     "status": "pass",
+     "fails": [],
+     "misses": [],
+     "leftover": 0
+    },
+    {
+     "name": "PE: classify target Progressive",
+     "manual": false,
+     "status": "pass",
+     "fails": [],
+     "misses": [],
+     "leftover": 0
+    }
+   ]
+  },
+  "Black Squares Matter": {
+   "status": "fail",
+   "cases": [
+    {
+     "name": "Activate: Entrench",
+     "manual": false,
+     "status": "pass",
+     "fails": [],
+     "misses": [],
+     "leftover": 0
+    },
+    {
+     "name": "while Entrenched: card targeting my card loses abilities; purge this card",
+     "manual": false,
+     "status": "pass",
+     "fails": [],
+     "misses": [],
+     "leftover": 0
+    },
+    {
+     "name": "while Entrenched: card targeting Black Squares Matter itself also triggers",
+     "manual": false,
+     "status": "fail",
+     "fails": [
+      "S location: expected me.purged, got d0",
+      "Assassinate.sil: expected true, got false"
+     ],
+     "log": [
+      "Opp activates Assassinate.",
+      "No valid target."
+     ],
+     "trace": [
+      "chooseCard: Assassinate: choose a target that is targeted. -> (no valid target)",
+      "choose[default]: Assassinate: you may if you are president, put that card into Owner's Classified? {*Yes | No}"
+     ],
+     "misses": [
+      "choose: scripted pick \"Black Squares Matter\" matched nothing for \"Assassinate: you may if you are president, put that card into Owner's Classified?\""
+     ],
+     "leftover": 0,
+     "note": "audit: does not trigger when an opponent targets BSM itself"
+    }
+   ]
+  },
+  "Blonde": {
+   "status": "pass",
+   "cases": [
+    {
+     "name": "Entrenched: stays in play at clean up",
+     "manual": false,
+     "status": "pass",
+     "fails": [],
+     "misses": [],
+     "leftover": 0
+    }
+   ]
+  },
+  "Book Worm": {
+   "status": "pass",
+   "cases": [
+    {
+     "name": "atk equals cards in my purge pile",
+     "manual": false,
+     "status": "pass",
+     "fails": [],
+     "misses": [],
+     "leftover": 0
+    },
+    {
+     "name": "Entrenched: pay by purging a card from discard",
+     "manual": false,
+     "status": "pass",
+     "fails": [],
+     "misses": [],
+     "leftover": 0
+    },
+    {
+     "name": "cannot stay Entrenched with empty discard",
+     "manual": false,
+     "status": "pass",
+     "fails": [],
+     "misses": [],
+     "leftover": 0
+    }
+   ]
+  },
+  "Brat": {
+   "status": "pass",
+   "cases": [
+    {
+     "name": "discard a card from hand: another unit here gains +2 votes",
+     "manual": false,
+     "status": "pass",
+     "fails": [],
+     "misses": [
+      "chooseCard: scripted pick \"Protestor\" matched nothing for \"Brat: choose a target that gets 2 vote(s).\""
+     ],
+     "leftover": 0
+    },
+    {
+     "name": "Buy: put in discard",
+     "manual": false,
+     "status": "pass",
+     "fails": [],
+     "misses": [],
+     "leftover": 0
+    }
+   ]
+  },
+  "Bull": {
+   "status": "pass",
+   "cases": [
+    {
+     "name": "once per turn when you would buy: may refresh shop slots (available while in play)",
+     "manual": false,
+     "status": "pass",
+     "fails": [],
+     "misses": [],
+     "leftover": 0
+    },
+    {
+     "name": "(control) not available without Bull",
+     "manual": false,
+     "status": "pass",
+     "fails": [],
+     "misses": [],
+     "leftover": 0
+    },
+    {
+     "name": "Entrenched if more than $3",
+     "manual": false,
+     "status": "pass",
+     "fails": [],
+     "misses": [],
+     "leftover": 0
+    },
+    {
+     "name": "not Entrenched with $3 or less",
+     "manual": false,
+     "status": "pass",
+     "fails": [],
+     "misses": [],
+     "leftover": 0
+    }
+   ]
+  },
+  "Bureaucrat": {
+   "status": "pass",
+   "cases": [
+    {
+     "name": "Activate: create a corporation",
+     "manual": false,
+     "status": "pass",
+     "fails": [],
+     "misses": [],
+     "leftover": 0
+    },
+    {
+     "name": "Activate: move cards equal to corporations here",
+     "manual": false,
+     "status": "pass",
+     "fails": [],
+     "misses": [],
+     "leftover": 0
+    }
+   ]
+  },
+  "Cancel": {
+   "status": "pass",
+   "cases": [
+    {
+     "name": "target non-Progressive non-unit card loses abilities; both players draw and may skip discarding",
+     "manual": false,
+     "status": "pass",
+     "fails": [],
+     "misses": [],
+     "leftover": 0
+    },
+    {
+     "name": "no legal target (only a Progressive non-unit and a unit): nothing happens, no draws",
+     "manual": false,
+     "status": "pass",
+     "fails": [],
+     "misses": [],
+     "leftover": 0,
+     "note": "audit: still draws and skips discard when nothing was targeted"
+    }
+   ]
+  },
+  "Cartel": {
+   "status": "pass",
+   "cases": [
+    {
+     "name": "Activate: play all units in my discard",
+     "manual": false,
+     "status": "pass",
+     "fails": [],
+     "misses": [],
+     "leftover": 0
+    },
+    {
+     "name": "Buy: put in discard",
+     "manual": false,
+     "status": "pass",
+     "fails": [],
+     "misses": [],
+     "leftover": 0
+    }
+   ]
+  },
+  "Chemtrails": {
+   "status": "pass",
+   "cases": [
+    {
+     "name": "move target unit I control and target unit another player controls",
+     "manual": false,
+     "status": "pass",
+     "fails": [],
+     "misses": [
+      "chooseCard: scripted pick \"d1\" matched nothing for \"Chemtrails: choose a target that is targeted.\"",
+      "chooseDistrict: scripted pick \"o\" matched nothing for \"Chemtrails: move Voter to which District?\""
+     ],
+     "leftover": 0
+    }
+   ]
+  },
+  "Chinese Businessman": {
+   "status": "pass",
+   "cases": [
+    {
+     "name": "when put in discard (from hand): create a corporation",
+     "manual": false,
+     "status": "pass",
+     "fails": [],
+     "misses": [],
+     "leftover": 0
+    },
+    {
+     "name": "when put in discard (by effect from play): create a corporation",
+     "manual": false,
+     "status": "pass",
+     "fails": [],
+     "misses": [],
+     "leftover": 0
+    },
+    {
+     "name": "Buy: put in discard",
+     "manual": false,
+     "status": "pass",
+     "fails": [],
+     "misses": [],
+     "leftover": 0
+    }
+   ]
+  },
+  "Clockwork Elves": {
+   "status": "pass",
+   "cases": [
+    {
+     "name": "play top card of each player's deck under my control, and cards from my hand",
+     "manual": false,
+     "status": "pass",
+     "fails": [],
+     "misses": [],
+     "leftover": 0
+    }
+   ]
+  },
+  "Coyote": {
+   "status": "pass",
+   "cases": [
+    {
+     "name": "discard-trigger abilities I control trigger an extra time",
+     "manual": false,
+     "status": "pass",
+     "fails": [],
+     "misses": [],
+     "leftover": 0
+    },
+    {
+     "name": "Entrench 1 on play",
+     "manual": false,
+     "status": "pass",
+     "fails": [],
+     "misses": [],
+     "leftover": 0
+    },
+    {
+     "name": "Buy: put in discard",
+     "manual": false,
+     "status": "pass",
+     "fails": [],
+     "misses": [],
+     "leftover": 0
+    }
+   ]
+  },
+  "Crisis Actor": {
+   "status": "pass",
+   "cases": [
+    {
+     "name": "activate a Phase End ability of target Conspiracy here",
+     "manual": false,
+     "status": "pass",
+     "fails": [],
+     "misses": [],
+     "leftover": 0
+    },
+    {
+     "name": "copy a Phase End ability of target Conspiracy here",
+     "manual": false,
+     "status": "pass",
+     "fails": [],
+     "misses": [],
+     "leftover": 0
+    }
+   ]
+  },
+  "DD": {
+   "status": "pass",
+   "cases": [
+    {
+     "name": "control: remove 1 vote from target card here, gain +2 votes",
+     "manual": false,
+     "status": "pass",
+     "fails": [],
+     "misses": [],
+     "leftover": 0
+    },
+    {
+     "name": "not controlling: nothing",
+     "manual": false,
+     "status": "pass",
+     "fails": [],
+     "misses": [],
+     "leftover": 1
+    }
+   ]
+  },
+  "Dark Money": {
+   "status": "pass",
+   "cases": [
+    {
+     "name": "target player gains $2 (choose myself)",
+     "manual": false,
+     "status": "pass",
+     "fails": [],
+     "misses": [],
+     "leftover": 1,
+     "note": "audit: in 1v1 it auto-picks you without counting as targeting a player"
+    }
+   ]
+  },
+  "Deep State": {
+   "status": "manual",
+   "cases": [
+    {
+     "name": "whenever a card changes zones by my card effect: may pay 1 popularity to move it to any zone",
+     "manual": true,
+     "status": "manual",
+     "fails": [
+      "me.pop: expected change -1 (from 3), got 0 (now 3)",
+      "o location: expected opp.hand, got opp.classified"
+     ],
+     "log": [
+      "Me activates Assassinate.",
+      "Assassinate kills Opp's Voter in Capital.",
+      "Opp's Voter goes to Owner's Classified (Assassinate)."
+     ],
+     "trace": [
+      "chooseCard[script]: Assassinate: choose a target that is targeted. {o} -> o",
+      "choose[script]: Assassinate: you may if you are president, put that card into Owner's Classified? {*Yes | No}"
+     ],
+     "misses": [],
+     "leftover": 1
+    }
+   ]
+  },
+  "Deepfake": {
+   "status": "pass",
+   "cases": [
+    {
+     "name": "Has all card types",
+     "manual": false,
+     "status": "pass",
+     "fails": [],
+     "misses": [],
+     "leftover": 0
+    },
+    {
+     "name": "play an AI, then copy target Activate of another card here",
+     "manual": false,
+     "status": "pass",
+     "fails": [],
+     "misses": [],
+     "leftover": 0
+    }
+   ]
+  },
+  "Dove": {
+   "status": "pass",
+   "cases": [
+    {
+     "name": "Activate: Move",
+     "manual": false,
+     "status": "pass",
+     "fails": [],
+     "misses": [],
+     "leftover": 0
+    },
+    {
+     "name": "Progressives have Activate: target player draws a card (and it is their only Activate)",
+     "manual": false,
+     "status": "pass",
+     "fails": [],
+     "misses": [],
+     "leftover": 0
+    }
+   ]
+  },
+  "Drain the Swamp": {
+   "status": "pass",
+   "cases": [
+    {
+     "name": "whenever a card is purged: gain +1 vote",
+     "manual": false,
+     "status": "pass",
+     "fails": [],
+     "misses": [],
+     "leftover": 0
+    },
+    {
+     "name": "Activate: control another Fascist: purge a card I own in play",
+     "manual": false,
+     "status": "pass",
+     "fails": [],
+     "misses": [],
+     "leftover": 0
+    },
+    {
+     "name": "Activate: no other Fascist: nothing",
+     "manual": false,
+     "status": "pass",
+     "fails": [],
+     "misses": [],
+     "leftover": 1
+    }
+   ]
+  },
+  "Education Camp": {
+   "status": "pass",
+   "cases": [
+    {
+     "name": "opponents' units here lose bonus attack (mine keep it)",
+     "manual": false,
+     "status": "pass",
+     "fails": [],
+     "misses": [],
+     "leftover": 0
+    },
+    {
+     "name": "when put in discard: purge target card in a discard that costs $1 or less",
+     "manual": false,
+     "status": "pass",
+     "fails": [],
+     "misses": [],
+     "leftover": 0
+    }
+   ]
+  },
+  "Ex CEO": {
+   "status": "pass",
+   "cases": [
+    {
+     "name": "enters District A: create 2 corporations",
+     "manual": false,
+     "status": "pass",
+     "fails": [],
+     "misses": [],
+     "leftover": 0
+    },
+    {
+     "name": "enters District B: destroy a corporation, gain +2 votes",
+     "manual": false,
+     "status": "pass",
+     "fails": [],
+     "misses": [],
+     "leftover": 0
+    },
+    {
+     "name": "enters District C: purge target Parasite in play; my units gain 1 atk",
+     "manual": false,
+     "status": "pass",
+     "fails": [],
+     "misses": [],
+     "leftover": 0
+    },
+    {
+     "name": "Buy: put in discard",
+     "manual": false,
+     "status": "pass",
+     "fails": [],
+     "misses": [],
+     "leftover": 0
+    }
+   ]
+  },
+  "Exorcist": {
+   "status": "pass",
+   "cases": [
+    {
+     "name": "PE: play target card in any purge pile here",
+     "manual": false,
+     "status": "pass",
+     "fails": [],
+     "misses": [],
+     "leftover": 0
+    }
+   ]
+  },
+  "FOX": {
+   "status": "pass",
+   "cases": [
+    {
+     "name": "up to two other target Fascist units gain +1 atk",
+     "manual": false,
+     "status": "pass",
+     "fails": [],
+     "misses": [
+      "choose: scripted pick \"f1\" matched nothing for \"FOX: you may target Fascist other unit +1 Attack?\""
+     ],
+     "leftover": 0
+    },
+    {
+     "name": "two targets must be different units",
+     "manual": false,
+     "status": "pass",
+     "fails": [],
+     "misses": [
+      "choose: scripted pick \"f1\" matched nothing for \"FOX: you may target Fascist other unit +1 Attack?\""
+     ],
+     "leftover": 0,
+     "note": "audit: can pick the same Fascist twice for +2"
+    }
+   ]
+  },
+  "Fast Food": {
+   "status": "pass",
+   "cases": [
+    {
+     "name": "create a corporation",
+     "manual": false,
+     "status": "pass",
+     "fails": [],
+     "misses": [],
+     "leftover": 0
+    }
+   ]
+  },
+  "Feminist": {
+   "status": "pass",
+   "cases": [
+    {
+     "name": "+1 vote per 3 popularity gained this turn",
+     "manual": false,
+     "status": "pass",
+     "fails": [],
+     "misses": [],
+     "leftover": 1
+    },
+    {
+     "name": "less than 3 popularity gained: no votes",
+     "manual": false,
+     "status": "pass",
+     "fails": [],
+     "misses": [],
+     "leftover": 0
+    }
+   ]
+  },
+  "Fentanyl": {
+   "status": "fail",
+   "cases": [
+    {
+     "name": "once per turn when a card I target is targeted: may purge it",
+     "manual": false,
+     "status": "fail",
+     "fails": [
+      "ov location: expected opp.purged, got opp.discard"
+     ],
+     "log": [
+      "Me activates Assassinate.",
+      "Fentanyl triggers (a card is targeted by an ability).",
+      "Fentanyl purges Opp's Voter in Capital.",
+      "Voter is purged.",
+      "Opp's Voter goes to the discard pile (Assassinate)."
+     ],
+     "trace": [
+      "chooseCard[script]: Assassinate: choose a target that is targeted. {ov} -> ov",
+      "choose[script]: Fentanyl: you may purge that card? {*Yes | No}"
+     ],
+     "misses": [],
+     "leftover": 0
+    },
+    {
+     "name": "Buy: put in discard",
+     "manual": false,
+     "status": "pass",
+     "fails": [],
+     "misses": [],
+     "leftover": 0
+    }
+   ]
+  },
+  "Fish Ins": {
+   "status": "pass",
+   "cases": [
+    {
+     "name": "when put in discard: return it to my hand",
+     "manual": false,
+     "status": "pass",
+     "fails": [],
+     "misses": [],
+     "leftover": 0
+    },
+    {
+     "name": "Activate: control this District: draw",
+     "manual": false,
+     "status": "pass",
+     "fails": [],
+     "misses": [],
+     "leftover": 0
+    },
+    {
+     "name": "Activate: not controlling: no draw",
+     "manual": false,
+     "status": "pass",
+     "fails": [],
+     "misses": [],
+     "leftover": 0
+    }
+   ]
+  },
+  "Florida Man": {
+   "status": "fail",
+   "cases": [
+    {
+     "name": "when put in discard from a card effect: play it",
+     "manual": false,
+     "status": "pass",
+     "fails": [],
+     "misses": [],
+     "leftover": 0
+    },
+    {
+     "name": "when purged: play it",
+     "manual": false,
+     "status": "pass",
+     "fails": [],
+     "misses": [],
+     "leftover": 0
+    },
+    {
+     "name": "NOT when discarded from hand at Clean up (not a card effect)",
+     "manual": false,
+     "status": "fail",
+     "fails": [
+      "S location: expected me.discard, got d0"
+     ],
+     "log": [
+      "Florida Man (Me's) is played into Capital (Florida Man)."
+     ],
+     "trace": [
+      "chooseDistrict[default]: Florida Man: play it in which District? {0,1,2} -> 0"
+     ],
+     "misses": [],
+     "leftover": 0,
+     "note": "audit: also triggers when discarded from hand at clean up"
+    }
+   ]
+  },
+  "Foreign Aid": {
+   "status": "pass",
+   "cases": [
+    {
+     "name": "atk equals cards in my discard",
+     "manual": false,
+     "status": "pass",
+     "fails": [],
+     "misses": [],
+     "leftover": 0
+    },
+    {
+     "name": "when put in discard: 1$ shop pile cards into my discard, 1 per 3 VP opponents have",
+     "manual": false,
+     "status": "pass",
+     "fails": [],
+     "misses": [],
+     "leftover": 0
+    },
+    {
+     "name": "Buy: put in discard",
+     "manual": false,
+     "status": "pass",
+     "fails": [],
+     "misses": [],
+     "leftover": 0
+    }
+   ]
+  },
+  "Freedom Fighter": {
+   "status": "pass",
+   "cases": [
+    {
+     "name": "kill target unit the President controls",
+     "manual": false,
+     "status": "pass",
+     "fails": [],
+     "misses": [],
+     "leftover": 0
+    },
+    {
+     "name": "destroy target corporation the President controls",
+     "manual": false,
+     "status": "pass",
+     "fails": [],
+     "misses": [],
+     "leftover": 0
+    }
+   ]
+  },
+  "GOD": {
+   "status": "pass",
+   "cases": [
+    {
+     "name": "Entrenched: stays in play at clean up",
+     "manual": false,
+     "status": "pass",
+     "fails": [],
+     "misses": [],
+     "leftover": 0
+    },
+    {
+     "name": "Activate: play target card from any purge pile",
+     "manual": false,
+     "status": "pass",
+     "fails": [],
+     "misses": [],
+     "leftover": 0
+    },
+    {
+     "name": "Can't be Classified (targeted by Redact)",
+     "manual": false,
+     "status": "pass",
+     "fails": [],
+     "misses": [],
+     "leftover": 0
+    },
+    {
+     "name": "Can't be Classified (top of deck classified by Round Earth)",
+     "manual": false,
+     "status": "pass",
+     "fails": [],
+     "misses": [],
+     "leftover": 0,
+     "note": "audit: only checked for targeted moves"
+    },
+    {
+     "name": "Buy: put in discard",
+     "manual": false,
+     "status": "pass",
+     "fails": [],
+     "misses": [],
+     "leftover": 0
+    }
+   ]
+  },
+  "Gay Frogs": {
+   "status": "pass",
+   "cases": [
+    {
+     "name": "reduce atk of all units in target District by 1, may purge itself to activate again",
+     "manual": false,
+     "status": "pass",
+     "fails": [],
+     "misses": [],
+     "leftover": 0
+    },
+    {
+     "name": "declining the repeat keeps Gay Frogs",
+     "manual": false,
+     "status": "pass",
+     "fails": [],
+     "misses": [],
+     "leftover": 0
+    }
+   ]
+  },
+  "Ghostly Grifter": {
+   "status": "pass",
+   "cases": [
+    {
+     "name": "Has all card types",
+     "manual": false,
+     "status": "pass",
+     "fails": [],
+     "misses": [],
+     "leftover": 0
+    },
+    {
+     "name": "when put into your deck: Manipulate 1",
+     "manual": false,
+     "status": "pass",
+     "fails": [],
+     "misses": [],
+     "leftover": 0
+    },
+    {
+     "name": "when purged: target unit gains +1 vote (and nothing else, no discard)",
+     "manual": false,
+     "status": "pass",
+     "fails": [],
+     "misses": [],
+     "leftover": 0,
+     "note": "audit: purge moves it to discard first, which also fires its gain-popularity ability"
+    },
+    {
+     "name": "when put in discard: gain 2 popularity",
+     "manual": false,
+     "status": "pass",
+     "fails": [],
+     "misses": [],
+     "leftover": 1
+    }
+   ]
+  },
+  "Ghosts": {
+   "status": "pass",
+   "cases": [
+    {
+     "name": "if put in the discard: purge it instead",
+     "manual": false,
+     "status": "pass",
+     "fails": [],
+     "misses": [],
+     "leftover": 0
+    },
+    {
+     "name": "Activate from purge pile: shuffle into deck, then purge target card with a vote",
+     "manual": false,
+     "status": "pass",
+     "fails": [],
+     "misses": [],
+     "leftover": 0
+    }
+   ]
+  },
+  "HOA": {
+   "status": "pass",
+   "cases": [
+    {
+     "name": "not controlling this District: purge a card I control in play or discard",
+     "manual": false,
+     "status": "pass",
+     "fails": [],
+     "misses": [],
+     "leftover": 0
+    },
+    {
+     "name": "controlling this District: nothing",
+     "manual": false,
+     "status": "pass",
+     "fails": [],
+     "misses": [],
+     "leftover": 1
+    }
+   ]
+  },
+  "Hawk": {
+   "status": "pass",
+   "cases": [
+    {
+     "name": "Activate: remove 1 vote from a card here",
+     "manual": false,
+     "status": "pass",
+     "fails": [],
+     "misses": [],
+     "leftover": 0
+    },
+    {
+     "name": "Activate: Move",
+     "manual": false,
+     "status": "pass",
+     "fails": [],
+     "misses": [],
+     "leftover": 0
+    },
+    {
+     "name": "Entrench 1 on play",
+     "manual": false,
+     "status": "pass",
+     "fails": [],
+     "misses": [],
+     "leftover": 0
+    }
+   ]
+  },
+  "Hollow Earth": {
+   "status": "pass",
+   "cases": [
+    {
+     "name": "classify the top 2 cards of my deck",
+     "manual": false,
+     "status": "pass",
+     "fails": [],
+     "misses": [],
+     "leftover": 0
+    }
+   ]
+  },
+  "Houthi Pirates": {
+   "status": "pass",
+   "cases": [
+    {
+     "name": "when put in discard: may buy a card from the shop, then draw a card",
+     "manual": false,
+     "status": "pass",
+     "fails": [],
+     "misses": [],
+     "leftover": 0
+    }
+   ]
+  },
+  "Hyperstition": {
+   "status": "manual",
+   "cases": [
+    {
+     "name": "target a card in the shop/discard/purge; players wager popularity; highest plays the card",
+     "manual": true,
+     "status": "manual",
+     "fails": [
+      "check failed: someone played the targeted card"
+     ],
+     "log": [
+      "Me activates Hyperstition."
+     ],
+     "trace": [
+      "choose[default]: Hyperstition: do this by hand {*OK}"
+     ],
+     "misses": [
+      "choose: scripted pick \"Voter\" matched nothing for \"Hyperstition: do this by hand\""
+     ],
+     "leftover": 0
+    }
+   ]
+  },
+  "ICE": {
+   "status": "pass",
+   "cases": [
+    {
+     "name": "Activate: move target non-Citizen unit",
+     "manual": false,
+     "status": "pass",
+     "fails": [],
+     "misses": [],
+     "leftover": 0
+    },
+    {
+     "name": "Activate: if it is a Citizen, kill it instead",
+     "manual": false,
+     "status": "pass",
+     "fails": [],
+     "misses": [],
+     "leftover": 0
+    },
+    {
+     "name": "PE: if I am President, classify this card",
+     "manual": false,
+     "status": "pass",
+     "fails": [],
+     "misses": [],
+     "leftover": 0
+    },
+    {
+     "name": "PE: not President: stays",
+     "manual": false,
+     "status": "pass",
+     "fails": [],
+     "misses": [],
+     "leftover": 0
+    }
+   ]
+  },
+  "Illuminati Initiate": {
+   "status": "pass",
+   "cases": [
+    {
+     "name": "exactly 3 units here: +1 vote and classify top card",
+     "manual": false,
+     "status": "pass",
+     "fails": [],
+     "misses": [],
+     "leftover": 0
+    },
+    {
+     "name": "not exactly 3 units: nothing",
+     "manual": false,
+     "status": "pass",
+     "fails": [],
+     "misses": [],
+     "leftover": 0
+    }
+   ]
+  },
+  "Info Radio Host": {
+   "status": "pass",
+   "cases": [
+    {
+     "name": "Activate: create a corporation; each player purges a Classified card they control",
+     "manual": false,
+     "status": "pass",
+     "fails": [],
+     "misses": [],
+     "leftover": 0
+    },
+    {
+     "name": "whenever a Classified card is played here: gain 1 atk",
+     "manual": false,
+     "status": "pass",
+     "fails": [],
+     "misses": [],
+     "leftover": 0
+    }
+   ]
+  },
+  "Inside Trader": {
+   "status": "pass",
+   "cases": [
+    {
+     "name": "Entrenched: stays in play at clean up",
+     "manual": false,
+     "status": "pass",
+     "fails": [],
+     "misses": [],
+     "leftover": 0
+    },
+    {
+     "name": "whenever I buy a card: put it into my hand",
+     "manual": false,
+     "status": "pass",
+     "fails": [],
+     "misses": [],
+     "leftover": 0
+    }
+   ]
+  },
+  "Intern": {
+   "status": "pass",
+   "cases": [
+    {
+     "name": "when put in discard from hand: choose gain $1",
+     "manual": false,
+     "status": "pass",
+     "fails": [],
+     "misses": [],
+     "leftover": 0
+    },
+    {
+     "name": "when purged: choose buy a card from the shop",
+     "manual": false,
+     "status": "pass",
+     "fails": [],
+     "misses": [],
+     "leftover": 0
+    },
+    {
+     "name": "when put in discard by effect: choose refresh a card in the shop",
+     "manual": false,
+     "status": "pass",
+     "fails": [],
+     "misses": [],
+     "leftover": 0
+    }
+   ]
+  },
+  "Internet Forum Consultant": {
+   "status": "pass",
+   "cases": [
+    {
+     "name": "target two other units here: one gains +1 vote, other's controller draws and may skip discarding",
+     "manual": false,
+     "status": "pass",
+     "fails": [],
+     "misses": [],
+     "leftover": 0
+    }
+   ]
+  },
+  "Israel": {
+   "status": "pass",
+   "cases": [
+    {
+     "name": "Activate: purge a card I own in play or discard",
+     "manual": false,
+     "status": "pass",
+     "fails": [],
+     "misses": [],
+     "leftover": 0
+    },
+    {
+     "name": "whenever I activate a Conspiracy: Manipulate 2 (plus its own Manipulate 1)",
+     "manual": false,
+     "status": "pass",
+     "fails": [],
+     "misses": [],
+     "leftover": 0
+    },
+    {
+     "name": "Buy: put in discard",
+     "manual": false,
+     "status": "pass",
+     "fails": [],
+     "misses": [],
+     "leftover": 0
+    }
+   ]
+  },
+  "Lame Stream Media": {
+   "status": "manual",
+   "cases": [
+    {
+     "name": "create a corporation; gain popularity equal to the sum of resources among corporations in Districts",
+     "manual": true,
+     "status": "manual",
+     "fails": [
+      "check failed: gained pop = sum of corp resources (6, counting the new one) "
+     ],
+     "log": [
+      "Me activates Lame Stream Media.",
+      "Me creates a corporation in Capital."
+     ],
+     "trace": [
+      "choose[default]: Lame Stream Media: do this by hand {*OK}"
+     ],
+     "misses": [],
+     "leftover": 0
+    }
+   ]
+  },
+  "Lizard": {
+   "status": "pass",
+   "cases": [
+    {
+     "name": "Entrenched: stays in play at clean up",
+     "manual": false,
+     "status": "pass",
+     "fails": [],
+     "misses": [],
+     "leftover": 0
+    },
+    {
+     "name": "whenever I activate a Conspiracy: +1 vote",
+     "manual": false,
+     "status": "pass",
+     "fails": [],
+     "misses": [],
+     "leftover": 0
+    },
+    {
+     "name": "activating a non-Conspiracy: no vote",
+     "manual": false,
+     "status": "pass",
+     "fails": [],
+     "misses": [],
+     "leftover": 0
+    }
+   ]
+  },
+  "Lobbyist": {
+   "status": "pass",
+   "cases": [
+    {
+     "name": "Activate $1 (multiple times): gain +1 vote each",
+     "manual": false,
+     "status": "pass",
+     "fails": [],
+     "misses": [],
+     "leftover": 0
+    }
+   ]
+  },
+  "M.E.T.A": {
+   "status": "pass",
+   "cases": [
+    {
+     "name": "Activate: create 2 corporations",
+     "manual": false,
+     "status": "pass",
+     "fails": [],
+     "misses": [],
+     "leftover": 0
+    },
+    {
+     "name": "Activate $2: gain +1 vote",
+     "manual": false,
+     "status": "pass",
+     "fails": [],
+     "misses": [],
+     "leftover": 0
+    },
+    {
+     "name": "cannot pay $2 with $1",
+     "manual": false,
+     "status": "pass",
+     "fails": [],
+     "misses": [],
+     "leftover": 0
+    }
+   ]
+  },
+  "MK Ultra": {
+   "status": "pass",
+   "cases": [
+    {
+     "name": "President: gain control of target unit until end of turn",
+     "manual": false,
+     "status": "pass",
+     "fails": [],
+     "misses": [],
+     "leftover": 0
+    },
+    {
+     "name": "not President: nothing",
+     "manual": false,
+     "status": "pass",
+     "fails": [],
+     "misses": [],
+     "leftover": 1
+    }
+   ]
+  },
+  "Macro Plastics": {
+   "status": "pass",
+   "cases": [
+    {
+     "name": "create a corporation in each District",
+     "manual": false,
+     "status": "pass",
+     "fails": [],
+     "misses": [],
+     "leftover": 0
+    }
+   ]
+  },
+  "Mafia for Hire": {
+   "status": "pass",
+   "cases": [
+    {
+     "name": "Activate $1: negative popularity: kill target unit",
+     "manual": false,
+     "status": "pass",
+     "fails": [],
+     "misses": [],
+     "leftover": 0
+    },
+    {
+     "name": "Activate $1: non-negative popularity: create a corporation",
+     "manual": false,
+     "status": "pass",
+     "fails": [],
+     "misses": [],
+     "leftover": 1
+    }
+   ]
+  },
+  "Mail in Voting": {
+   "status": "pass",
+   "cases": [
+    {
+     "name": "has 10 votes",
+     "manual": false,
+     "status": "pass",
+     "fails": [],
+     "misses": [],
+     "leftover": 0
+    }
+   ]
+  },
+  "Masons": {
+   "status": "pass",
+   "cases": [
+    {
+     "name": "for each District with exactly 3 units: A manipulate 5, B create corp, C classify top 2",
+     "manual": false,
+     "status": "pass",
+     "fails": [],
+     "misses": [],
+     "leftover": 0
+    }
+   ]
+  },
+  "Master Debater": {
+   "status": "pass",
+   "cases": [
+    {
+     "name": "when killed: return to play with its votes + 1",
+     "manual": false,
+     "status": "pass",
+     "fails": [],
+     "misses": [],
+     "leftover": 0
+    },
+    {
+     "name": "when purged: return to play with its votes + 1",
+     "manual": false,
+     "status": "pass",
+     "fails": [],
+     "misses": [],
+     "leftover": 0
+    }
+   ]
+  },
+  "Migrant Worker": {
+   "status": "pass",
+   "cases": [
+    {
+     "name": "Activate: draw a card",
+     "manual": false,
+     "status": "pass",
+     "fails": [],
+     "misses": [],
+     "leftover": 0
+    },
+    {
+     "name": "may play from discard into a District with a corporation",
+     "manual": false,
+     "status": "pass",
+     "fails": [],
+     "misses": [],
+     "leftover": 0
+    },
+    {
+     "name": "Buy: put in discard",
+     "manual": false,
+     "status": "pass",
+     "fails": [],
+     "misses": [],
+     "leftover": 0
+    }
+   ]
+  },
+  "Molotov Cocktail": {
+   "status": "pass",
+   "cases": [
+    {
+     "name": "kill the unit with the most attack here",
+     "manual": false,
+     "status": "pass",
+     "fails": [],
+     "misses": [],
+     "leftover": 0
+    },
+    {
+     "name": "target Progressive gains +2 attack",
+     "manual": false,
+     "status": "pass",
+     "fails": [],
+     "misses": [],
+     "leftover": 0
+    }
+   ]
+  },
+  "Monkey Chimera": {
+   "status": "pass",
+   "cases": [
+    {
+     "name": "Activate $1 (multiple times): gain +2 atk each",
+     "manual": false,
+     "status": "pass",
+     "fails": [],
+     "misses": [],
+     "leftover": 0
+    }
+   ]
+  },
+  "Moon": {
+   "status": "pass",
+   "cases": [
+    {
+     "name": "Activate: play a card from my hand",
+     "manual": false,
+     "status": "pass",
+     "fails": [],
+     "misses": [],
+     "leftover": 0
+    },
+    {
+     "name": "Entrench 1 on play",
+     "manual": false,
+     "status": "pass",
+     "fails": [],
+     "misses": [],
+     "leftover": 0
+    }
+   ]
+  },
+  "Music Cultists": {
+   "status": "pass",
+   "cases": [
+    {
+     "name": "Activate paying 5 popularity: target card in any zone loses all abilities",
+     "manual": false,
+     "status": "pass",
+     "fails": [],
+     "misses": [],
+     "leftover": 0
+    },
+    {
+     "name": "Entrench 1 on play",
+     "manual": false,
+     "status": "pass",
+     "fails": [],
+     "misses": [],
+     "leftover": 0
+    }
+   ]
+  },
+  "Old Enough to Vote": {
+   "status": "pass",
+   "cases": [
+    {
+     "name": "Has all card types",
+     "manual": false,
+     "status": "pass",
+     "fails": [],
+     "misses": [],
+     "leftover": 0
+    },
+    {
+     "name": "1 vote if I am not the President",
+     "manual": false,
+     "status": "pass",
+     "fails": [],
+     "misses": [],
+     "leftover": 0
+    },
+    {
+     "name": "0 votes if I am the President",
+     "manual": false,
+     "status": "pass",
+     "fails": [],
+     "misses": [],
+     "leftover": 0
+    },
+    {
+     "name": "opponents must pay 3 popularity to target this unit",
+     "manual": false,
+     "status": "pass",
+     "fails": [],
+     "misses": [],
+     "leftover": 0
+    }
+   ]
+  },
+  "Operative": {
+   "status": "pass",
+   "cases": [
+    {
+     "name": "Has 1 vote",
+     "manual": false,
+     "status": "pass",
+     "fails": [],
+     "misses": [],
+     "leftover": 0
+    },
+    {
+     "name": "Activate as President: Manipulate 2",
+     "manual": false,
+     "status": "pass",
+     "fails": [],
+     "misses": [],
+     "leftover": 0
+    },
+    {
+     "name": "Activate when not President: nothing",
+     "manual": false,
+     "status": "pass",
+     "fails": [],
+     "misses": [],
+     "leftover": 0
+    }
+   ]
+  },
+  "Operative Paperclip": {
+   "status": "pass",
+   "cases": [
+    {
+     "name": "enters District A: Manipulate 2",
+     "manual": false,
+     "status": "pass",
+     "fails": [],
+     "misses": [],
+     "leftover": 0
+    },
+    {
+     "name": "enters District B: gain 3 popularity",
+     "manual": false,
+     "status": "pass",
+     "fails": [],
+     "misses": [],
+     "leftover": 0
+    },
+    {
+     "name": "enters District C: purge a card from my discard",
+     "manual": false,
+     "status": "pass",
+     "fails": [],
+     "misses": [],
+     "leftover": 0
+    }
+   ]
+  },
+  "Panther": {
+   "status": "pass",
+   "cases": [
+    {
+     "name": "Has 2 votes and +1 atk per vote on it",
+     "manual": false,
+     "status": "pass",
+     "fails": [],
+     "misses": [],
+     "leftover": 0
+    },
+    {
+     "name": "when played, pay 4 popularity: cannot be targeted by opponents",
+     "manual": false,
+     "status": "pass",
+     "fails": [],
+     "misses": [],
+     "leftover": 0
+    },
+    {
+     "name": "declining the payment: opponents can target it",
+     "manual": false,
+     "status": "pass",
+     "fails": [],
+     "misses": [],
+     "leftover": 0
+    },
+    {
+     "name": "Entrench 1 on play",
+     "manual": false,
+     "status": "pass",
+     "fails": [],
+     "misses": [],
+     "leftover": 0
+    }
+   ]
+  },
+  "Patriots": {
+   "status": "pass",
+   "cases": [
+    {
+     "name": "when put in discard: target unit gains attack equal to this unit's attack (incl. bonuses)",
+     "manual": false,
+     "status": "pass",
+     "fails": [],
+     "misses": [],
+     "leftover": 0,
+     "note": "Patriots has +2 attack bonus here, printed 2; audit: uses printed attack"
+    }
+   ]
+  },
+  "Phase End Police": {
+   "status": "pass",
+   "cases": [
+    {
+     "name": "you cannot overthrow elections",
+     "manual": false,
+     "status": "pass",
+     "fails": [],
+     "misses": [],
+     "leftover": 0
+    },
+    {
+     "name": "(control) without it you can overthrow",
+     "manual": false,
+     "status": "pass",
+     "fails": [],
+     "misses": [],
+     "leftover": 0
+    },
+    {
+     "name": "Activate as President: move target unit",
+     "manual": false,
+     "status": "pass",
+     "fails": [],
+     "misses": [],
+     "leftover": 0
+    },
+    {
+     "name": "Activate when not President: nothing",
+     "manual": false,
+     "status": "pass",
+     "fails": [],
+     "misses": [],
+     "leftover": 2
+    }
+   ]
+  },
+  "Plane 2-4": {
+   "status": "pass",
+   "cases": [
+    {
+     "name": "Activate: Move",
+     "manual": false,
+     "status": "pass",
+     "fails": [],
+     "misses": [],
+     "leftover": 0
+    },
+    {
+     "name": "Activate: destroy target corporation; my units gain +1 atk",
+     "manual": false,
+     "status": "pass",
+     "fails": [],
+     "misses": [],
+     "leftover": 0
+    },
+    {
+     "name": "Activate: kill a unit I control; my units gain +1 atk",
+     "manual": false,
+     "status": "pass",
+     "fails": [],
+     "misses": [],
+     "leftover": 0
+    },
+    {
+     "name": "Buy: put in discard",
+     "manual": false,
+     "status": "pass",
+     "fails": [],
+     "misses": [],
+     "leftover": 0
+    }
+   ]
+  },
+  "Popstar": {
+   "status": "pass",
+   "cases": [
+    {
+     "name": "enters District A: Progressives here gain +1 vote",
+     "manual": false,
+     "status": "pass",
+     "fails": [],
+     "misses": [],
+     "leftover": 0
+    },
+    {
+     "name": "enters District B: gain 10 popularity",
+     "manual": false,
+     "status": "pass",
+     "fails": [],
+     "misses": [],
+     "leftover": 0
+    },
+    {
+     "name": "enters District C: draw 2 and may skip discarding",
+     "manual": false,
+     "status": "pass",
+     "fails": [],
+     "misses": [],
+     "leftover": 0
+    }
+   ]
+  },
+  "Post Birth Abortion": {
+   "status": "pass",
+   "cases": [
+    {
+     "name": "you may skip discarding next Clean up",
+     "manual": false,
+     "status": "pass",
+     "fails": [],
+     "misses": [],
+     "leftover": 0
+    },
+    {
+     "name": "Progressives have Activate: purge a card I control or in my discard to draw a card",
+     "manual": false,
+     "status": "pass",
+     "fails": [],
+     "misses": [],
+     "leftover": 0
+    }
+   ]
+  },
+  "Pride Boys": {
+   "status": "pass",
+   "cases": [
+    {
+     "name": "PE: kill target unit here with less attack",
+     "manual": false,
+     "status": "pass",
+     "fails": [],
+     "misses": [],
+     "leftover": 0
+    }
+   ]
+  },
+  "Private Island Manager": {
+   "status": "pass",
+   "cases": [
+    {
+     "name": "Activate $1, may activate multiple times: targets lose abilities",
+     "manual": false,
+     "status": "pass",
+     "fails": [],
+     "misses": [],
+     "leftover": 0
+    }
+   ]
+  },
+  "Proletariat": {
+   "status": "pass",
+   "cases": [
+    {
+     "name": "when put in discard: target unit gains +1 vote",
+     "manual": false,
+     "status": "pass",
+     "fails": [],
+     "misses": [],
+     "leftover": 0
+    }
+   ]
+  },
+  "Protestor": {
+   "status": "pass",
+   "cases": [
+    {
+     "name": "Has 1 vote",
+     "manual": false,
+     "status": "pass",
+     "fails": [],
+     "misses": [],
+     "leftover": 0
+    },
+    {
+     "name": "Activate: gain +1 atk",
+     "manual": false,
+     "status": "pass",
+     "fails": [],
+     "misses": [],
+     "leftover": 0
+    },
+    {
+     "name": "Entrenched if I am not President",
+     "manual": false,
+     "status": "pass",
+     "fails": [],
+     "misses": [],
+     "leftover": 0
+    },
+    {
+     "name": "not Entrenched when President",
+     "manual": false,
+     "status": "pass",
+     "fails": [],
+     "misses": [],
+     "leftover": 0
+    }
+   ]
+  },
+  "Proxy Pylon": {
+   "status": "pass",
+   "cases": [
+    {
+     "name": "atk only counts toward other Districts",
+     "manual": false,
+     "status": "pass",
+     "fails": [],
+     "misses": [],
+     "leftover": 0
+    }
+   ]
+  },
+  "Pump and Dump": {
+   "status": "pass",
+   "cases": [
+    {
+     "name": "gain $1 per 2 popularity",
+     "manual": false,
+     "status": "pass",
+     "fails": [],
+     "misses": [],
+     "leftover": 0
+    },
+    {
+     "name": "negative popularity: nothing",
+     "manual": false,
+     "status": "pass",
+     "fails": [],
+     "misses": [],
+     "leftover": 0
+    }
+   ]
+  },
+  "Purity Tester": {
+   "status": "pass",
+   "cases": [
+    {
+     "name": "Activate: all my cards in play are the chosen type: +2 votes",
+     "manual": false,
+     "status": "pass",
+     "fails": [],
+     "misses": [],
+     "leftover": 1
+    },
+    {
+     "name": "Activate: not all my cards are the chosen type: nothing",
+     "manual": false,
+     "status": "pass",
+     "fails": [],
+     "misses": [],
+     "leftover": 1
+    }
+   ]
+  },
+  "Q": {
+   "status": "pass",
+   "cases": [
+    {
+     "name": "whenever a Conspiracy is activated here: target unit gains +2 atk",
+     "manual": false,
+     "status": "pass",
+     "fails": [],
+     "misses": [],
+     "leftover": 0
+    }
+   ]
+  },
+  "Rally": {
+   "status": "pass",
+   "cases": [
+    {
+     "name": "Activate paying 3 popularity: play the top card of my deck",
+     "manual": false,
+     "status": "pass",
+     "fails": [],
+     "misses": [],
+     "leftover": 0
+    }
+   ]
+  },
+  "Real Fake News": {
+   "status": "pass",
+   "cases": [
+    {
+     "name": "each opponent loses 3 popularity; Manipulate 2",
+     "manual": false,
+     "status": "pass",
+     "fails": [],
+     "misses": [],
+     "leftover": 0
+    }
+   ]
+  },
+  "Red-40": {
+   "status": "pass",
+   "cases": [
+    {
+     "name": "create a corporation in any district; units there lose atk equal to corporations in that District",
+     "manual": false,
+     "status": "pass",
+     "fails": [],
+     "misses": [],
+     "leftover": 0
+    }
+   ]
+  },
+  "Redact": {
+   "status": "pass",
+   "cases": [
+    {
+     "name": "classify target card in play",
+     "manual": false,
+     "status": "pass",
+     "fails": [],
+     "misses": [],
+     "leftover": 0
+    }
+   ]
+  },
+  "Resentment": {
+   "status": "pass",
+   "cases": [
+    {
+     "name": "if an opponent would kill another player's unit: kill target unit they control instead",
+     "manual": false,
+     "status": "pass",
+     "fails": [],
+     "misses": [],
+     "leftover": 0
+    },
+    {
+     "name": "Buy: purge a card I control (in play/hand/discard)",
+     "manual": false,
+     "status": "pass",
+     "fails": [],
+     "misses": [],
+     "leftover": 0
+    }
+   ]
+  },
+  "Round Earth": {
+   "status": "pass",
+   "cases": [
+    {
+     "name": "Entrenched: stays in play at clean up",
+     "manual": false,
+     "status": "pass",
+     "fails": [],
+     "misses": [],
+     "leftover": 0
+    },
+    {
+     "name": "classify the top card of my deck",
+     "manual": false,
+     "status": "pass",
+     "fails": [],
+     "misses": [],
+     "leftover": 0
+    }
+   ]
+  },
+  "Russain Bot FARM": {
+   "status": "pass",
+   "cases": [
+    {
+     "name": "Entrenched: stays in play at clean up",
+     "manual": false,
+     "status": "pass",
+     "fails": [],
+     "misses": [],
+     "leftover": 0
+    },
+    {
+     "name": "target player plays an AI",
+     "manual": false,
+     "status": "pass",
+     "fails": [],
+     "misses": [],
+     "leftover": 0
+    },
+    {
+     "name": "Buy: put in discard",
+     "manual": false,
+     "status": "pass",
+     "fails": [],
+     "misses": [],
+     "leftover": 0
+    }
+   ]
+  },
+  "Rust Belt Worker": {
+   "status": "pass",
+   "cases": [
+    {
+     "name": "purge a card from hand to gain $2",
+     "manual": false,
+     "status": "pass",
+     "fails": [],
+     "misses": [],
+     "leftover": 0
+    }
+   ]
+  },
+  "Satan": {
+   "status": "pass",
+   "cases": [
+    {
+     "name": "Entrenched: stays in play at clean up",
+     "manual": false,
+     "status": "pass",
+     "fails": [],
+     "misses": [],
+     "leftover": 0
+    },
+    {
+     "name": "whenever a card is activated here its controller draws",
+     "manual": false,
+     "status": "pass",
+     "fails": [],
+     "misses": [],
+     "leftover": 0
+    },
+    {
+     "name": "Buy: put in discard",
+     "manual": false,
+     "status": "pass",
+     "fails": [],
+     "misses": [],
+     "leftover": 0
+    }
+   ]
+  },
+  "Seeing Stone": {
+   "status": "pass",
+   "cases": [
+    {
+     "name": "Activate: create a corporation",
+     "manual": false,
+     "status": "pass",
+     "fails": [],
+     "misses": [],
+     "leftover": 0
+    },
+    {
+     "name": "may look at Classified cards and top of decks (seeHidden)",
+     "manual": false,
+     "status": "pass",
+     "fails": [],
+     "misses": [],
+     "leftover": 0
+    }
+   ]
+  },
+  "Self Insert": {
+   "status": "pass",
+   "cases": [
+    {
+     "name": "Has all card types",
+     "manual": false,
+     "status": "pass",
+     "fails": [],
+     "misses": [],
+     "leftover": 0
+    },
+    {
+     "name": "Activate: return all other cards in play to their controllers' hands",
+     "manual": false,
+     "status": "pass",
+     "fails": [],
+     "misses": [],
+     "leftover": 0
+    },
+    {
+     "name": "Phase End: lose 3 popularity",
+     "manual": false,
+     "status": "pass",
+     "fails": [],
+     "misses": [],
+     "leftover": 0
+    }
+   ]
+  },
+  "Semi-Auto Assault Rifle": {
+   "status": "pass",
+   "cases": [
+    {
+     "name": "control this District: kill target unit",
+     "manual": false,
+     "status": "pass",
+     "fails": [],
+     "misses": [],
+     "leftover": 0
+    },
+    {
+     "name": "not controlling: target Fascist gains +3 atk (no kill)",
+     "manual": false,
+     "status": "pass",
+     "fails": [],
+     "misses": [],
+     "leftover": 1
+    }
+   ]
+  },
+  "Shadow": {
+   "status": "pass",
+   "cases": [
+    {
+     "name": "Manipulate 1",
+     "manual": false,
+     "status": "pass",
+     "fails": [],
+     "misses": [],
+     "leftover": 0
+    }
+   ]
+  },
+  "Silence": {
+   "status": "pass",
+   "cases": [
+    {
+     "name": "target card in play loses all abilities until end of turn; purge Silence",
+     "manual": false,
+     "status": "pass",
+     "fails": [],
+     "misses": [],
+     "leftover": 0
+    },
+    {
+     "name": "target card in a hand (any zone)",
+     "manual": false,
+     "status": "pass",
+     "fails": [],
+     "misses": [],
+     "leftover": 0
+    },
+    {
+     "name": "target card in a discard pile (any zone)",
+     "manual": false,
+     "status": "pass",
+     "fails": [],
+     "misses": [],
+     "leftover": 0,
+     "note": "audit: Silence any zone only reaches play and Classified"
+    }
+   ]
+  },
+  "Space Laser": {
+   "status": "pass",
+   "cases": [
+    {
+     "name": "choose Move",
+     "manual": false,
+     "status": "pass",
+     "fails": [],
+     "misses": [],
+     "leftover": 0
+    },
+    {
+     "name": "choose Classify",
+     "manual": false,
+     "status": "pass",
+     "fails": [],
+     "misses": [],
+     "leftover": 0
+    },
+    {
+     "name": "choose put on top of controller's deck",
+     "manual": false,
+     "status": "pass",
+     "fails": [],
+     "misses": [],
+     "leftover": 0
+    },
+    {
+     "name": "choose put in controller's hand",
+     "manual": false,
+     "status": "pass",
+     "fails": [],
+     "misses": [],
+     "leftover": 0
+    }
+   ]
+  },
+  "State-Assigned Body": {
+   "status": "pass",
+   "cases": [
+    {
+     "name": "Has all card types",
+     "manual": false,
+     "status": "pass",
+     "fails": [],
+     "misses": [],
+     "leftover": 0
+    },
+    {
+     "name": "Activate: play the top card of my deck",
+     "manual": false,
+     "status": "pass",
+     "fails": [],
+     "misses": [],
+     "leftover": 0
+    }
+   ]
+  },
+  "Student Activist": {
+   "status": "pass",
+   "cases": [
+    {
+     "name": "Progressives have Activate: gain 2 popularity (their only Activate)",
+     "manual": false,
+     "status": "pass",
+     "fails": [],
+     "misses": [],
+     "leftover": 0
+    }
+   ]
+  },
+  "Subversive Socialist": {
+   "status": "pass",
+   "cases": [
+    {
+     "name": "pop 3: 1 vote, printed attack",
+     "manual": false,
+     "status": "pass",
+     "fails": [],
+     "misses": [],
+     "leftover": 0
+    },
+    {
+     "name": "pop -2: no vote, attack 4",
+     "manual": false,
+     "status": "pass",
+     "fails": [],
+     "misses": [],
+     "leftover": 0
+    },
+    {
+     "name": "pop 0: 1 vote and attack 4",
+     "manual": false,
+     "status": "pass",
+     "fails": [],
+     "misses": [],
+     "leftover": 0
+    }
+   ]
+  },
+  "Supreme Commander": {
+   "status": "pass",
+   "cases": [
+    {
+     "name": "PE: no enemy units here: gain 1 VP",
+     "manual": false,
+     "status": "pass",
+     "fails": [],
+     "misses": [],
+     "leftover": 0
+    },
+    {
+     "name": "PE: enemy unit here: no VP",
+     "manual": false,
+     "status": "pass",
+     "fails": [],
+     "misses": [],
+     "leftover": 0
+    },
+    {
+     "name": "Entrench 1 on play",
+     "manual": false,
+     "status": "pass",
+     "fails": [],
+     "misses": [],
+     "leftover": 0
+    }
+   ]
+  },
+  "Synthetic Flock": {
+   "status": "pass",
+   "cases": [
+    {
+     "name": "enters District A: gain $1",
+     "manual": false,
+     "status": "pass",
+     "fails": [],
+     "misses": [],
+     "leftover": 0
+    },
+    {
+     "name": "enters District B: gain 1 atk",
+     "manual": false,
+     "status": "pass",
+     "fails": [],
+     "misses": [],
+     "leftover": 0
+    },
+    {
+     "name": "enters District C: gain 2 popularity",
+     "manual": false,
+     "status": "pass",
+     "fails": [],
+     "misses": [],
+     "leftover": 0
+    },
+    {
+     "name": "Activate: Move",
+     "manual": false,
+     "status": "pass",
+     "fails": [],
+     "misses": [],
+     "leftover": 0
+    },
+    {
+     "name": "Entrenched if an opponent gained VP this turn",
+     "manual": false,
+     "status": "pass",
+     "fails": [],
+     "misses": [],
+     "leftover": 0
+    },
+    {
+     "name": "not Entrenched otherwise",
+     "manual": false,
+     "status": "pass",
+     "fails": [],
+     "misses": [],
+     "leftover": 0
+    }
+   ]
+  },
+  "T.A.R.O.T. W.I.T.C.H.": {
+   "status": "pass",
+   "cases": [
+    {
+     "name": "name a card, reveal top: if it is the named card, play it",
+     "manual": false,
+     "status": "pass",
+     "fails": [],
+     "misses": [],
+     "leftover": 0
+    },
+    {
+     "name": "wrong guess: not played",
+     "manual": false,
+     "status": "pass",
+     "fails": [],
+     "misses": [],
+     "leftover": 0
+    },
+    {
+     "name": "may Activate a second time",
+     "manual": false,
+     "status": "pass",
+     "fails": [],
+     "misses": [],
+     "leftover": 0
+    }
+   ]
+  },
+  "TV Ad": {
+   "status": "pass",
+   "cases": [
+    {
+     "name": "2 votes above +5 popularity",
+     "manual": false,
+     "status": "pass",
+     "fails": [],
+     "misses": [],
+     "leftover": 0
+    },
+    {
+     "name": "2 votes below -5 popularity",
+     "manual": false,
+     "status": "pass",
+     "fails": [],
+     "misses": [],
+     "leftover": 0
+    },
+    {
+     "name": "no votes at +5",
+     "manual": false,
+     "status": "pass",
+     "fails": [],
+     "misses": [],
+     "leftover": 0
+    }
+   ]
+  },
+  "Tech Bro": {
+   "status": "pass",
+   "cases": [
+    {
+     "name": "create a corporation; play an AI",
+     "manual": false,
+     "status": "pass",
+     "fails": [],
+     "misses": [],
+     "leftover": 0
+    }
+   ]
+  },
+  "Terrorist": {
+   "status": "pass",
+   "cases": [
+    {
+     "name": "when put in discard from hand: destroy target corporation and target unit",
+     "manual": false,
+     "status": "pass",
+     "fails": [],
+     "misses": [],
+     "leftover": 0
+    },
+    {
+     "name": "Buy: put in discard",
+     "manual": false,
+     "status": "pass",
+     "fails": [],
+     "misses": [],
+     "leftover": 0
+    }
+   ]
+  },
+  "Think Tank": {
+   "status": "pass",
+   "cases": [
+    {
+     "name": "is the chosen type; Activate: +1 vote per card of chosen type I control here",
+     "manual": false,
+     "status": "pass",
+     "fails": [],
+     "misses": [],
+     "leftover": 1,
+     "note": "Think Tank itself counts as the chosen type"
+    }
+   ]
+  },
+  "To the Moon": {
+   "status": "pass",
+   "cases": [
+    {
+     "name": "whenever I gain $ from a card effect: gain 2 more",
+     "manual": false,
+     "status": "pass",
+     "fails": [],
+     "misses": [],
+     "leftover": 1
+    }
+   ]
+  },
+  "Trading Card Scalper": {
+   "status": "pass",
+   "cases": [
+    {
+     "name": "if possible all targets must target this card",
+     "manual": false,
+     "status": "pass",
+     "fails": [],
+     "misses": [
+      "chooseCard: scripted pick \"m\" matched nothing for \"Assassinate: choose a target that is targeted.\""
+     ],
+     "leftover": 0
+    },
+    {
+     "name": "when put in discard: play the top card of any shop deck",
+     "manual": false,
+     "status": "pass",
+     "fails": [],
+     "misses": [],
+     "leftover": 0
+    },
+    {
+     "name": "Entrench 1 on play",
+     "manual": false,
+     "status": "pass",
+     "fails": [],
+     "misses": [],
+     "leftover": 0
+    },
+    {
+     "name": "Buy: put in discard",
+     "manual": false,
+     "status": "pass",
+     "fails": [],
+     "misses": [],
+     "leftover": 0
+    }
+   ]
+  },
+  "Transition": {
+   "status": "pass",
+   "cases": [
+    {
+     "name": "kill target unit; its controller plays a different unit from their discard; it gains a type of my choice",
+     "manual": false,
+     "status": "pass",
+     "fails": [],
+     "misses": [],
+     "leftover": 0
+    }
+   ]
+  },
+  "UFC Announcer": {
+   "status": "pass",
+   "cases": [
+    {
+     "name": "Activate: control a Conspiracy here: create a corporation",
+     "manual": false,
+     "status": "pass",
+     "fails": [],
+     "misses": [],
+     "leftover": 0
+    },
+    {
+     "name": "Activate: no Conspiracy here: nothing",
+     "manual": false,
+     "status": "pass",
+     "fails": [],
+     "misses": [],
+     "leftover": 0
+    },
+    {
+     "name": "whenever a Classified card is played here: gain 1 atk",
+     "manual": false,
+     "status": "pass",
+     "fails": [],
+     "misses": [],
+     "leftover": 0
+    }
+   ]
+  },
+  "UFO": {
+   "status": "pass",
+   "cases": [
+    {
+     "name": "Activate: take control of target unit here and add it to my hand",
+     "manual": false,
+     "status": "pass",
+     "fails": [],
+     "misses": [],
+     "leftover": 0
+    },
+    {
+     "name": "Buy: put in discard",
+     "manual": false,
+     "status": "pass",
+     "fails": [],
+     "misses": [],
+     "leftover": 0
+    }
+   ]
+  },
+  "Unalive Vest": {
+   "status": "pass",
+   "cases": [
+    {
+     "name": "purge my unit here, then kill 1 other unit here",
+     "manual": false,
+     "status": "pass",
+     "fails": [],
+     "misses": [],
+     "leftover": 0
+    },
+    {
+     "name": "kill my unit here, then kill 1 other unit here",
+     "manual": false,
+     "status": "pass",
+     "fails": [],
+     "misses": [],
+     "leftover": 0
+    },
+    {
+     "name": "Buy: put in discard",
+     "manual": false,
+     "status": "pass",
+     "fails": [],
+     "misses": [],
+     "leftover": 0
+    }
+   ]
+  },
+  "Unhoused": {
+   "status": "pass",
+   "cases": [
+    {
+     "name": "Entrenched: stays in play at clean up",
+     "manual": false,
+     "status": "pass",
+     "fails": [],
+     "misses": [],
+     "leftover": 0
+    },
+    {
+     "name": "while Entrenched can't leave play",
+     "manual": false,
+     "status": "pass",
+     "fails": [],
+     "misses": [],
+     "leftover": 0
+    },
+    {
+     "name": "Buy: put in discard",
+     "manual": false,
+     "status": "pass",
+     "fails": [],
+     "misses": [],
+     "leftover": 0
+    }
+   ]
+  },
+  "Union Worker": {
+   "status": "manual",
+   "cases": [],
+   "reason": "whole ability (sell corporations at any time, choose resources) is by hand; nothing observable to assert"
+  },
+  "Vaccination Station": {
+   "status": "pass",
+   "cases": [
+    {
+     "name": "create a corporation; until end of turn units cannot be targeted",
+     "manual": false,
+     "status": "pass",
+     "fails": [],
+     "misses": [],
+     "leftover": 1
+    }
+   ]
+  },
+  "Vampiric Recycler": {
+   "status": "pass",
+   "cases": [
+    {
+     "name": "whenever I purge or kill a card: target unit gains +1 atk",
+     "manual": false,
+     "status": "pass",
+     "fails": [],
+     "misses": [],
+     "leftover": 0
+    }
+   ]
+  },
+  "Victim": {
+   "status": "pass",
+   "cases": [
+    {
+     "name": "Activate: lose the game",
+     "manual": true,
+     "status": "manual",
+     "fails": [
+      "over: expected true, got false"
+     ],
+     "log": [
+      "Me activates Victim."
+     ],
+     "trace": [
+      "choose[default]: Victim: do this by hand {*OK}"
+     ],
+     "misses": [],
+     "leftover": 0
+    },
+    {
+     "name": "PE: not controlling: draw and may skip discarding",
+     "manual": false,
+     "status": "pass",
+     "fails": [],
+     "misses": [],
+     "leftover": 0
+    },
+    {
+     "name": "PE: controlling: nothing",
+     "manual": false,
+     "status": "pass",
+     "fails": [],
+     "misses": [],
+     "leftover": 0
+    },
+    {
+     "name": "Entrench 1 on play",
+     "manual": false,
+     "status": "pass",
+     "fails": [],
+     "misses": [],
+     "leftover": 0
+    }
+   ],
+   "partManual": true
+  },
+  "Victim Blamer": {
+   "status": "pass",
+   "cases": [
+    {
+     "name": "Has all card types",
+     "manual": false,
+     "status": "pass",
+     "fails": [],
+     "misses": [],
+     "leftover": 0
+    },
+    {
+     "name": "whenever a card is targeted: gain 1 popularity",
+     "manual": false,
+     "status": "pass",
+     "fails": [],
+     "misses": [],
+     "leftover": 0
+    }
+   ]
+  },
+  "Viking": {
+   "status": "pass",
+   "cases": [
+    {
+     "name": "playing a unit in another District: it gains +1 atk",
+     "manual": false,
+     "status": "pass",
+     "fails": [],
+     "misses": [],
+     "leftover": 0
+    },
+    {
+     "name": "playing in the same District: no bonus",
+     "manual": false,
+     "status": "pass",
+     "fails": [],
+     "misses": [],
+     "leftover": 0
+    }
+   ]
+  },
+  "Voter": {
+   "status": "pass",
+   "cases": [
+    {
+     "name": "has 1 vote",
+     "manual": false,
+     "status": "pass",
+     "fails": [],
+     "misses": [],
+     "leftover": 0
+    }
+   ]
+  },
+  "Voter Fraud": {
+   "status": "pass",
+   "cases": [
+    {
+     "name": "control this District: remove 1 vote from target card, gain +1 vote",
+     "manual": false,
+     "status": "pass",
+     "fails": [],
+     "misses": [],
+     "leftover": 0
+    },
+    {
+     "name": "not controlling: nothing",
+     "manual": false,
+     "status": "pass",
+     "fails": [],
+     "misses": [],
+     "leftover": 1
+    }
+   ]
+  },
+  "Voter ID": {
+   "status": "pass",
+   "cases": [
+    {
+     "name": "each player removes 2 votes and purges a card from hand",
+     "manual": false,
+     "status": "pass",
+     "fails": [],
+     "misses": [
+      "chooseCard: scripted pick \"Protestor\" matched nothing for \"Voter ID: choose a target that loses a vote.\"",
+      "chooseCard: scripted pick \"Rally\" matched nothing for \"Voter ID: choose a target that loses a vote.\""
+     ],
+     "leftover": 0,
+     "note": "audit: pre-chosen target used for the first player, not each player choosing"
+    }
+   ]
+  },
+  "Weather": {
+   "status": "pass",
+   "cases": [
+    {
+     "name": "Manipulate 3",
+     "manual": false,
+     "status": "pass",
+     "fails": [],
+     "misses": [],
+     "leftover": 0
+    }
+   ]
+  },
+  "Weed": {
+   "status": "pass",
+   "cases": [
+    {
+     "name": "other Progressives have Entrench 1",
+     "manual": false,
+     "status": "pass",
+     "fails": [],
+     "misses": [],
+     "leftover": 0
+    }
+   ]
+  },
+  "Wiki Leaks": {
+   "status": "pass",
+   "cases": [
+    {
+     "name": "play any number of cards from my hand",
+     "manual": false,
+     "status": "pass",
+     "fails": [],
+     "misses": [],
+     "leftover": 0
+    }
+   ]
+  }
+ },
+ "summary": {
+  "total": 143,
+  "pass": 136,
+  "fail": 3,
+  "manual": 4,
+  "skipped": 0
+ }
+}

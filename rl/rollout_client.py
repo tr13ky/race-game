@@ -36,8 +36,8 @@ class Rollout:
     def cards(self):
         return self.call(cmd="cards")["cards"]
 
-    def rollout(self, weights, out, games, snap=None, **kw):
-        return self.call(cmd="rollout", weights=weights, snap=snap, out=out, games=games, **kw)
+    def rollout(self, weights, out, games, snap=None, snaps=None, **kw):
+        return self.call(cmd="rollout", weights=weights, snap=snap, snaps=snaps, out=out, games=games, **kw)
 
     def eval(self, weights, games, level="hard", temp=0.3, opp_weights=None, gene=None, opp_gene=None):
         extra = {"opp_weights": opp_weights} if opp_weights else {}
