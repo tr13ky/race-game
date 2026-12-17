@@ -37,7 +37,7 @@ async function netHost(){
     const seat=Object.keys(NET.seatPeer).find(k=>NET.seatPeer[k]===id);
     if(seat!=null&&G&&!G.over){const p=G.players[+seat];delete NET.seatPeer[seat];p.ai=makeAI('medium');log(`${p.name} disconnected. An AI (Medium) takes over their seat.`);
       Object.values(NET.asks).filter(a=>a.seat===+seat).forEach(a=>{delete NET.asks[a.id];a.res(a.fallback)});
-      if(G.target&&G.actor===+seat){const t=G.target;window.__fromGuest=true;try{if(t.cancel)pickTarget(null);else if(t.kind==='district')pickTarget([...t.ok][0])}finally{window.__fromGuest=false}}render()}
+      if(G.target&&G.actor===+seat){const t=G.target;window.__fromGuest=true;try{if(t.kind==='yesno')pickTarget(false);else if(t.cancel)pickTarget(null);else if(t.kind==='district')pickTarget([...t.ok][0])}finally{window.__fromGuest=false}}render()}
     netLobby();if(g)netStatus(`${g.name} left.`)};
   if(NET_LOCAL){const myId=netId(NET.code);NET.lt=localTransport(myId);NET.lt.on('msg',m=>onMsg(m.from,m.data));NET.lt.on('bye',m=>onClose(m.from));netLobby();return}
   try{await loadPeerJS()}catch(e){netStatus('Could not load the online library. Check your internet connection.');return}
@@ -129,6 +129,7 @@ function netGuestMsg(m){
     const sel=G&&G.ui?G.ui.sel:null;g.pending=[];g.popQ=[];g.sim=false;g.netGuest=true;g.busy=false;if(g.ui&&g.ui.p===NET.seat&&sel!=null&&g.ui.sel==null)g.ui.sel=sel;
     G=g;$('#setup').hidden=true;$('#game').hidden=false;render();return}
   if(m.t==='ask'){const opts=(m.options||[]).map((o,i)=>({label:safeHTML(o.label),disabled:o.disabled,primary:o.primary,value:i}));
+    if(typeof AUTOPASS!=='undefined'&&NET.seat!=null&&AUTOPASS[NET.seat]&&/with a Classified card\?/.test(String(m.title))){const pi=opts.findIndex(o=>/^\s*Pass\s*$/.test(String(o.label).replace(/<[^>]*>/g,'')));if(pi>=0){guestSend({t:'ans',id:m.id,i:pi,txt:''});return}}
     _netChoose(safeHTML(m.title),opts,{html:safeHTML(m.html)}).then(i=>guestSend({t:'ans',id:m.id,i,txt:String(window.__chooseText||'').slice(0,60)}));return}
   if(m.t==='info'){_netChoose(safeHTML(m.title),[{label:'OK',value:1,primary:true}],{html:safeHTML(m.html)})}
 }

@@ -77,10 +77,16 @@ async function init() {
 }
 
 const readJson = p => (p ? fs.readFileSync(p, 'utf8') : null);
-async function setWeights(w, wjson, sjson) {
-  const key = (wjson || '').length + ':' + (sjson || '').length + ':' + (wjson || '').slice(-200) + (sjson || '').slice(-200);
+async function setWeights(w, wjson, sjson, snapsJson) {
+  const sp = snapsJson || [];
+  const key = (wjson || '').length + ':' + (sjson || '').length + ':' + sp.map(s => s.length + s.slice(-40)).join('|') + ':' + (wjson || '').slice(-200) + (sjson || '').slice(-200);
   if (w.weights === key) return;
-  const ok = await w.page.evaluate(([a, b]) => { RL.train = rlLoad(JSON.parse(a)); RL.snap = b ? rlLoad(JSON.parse(b)) : null; return !!RL.train && (!b || !!RL.snap); }, [wjson, sjson]);
+  const ok = await w.page.evaluate(([a, b, arr]) => {
+    RL.train = rlLoad(JSON.parse(a));
+    RL.snap = b ? rlLoad(JSON.parse(b)) : null;
+    RL.snapPool = (arr || []).map(x => rlLoad(JSON.parse(x))).filter(Boolean);
+    return !!RL.train && (!b || !!RL.snap);
+  }, [wjson, sjson, sp]);
   if (!ok) throw new Error('rlLoad failed (dims mismatch?)');
   w.weights = key;
 }
@@ -116,6 +122,7 @@ const sumInto = (a, b) => {
 
 async function cmdRollout(m) {
   const wjson = readJson(m.weights), sjson = readJson(m.snap);
+  const snapsJson = Array.isArray(m.snaps) ? m.snaps.map(readJson).filter(Boolean) : [];
   const out = path.resolve(m.out); fs.mkdirSync(out, { recursive: true });
   const G = m.games | 0, nchunks = Math.ceil(G / CHUNK);
   const opts = {};
@@ -129,7 +136,7 @@ async function cmdRollout(m) {
     const r = await w.page.evaluate(o => rlRollout(o), { ...opts, games: g });
     return writeShard(out, c, r);
   });
-  const res = await runPool(jobs, w => setWeights(w, wjson, sjson));
+  const res = await runPool(jobs, w => setWeights(w, wjson, sjson, snapsJson));
   const stats = {}, shards = [];
   for (const r of res) { if (!r) continue; shards.push(r.name); sumInto(stats, r.stats); }
   reply({ ok: true, shards, stats, dir: out });

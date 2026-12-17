@@ -117,7 +117,7 @@ async function useZoneAct(c,a,p){if(c.owner!==p.idx){log(`${p.name} can't activa
 function seesHidden(pi){if(!G||!G.districts||pi==null)return false;return modList('seeZone').some(([s])=>s.owner===pi)}
 function canSee(c,pi){if(!c||pi==null)return false;if(c.owner===pi)return true;if(c.rev&&(c.rev.all||(c.rev.to||[]).includes(pi)))return true;
   if(seesHidden(pi)){const z=zoneKey(c);if(z==='classified'||z==='top')return true}return false}
-function revealCard(c,toIdx,until){c.rev={all:toIdx==null,to:toIdx==null?[]:[toIdx],until:until||'zone'};if(typeof playCardVoice==='function'&&!G.sim&&c)playCardVoice(def(c).name)}
+function revealCard(c,toIdx,until){c.rev={all:toIdx==null,to:toIdx==null?[]:[toIdx],until:until||'zone'}}
 // Corporations as targets: list, choose and fire the "targeted" event (a corporation counts as a card for that).
 function corpList(x,s){const ok=[];G.districts.forEach((D,di)=>{if(s.where==='here'&&di!==x.d)return;D.corps.forEach(k=>{if(s.owner==='me'&&k.owner!==x.p.idx)return;if(s.owner==='opp'&&k.owner===x.p.idx)return;if(s.owner==='president'&&k.owner!==G.president)return;ok.push({D,k,di})})});return ok}
 const corpLbl=o=>`${G.players[o.k.owner].name}'s corporation in ${o.D.name}`;
@@ -248,11 +248,13 @@ PRIM.play={cat:'zone',label:'Play a card: put it in a District and activate it (
     for(const q of players){for(let i=0;i<n;i++){
       if(typeof t0==='object'&&zonesOf(t0).includes('top'))(q?[q]:G.players).forEach(pp=>topCard(pp));
       const lo=typeof t0==='object'&&t0.owner==='lastOwner'&&x.last?lastCtl(x):null;const sa=G.actor;if(lo!=null)G.actor=lo;
-      const t=await pickT(x,t0,'is played',c=>!inPlay(c)&&(!q||c.owner===q.idx)&&(!s.force||G.districts.some((_,k)=>canPlayHere(s.ctl==='you'?x.p:G.players[c.owner],k)&&(!s.needCorp||G.districts[k].corps.length>0))),s.force?{force:true}:{});if(!t){G.actor=sa;break}
+      const isTop=typeof t0==='object'&&zonesOf(t0).includes('top');
+      const t=await pickT(x,t0,'is played',c=>!inPlay(c)&&(!q||c.owner===q.idx)&&(!s.force||G.districts.some((_,k)=>canPlayHere(s.ctl==='you'?x.p:G.players[c.owner],k)&&(!s.needCorp||G.districts[k].corps.length>0))),{...(s.force?{force:true}:{}),...(isTop?{noArrow:true}:{})});if(!t){G.actor=sa;break}
+      if(isTop){revealCard(t,null,'zone');if(!G.sim)render()}
       const o=G.players[t.owner];
       const ctlP=s.ctl==='you'?x.p:o;
       const okD=k=>canPlayHere(ctlP,k)&&(!s.needCorp||G.districts[k].corps.length>0);if(!G.districts.some((_,k)=>okD(k))){log(`${def(t).name}: no District it can be played into.`);G.actor=sa;break}
-      const d=s.where==='here'&&x.d>=0&&okD(x.d)?x.d:await (typeof t0==='object'&&zonesOf(t0).includes('top')?chooseDistrictCard(t,`${cn(x)}: play <b>${esc(def(t).name)}</b>, the top card of ${t.owner===x.p.idx?'your':esc(G.players[t.owner].name)+"'s"} deck, in which District?`,okD):chooseDistrict(`${esc(def(t).name)}: play it in which District?`,okD));
+      const d=s.where==='here'&&x.d>=0&&okD(x.d)?x.d:await (isTop?chooseDistrictCard(t,`${cn(x)}: top card of ${t.owner===x.p.idx?'your':esc(G.players[t.owner].name)+"'s"} deck is <b>${esc(def(t).name)}</b>. Play it in which District?`,okD):chooseDistrict(`${esc(def(t).name)}: play it in which District?`,okD));
       removeCard(t);resetCard(t);t.faceUp=true;G.districts[d].cards.push(t);if(ctlP!==o)takeControl(t,ctlP,'leaves');addPop(ctlP,def(t).pop);onPlayed(t,d);
       G.actor=sa;log(`${def(t).name} (${o.name}'s) is played into ${G.districts[d].name}${ctlP!==o?' under '+ctlP.name+"'s control":''} (${cn(x)}).`);x.last=t;x.did=true;await activateNow(t,ctlP);
       if(t0==='self'||t0==='last')break;}}
@@ -459,6 +461,7 @@ async function responseWindow(src){
     while(again&&!G.over){again=false;
       for(const q of order(act0!=null?act0:G.president)){
         const cs=q.classified.slice();if(!cs.length||!G.districts.some((_,i)=>canPlayHere(q,i)))continue;
+        if(typeof clsAutoPass==='function'&&clsAutoPass(q))continue; // human toggled Auto-pass Classified (hotkey P)
         G.actor=q.idx;
         if(!q.ai&&homeSeat()==null&&G.viewer!==q.idx){const yes=await choose(`${esc(q.name)}: respond to ${esc(src)} with a Classified card?`,[{label:'Yes, show my Classified cards',value:1},{label:'Pass',value:0,primary:true}],{pos:'anchored'});if(!yes)continue}
         const v=await choose(`${esc(q.name)}: respond to ${esc(src)} with a Classified card?`,[...cs.map(c=>({label:'Reveal and play '+esc(def(c).name),value:c})),{label:'Pass',value:null,primary:true}],{pos:'anchored',ai:{kind:'clsReveal'}});
@@ -492,7 +495,7 @@ async function pickT(x,t,what,extra,opts={}){
   if(!opts.search){const f0=f;const must=replacers('chooseTarget',{by:x.p.idx}).filter(([c,a])=>a.restrict==='self'&&f0(c)).map(([c])=>c);if(must.length){f=c=>must.includes(c);log(`${must.map(c=>def(c).name).join(', ')}: all targets must target it if possible.`)}}
   const zs=zonesOf(t);let r;
   if(t.auto&&zs.every(z=>z==='play')&&allInPlay().filter(f).length===1)r=allInPlay().filter(f)[0];
-  else if(zs.every(z=>z==='play'||z==='classified')){r=await chooseCard(`${cn(x)}: choose a target that ${what}.`,zs.includes('play')?f:(c=>!inPlay(c)&&f(c)),{classified:zs.includes('classified'),optional:!!t.optional,ai:aiDesc(x,what),...(x.card&&x.card.kind==='policy'?{bare:true,district:x.card.district}:x.card&&x.card.uid!=null?{bare:true,src:x.card.uid,kw:kwOf(x.prim)}:{})});if(r&&!zs.includes('play')&&inPlay(r))r=null}
+  else if(zs.every(z=>z==='play'||z==='classified')){r=await chooseCard(`${cn(x)}: choose a target that ${what}.`,zs.includes('play')?f:(c=>!inPlay(c)&&f(c)),{classified:zs.includes('classified'),optional:!!t.optional,ai:aiDesc(x,what),...(x.polD!=null?{bare:true,district:x.polD,kw:kwOf(x.prim)}:x.card&&x.card.uid!=null?{bare:true,src:x.card.uid,kw:kwOf(x.prim)}:{})});if(r&&!zs.includes('play')&&inPlay(r))r=null}
   else{
     const pool=[];
     if(zs.includes('play'))allInPlay().filter(f).forEach(c=>pool.push([c,`in play, ${G.districts[districtOf(c)].name}, ${c.owner===x.p.idx?'yours':esc(G.players[c.owner].name)+"'s"}`]));
@@ -506,11 +509,12 @@ async function pickT(x,t,what,extra,opts={}){
     }
     if(zs.includes('shop'))G.shop.forEach((id,i)=>{const c=mk(id,x.p.idx);c.shopIdx=i;if(f(c))pool.push([c,'shop'])});
     if(!pool.length){log('No valid target.');return null}
-    if((pool.length===1&&zs.length===1&&zs[0]==='top')||(opts.force&&pool.length===1))r=pool[0][0];else r=await choose(`${cn(x)}: which card ${what}?`,pool.map(([c,w])=>({label:`${esc(def(c).name)} <span class="muted">(${w})</span>`,value:c})).concat(opts.force?[]:[{label:'None',value:null}]),{ai:aiDesc(x,what),...(zs.includes('shop')?{}:{pick:{cards:pool.map(e=>e[0]),...(x.card&&x.card.kind!=='policy'&&x.card.uid!=null?{src:x.card.uid}:{})}})});
+    const humanPol=!!opts.force&&x.polD!=null&&!x.p.ai&&!(G.players[G.actor]&&G.players[G.actor].ai);   // a forced policy effect still gets Skip on the policy bar (human only)
+    if((pool.length===1&&zs.length===1&&zs[0]==='top')||(opts.force&&!humanPol&&pool.length===1))r=pool[0][0];else r=await choose(`${cn(x)}: which card ${what}?`,pool.map(([c,w])=>({label:`${esc(def(c).name)} <span class="muted">(${w})</span>`,value:c})).concat(opts.force&&!humanPol?[]:[{label:'None',value:null}]),{ai:aiDesc(x,what),...(zs.includes('shop')?{}:{pick:{cards:pool.map(e=>e[0]),...(x.polD!=null?{pol:x.polD,kw:kwOf(x.prim)}:x.card&&x.card.kind!=='policy'&&x.card.uid!=null?{src:x.card.uid}:{})}})});
     if(r&&r.shopIdx!=null){G.shop.splice(G.shop.indexOf(r.id),1);delete r.shopIdx;(G.limbo=G.limbo||[]).push(r);log(`${def(r).name} is taken from the shop.`)}
   }
   if(r&&t.distinct)(x.chosenD=x.chosenD||[]).push(r);
-  if(r){if(opts.search)showTarget(x,r.uid);else await onTargeted(x,r)}return r;
+  if(r){if(opts.noArrow){}else if(opts.search)showTarget(x,r.uid);else await onTargeted(x,r)}return r;
 }
 // Everything that happens when a card is chosen as a target: arrow, targeting costs, "when targeted" triggers.
 async function onTargeted(x,r){
@@ -582,9 +586,9 @@ async function sendTo(x,t,zone,noRedirect,toCtl){
   ({hand:o.hand,top:o.deck,classified:o.classified})[zone].push(t);zoneMoved(t,zone);log(`${lbl} goes to ${ZONE_TO[zone]} (${cn(x)}).`);return true}
 // Kill (discard from play) or purge a target. A killOrPurge replacement effect can redirect it.
 async function killOrPurge(x,t,zone){
-  if(inPlay(t)&&isUnit(t)){const ev=await replaceEvent('killOrPurge',{card:t,by:x.p.idx,zone});if(ev===false)return;t=ev.card;zone=ev.zone}
+  if(inPlay(t)&&isUnit(t)&&!(zone==='discard'&&selfHook(t,'notKilled'))){const ev=await replaceEvent('killOrPurge',{card:t,by:x.p.idx,zone});if(ev===false)return;t=ev.card;zone=ev.zone}
   if(zone==='purge'){x.val=inPlay(t)?atkOf(t):0;log(`${cn(x)} purges ${cardLabel(t)}.`);purge(t);return}
-  const kill=inPlay(t)&&isUnit(t);if(kill){x.lastOwner={c:t,o:t.owner};log(`${cn(x)} kills ${cardLabel(t)}.`)}else log(`${cardLabel(t)} goes to the discard pile (${cn(x)}).`);await toDiscardByEffect(t,kill);
+  const kill=inPlay(t)&&isUnit(t)&&!selfHook(t,'notKilled');if(kill){x.lastOwner={c:t,o:t.owner};log(`${cn(x)} kills ${cardLabel(t)}.`)}else log(`${cardLabel(t)} goes to the discard pile (${cn(x)}).`);await toDiscardByEffect(t,kill);
 }
 // Draw a red arrow from the ability's card to whatever it targets (cards in any zone, or players as 'p<idx>').
 function showTarget(x,key){if(!G||G.sim||!x||!x.card)return;if(!x.stk){x.stk={src:x.card.uid,tg:[],tmp:true};(G.stack=G.stack||[]).push(x.stk);setTimeout(()=>{if(G&&G.stack&&x.stk&&x.stk.tmp&&!x.__run){const i=G.stack.indexOf(x.stk);if(i>=0){G.stack.splice(i,1);render()}}},1500)}if(!x.stk.tg.includes(key))x.stk.tg.push(key);render()}
@@ -595,19 +599,21 @@ function silenceable(c){if(c.silenced)return false;const r=def(c).rule||{};retur
 // Colin: a human chooses whether a card activates as it is played; if not, it stays unactivated and can be activated later in their Activate step.
 async function askActivateOnPlay(c,p){if(!def(c).act)return true;if(typeof isAI==='function'&&isAI(p))return typeof aiWantsActivate==='function'?aiWantsActivate(c,p):true;if(G.sim)return true;const a0=G.actor;G.actor=p.idx;try{const v=await choose(`${esc(p.name)}: ${esc(def(c).name)} was played. Activate it now?`,[{label:'Activate',value:1,primary:true},{label:'Not now',value:2}]);if(v!==1){log(`${p.name} plays ${def(c).name} without activating it.`);return false}return true}finally{G.actor=a0}}
 async function activateNow(c,p){if(!inPlay(c)||c.silenced)return;if(!(await askActivateOnPlay(c,p)))return;c.activated=true;c.acts=(c.acts||0)+1;if(!def(c).act)return;log(`${p.name}'s ${def(c).name} activates as it is played.`);fireEvent('activated',{card:c,by:p.idx});await def(c).act({p,card:c,d:districtOf(c)})}
-async function toDiscardByEffect(c,killed){if(inPlay(c)&&hasCant(c,'leavePlay')){log(`${def(c).name} can't leave play.`);return}const wasIn=inPlay(c);const d0=districtOf(c);discardCard(c);if(killed&&wasIn)fireEvent('killed',{card:c,d:d0,by:G.actor!=null?G.actor:c.owner});if(def(c).onDiscard&&!c.silenced)await def(c).onDiscard(c)}
+async function toDiscardByEffect(c,killed){if(inPlay(c)&&hasCant(c,'leavePlay')){log(`${def(c).name} can't leave play.`);return}const wasIn=inPlay(c);const d0=districtOf(c);if(killed&&selfHook(c,'notKilled'))killed=false;/* e.g. Ghostly Grifter: put into discard, not killed */discardCard(c);if(killed&&wasIn)fireEvent('killed',{card:c,d:d0,by:G.actor!=null?G.actor:c.owner});if(def(c).onDiscard&&!c.silenced)await def(c).onDiscard(c)}
+// A yes/no asked by a policy: answered with Yes / No buttons on that District's policy bar (a table prompt like picking a target; guests answer it through G.target).
+function polYesno(x,s){const q=s.a==='swap'?'Swap 1 of your cards here for the top card of your deck':stepText({...s,may:false,if:undefined}).replace(/<[^>]*>/g,'').replace(/^\s*\S/,m=>m.toUpperCase());return choose(`${cn(x)}: ${esc(stepText(s))}?`,[{label:'Yes',value:true,primary:true},{label:'No',value:false}],{pick:{yesno:true,pol:x.polD,hint:q+'?'}})}
 async function runSteps(x,steps){
   for(const s of steps||[]){
     if(G.over)return;
     if(s.if&&!cond(s.if,x)){continue}
-    if(s.may&&!(await yesno(`${cn(x)}: ${esc(stepText(s))}?`))){x.did=false;continue}
+    if(s.may&&!(await (x.polD!=null?polYesno(x,s):yesno(`${cn(x)}: ${esc(stepText(s))}?`)))){x.did=false;continue}
     x.curStep=s;await runPrims(x,s);x.curStep=null;render();
   }
 }
 // Run one step: keywords and old action names are expanded into primitive steps first.
 async function runPrims(x,s){for(const rs of resolveStep(s)){if(G.over)return;if(rs.if&&!cond(rs.if,x))continue;const P=PRIM[rs.a];if(P){x.prim=rs;const pv=window.CURSRC,pk=window.CURKW;window.CURSRC=x.card&&x.card.kind!=='policy'&&x.card.uid!=null?x.card.uid:null;window.CURKW=kwOf(rs);try{await P.run(x,rs)}finally{window.CURSRC=pv;window.CURKW=pk}}}}
 async function runAbility(c,ab,p,d,extra){
-  const x={p:p||G.players[c.owner],card:c,d:d==null?districtOf(c):d,ab,did:true,__run:true,vars:{},...(extra||{})};const prevActor=G.actor;G.actor=x.p.idx;G.abDepth=(G.abDepth||0)+1;try{
+  const x={p:p||G.players[c.owner],card:c,d:d==null?districtOf(c):d,ab,did:true,__run:true,vars:{},polD:ab.polD!=null?ab.polD:(c.kind==='policy'?c.district:null),...(extra||{})};const prevActor=G.actor;G.actor=x.p.idx;G.abDepth=(G.abDepth||0)+1;try{
   if(ab.if&&!cond(ab.if,x)){log(`${cn(x)}: condition not met (${condLabel(ab.if)}).`);return}
   if(ab.pay){if(ab.pay.money){if(x.p.money<ab.pay.money){log(`${x.p.name} can't pay $${ab.pay.money}.`);return}x.p.money-=ab.pay.money;log(`${x.p.name} pays $${ab.pay.money}.`)}if(ab.pay.pop){addPop(x.p,-ab.pay.pop);log(`${x.p.name} pays ${ab.pay.pop} popularity.`)}}
   if((ab.on==='activate'||ab.on==='phaseEnd')&&c.kind!=='policy'&&!ab.quiet){ // (policies and quiet abilities are not card abilities: no stack, no Classified responses)
@@ -652,6 +658,7 @@ const MODS={ // MODS.name = {hook, label, params, [scope:false], [hook function]
   // status: Entrench, types, can't, extra Activates
   entrench:{hook:'entrench',label:'Cards are Entrenched',params:[['faceUp','check','Only face-up cards']],text:(a,w)=>`Persistent: ${w} are Entrenched`,ai:{tags:['entrench']}},
   allTypes:{hook:'allTypes',label:'Has all card types',params:[],scope:false,text:()=>'Has all card types',ai:{tags:['faction']}},
+  notKilled:{hook:'notKilled',label:'Being put into discard does not count as being killed (no kill triggers, replacements or Killed events)',params:[],scope:false,text:()=>'Being put into discard does not count as being killed.',ai:{tags:['trigger']}},
   gainFaction:{hook:'gainFaction',label:'Cards gain a faction type',params:[['gfac','gfacP','Faction']],text:(a,w)=>`Persistent: ${w} also count as ${a.gfac==='var:type'||a.gfac==='chosen'?'the chosen type':a.gfac||'Fascist'}`,ai:{tags:['faction']}},
   cant:{hook:'cant',label:"Can't (choose below)",params:[['cant','cantSel',"Can't"]],text:a=>CANTS[a.cant||'targetOpp'],ai:{tags:['cant']}},
   grantAct:{hook:'grantAbility',label:'Cards of a faction (and its corporations) have an extra Activate',params:[['gfac','gfacP','Faction'],['quiet','check','Quietly (no Activated event, no Classified responses; the card may still use extra activations)']],steps:true,text:a=>a.scope==='district'?`${a.gfac||'Progressive'} cards here have Activate: ${(a.do||[]).map(stepText).join(', then ')}.`:`${a.gfac||'Progressive'}s in play (including ${a.gfac||'Progressive'} corporations) have Activate: ${(a.do||[]).map(stepText).join(', then ')}. This is the only Activate ability that card may use this turn if used.`,ai:{tags:['activate']}},
@@ -687,7 +694,7 @@ const PSCOPE={district:'Every card in this District (policies use this)',self:'T
 const ALL_TYPES=['Progressive','Fascist','Foreigner','Corporate','Conspiracy','Citizen','Cabal','Parasite','Child'];
 // Granted Activates: by faction anywhere (cards), or by scope 'district' (policies): only for cards in that District (c given).
 function grantedActs(fac,c){if(!G||!G.districts)return [];return modList('grantAbility').filter(([s,a])=>(a.do||[]).length&&(!fac||fac.includes(a.gfac||'Progressive'))&&(a.scope!=='district'||(c&&!c.silenced&&c.faceUp&&pApplies(s,a,c)))).map(([s,a])=>[s,a])}
-async function useGranted(c,s,a,p){if(c.owner!==p.idx){log(`${p.name} can't use a granted Activate on ${def(c).name}: ${G.players[c.owner].name} controls it.`);return}c.activated=true;c.acts=(c.acts||0)+1;c.grantUsed=true;if(!a.quiet)c.grantRound=G.round;log(`${p.name} uses ${def(s).name}'s granted Activate on ${def(c).name}.`);if(!a.quiet)fireEvent('activated',{card:c,by:p.idx});await runAbility(c,{on:'activate',do:a.do,quiet:a.quiet},p)}
+async function useGranted(c,s,a,p){if(c.owner!==p.idx){log(`${p.name} can't use a granted Activate on ${def(c).name}: ${G.players[c.owner].name} controls it.`);return}c.activated=true;c.acts=(c.acts||0)+1;c.grantUsed=true;if(!a.quiet)c.grantRound=G.round;log(`${p.name} uses ${def(s).name}'s granted Activate on ${def(c).name}.`);if(!a.quiet)fireEvent('activated',{card:c,by:p.idx});await runAbility(c,{on:'activate',do:a.do,quiet:a.quiet,polD:s&&s.kind==='policy'?s.district:null},p)}
 const CANTS={targetOpp:"Can't be targeted by opponents",targetAny:"Can't be targeted",leavePlay:"Can't leave play",classify:"Can't be Classified"};
 function hasCant(c,k){if(!c||c.silenced)return false;if(c.cants&&c.cants[k])return true;const r=def(c).rule;if(r&&(r.abilities||[]).some(a=>a.on==='persistent'&&MODS[a.mod]&&MODS[a.mod].hook==='cant'&&a.cant===k&&(a.scope||'self')==='self'&&(!a.if||(inPlay(c)&&cond(a.if,{p:G.players[c.owner],card:c,d:districtOf(c)})))))return true;
   if(!G||!G.districts||!inPlay(c))return false;return modList('cant').some(([s,a])=>a.cant===k&&s!==c&&pApplies(s,a,c))}
@@ -1033,15 +1040,15 @@ function edCards(){return Object.values(CARDS).filter(d=>d.name!=='Card Back').s
 function edList(){
   const cnt=s=>edCards().filter(d=>d.status===s).length;
   const kind=`<select onchange="ED.kind=this.value;ED.name=this.value==='policies'?POLICY_DATA[0].name:edCards()[0].name;ED.filter='';edRender();$('#edList').innerHTML=edList();edRenderList()"><option value="cards" ${ED.kind==='cards'?'selected':''}>Cards</option><option value="policies" ${ED.kind==='policies'?'selected':''}>Policies (${POLICY_DATA.length})</option></select>`;
-  if(ED.kind==='policies')return `<div class="edl-top"><input id="edq" type="search" placeholder="Search policies" value="${esc(ED.q)}" oninput="ED.q=this.value;edRenderList()">${kind}</div><div id="edItems"></div>`;
+  if(ED.kind==='policies')return `<div class="edl-top"><input id="edq" type="search" placeholder="Search policies" value="${esc(ED.q)}" oninput="ED.q=this.value;edRenderList()">${kind}</div>${edNoteBar()}<div id="edItems"></div>`;
   return `<div class="edl-top">${kind}<input id="edq" type="search" placeholder="Search cards or text" value="${esc(ED.q)}" oninput="ED.q=this.value;edRenderList()">
-    <select onchange="ED.filter=this.value;edRenderList()"><option value="">All cards (${edCards().length})</option>${Object.keys(STATUS_LBL).map(s=>`<option value="${s}" ${ED.filter===s?'selected':''}>${STATUS_LBL[s]} (${cnt(s)})</option>`).join('')}</select></div><div id="edItems"></div>`;
+    <select onchange="ED.filter=this.value;edRenderList()"><option value="">All cards (${edCards().length})</option>${Object.keys(STATUS_LBL).map(s=>`<option value="${s}" ${ED.filter===s?'selected':''}>${STATUS_LBL[s]} (${cnt(s)})</option>`).join('')}</select></div>${edNoteBar()}<div id="edItems"></div>`;
 }
 function edItems(){
   const q=ED.q.toLowerCase();
-  if(ED.kind==='policies')return POLICY_DATA.filter(p=>!q||p.name.toLowerCase().includes(q)||p.text.toLowerCase().includes(q)).map(p=>`<button class="edl-it ${p.name===ED.name?'on':''}" onclick="ED.name=${esc(JSON.stringify(p.name))};ED.scrollTo=ED.name;edRender()"><span class="dot" style="background:${PFAC[p.f].bg}"></span>${esc(p.name)}${RULE_OVR[p.name]?' <span class="edited">edited</span>':''}</button>`).join('')||'<p class="muted">No policies match.</p>';
-  const cs=edCards().filter(d=>(!q||d.name.toLowerCase().includes(q)||(CARD_TEXT[d.name]||'').toLowerCase().includes(q))&&(!ED.filter||d.status===ED.filter));
-  return `${cs.map(d=>`<button class="edl-it ${d.name===ED.name?'on':''}" onclick="ED.name=${esc(JSON.stringify(d.name))};ED.scrollTo=ED.name;edRender()"><span class="dot" style="background:${STATUS_COL[d.status]}" title="${STATUS_LBL[d.status]}"></span>${esc(d.name)}${RULE_OVR[d.name]?' <span class="edited">edited</span>':''}</button>`).join('')||'<p class="muted">No cards match.</p>'}`;
+  if(ED.kind==='policies')return POLICY_DATA.filter(p=>(!q||p.name.toLowerCase().includes(q)||p.text.toLowerCase().includes(q))&&(!ED.onlyNotes||CARD_NOTES[p.name])).map(p=>`<button class="edl-it ${p.name===ED.name?'on':''}" onclick="ED.name=${esc(JSON.stringify(p.name))};ED.scrollTo=ED.name;edRender()"><span class="dot" style="background:${PFAC[p.f].bg}"></span>${esc(p.name)}${edMark(p.name)}${RULE_OVR[p.name]?' <span class="edited">edited</span>':''}</button>`).join('')||'<p class="muted">No policies match.</p>';
+  const cs=edCards().filter(d=>(!q||d.name.toLowerCase().includes(q)||(CARD_TEXT[d.name]||'').toLowerCase().includes(q))&&(!ED.filter||d.status===ED.filter)&&(!ED.onlyNotes||CARD_NOTES[d.name]));
+  return `${cs.map(d=>`<button class="edl-it ${d.name===ED.name?'on':''}" onclick="ED.name=${esc(JSON.stringify(d.name))};ED.scrollTo=ED.name;edRender()"><span class="dot" style="background:${STATUS_COL[d.status]}" title="${STATUS_LBL[d.status]}"></span>${esc(d.name)}${edMark(d.name)}${RULE_OVR[d.name]?' <span class="edited">edited</span>':''}</button>`).join('')||'<p class="muted">No cards match.</p>'}`;
 }
 function edRenderList(){const it=$('#edItems');if(it)it.innerHTML=edItems()}
 function reg(o){ED.reg.push(o);return ED.reg.length-1}
@@ -1159,6 +1166,7 @@ function edAbilities(r){
     <div class="muted rd">Reads as: ${fill(esc(abilityText(a)))}</div></div>`}).join('');
   return {abl,abHTML}}
 function edRender(){
+  edNoteFlush();
   if(ED.kind==='policies'){edRenderPolicy();return}
   ED.reg=[];const d=Object.values(CARDS).find(x=>x.name===ED.name);if(!d)return;
   const r=normRule(clone(ruleFor(d.name)));r.abilities=r.abilities||[];ED.work=r;const rid=reg(r);
@@ -1178,6 +1186,7 @@ function edRender(){
     <label>Entrenched ${sel(rid,'entrenched',entrOpts(),r.entrenched||'')}</label>${r.entrenched==='cost'?`<div style="width:100%"><span class="muted small">Cost to stay Entrenched at clean up:</span>${stepsEditor(r.entCost=r.entCost||[])}</div>`:''}
     <label title="Entrenched X: the card stays in play for X clean ups after it is played">Entrenched X <select onchange="edEntX(${rid},this.value)">${[0,1,2,3,4,5,6,7,8,9,10].map(n=>`<option value="${n}" ${entXOf(r)===n?'selected':''}>${n?n+' turn'+(n>1?'s':''):'None'}</option>`).join('')}</select></label></div>
    <div class="srow"><button onclick="edResetCard()" ${RULE_OVR[d.name]?'':'disabled'}>Reset this card to default</button></div></div></div>
+   ${edNotesBlock(d.name)}${edImageBlock(d)}
    <h3>Abilities</h3>${abHTML||'<p class="muted">No abilities.</p>'}
    <div class="srow"><button class="primary" onclick="edAddAb('activate')">+ Activate ability</button><button onclick="edAddAb('phaseEnd')">+ Phase End</button><button onclick="edAddAb('zone')">+ When put into a zone</button><button onclick="edAddAb('targeted')">+ When targeted</button><button onclick="edAddAb('zoneAct')">+ Activate from another zone</button><button onclick="edAddAb('whenever')">+ While in play</button><button onclick="edAddAb('replace')">+ Replacement effect</button><button onclick="edAddAb('buyCost')">+ Cost to buy</button><button onclick="edAddAb('bought')">+ When bought</button><button onclick="edAddAb('note')">+ Rule text only</button></div>
    <h3>How the game reads this card</h3><p class="rd">${fill(esc(describeRule(r)))||'<span class="muted">Nothing.</span>'}</p>`;
@@ -1193,6 +1202,7 @@ function edRenderPolicy(){
   $('#edMain').innerHTML=`<div class="edhead"><div class="edinfo"><h2>${esc(p.name)}</h2>${policyHTML(polInst(p))}
     <div class="muted small">A policy applies to the District it is enacted in: "here" means that District. Triggers: start of turn, Phase End (every time / only if someone controls the District, run by them), start of Election, whenever..., persistent rules (District rules and persistent effects with "Applies to: every card in this District"). The corporation yield and the printed text are part of the policy data (data/policies.js).</div>
     <div class="srow"><button onclick="edResetCard()" ${RULE_OVR[p.name]?'':'disabled'}>Reset this policy to default</button></div></div></div>
+   ${edNotesBlock(p.name)}
    <h3>Abilities</h3>${abHTML||'<p class="muted">No abilities.</p>'}
    <div class="srow"><button class="primary" onclick="edAddAb('turnStart')">+ Start of turn</button><button onclick="edAddAb('phaseEnd')">+ Phase End</button><button onclick="edAddAb('controllerPhaseEnd')">+ Phase End (controller)</button><button onclick="edAddAb('electionStart')">+ Start of Election</button><button onclick="edAddAb('whenever')">+ Whenever...</button><button onclick="edAddAb('persistent')">+ Persistent rule</button><button onclick="edAddAb('replace')">+ Replacement effect</button></div>
    <h3>How the game reads this policy</h3><p class="rd">${fill(esc(describeRule(r)))||'<span class="muted">Nothing.</span>'}</p>`;
@@ -1233,20 +1243,85 @@ function edResetCard(){delete RULE_OVR[ED.name];localStorage.setItem(RULES_KEY,J
 function edResetAll(){if(!Object.keys(RULE_OVR).length)return;RULE_OVR={};localStorage.setItem(RULES_KEY,'{}');compileAll();edRender()}
 function edExport(){
   const all={};edCards().forEach(d=>all[d.name]=clone(ruleFor(d.name)));POLICY_DATA.forEach(p=>all[p.name]=clone(ruleFor(p.name)));
-  const txt=JSON.stringify({format:'race-card-rules',version:1,edited:Object.keys(RULE_OVR),rules:all},null,1);
+  const txt=JSON.stringify({format:'race-card-rules',version:1,edited:Object.keys(RULE_OVR),rules:all,notes:clone(CARD_NOTES)},null,1);
   $('#edIO').hidden=false;$('#edIO').innerHTML=`<h3>Export card rules</h3><p class="muted">All ${edCards().length} cards (${Object.keys(RULE_OVR).length} edited). Copy this or download it, then share it or import it in another browser.</p><textarea id="edTxt" rows="14">${esc(txt)}</textarea><div class="srow"><button class="primary" onclick="navigator.clipboard.writeText($('#edTxt').value).then(()=>this.textContent='Copied')">Copy</button><button onclick="edDownload()">Download .json</button><button onclick="$('#edIO').hidden=true">Close</button></div>`;
 }
-function edDownload(){const a=document.createElement('a');a.href=URL.createObjectURL(new Blob([$('#edTxt').value],{type:'application/json'}));a.download='race-card-rules.json';a.click()}
+function edDownload(fn,txt){const a=document.createElement('a');a.href=URL.createObjectURL(new Blob([txt!=null?txt:$('#edTxt').value],{type:'application/json'}));a.download=typeof fn==='string'?fn:'race-card-rules.json';a.click()}
 function edImport(){
-  $('#edIO').hidden=false;$('#edIO').innerHTML=`<h3>Import card rules</h3><p class="muted">Paste exported JSON. Cards in it replace your current rules for those cards.</p><textarea id="edTxt" rows="14"></textarea><div class="srow"><button class="primary" onclick="edDoImport()">Import</button><button onclick="$('#edIO').hidden=true">Cancel</button></div><p id="edErr" class="muted"></p>`;
+  $('#edIO').hidden=false;$('#edIO').innerHTML=`<h3>Import</h3><p class="muted">Paste exported JSON (card rules, notes or images). Cards in it replace your current rules for those cards; notes are merged.</p><textarea id="edTxt" rows="14"></textarea><div class="srow"><button class="primary" onclick="edDoImport()">Import</button><button onclick="$('#edIO').hidden=true">Cancel</button></div><p id="edErr" class="muted"></p>`;
 }
 function edDoImport(){
-  try{const j=JSON.parse($('#edTxt').value);const rules=j.rules||j;let n=0;
+  try{const j=JSON.parse($('#edTxt').value);
+    if(j&&j.format==='race-card-images'){edImportImages(j);return}
+    if(j&&j.format==='race-card-notes'){const m={};(j.notes||[]).forEach(e=>{if(e&&e.name&&e.note)m[e.name]={text:e.note,updated:e.updated||new Date().toISOString()}});const k=Object.keys(m).length;Object.assign(CARD_NOTES,m);edNotesSave();$('#edIO').hidden=true;edRender();$('#edMsg').textContent=`Imported ${k} notes.`;return}
+    if(j&&j.notes&&typeof j.notes==='object'&&!Array.isArray(j.notes)){for(const [nm,e] of Object.entries(j.notes)){if(e&&typeof e.text==='string'&&e.text)CARD_NOTES[nm]={text:e.text,updated:e.updated||new Date().toISOString()}}edNotesSave()}
+    const rules=j.rules||(j.notes?{}:j);let n=0;
     for(const [name,r] of Object.entries(rules)){if(!(edCards().some(d=>d.name===name)||isPolName(name))||!r||typeof r!=='object')continue;
       if(JSON.stringify(r)===JSON.stringify(DEFAULT_RULES[name]||POLICY_RULES[name]))delete RULE_OVR[name];else RULE_OVR[name]=r;n++}
     localStorage.setItem(RULES_KEY,JSON.stringify(RULE_OVR));compileAll();$('#edIO').hidden=true;edRender();$('#edMsg').textContent=`Imported ${n} cards.`;
   }catch(e){$('#edErr').textContent='That is not valid JSON: '+e.message}
 }
+
+/* ---------- Card notes (bug reports for Claude) ---------- */
+const NOTES_KEY='race-card-notes-v1';
+let CARD_NOTES={};
+try{CARD_NOTES=JSON.parse(localStorage.getItem(NOTES_KEY)||'{}')||{}}catch(e){CARD_NOTES={}}
+let _noteT=null;
+function edNotesSave(){clearTimeout(_noteT);_noteT=null;try{localStorage.setItem(NOTES_KEY,JSON.stringify(CARD_NOTES))}catch(e){}}
+function edNoteFlush(){if(_noteT)edNotesSave()}
+window.addEventListener('pagehide',edNoteFlush);
+const edMark=n=>CARD_NOTES[n]?' <span class="notemark" title="Has a note">\u{1F4DD}</span>':'';
+function edNoteCount(){return Object.keys(CARD_NOTES).length}
+function edNoteBar(){const n=edNoteCount();return `<div class="ednotebar"><label class="ck2"><input type="checkbox" ${ED.onlyNotes?'checked':''} onchange="ED.onlyNotes=this.checked;edRenderList()"> Only cards with notes</label> <span id="edNoteCnt" class="muted small">${n} card${n===1?' has':'s have'} notes</span></div>`}
+function edNoteRefresh(){const c=$('#edNoteCnt');if(c){const n=edNoteCount();c.textContent=`${n} card${n===1?' has':'s have'} notes`}edRenderList()}
+function edNotesBlock(name){const e=CARD_NOTES[name];
+  return `<div class="ednotes"><h3>Notes for Claude (what's wrong with this card)</h3><textarea id="edNote" rows="3" placeholder="Describe what is wrong or missing. Saved automatically." oninput="edNoteInput(this.value)">${esc(e?e.text:'')}</textarea>
+  <div class="srow"><button id="edNoteClear" onclick="edNoteClear()" ${e?'':'disabled'}>Clear</button><button onclick="edNotesExport()">Export notes</button><button onclick="edNotesClearAsk()">Clear all notes</button><span id="edNoteAsk"></span><span class="muted small">Autosaves in this browser.</span></div></div>`}
+function edNoteInput(v){const name=ED.name;
+  if(v.trim()==='')delete CARD_NOTES[name];else CARD_NOTES[name]={text:v,updated:new Date().toISOString()};
+  const b=$('#edNoteClear');if(b)b.disabled=!CARD_NOTES[name];
+  clearTimeout(_noteT);_noteT=setTimeout(()=>{edNotesSave();edNoteRefresh()},300)}
+function edNoteClear(){delete CARD_NOTES[ED.name];edNotesSave();const t=$('#edNote');if(t)t.value='';const b=$('#edNoteClear');if(b)b.disabled=true;edNoteRefresh()}
+function edNotesClearAsk(){if(!edNoteCount())return;$('#edNoteAsk').innerHTML=`<span class="warn">Delete all ${edNoteCount()} notes? </span><button class="primary" onclick="edNotesClearAll()">Yes, clear all</button><button onclick="$('#edNoteAsk').innerHTML=''">Cancel</button>`}
+function edNotesClearAll(){CARD_NOTES={};edNotesSave();edRender()}
+function edNotesExport(){edNoteFlush();
+  const rows=Object.entries(CARD_NOTES).filter(([n,e])=>e&&e.text).map(([name,e])=>{const pol=isPolName(name);
+    const printed=pol?(POLICY_DATA.find(p=>p.name===name).text||''):((typeof CARD_TEXT!=='undefined'&&CARD_TEXT[name])||'');
+    return {name,kind:pol?'policy':'card',note:e.text,updated:e.updated,printedText:printed,rule:clone(ruleFor(name)),edited:!!RULE_OVR[name]}});
+  const txt=JSON.stringify({format:'race-card-notes',version:1,exported:new Date().toISOString(),count:rows.length,notes:rows},null,1);
+  $('#edIO').hidden=false;$('#edIO').innerHTML=`<h3>Export notes</h3><p class="muted">${rows.length} note${rows.length===1?'':'s'}, each with the printed text and the current rule, so a Claude session can fix the card in data/rules.js. Copy it or download it.</p><textarea id="edTxt" rows="14">${esc(txt)}</textarea><div class="srow"><button class="primary" onclick="navigator.clipboard.writeText($('#edTxt').value).then(()=>this.textContent='Copied')">Copy</button><button onclick="edDownload('race-card-notes.json')">Download .json</button><button onclick="$('#edIO').hidden=true">Close</button></div>`;
+  edDownload('race-card-notes.json',txt)}
+
+/* ---------- Card image overrides (IndexedDB) ---------- */
+let IMG_OVR={};
+const edImgSlug=name=>{const k=Object.keys(CARDS).find(k=>CARDS[k].name===name);return k};
+function imgDB(){return new Promise((res,rej)=>{if(typeof indexedDB==='undefined')return rej(new Error('no indexedDB'));const r=indexedDB.open('race-card-images',1);r.onupgradeneeded=()=>r.result.createObjectStore('images');r.onsuccess=()=>res(r.result);r.onerror=()=>rej(r.error)})}
+async function imgAll(){const db=await imgDB();return new Promise((res,rej)=>{const o={};const c=db.transaction('images').objectStore('images').openCursor();c.onsuccess=()=>{const cur=c.result;if(cur){o[cur.key]=cur.value;cur.continue()}else res(o)};c.onerror=()=>rej(c.error)})}
+async function imgPut(name,val){const db=await imgDB();return new Promise((res,rej)=>{const t=db.transaction('images','readwrite');if(val)t.objectStore('images').put(val,name);else t.objectStore('images').delete(name);t.oncomplete=()=>res();t.onerror=()=>rej(t.error)})}
+function imgApply(){Object.entries(CARDS).forEach(([k,d])=>{const o=IMG_OVR[d.name];d.img=o&&o.dataUrl?o.dataUrl:`cards/${k}.webp`})}
+async function imgLoad(){try{IMG_OVR=await imgAll()}catch(e){IMG_OVR={}}imgApply();if(typeof _nameRe!=='undefined')try{_nameRe=null}catch(e){}
+  if(!$('#editor').hidden)edRender();if(typeof G!=='undefined'&&G)render()}
+imgLoad();window.addEventListener('load',imgLoad);
+function edImageBlock(d){const o=IMG_OVR[d.name],n=Object.keys(IMG_OVR).length;
+  return `<div class="edimg"><h3>Card image</h3><div class="srow wrap"><img id="edThumb" class="thumb" alt="${esc(d.name)}" src="${esc(d.img)}"><label>Replace image\u2026 <input type="file" id="edFile" accept="image/*" onchange="edImgUpload(this.files[0])"></label>
+  <button onclick="edImgRestore()" ${o?'':'disabled'}>Restore original</button><span class="muted small">${o?'Replaced in this browser.':'Original image.'} ${n} image${n===1?'':'s'} replaced.</span>
+  <button onclick="edImgExport()">Export images</button><button onclick="edImgImportOpen()">Import images</button></div></div>`}
+function edImgEncode(file){return new Promise((res,rej)=>{const u=URL.createObjectURL(file),im=new Image();im.onload=()=>{
+  const W=400,H=560,c=document.createElement('canvas');c.width=W;c.height=H;const x=c.getContext('2d');
+  const sc=Math.max(W/im.width,H/im.height),w=im.width*sc,h=im.height*sc;x.drawImage(im,(W-w)/2,(H-h)/2,w,h);URL.revokeObjectURL(u);
+  let d=c.toDataURL('image/webp',0.85);if(!d.startsWith('data:image/webp'))d=c.toDataURL('image/jpeg',0.85);res(d)};im.onerror=()=>rej(new Error('Could not read that image'));im.src=u})}
+async function edImgUpload(file){if(!file)return;const name=ED.name;
+  try{const dataUrl=await edImgEncode(file);const v={dataUrl,updated:new Date().toISOString()};await imgPut(name,v);IMG_OVR[name]=v;imgApply();edRender();if(G)render();$('#edMsg').textContent='Image replaced.'}
+  catch(e){$('#edMsg').textContent='Image failed: '+e.message}}
+async function edImgRestore(){const name=ED.name;try{await imgPut(name,null)}catch(e){}delete IMG_OVR[name];imgApply();edRender();if(G)render()}
+function edImgExport(){const images={};Object.entries(IMG_OVR).forEach(([n,o])=>images[n]=o.dataUrl);
+  const txt=JSON.stringify({format:'race-card-images',version:1,images});
+  $('#edIO').hidden=false;$('#edIO').innerHTML=`<h3>Export images</h3><p class="muted">${Object.keys(images).length} replaced image(s).</p><textarea id="edTxt" rows="6">${esc(txt)}</textarea><div class="srow"><button onclick="edDownload('race-card-images.json')">Download .json</button><button onclick="$('#edIO').hidden=true">Close</button></div>`;
+  edDownload('race-card-images.json',txt)}
+function edImgImportOpen(){edImport()}
+async function edImportImages(j){let n=0;for(const [name,dataUrl] of Object.entries(j.images||{})){if(!edImgSlug(name)||typeof dataUrl!=='string'||!dataUrl.startsWith('data:image/'))continue;
+    const v={dataUrl,updated:new Date().toISOString()};try{await imgPut(name,v);IMG_OVR[name]=v;n++}catch(e){}}
+  imgApply();$('#edIO').hidden=true;edRender();if(G)render();$('#edMsg').textContent=`Imported ${n} images.`}
 
 Object.values(DEFAULT_RULES).forEach(normRule);
 compileAll();

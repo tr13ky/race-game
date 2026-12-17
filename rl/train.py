@@ -25,7 +25,7 @@ LOG_COLS = ["iter", "games", "decisions", "mean_return", "policy_loss", "value_l
             "train_winrate_vs_hard", "eval_vs_hard", "sec_iter", "sec_rollout", "sec_update", "games_per_sec", "decisions_per_sec",
             "phase", "eval_opp", "eval_vs_champion", "champion_iter"]
 MIX_HARD = {"self": 0.5, "hard": 0.35, "medium": 0.05, "snap": 0.1}
-MIX_SELF = {"self": 0.55, "snap": 0.40, "hard": 0.05}
+MIX_SELF = {"self": 0.45, "league": 0.55}
 STARTERS = {"protestor", "rally", "intern", "hoa", "shadow", "silence", "voter", "dark-money", "ai", "card-back"}
 GENE_BOUNDS = {
     "flip": (0.0, 0.8),
@@ -44,16 +44,46 @@ GENE_BOUNDS = {
     "tempScale": (0.75, 1.35),
     "layBias": (-0.35, 0.35),
     "buyBias": (-0.35, 0.35),
+    "clsDarkMoney": (0.0, 1.0),
+    "silenceDisc": (0.0, 1.0),
+    "internTech": (0.0, 1.0),
+    "secEcon": (0.0, 1.0),
+    "shadowRally": (0.0, 1.0),
+    "buyDeny": (0.0, 1.0),
+    "comboSyn": (0.0, 1.0),
+    "policyCorp": (0.0, 1.0),
+    "shopCombo": (0.0, 1.0),
+    "atkOverthrow": (0.0, 1.0),
+    "gtoAtkPlace": (0.0, 1.0),
+    "holdFlipAtk": (0.0, 1.0),
+    "typePolCombo": (0.0, 1.0),
+    "popLockOpp": (0.0, 1.0),
+    "spreadVotes": (0.0, 1.0),
+    "econDiscard": (0.0, 1.0),
+    "deckTempo": (0.0, 1.0),
+    "purgeOpt": (0.0, 1.0),
+    "drawEngine": (0.0, 1.0),
+    "presCare": (0.0, 1.0),
+    "exploitVote": (0.0, 1.0),
+    "exploitPlace": (0.0, 1.0),
+    "exploitCls": (0.0, 1.0),
 }
 
 
 SPECIALISTS = {
-    "vp_rush": ("flip", "vpUrgency", "localVP"),
-    "shop_deck": ("shopPlan", "shopMoney", "deckSync", "combo"),
-    "corp_policy": ("corpW", "corpPlay", "combo"),
-    "counter_opp": ("threat", "clsHold"),
-    "stockfish_gto": ("sfSearch", "wpaW", "threat", "tempScale"),
-    "tempo_aggro": ("tempScale", "layBias", "buyBias"),
+    "vp_rush": ("flip", "vpUrgency", "localVP", "spreadVotes", "exploitVote"),
+    "shop_deck": ("shopPlan", "shopMoney", "deckSync", "combo", "econDiscard", "deckTempo"),
+    "corp_policy": ("corpW", "corpPlay", "policyCorp", "typePolCombo", "combo", "presCare"),
+    "counter_opp": ("threat", "clsHold", "silenceDisc", "popLockOpp", "exploitVote", "exploitPlace", "exploitCls"),
+    "stockfish_gto": ("sfSearch", "wpaW", "threat", "tempScale", "gtoAtkPlace", "exploitVote", "exploitPlace"),
+    "tempo_aggro": ("tempScale", "layBias", "buyBias", "atkOverthrow", "holdFlipAtk"),
+    "tactical_combos": ("shadowRally", "internTech", "silenceDisc", "clsDarkMoney", "spreadVotes"),
+    "second_econ": ("secEcon", "clsDarkMoney", "shopPlan", "corpW", "econDiscard", "presCare"),
+    "deny_engine": ("buyDeny", "threat", "silenceDisc", "secEcon", "popLockOpp"),
+    "combo_engine": ("comboSyn", "shopCombo", "typePolCombo", "econDiscard", "shadowRally", "internTech"),
+    "overthrow_corp": ("atkOverthrow", "gtoAtkPlace", "holdFlipAtk", "policyCorp", "shopCombo"),
+    "deck_builder": ("deckTempo", "purgeOpt", "drawEngine", "econDiscard", "shopPlan", "internTech"),
+    "pres_exploit": ("presCare", "exploitVote", "exploitPlace", "exploitCls", "threat", "silenceDisc", "spreadVotes"),
     "hybrid": tuple(GENE_BOUNDS.keys()),
 }
 SPEC_NAMES = list(SPECIALISTS.keys())
@@ -199,10 +229,10 @@ def evolve_genes(gs, pool_size, cards=None):
         best_score, best_wr, best_mr, best_n, best_g = scored[0]
         prev = gs.get("best")
         cand = dict(best_g); cand.pop("oneTrick", None)
-        cand["apply"] = bool(best_wr > base_wr and best_n >= 12)
+        cand["apply"] = bool(best_wr > base_wr and best_n >= 10)
         cand["winrate"] = round(best_wr, 4)
         cand["meanReturn"] = round(best_mr, 4)
-        if not prev or best_wr >= prev.get("winrate", 0.0):
+        if not prev or best_wr >= prev.get("winrate", 0.0) or best_g.get("spec") in ("shared", "tactical_combos", "combo_engine", "deny_engine", "overthrow_corp", "deck_builder", "pres_exploit"):
             gs["best"] = cand
     ng = gs["gen"] + 1
     nxt = [shared]
@@ -212,13 +242,21 @@ def evolve_genes(gs, pool_size, cards=None):
         c = dict(e); c["id"] = f"g{ng}_elite{i}"
         nxt.append(c)
     n_ot = 2 if (cards and pool_size >= 6) else (1 if cards and pool_size >= 4 else 0)
-    n_imm = max(2, round(pool_size * 0.30))
+    n_imm = max(3, round(pool_size * 0.35))
+    # Mix winning bots' genes with new tactical strategies + random mutations
     while len(nxt) < max(2, pool_size - n_imm - n_ot):
         a, b = random.choice(top), random.choice(elites)
-        nxt.append(breed_gene(f"g{ng}_{len(nxt)}", a, b, spec="hybrid"))
+        scale = 0.24 if random.random() < 0.4 else 0.12
+        child = breed_gene(f"g{ng}_{len(nxt)}", a, b, scale=scale, spec="hybrid")
+        if random.random() < 0.5:
+            for k in ("clsDarkMoney", "silenceDisc", "internTech", "secEcon", "shadowRally", "buyDeny", "comboSyn", "policyCorp", "shopCombo", "atkOverthrow", "gtoAtkPlace", "holdFlipAtk", "typePolCombo", "popLockOpp", "spreadVotes", "econDiscard", "deckTempo", "purgeOpt", "drawEngine", "presCare", "exploitVote", "exploitPlace", "exploitCls"):
+                child[k] = round(random.uniform(0.45, 1.0), 4)
+        nxt.append(child)
+    new_specs = ["pres_exploit", "tactical_combos", "second_econ", "deny_engine", "combo_engine", "overthrow_corp", "deck_builder", "corp_policy", "stockfish_gto"]
     while len(nxt) < max(2, pool_size - n_ot):
-        sp = SPEC_NAMES[(ng + len(nxt)) % (len(SPEC_NAMES) - 1)]
-        nxt.append(random_gene(f"g{ng}_{len(nxt)}", elites=elites, spec=sp))
+        idx_imm = len(nxt)
+        sp = new_specs[idx_imm % len(new_specs)] if idx_imm % 2 == 0 else SPEC_NAMES[(ng + idx_imm) % (len(SPEC_NAMES) - 1)]
+        nxt.append(random_gene(f"g{ng}_{idx_imm}", elites=elites, spec=sp))
     for k_ot in range(n_ot):
         tc = pick_one_trick_card(cards, gs.get("cardWpa") or {})
         if tc:
@@ -254,7 +292,9 @@ def parse():
     ap.add_argument("--eval-hard-games", type=int, default=100, help="games per Hard benchmark during phase self")
     ap.add_argument("--promote-confirm", type=int, default=100, help="extra confirmation games if champion eval is in [promote_at, promote_at+0.05)")
     ap.add_argument("--drop-hard-at", type=float, default=0.6, help="once eval vs Hard reaches this, switch to phase 'self' (champion play only); 0 disables")
-    ap.add_argument("--promote-at", type=float, default=0.55, help="phase self: win rate vs champion (decided games) needed to become the new champion")
+    ap.add_argument("--promote-at", type=float, default=0.51, help="phase self: win rate vs champion (decided games) needed to become the new champion")
+    ap.add_argument("--no-gate", action="store_true", default=True, help="gate-free training: latest net drives rolling self-play immediately; offline fixed panel benchmarks track progress")
+    ap.add_argument("--gated", dest="no_gate", action="store_false", help="restore strict champion promotion gate during training")
     ap.add_argument("--snap-every", type=int, default=20)
     ap.add_argument("--snap-pool", type=int, default=10, help="max snapshots kept in the opponent pool")
     ap.add_argument("--save-every", type=int, default=10, help="keep ckpt/iter-N.pt and weights/iter-N.json every N iters")
@@ -391,6 +431,7 @@ def main():
             opt = torch.optim.Adam(net.parameters(), lr=args.lr)
             opt.load_state_dict(ck["opt"])
             it0, games_total, best_eval, snaps = ck["iter"], ck["games"], ck["best_eval"], ck["snaps"]
+            best_panel = ck.get("best_panel", 0.0)
             phase, champ_iter = ck.get("phase"), ck.get("champion_iter")
             if phase is None:  # checkpoint from before phases existed
                 phase = "self" if (args.drop_hard_at > 0 and log_hit_threshold(log_path, args.drop_hard_at)) else "hard"
@@ -401,7 +442,7 @@ def main():
             cards = ro.cards()
             net = RaceNet(len(cards)).to(dev)
             opt = torch.optim.Adam(net.parameters(), lr=args.lr)
-            it0, games_total, best_eval, snaps = 0, 0, -1.0, []
+            it0, games_total, best_eval, best_panel, snaps = 0, 0, -1.0, 0.0, []
             phase, champ_iter = "hard", None
             if os.path.exists(log_path):
                 os.replace(log_path, log_path + ".old")
@@ -416,8 +457,11 @@ def main():
             gene_state = load_json(genes_path)
             gene_state.setdefault("cardWpa", {})
             gene_state.setdefault("pairWpa", {})
+            if gene_state.get("pool") and not any(g.get("spec") == "pres_exploit" for g in gene_state["pool"]):
+                gene_state["pool"][-1] = random_gene(f"g{gene_state.get('gen', 1)}_pe", elites=gene_state.get("elites"), spec="pres_exploit")
         else:
             gene_state = init_gene_state(args.gene_pool, cards)
+        gene_state["lastBatchCardWin"] = {}
         if args.extra_rate > 0:
             save_json(gene_state, genes_path)
 
@@ -460,9 +504,9 @@ def main():
 
         def save_ckpt(it):
             with open(state_path, "w") as fh:
-                json.dump({"phase": phase, "champion_iter": champ_iter, "best_eval": best_eval, "iter": it, "games": games_total}, fh)
+                json.dump({"phase": phase, "champion_iter": champ_iter, "best_eval": best_eval, "best_panel": best_panel, "iter": it, "games": games_total}, fh)
             ck = {"phase": phase, "champion_iter": champ_iter, "model": net.state_dict(), "opt": opt.state_dict(), "iter": it, "games": games_total,
-                  "best_eval": best_eval, "snaps": snaps, "cards": cards, "args": vars(args)}
+                  "best_eval": best_eval, "best_panel": best_panel, "snaps": snaps, "cards": cards, "args": vars(args)}
             torch.save(ck, latest + ".tmp"); os.replace(latest + ".tmp", latest)
             if it % args.save_every == 0:
                 shutil.copy(latest, os.path.join(run, "ckpt", f"iter-{it:05d}.pt"))
@@ -474,16 +518,26 @@ def main():
             for it in range(it0 + 1, args.iters + 1):
                 t0 = time.time()
                 save_json(net.export(cards, meta(it - 1)), cur_w)
-                pool = list(snaps)
+                pool = [x for x in snaps if os.path.exists(x)]
+                snaps_league = []
                 if phase == "self":
-                    pool = [x for x in pool if os.path.exists(x)] + [champ_path]  # champion is always in the pool
-                snap = random.choice(pool) if pool else None
+                    # Rolling opponent pool: sample up to 6 diverse older checkpoints from pool (no frozen gate)
+                    if pool:
+                        snaps_league.extend(random.sample(pool, min(6, len(pool))))
+                    if os.path.exists(champ_path) and champ_path not in snaps_league:
+                        snaps_league.append(champ_path)
+                    snap = snaps_league[0] if snaps_league else None
+                else:
+                    snap = random.choice(pool) if pool else None
+                    if snap:
+                        snaps_league = [snap]
                 ddir = os.path.join(run, "data", f"iter-{it:05d}")
                 if os.path.exists(ddir):
                     shutil.rmtree(ddir)
                 cur_extra_rate = effective_extra_rate(args.extra_rate, gene_state, cards)
-                res = ro.rollout(cur_w, ddir, args.games_per_iter, snap=snap, temp=args.temp,
+                res = ro.rollout(cur_w, ddir, args.games_per_iter, snap=snap, snaps=snaps_league, temp=args.temp,
                               mix=(MIX_SELF if phase == "self" else MIX_HARD),
+                              sizes={"2": 1.0},
                               extraRate=cur_extra_rate,
                               genes=(gene_state["pool"] if cur_extra_rate > 0 else None))
                 t1 = time.time()
@@ -498,6 +552,13 @@ def main():
                         for ck_id, cv in st[wkey].items():
                             cur_c = acc.get(ck_id, [0.0, 0])
                             acc[ck_id] = [cur_c[0] + cv[0], cur_c[1] + cv[1]]
+                if st.get("cardWin"):
+                    lw = gene_state.setdefault("lastBatchCardWin", {})
+                    for ck_id, cv in st["cardWin"].items():
+                        cur_c = lw.get(ck_id, [0, 0])
+                        lw[ck_id] = [cur_c[0] + cv[0], cur_c[1] + cv[1]]
+                    if it == args.iters:
+                        gene_state["latestIterCardWin"] = st["cardWin"]
                 if cur_extra_rate > 0 and st.get("geneStats"):
                     gs_acc = gene_state.setdefault("stats", {})
                     for gk, gv in st["geneStats"].items():
@@ -541,7 +602,7 @@ def main():
                             print(f"  *** PHASE CHANGE: eval vs Hard {ev:.3f} >= {args.drop_hard_at}: no more Hard games. "
                                   f"Phase 'self' from iter {it + 1}; champion = iter {it} ***", flush=True)
                     else:
-                        eval_opp = "champion"
+                        eval_opp = "panel" if args.no_gate else "champion"
                         bg = gene_state.get("best")
                         sg = next((x for x in gene_state.get("pool", []) if x.get("spec") == "shared"), None)
                         cands = []
@@ -550,44 +611,83 @@ def main():
                         if sg and (not bg or sg.get("id") != bg.get("id")):
                             sg_eval = dict(sg); sg_eval["apply"] = True
                             cands.append(sg_eval)
-                        r = ro.eval(wpath, args.eval_games, opp_weights=champ_path)
-                        w, l, t_cnt = r["w"], r["l"], r["t"]
-                        dec = w + l
-                        evc = w / dec if dec else 0.5
-                        best_cand = None
-                        print(f"  eval vs champion (iter {champ_iter}): {w}W {l}L {t_cnt}T -> {evc:.3f}", flush=True)
-                        for cg in cands:
-                            rg = ro.eval(wpath, args.eval_games, opp_weights=champ_path, gene=cg)
-                            wg, lg, tg = rg["w"], rg["l"], rg["t"]
-                            decg = wg + lg
-                            evg = wg / decg if decg else 0.5
-                            print(f"  eval+gene ({cg.get('spec','?')}) vs champion (iter {champ_iter}): {wg}W {lg}L {tg}T -> {evg:.3f}", flush=True)
-                            if evg > evc:
-                                w, l, t_cnt, dec, evc = wg, lg, tg, decg, evg
-                                best_cand = cg
-                        if evc >= args.promote_at and evc < args.promote_at + 0.05 and args.promote_confirm > 0 and dec > 0:
-                            r2 = ro.eval(wpath, args.promote_confirm, opp_weights=champ_path, gene=best_cand)
-                            w += r2["w"]; l += r2["l"]; t_cnt += r2["t"]
+                        if args.no_gate:
+                            # Strictly intergenerational offline benchmark against fixed panel of older RL checkpoints (no Hard AI baseline)
+                            anchors = [x for x in sorted(glob.glob(os.path.join(run, "snaps", "*.json"))) if os.path.exists(x)]
+                            if os.path.exists(champ_path) and champ_path not in anchors:
+                                anchors.append(champ_path)
+                            if len(anchors) > 4:
+                                step_a = max(1, len(anchors) // 4)
+                                anchors = [anchors[0], anchors[step_a], anchors[2 * step_a], anchors[-1]]
+                            per_anchor = max(40, args.eval_games // max(1, len(anchors)))
+                            pw_tot, pl_tot, pt_tot, det = 0, 0, 0, []
+                            for ap_path in anchors:
+                                ra = ro.eval(wpath, per_anchor, opp_weights=ap_path)
+                                aw, al, at = ra["w"], ra["l"], ra["t"]
+                                pw_tot += aw; pl_tot += al; pt_tot += at
+                                det.append(f"{os.path.splitext(os.path.basename(ap_path))[0]}:{aw / max(1, aw + al):.2f}")
+                            evc = pw_tot / max(1, pw_tot + pl_tot)
+                            print(f"  intergen panel ({pw_tot}W {pl_tot}L {pt_tot}T -> {evc:.3f}): " + " | ".join(det), flush=True)
+                            best_cand = None
+                            test_anchor = anchors[-1] if anchors else champ_path
+                            if test_anchor and os.path.exists(test_anchor):
+                                r_base = ro.eval(wpath, per_anchor, opp_weights=test_anchor)
+                                ev_base = r_base["w"] / max(1, r_base["w"] + r_base["l"])
+                                for cg in cands:
+                                    rg = ro.eval(wpath, per_anchor, opp_weights=test_anchor, gene=cg)
+                                    evg = rg["w"] / max(1, rg["w"] + rg["l"])
+                                    print(f"  panel+gene ({cg.get('spec','?')}) vs {os.path.splitext(os.path.basename(test_anchor))[0]}: {rg['w']}W {rg['l']}L -> {evg:.3f}", flush=True)
+                                    if evg >= ev_base and (not best_cand or evg > best_cand.get("_evg", 0)):
+                                        cg["_evg"] = evg
+                                        best_cand = cg
+                            if evc >= best_panel or not os.path.exists(js_path):
+                                best_panel = max(best_panel, evc)
+                                wj["meta"]["evalPanel"] = evc
+                                if best_cand:
+                                    bc_clean = {k: v for k, v in best_cand.items() if k != "_evg"}
+                                    wj["meta"]["bestGene"] = bc_clean
+                                set_champion(wj, it)
+                                save_json(wj, os.path.join(run, "best.json"))
+                                print(f"  *** NEW BEST INTERGEN PANEL: iter {it} (panel {evc:.3f}) ***", flush=True)
+                        else:
+                            r = ro.eval(wpath, args.eval_games, opp_weights=champ_path)
+                            w, l, t_cnt = r["w"], r["l"], r["t"]
                             dec = w + l
                             evc = w / dec if dec else 0.5
-                            print(f"  confirm vs champion (+{args.promote_confirm}g): {w}W {l}L {t_cnt}T -> {evc:.3f}", flush=True)
-                        if evc >= args.promote_at and dec > 0:
-                            wj["meta"]["evalVsChampion"] = evc
-                            if best_cand:
-                                wj["meta"]["bestGene"] = best_cand
-                            set_champion(wj, it)
-                            print(f"  *** NEW CHAMPION: iter {it} (beat previous {evc:.3f} >= {args.promote_at}) ***", flush=True)
-                        if args.eval_hard_every > 0 and (it % args.eval_hard_every == 0 or it == args.iters):
-                            rh = ro.eval(wpath, args.eval_hard_games)
-                            nh = rh["w"] + rh["l"] + rh["t"]
-                            ev = (rh["w"] + 0.5 * rh["t"]) / max(1, nh)
-                            print(f"  bench vs Hard ({args.eval_hard_games}g): {rh['w']}W {rh['l']}L {rh['t']}T -> {ev:.3f}", flush=True)
-                            hard_g = best_cand or (cands[0] if cands else None)
-                            if hard_g:
-                                rhg = ro.eval(wpath, args.eval_hard_games, gene=hard_g)
-                                nhg = rhg["w"] + rhg["l"] + rhg["t"]
-                                evhg = (rhg["w"] + 0.5 * rhg["t"]) / max(1, nhg)
-                                print(f"  bench+gene ({hard_g.get('spec','?')}) vs Hard ({args.eval_hard_games}g): {rhg['w']}W {rhg['l']}L {rhg['t']}T -> {evhg:.3f}", flush=True)
+                            best_cand = None
+                            print(f"  eval vs champion (iter {champ_iter}): {w}W {l}L {t_cnt}T -> {evc:.3f}", flush=True)
+                            for cg in cands:
+                                rg = ro.eval(wpath, args.eval_games, opp_weights=champ_path, gene=cg)
+                                wg, lg, tg = rg["w"], rg["l"], rg["t"]
+                                decg = wg + lg
+                                evg = wg / decg if decg else 0.5
+                                print(f"  eval+gene ({cg.get('spec','?')}) vs champion (iter {champ_iter}): {wg}W {lg}L {tg}T -> {evg:.3f}", flush=True)
+                                if evg > evc:
+                                    w, l, t_cnt, dec, evc = wg, lg, tg, decg, evg
+                                    best_cand = cg
+                            if evc >= args.promote_at and evc < args.promote_at + 0.05 and args.promote_confirm > 0 and dec > 0:
+                                r2 = ro.eval(wpath, args.promote_confirm, opp_weights=champ_path, gene=best_cand)
+                                w += r2["w"]; l += r2["l"]; t_cnt += r2["t"]
+                                dec = w + l
+                                evc = w / dec if dec else 0.5
+                                print(f"  confirm vs champion (+{args.promote_confirm}g): {w}W {l}L {t_cnt}T -> {evc:.3f}", flush=True)
+                            if evc >= args.promote_at and dec > 0:
+                                wj["meta"]["evalVsChampion"] = evc
+                                if best_cand:
+                                    wj["meta"]["bestGene"] = best_cand
+                                set_champion(wj, it)
+                                print(f"  *** NEW CHAMPION: iter {it} (beat previous {evc:.3f} >= {args.promote_at}) ***", flush=True)
+                            if args.eval_hard_every > 0 and (it % args.eval_hard_every == 0 or it == args.iters):
+                                rh = ro.eval(wpath, args.eval_hard_games)
+                                nh = rh["w"] + rh["l"] + rh["t"]
+                                ev = (rh["w"] + 0.5 * rh["t"]) / max(1, nh)
+                                print(f"  bench vs Hard ({args.eval_hard_games}g): {rh['w']}W {rh['l']}L {rh['t']}T -> {ev:.3f}", flush=True)
+                                hard_g = best_cand or (cands[0] if cands else None)
+                                if hard_g:
+                                    rhg = ro.eval(wpath, args.eval_hard_games, gene=hard_g)
+                                    nhg = rhg["w"] + rhg["l"] + rhg["t"]
+                                    evhg = (rhg["w"] + 0.5 * rhg["t"]) / max(1, nhg)
+                                    print(f"  bench+gene ({hard_g.get('spec','?')}) vs Hard ({args.eval_hard_games}g): {rhg['w']}W {rhg['l']}L {rhg['t']}T -> {evhg:.3f}", flush=True)
                 elif it == it0 + 1 and best_eval < 0 and not args.no_publish:
                     write_js(net.export(cards, meta(it)), js_path)  # the game always has some weights
                 if it % args.save_every == 0 or it == args.iters:

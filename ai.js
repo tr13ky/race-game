@@ -219,10 +219,30 @@ function aiChoose(p,title,options,desc){
   if(kind==='clsReveal'){const cs=vals.filter(v=>v&&v.uid);if(!cs.length)return null;
     if(p.ai.oldReveal){if(Math.random()<0.5)return null;cs.sort((a,b)=>cardValue(b.id,p)-cardValue(a.id,p));return cs[0]}
     return clsRevealPick(p,cs)}
-  if(kind==='manipulate'){const keep=desc.card?cardValue(desc.card,p)>=w.manipKeep:true;return ok.find(o=>o.value===!keep)?!keep:ok[0].value}
+  if(kind==='manipulate'){
+    if(desc.card==='intern'&&typeof p!=='undefined'&&(p.money>=1||G.shop.some(id=>shopCost(id)<=p.money)))return ok.find(o=>o.value===true)?true:ok[0].value;
+    const keep=desc.card?cardValue(desc.card,p)>=w.manipKeep:true;return ok.find(o=>o.value===!keep)?!keep:ok[0].value}
+  if(kind==='chooseOne'){
+    const buyOpt=ok.find(o=>/buy a card/i.test(o.label));
+    if(buyOpt){const hasRally=allInPlay().some(c=>c.owner===p.idx&&c.faceUp&&!c.activated&&!c.silenced&&c.id==='rally')||p.hand.some(c=>c.id==='rally');
+      const aff=G.shop.filter(id=>shopCost(id)<=p.money);
+      if(aff.length&&(hasRally||aff.some(id=>cardValue(id,p)>=w.layMin+1)))return buyOpt.value}
+  }
   if(kind==='voteSpend'){const loc=vals.find(v=>v&&v.loc!=null);if(p._locR!==G.round){p._locR=G.round;p._locN=0}
     /* a local election (2 votes = 1 VP now) always beats storing 2 votes */if(loc){p._locN++;return loc}const cs=vals.filter(v=>v&&v.uid);return cs.find(c=>staysEntrenched(c))||cs[0]||loc||null}
-  if(kind==='policy'){const mine=vals.filter(v=>v>=0&&controller(v)===p.idx);return mine.length?mine[0]:rand(vals.filter(v=>v>=0))}
+  if(kind==='policy'){
+    const ds=vals.filter(v=>v>=0);if(!ds.length)return vals[0];
+    const pol=desc&&desc.policy;const y=pol&&typeof PFAC!=='undefined'&&PFAC[pol.f]?PFAC[pol.f].yield:null;
+    const yVal=y==='half'?2.2:y==='atk'?1.8:y==='money'?1.5:y==='pop'?1.2:0;
+    const scoreD=d=>{const D=G.districts[d];const myC=D.corps.filter(k=>k.owner===p.idx).length,oppC=D.corps.length-myC;
+      let sc=(controller(d)===p.idx?1.5:0)+(pol&&pol.noCorps?(oppC-myC)*2.5:(myC-oppC)*yVal);
+      if(D.policy&&!D.policy.none){const oldY=PFAC[D.policy.f]?PFAC[D.policy.f].yield:null;
+        if(oldY==='half'&&myC>oppC)sc-=1.8;if(D.policy.noCorps&&myC===0)sc+=1.0}
+      return sc};
+    ds.sort((a,b)=>scoreD(b)-scoreD(a));
+    if(vals.includes(-1)&&scoreD(ds[0])<-0.5)return -1;
+    return ds[0];
+  }
   if(kind==='buy'){const m=sMods(p);const bc=p._buyR===G.round?p._buyN:0;if(bc>=Math.round(m.buyMax)||Math.random()>m.buyRate)return null;let best=null,bs=-1e9;ok.forEach(o=>{if(o.value==null)return;const id=G.shop[o.value];const s=cardValue(id,p)-w.cost*C(id).cost;if(s>bs){bs=s;best=o.value}});if(bs>=m.buyMin){p._buyN=(p._buyR===G.round?p._buyN:0)+1;p._buyR=G.round;return best}return null}
   if(kind==='refresh'){let worst=null,ws=1e9;ok.forEach(o=>{const s=cardValue(G.shop[o.value],p);if(s<ws){ws=s;worst=o.value}});return worst}
   // players: pick the leader when the effect hurts, ourselves otherwise
@@ -252,9 +272,15 @@ function _ruleTags(c){
 // Classified choice in context: surprise Attack that would flip a District an opponent holds, disruption with a good target
 // now, and negative-popularity cards that would otherwise pull us under the +3 popularity threshold.
 function clsCtx(c,p){let v=clsScore(c);const d0=def(c);const a=isUnit(c)&&typeof d0.atk==='number'?d0.atk:0;
+  if(c.id==='silence'&&p.idx!==G.president)v+=3.0;
+  if(c.id==='dark-money'&&(!p.upHit||p.pop>=-1))v+=2.8;
   if(a>0&&G.districts.some((_,d)=>controller(d)!=null&&controller(d)!==p.idx&&oppPow(d,p.idx)-power(d,p.idx)<a))v+=1.5;
   if(disrupts(c)){const ab=(d0.rule.abilities||[]).find(x=>x.on==='activate');const b=ab?bestTargetValue(c,p,ab):null;if(b!=null&&b>3)v+=1}
   if(d0.pop<0&&!p.upHit&&p.ai.style!=='over'){const st=p.popStart??p.pop;const pos=p.hand.filter(x=>x!==c&&def(x).pop>0).reduce((s2,x)=>s2+def(x).pop,0);if((p.upop??p.pop)+pos>=st+3&&(p.upop??p.pop)+pos+d0.pop<st+3)v+=2}
+  {const ev=p.ai&&p.ai.gene&&p.ai.gene.exploitCls?p.ai.gene.exploitCls:0;
+    if(ev>0&&typeof oppPat==='function'){const ops=G.players.filter(q=>q!==p).map(q=>oppPat(q.idx)).filter(Boolean);
+      const totL=ops.reduce((s,o)=>s+(o.layTot||0),0),totA=ops.reduce((s,o)=>s+(o.layAtk||0),0);
+      if(totL>=3&&totA/totL>=0.6&&(disrupts(c)||a>=2))v+=1.2*ev}}
   if(cardValue(c.id,p)<p.ai.w.layMin&&!disrupts(c)&&!a)v-=1.5;
   return v}
 // When to reveal a Classified card: hold it until revealing pays. Worth it now if a unit's Attack flips a District,
@@ -272,7 +298,12 @@ function clsRevealValue(c,p){const d0=def(c);let v=0;
   return v}
 function clsLate(){if(G.phase==='Phase end')return true;if(G.phase!=='Activate'||!G.ui||G.ui.p==null)return false;const o=order(G.president);return o[o.length-1].idx===G.ui.p}
 function clsRevealPick(p,cs){let best=null,bv=-1e9;for(const c of cs){const v=clsRevealValue(c,p);if(v>bv){bv=v;best=c}}
-  if(bv>=5)return best;if(!clsLate())return null;
+  const ev=p.ai&&p.ai.gene&&p.ai.gene.exploitCls?p.ai.gene.exploitCls:0;
+  let thr=5;
+  if(ev>0&&typeof oppPat==='function'){const ops=G.players.filter(q=>q!==p).map(q=>oppPat(q.idx)).filter(Boolean);
+    const passive=ops.some(o=>(o.clsLaid||0)>=2&&(o.clsRev||0)===0);
+    if(passive)thr=4.2}
+  if(bv>=thr)return best;if(!clsLate())return null;
   if(bv>=1)return best;
   // late and nothing situational: play a card that has waited since an earlier turn rather than sit on it
   const old=cs.filter(c=>c.played!==G.round&&(c.__clsR??G.round)<G.round&&cardValue(c.id,p)>(p.ai.w.layMin||0));return old[0]||null}
@@ -289,8 +320,14 @@ function ownedAll(p){return [...p.deck,...p.discard,...p.hand,...p.classified,..
 function deckAvg(p){const a=ownedAll(p);return a.length?a.reduce((s2,c)=>s2+cardValue(c.id,p),0)/a.length:0}
 function purgeCost(c,p,avg){
   if(c.owner!==p.idx)return -denyValue(c,p);
-  const n=ownedAll(p).length;let v=cardValue(c.id,p)-(avg??deckAvg(p));
+  if(c.id==='intern')return -1.8-(G.shop.some(id=>shopCost(id)<=p.money)?1.0:0);
+  const n=ownedAll(p).length;
+  if(c.id==='ai'&&n>=9)return -1.4;
+  if((c.id==='hoa'||c.id==='voter')&&n>=11)return -0.9;
+  let v=cardValue(c.id,p)-(avg??deckAvg(p));
   if(n<=10)v+=(11-n)*0.8;
+  if(def(c).rule&&(def(c).rule.votes||0)>=2)v+=1.5;
+  if(staysEntrenched(c))v+=1.2;
   if(inPlay(c)&&c.faceUp){const d=districtOf(c);v+=votesOn(c)*2.5+strength(c)*0.5;const a=isUnit(c)?atkOf(c):0;
     if(a>0&&controller(d)===p.idx&&power(d,p.idx)-a<=oppPow(d,p.idx))v+=6}
   return v}
@@ -312,6 +349,7 @@ function bestTargetValue(c,p,ab){
   return best}
 function aiWantsActivate(c,p){
   if((def(c).rule.abilities||[]).some(a=>a.on==='activate'&&stepsOf(a.do).some(st=>stepAI(st).some(q=>q.suicide))))return false;/* an ability that loses the game */
+  if(c.id==='silence'){const opp=allInPlay().some(t=>t.owner!==p.idx&&silenceable(t));if(!opp)return false}
   if(!p.ai.oldTgt){const ab0=(def(c).rule.abilities||[]).find(a=>a.on==='activate');
     if(ab0&&!selfPurgeOnly(ab0)&&(!ab0.if||cond(ab0.if,{p,card:c,d:districtOf(c)}))){
       const st=ab0.do||[];const other=st.filter(x=>!stepAI(x).every(q=>harmTarget(q.r)||q.r.tgt==='last'||q.r.tgt==='self'||(q.make.includes('purge')&&q.r.tgt==='self')));
@@ -328,8 +366,13 @@ function aiPickCard(p,title,cards,optional,desc){
   const mine=cards.filter(c=>c.owner===p.idx),theirs=cards.filter(c=>c.owner!==p.idx);
   const by=(l,dir)=>l.slice().sort((a,b)=>dir*(strength(b)-strength(a)))[0];
   if(bad){if(theirs.length)return theirs.slice().sort((a,b)=>denyValue(b,p)-denyValue(a,p))[0];
+    if(desc&&desc.deny==='silence'||/silence/i.test(title))return optional?null:null;
     {const avg=deckAvg(p);const best=mine.slice().sort((a,b)=>purgeCost(a,p,avg)-purgeCost(b,p,avg))[0];if(optional&&purgeCost(best,p,avg)>0)return null;return best}
     if(optional)return null;return by(mine,-1)}
+  if(mine.length&&/place .* vote/i.test(title)){
+    const oppRem=G.players.some(q=>q!==p&&([...q.discard,...G.districts.flatMap(d=>d.cards).filter(c=>c.owner===q.idx&&c.faceUp)].some(disrupts)));
+    if(oppRem)return mine.slice().sort((a,b)=>votesOn(a)-votesOn(b)||strength(b)-strength(a))[0];
+  }
   if(mine.length)return by(mine,1);if(optional)return null;return by(theirs,-1);
 }
 function aiPickDistrict(p,title,ds,desc){
@@ -399,6 +442,11 @@ async function aiLay(p){
       if(a>0&&gap>=0&&a>gap&&controller(d)!==p.idx)s+=(w.gOver??0.5)*2;   // overthrow: take districts you don't control
       if(hold)s+=(w.gLocal??0.5);                                          // local elections: build up districts you hold
       if(vts>0)s+=(w.gPres??0.5)*(hold?1.5:0.3);                           // president: put votes where they're safe
+      if(p.idx!==G.president){                                             // going second: guarantee 1 district, get +3 pop / votes / econ
+        const myCtl=G.districts.filter((_,i)=>controller(i)===p.idx).length;
+        if(myCtl>=1&&!hold&&a>0&&gap>=a)s-=1.2;
+        if(hold&&(vts>0||def(c).pop>0))s+=0.9;
+      }
       if(ctx){
         const di=ctx.distYields[d],P=di.P,dCtl=controller(d),flips=gap>=0&&a>gap&&dCtl!==p.idx;
         if(P.popControl)s+=((def(c).pop||0)-(a>0?1.2:0))*1.2; // popControl rewards printed popularity, not Attack
@@ -417,6 +465,7 @@ async function aiLay(p){
       s+=Math.random()*(0.3+p.ai.eps*3);if(s>bs){bs=s;best=d}}
     return {c,d:best,a}};
   for(const c of hand){
+    if(c.id==='silence'&&p.idx!==G.president){held.push(c);continue}
     const vts=def(c).rule&&def(c).rule.votes||0;const v=cardValue(c.id,p);
     const shopHoldAdj=ctx&&w.shopLookW&&ctx.extraDrawMoney>=1.5&&v<w.layMin+1.2?0.8*w.shopLookW:0;
     if(Math.random()>=p.ai.eps&&v<w.layMin+(w.gShop??0)*1.5+shopHoldAdj-vts*(w.gPres??0)){held.push(c);continue}
@@ -427,7 +476,9 @@ async function aiLay(p){
   if(!p.ai.oldLay){
     const st=p.popStart??p.pop;let cur=p.upop??p.pop;const VUP=3,VDN=p.ai.style==='over'?3:1.5;
     const order=l=>l.slice().sort((x,y)=>x.d-y.d||(def(y.c).pop>0)-(def(x.c).pop>0));
-    const score=l=>{let u=cur,up=!!p.upHit,dn=!!p.downHit,val=0;for(const x of order(l)){u+=def(x.c).pop;if(u>=st+3)up=true;if(u<=st-3)dn=true;val+=cardValue(x.c.id,p)-w.layMin}
+    const score=l=>{let u=cur,up=!!p.upHit,dn=!!p.downHit,val=0;for(const x of order(l)){u+=def(x.c).pop;val+=cardValue(x.c.id,p)-w.layMin}
+      // all cards reveal together: only the NET change after the whole batch counts, and it gives at most one bonus
+      if(u>=st+3)up=true;else if(u<=st-3)dn=true;
       return val*0.5+(up&&!p.upHit?VUP:0)+(dn&&!p.downHit?VDN:0)+(p.ai.style==='over'?0:(u-cur)*0.15*(w.pop??1))};
     let bestL=want,bv=score(want);
     for(let k=0;k<want.length;k++){const l=want.filter((_,i)=>i!==k);const v2=score(l);if(v2>bv+0.2){bv=v2;bestL=l}}
@@ -441,7 +492,12 @@ async function aiActivate(p){
   const w=p.ai.w;
   for(let guard=0;guard<30;guard++){
     const cs=G.districts.flatMap(d=>d.cards).filter(c=>c.owner===p.idx&&c.faceUp&&(!c.activated||ownLeftNow(c)||extraLeft(c)>0)&&!c.silenced&&def(c).act&&c.__skipR!==G.round);
-    if(!cs.length)break;const c=rand(cs);
+    if(!cs.length)break;
+    const isManip=c=>JSON.stringify((def(c).rule&&def(c).rule.abilities)||[]).includes('manipulate');
+    const isPlayTop=c=>JSON.stringify((def(c).rule&&def(c).rule.abilities)||[]).includes('"top"');
+    const manips=cs.filter(isManip);
+    const pool=manips.length?manips:(cs.some(c=>!isPlayTop(c))?cs:cs);
+    const c=manips.length?manips[0]:rand(pool);
     const pay=(def(c).rule.abilities.find(a=>a.on==='activate'&&a.pay)||{}).pay;
     if(pay&&((pay.pop&&p.pop-pay.pop<w.popFloor)||(pay.money&&p.money<pay.money))){c.__skipR=G.round;continue}
     if(!aiWantsActivate(c,p)){c.__skipR=G.round;continue}
@@ -689,12 +745,37 @@ function presCommit(p,f){
   const opps=G.players.filter(q=>q.idx!==p.idx);if(!opps.length)return f;
   const o=opps.reduce((a,b)=>(G.fist[b.idx]||0)>(G.fist[a.idx]||0)?b:a);
   const g=G.fist[o.idx]||0,mc=ctlN(p.idx),oc=ctlN(o.idx);
-  const loc=(n,c)=>Math.min(Math.floor(n/2),c);
-  const pay=(a,b)=>{let v=loc(f-a,mc)-loc(g-b,oc);
-    if(a>b||(a===b&&p.pop>o.pop))v+=2;else if(b>a||(a===b&&o.pop>p.pop))v-=2;
-    return v};
+  const inPlayCards=q=>G.districts.flatMap(d=>d.cards).filter(c=>c.owner===q.idx&&c.faceUp);
+  const protCnt=q=>inPlayCards(q).filter(c=>c.id==='protestor').length;
+  const otherEnt=q=>inPlayCards(q).some(c=>c.id!=='protestor'&&staysEntrenched(c));
+  const pProt=protCnt(p),oProt=protCnt(o),pOtherEnt=otherEnt(p),oOtherEnt=otherEnt(o);
+  const VW=Math.max(1,vpWin()),pNeed=VW-p.vp,oNeed=VW-o.vp;
+  const gene=p.ai&&p.ai.gene;
+  const presW=gene&&gene.presCare?gene.presCare:0;
+  const hasPresPayoff=q=>inPlayCards(q).some(c=>['assassinate','ice','mk-ultra','operative','phase-end-police'].includes(c.id))||q.hand.some(c=>['assassinate','ice','mk-ultra','operative','phase-end-police'].includes(c.id));
+  const pPresBonus=presW&&hasPresPayoff(p)?0.8*presW:0;
+  const oPresBonus=presW&&hasPresPayoff(o)?0.8*presW:0;
+  const holdBest=(rem,cDist,bankRate)=>{let best=0;const maxL=Math.min(cDist,Math.floor(rem/2));
+    for(let k=0;k<=maxL;k++){const v=k+(rem-2*k)*bankRate;if(v>best)best=v}return best};
+  const pay=(a,b)=>{
+    const winA=a>b||(a===b&&p.pop>o.pop),winB=b>a||(a===b&&o.pop>p.pop);
+    const pBank=(pOtherEnt||(!winA&&pProt>0))?0.55:0;
+    const oBank=(oOtherEnt||(!winB&&oProt>0))?0.55:0;
+    const hA=holdBest(f-a,mc,pBank),hB=holdBest(g-b,oc,oBank);
+    const gA=(winA?2:0)+Math.floor(hA),gB=(winB?2:0)+Math.floor(hB);
+    const presValA=winA?(2-(pProt*0.5)+pPresBonus+(gA>=pNeed?4:0)):0;
+    const presValB=winB?(2-(oProt*0.5)+oPresBonus+(gB>=oNeed?4:0)):0;
+    return (presValA+hA)-(presValB+hB);
+  };
   const A=f+1,B=g+1,ca=Array(A).fill(0),cb=Array(B).fill(0);let ia=f,ib=g;
-  for(let t=0;t<400;t++){ca[ia]++;cb[ib]++;
+  const evW=gene&&gene.exploitVote?gene.exploitVote:0;
+  const oPat=typeof oppPat==='function'?oppPat(o.idx):null;
+  const hasVotePat=evW>0&&oPat&&oPat.voteN>=1&&oPat.voteFist>0&&g>0;
+  const expB=hasVotePat?Math.max(0,Math.min(g,Math.round((oPat.votePres/oPat.voteFist)*g))):g;
+  const exploitConf=hasVotePat?Math.min(0.75,(oPat.voteN/2.5)*evW):0;
+  for(let t=0;t<400;t++){
+    const bUse=(hasVotePat&&Math.random()<exploitConf)?Math.max(0,Math.min(g,expB+(Math.random()<0.2?(Math.random()<0.5?-1:1):0))):ib;
+    ca[ia]++;cb[bUse]++;
     let best=-1e9;for(let a=A-1;a>=0;a--){let s2=0;for(let b=0;b<B;b++)s2+=cb[b]*pay(a,b);if(s2>best+1e-9){best=s2;ia=a}}
     let worst=1e9;for(let b=B-1;b>=0;b--){let s2=0;for(let a=0;a<A;a++)s2+=ca[a]*pay(a,b);if(s2<worst-1e-9){worst=s2;ib=b}}}
   let r=Math.random()*ca.reduce((x,y)=>x+y,0);for(let a=0;a<A;a++){r-=ca[a];if(r<0)return a}return f;
@@ -704,7 +785,7 @@ function presCommit(p,f){
 // A human game counts HUMAN_W times, since self-play adds tens of thousands of games.
 const HUMAN_W=5,HUMAN_BEAT_AI_W=10;// a human win over the AI counts double: those are the games the AI most needs to learn from
 function learnFromGame(winner){
-  if(!G||G.sim||winner==null||G.learned||!G.players.some(p=>!p.ai))return;G.learned=true;
+  if(!G||G.sim||winner==null||G.learned||G.players.length!==2||!G.players.some(p=>!p.ai))return;G.learned=true;
   const gw=G.players[winner].ai?HUMAN_W:HUMAN_BEAT_AI_W;
   const card=AI_DATA.card||(AI_DATA.card={}),sitCard=AI_DATA.sitCard||(AI_DATA.sitCard={}),sitBase=AI_DATA.sitBase||(AI_DATA.sitBase={}),pair=AI_DATA.pair||(AI_DATA.pair={});
   G.players.forEach((pl,k)=>{const won=winner===k?gw:0;
