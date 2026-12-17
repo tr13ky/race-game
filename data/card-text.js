@@ -52,7 +52,7 @@ const CARD_TEXT={
 "Ghosts": "If put in the discard: Purge it instead.\nActivate (while in the purge pile): Shuffle this card into your deck then purge target card with {vote}.",
 "GOD": "Can't be Classified.\nActivate: Play target card from any purge pile.\nEntrenched",
 "Hawk": "Activate: Remove 1 {vote} from a card here.\nActivate: Move.\nEntrenched 1",
-"HOA": "Activate: If you don't control this District, Purge a card you control in play or discard.",
+"HOA": "Activate: Purge a card you control in play or discard.",
 "Hollow Earth": "Activate: Classify the top 2 cards of your deck.",
 "Houthi Pirates": "When put in Discard: You may buy a card from the shop, then draw a card.",
 "Hyperstition": "Activate: Target a card in the shop, discard, or purge. Ending with you each player may wager any amount of {pop}. The player who wagers the most {pop} plays the card.",
