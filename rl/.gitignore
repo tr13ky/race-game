@@ -2,3 +2,6 @@ runs/
 node_modules/
 __pycache__/
 *.pyc
+eval/panel_weights/
+data/*.npz
+*.sqlite

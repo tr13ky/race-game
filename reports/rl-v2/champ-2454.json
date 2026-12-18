@@ -1,0 +1,191 @@
+{
+  "eval_id": "B0-7d1fef82",
+  "candidate": "B0",
+  "iter": 2454,
+  "weights_path": "C:\\Users\\colin\\race-game\\rl\\eval\\panel_weights\\B0-champ-02454.json",
+  "created_at": "2026-12-18T03:55:17+00:00",
+  "eval_settings": {
+    "temp": 0.0,
+    "search": false,
+    "use_best_gene": true,
+    "pairs_per_opp": 200,
+    "seed_bank": "eval-A"
+  },
+  "rating": 1103.73,
+  "rating_ci": [
+    1070.39,
+    1141.03
+  ],
+  "overall_win_rate": 0.7403,
+  "win_rate_by_seat": {
+    "seat0": 0.7406,
+    "seat1": 0.74
+  },
+  "avg_game_length_rounds": 6.476,
+  "cards_bought_per_game": 1.57,
+  "top_10_cards_bought": [
+    {
+      "id": "blonde",
+      "count": 358
+    },
+    {
+      "id": "gay-frogs",
+      "count": 257
+    },
+    {
+      "id": "subversive-socialist",
+      "count": 229
+    },
+    {
+      "id": "operative",
+      "count": 213
+    },
+    {
+      "id": "feminist",
+      "count": 201
+    },
+    {
+      "id": "chinese-businessman",
+      "count": 169
+    },
+    {
+      "id": "ufc-announcer",
+      "count": 162
+    },
+    {
+      "id": "state-assigned-body",
+      "count": 160
+    },
+    {
+      "id": "mafia-for-hire",
+      "count": 152
+    },
+    {
+      "id": "supreme-commander",
+      "count": 146
+    }
+  ],
+  "per_opponent": {
+    "TRUMP": {
+      "pairs": 200,
+      "win_rate": 0.645,
+      "ci_low": 0.5975,
+      "ci_high": 0.6925,
+      "seat0_wr": 0.625,
+      "seat1_wr": 0.665
+    },
+    "DESANTIS": {
+      "pairs": 200,
+      "win_rate": 0.7075,
+      "ci_low": 0.66,
+      "ci_high": 0.755,
+      "seat0_wr": 0.715,
+      "seat1_wr": 0.7
+    },
+    "BERNIE": {
+      "pairs": 200,
+      "win_rate": 0.75,
+      "ci_low": 0.705,
+      "ci_high": 0.795,
+      "seat0_wr": 0.755,
+      "seat1_wr": 0.745
+    },
+    "iter-500": {
+      "pairs": 200,
+      "win_rate": 0.905,
+      "ci_low": 0.8774,
+      "ci_high": 0.9301,
+      "seat0_wr": 0.92,
+      "seat1_wr": 0.89
+    },
+    "iter-820": {
+      "pairs": 200,
+      "win_rate": 0.9125,
+      "ci_low": 0.88,
+      "ci_high": 0.9376,
+      "seat0_wr": 0.91,
+      "seat1_wr": 0.915
+    },
+    "iter-1029": {
+      "pairs": 200,
+      "win_rate": 0.9,
+      "ci_low": 0.8675,
+      "ci_high": 0.9301,
+      "seat0_wr": 0.905,
+      "seat1_wr": 0.895
+    },
+    "champ-01139": {
+      "pairs": 200,
+      "win_rate": 0.59,
+      "ci_low": 0.5375,
+      "ci_high": 0.6425,
+      "seat0_wr": 0.615,
+      "seat1_wr": 0.565
+    },
+    "champ-01754": {
+      "pairs": 200,
+      "win_rate": 0.5125,
+      "ci_low": 0.465,
+      "ci_high": 0.5625,
+      "seat0_wr": 0.48,
+      "seat1_wr": 0.545
+    }
+  },
+  "panel_ratings_snapshot": {
+    "B0": {
+      "rating": 1103.73,
+      "ci_low": 1070.39,
+      "ci_high": 1141.03,
+      "pairs": 1600
+    },
+    "BERNIE": {
+      "rating": 912.89,
+      "ci_low": 855.83,
+      "ci_high": 967.75,
+      "pairs": 200
+    },
+    "DESANTIS": {
+      "rating": 950.29,
+      "ci_low": 895.08,
+      "ci_high": 1004.1,
+      "pairs": 200
+    },
+    "TRUMP": {
+      "rating": 1000.0,
+      "ci_low": 1000.0,
+      "ci_high": 1000.0,
+      "pairs": 200
+    },
+    "champ-01139": {
+      "rating": 1040.5,
+      "ci_low": 985.25,
+      "ci_high": 1092.9,
+      "pairs": 200
+    },
+    "champ-01754": {
+      "rating": 1095.04,
+      "ci_low": 1052.12,
+      "ci_high": 1144.36,
+      "pairs": 200
+    },
+    "iter-1029": {
+      "rating": 722.04,
+      "ci_low": 643.81,
+      "ci_high": 792.56,
+      "pairs": 200
+    },
+    "iter-500": {
+      "rating": 712.17,
+      "ci_low": 637.53,
+      "ci_high": 775.97,
+      "pairs": 200
+    },
+    "iter-820": {
+      "rating": 696.45,
+      "ci_low": 623.37,
+      "ci_high": 768.23,
+      "pairs": 200
+    }
+  },
+  "regression_alarm": []
+}

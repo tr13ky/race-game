@@ -1,0 +1,225 @@
+{
+  "eval_id": "iter-2629-distill-b97d4d1a",
+  "candidate": "iter-2629-distill",
+  "iter": 2629,
+  "weights_path": "E:\\race-rl\\runs\\gpu1\\weights\\distill-cycle.json",
+  "created_at": "2026-12-18T06:04:34+00:00",
+  "eval_settings": {
+    "temp": 0.0,
+    "search": false,
+    "use_best_gene": true,
+    "pairs_per_opp": 200,
+    "seed_bank": "eval-A"
+  },
+  "rating": 1104.38,
+  "rating_ci": [
+    1084.6,
+    1124.86
+  ],
+  "overall_win_rate": 0.713,
+  "win_rate_by_seat": {
+    "seat0": 0.7095,
+    "seat1": 0.7165
+  },
+  "avg_game_length_rounds": 6.518,
+  "cards_bought_per_game": 1.727,
+  "top_10_cards_bought": [
+    {
+      "id": "blonde",
+      "count": 456
+    },
+    {
+      "id": "operative",
+      "count": 313
+    },
+    {
+      "id": "subversive-socialist",
+      "count": 297
+    },
+    {
+      "id": "mafia-for-hire",
+      "count": 283
+    },
+    {
+      "id": "chinese-businessman",
+      "count": 282
+    },
+    {
+      "id": "supreme-commander",
+      "count": 242
+    },
+    {
+      "id": "unhoused",
+      "count": 240
+    },
+    {
+      "id": "ufc-announcer",
+      "count": 235
+    },
+    {
+      "id": "state-assigned-body",
+      "count": 231
+    },
+    {
+      "id": "bull",
+      "count": 225
+    }
+  ],
+  "per_opponent": {
+    "TRUMP": {
+      "pairs": 200,
+      "win_rate": 0.605,
+      "ci_low": 0.555,
+      "ci_high": 0.655,
+      "seat0_wr": 0.61,
+      "seat1_wr": 0.6
+    },
+    "DESANTIS": {
+      "pairs": 200,
+      "win_rate": 0.7275,
+      "ci_low": 0.68,
+      "ci_high": 0.77,
+      "seat0_wr": 0.69,
+      "seat1_wr": 0.765
+    },
+    "BERNIE": {
+      "pairs": 200,
+      "win_rate": 0.7075,
+      "ci_low": 0.6675,
+      "ci_high": 0.7475,
+      "seat0_wr": 0.745,
+      "seat1_wr": 0.67
+    },
+    "iter-500": {
+      "pairs": 200,
+      "win_rate": 0.9225,
+      "ci_low": 0.895,
+      "ci_high": 0.9475,
+      "seat0_wr": 0.925,
+      "seat1_wr": 0.92
+    },
+    "iter-820": {
+      "pairs": 200,
+      "win_rate": 0.9375,
+      "ci_low": 0.9125,
+      "ci_high": 0.96,
+      "seat0_wr": 0.93,
+      "seat1_wr": 0.945
+    },
+    "iter-1029": {
+      "pairs": 200,
+      "win_rate": 0.9075,
+      "ci_low": 0.8775,
+      "ci_high": 0.9325,
+      "seat0_wr": 0.89,
+      "seat1_wr": 0.925
+    },
+    "champ-01139": {
+      "pairs": 200,
+      "win_rate": 0.695,
+      "ci_low": 0.6525,
+      "ci_high": 0.735,
+      "seat0_wr": 0.68,
+      "seat1_wr": 0.71
+    },
+    "champ-01754": {
+      "pairs": 200,
+      "win_rate": 0.5775,
+      "ci_low": 0.53,
+      "ci_high": 0.6275,
+      "seat0_wr": 0.58,
+      "seat1_wr": 0.575
+    },
+    "B0": {
+      "pairs": 200,
+      "win_rate": 0.5025,
+      "ci_low": 0.4525,
+      "ci_high": 0.5501,
+      "seat0_wr": 0.525,
+      "seat1_wr": 0.48
+    },
+    "iter-2594-ppo": {
+      "pairs": 200,
+      "win_rate": 0.5475,
+      "ci_low": 0.5,
+      "ci_high": 0.595,
+      "seat0_wr": 0.52,
+      "seat1_wr": 0.575
+    }
+  },
+  "panel_ratings_snapshot": {
+    "B0": {
+      "rating": 1083.43,
+      "ci_low": 1063.9,
+      "ci_high": 1104.91,
+      "pairs": 2200
+    },
+    "BERNIE": {
+      "rating": 915.25,
+      "ci_low": 888.23,
+      "ci_high": 941.13,
+      "pairs": 800
+    },
+    "DESANTIS": {
+      "rating": 922.02,
+      "ci_low": 895.57,
+      "ci_high": 950.24,
+      "pairs": 800
+    },
+    "OBAMA-2559": {
+      "rating": 1113.63,
+      "ci_low": 1093.0,
+      "ci_high": 1134.93,
+      "pairs": 1800
+    },
+    "TRUMP": {
+      "rating": 1000.0,
+      "ci_low": 1000.0,
+      "ci_high": 1000.0,
+      "pairs": 800
+    },
+    "champ-01139": {
+      "rating": 996.69,
+      "ci_low": 970.78,
+      "ci_high": 1022.05,
+      "pairs": 800
+    },
+    "champ-01754": {
+      "rating": 1049.73,
+      "ci_low": 1024.71,
+      "ci_high": 1076.95,
+      "pairs": 800
+    },
+    "iter-1029": {
+      "rating": 728.0,
+      "ci_low": 694.82,
+      "ci_high": 759.4,
+      "pairs": 800
+    },
+    "iter-2594-ppo": {
+      "rating": 1100.63,
+      "ci_low": 1080.14,
+      "ci_high": 1122.0,
+      "pairs": 2000
+    },
+    "iter-2629-distill": {
+      "rating": 1104.38,
+      "ci_low": 1084.6,
+      "ci_high": 1124.86,
+      "pairs": 2000
+    },
+    "iter-500": {
+      "rating": 688.83,
+      "ci_low": 655.14,
+      "ci_high": 723.6,
+      "pairs": 800
+    },
+    "iter-820": {
+      "rating": 684.63,
+      "ci_low": 646.39,
+      "ci_high": 719.88,
+      "pairs": 800
+    }
+  },
+  "regression_alarm": []
+}
