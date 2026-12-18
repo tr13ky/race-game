@@ -18,12 +18,21 @@ HERE = os.path.dirname(os.path.abspath(__file__))
 REPO = os.path.dirname(HERE)
 sys.path.insert(0, HERE)
 import data as D
-from model import RaceNet, save_json, load_json, segment_log_softmax, segment_entropy
+from model import RaceNet, save_json, load_json, segment_log_softmax, segment_entropy, upgrade_state_dict, expand_s_weight, S_DIM
+from config_v2 import load_v2_config
 from rollout_client import Rollout
+from search_buffer import append_to_buffer, load_buffer, split_indices, compute_sample_weights, PHASE_NAMES
+from eval.pfsp import build_pfsp_pool
 
+DISTILL_SPLITS = ("tr", "va", "te", "go")
+DISTILL_PH_KEYS = ("all", "lay", "buy", "vote")
+DISTILL_METRIC_KEYS = ("ce", "acc", "kl", "mse", "ev", "brier", "ece")
+DISTILL_COLS = ["distill_best_ep", "distill_eff_shares"] + [
+    f"d_{s}_{p}_{m}" for s in DISTILL_SPLITS for p in DISTILL_PH_KEYS for m in DISTILL_METRIC_KEYS
+]
 LOG_COLS = ["iter", "games", "decisions", "mean_return", "policy_loss", "value_loss", "entropy", "kl", "clip_frac",
             "train_winrate_vs_hard", "eval_vs_hard", "sec_iter", "sec_rollout", "sec_update", "games_per_sec", "decisions_per_sec",
-            "phase", "eval_opp", "eval_vs_champion", "champion_iter"]
+            "phase", "eval_opp", "eval_vs_champion", "champion_iter"] + DISTILL_COLS
 MIX_HARD = {"self": 0.5, "hard": 0.35, "medium": 0.05, "snap": 0.1}
 MIX_SELF = {"self": 0.45, "league": 0.55}
 STARTERS = {"protestor", "rally", "intern", "hoa", "shadow", "silence", "voter", "dark-money", "ai", "card-back"}
@@ -35,6 +44,7 @@ GENE_BOUNDS = {
     "combo": (0.0, 0.6),
     "shopPlan": (0.0, 0.8),
     "shopMoney": (0.0, 0.8),
+    "holdHandMoney": (0.0, 1.0),
     "deckSync": (0.0, 0.8),
     "corpW": (0.0, 0.8),
     "corpPlay": (0.0, 0.8),
@@ -72,17 +82,17 @@ GENE_BOUNDS = {
 
 SPECIALISTS = {
     "vp_rush": ("flip", "vpUrgency", "localVP", "spreadVotes", "exploitVote"),
-    "shop_deck": ("shopPlan", "shopMoney", "deckSync", "combo", "econDiscard", "deckTempo"),
+    "shop_deck": ("shopPlan", "shopMoney", "holdHandMoney", "deckSync", "combo", "econDiscard", "deckTempo"),
     "corp_policy": ("corpW", "corpPlay", "policyCorp", "typePolCombo", "combo", "presCare"),
     "counter_opp": ("threat", "clsHold", "silenceDisc", "popLockOpp", "exploitVote", "exploitPlace", "exploitCls"),
     "stockfish_gto": ("sfSearch", "wpaW", "threat", "tempScale", "gtoAtkPlace", "exploitVote", "exploitPlace"),
     "tempo_aggro": ("tempScale", "layBias", "buyBias", "atkOverthrow", "holdFlipAtk"),
     "tactical_combos": ("shadowRally", "internTech", "silenceDisc", "clsDarkMoney", "spreadVotes"),
-    "second_econ": ("secEcon", "clsDarkMoney", "shopPlan", "corpW", "econDiscard", "presCare"),
+    "second_econ": ("secEcon", "clsDarkMoney", "shopPlan", "holdHandMoney", "corpW", "econDiscard", "presCare"),
     "deny_engine": ("buyDeny", "threat", "silenceDisc", "secEcon", "popLockOpp"),
     "combo_engine": ("comboSyn", "shopCombo", "typePolCombo", "econDiscard", "shadowRally", "internTech"),
     "overthrow_corp": ("atkOverthrow", "gtoAtkPlace", "holdFlipAtk", "policyCorp", "shopCombo"),
-    "deck_builder": ("deckTempo", "purgeOpt", "drawEngine", "econDiscard", "shopPlan", "internTech"),
+    "deck_builder": ("deckTempo", "purgeOpt", "drawEngine", "econDiscard", "shopPlan", "holdHandMoney", "internTech"),
     "pres_exploit": ("presCare", "exploitVote", "exploitPlace", "exploitCls", "threat", "silenceDisc", "spreadVotes"),
     "hybrid": tuple(GENE_BOUNDS.keys()),
 }
@@ -271,19 +281,30 @@ def evolve_genes(gs, pool_size, cards=None):
             f"best={b[4].get('spec', '?')}:{b[1]:.3f} ret={b[2]:+.3f} ({b[3]}g) | wpa={len(priors['cards'])}c/{len(priors['pairs'])}p")
 
 
-def parse():
+def parse(argv=None):
+    v2 = load_v2_config()
+    p_cfg, s_cfg, b_cfg, d_cfg = v2["ppo"], v2["search"], v2["buffer"], v2["distill"]
     ap = argparse.ArgumentParser(description=__doc__)
     ap.add_argument("--run", required=True)
+    ap.add_argument("--runs-root", default=str(v2["run_root"]), help="root directory for run outputs (e.g. E:\\race-rl\\runs)")
     ap.add_argument("--iters", type=int, default=1000)
-    ap.add_argument("--games-per-iter", type=int, default=256)
-    ap.add_argument("--workers", type=int, default=None, help="browser pages (default: CPU cores - 1)")
-    ap.add_argument("--device", default="auto", help="cuda | cpu | auto")
-    ap.add_argument("--lr", type=float, default=3e-4)
-    ap.add_argument("--epochs", type=int, default=4)
-    ap.add_argument("--minibatch", type=int, default=4096, help="decisions per minibatch")
-    ap.add_argument("--clip", type=float, default=0.2)
-    ap.add_argument("--ent", type=float, default=0.01)
-    ap.add_argument("--vf", type=float, default=0.5)
+    ap.add_argument("--games-per-iter", type=int, default=int(p_cfg["games_per_iter"]))
+    ap.add_argument("--workers", type=int, default=int(p_cfg["workers"]), help="browser pages")
+    ap.add_argument("--device", default=str(p_cfg["device"]), help="cuda | cpu | auto")
+    ap.add_argument("--lr", type=float, default=float(p_cfg["lr"]))
+    ap.add_argument("--epochs", type=int, default=int(p_cfg["epochs"]))
+    ap.add_argument("--minibatch", type=int, default=int(p_cfg["minibatch"]), help="decisions per minibatch")
+    ap.add_argument("--clip", type=float, default=float(p_cfg["clip"]))
+    ap.add_argument("--ent", type=float, default=float(p_cfg["ent"]))
+    ap.add_argument("--vf", type=float, default=float(p_cfg["vf"]))
+    ap.add_argument("--aux-vp-weight", type=float, default=float(p_cfg["aux_vp_weight"]), help="auxiliary vp_margin/12 head MSE loss weight (training-only)")
+    if bool(p_cfg["value_shaping"]):
+        ap.add_argument("--value-shaping", action="store_true", default=True, help="enable potential-based advantage shaping (r' = r + gamma*Phi(s') - Phi(s))")
+    else:
+        ap.add_argument("--value-shaping", action="store_true", default=False, help="enable potential-based advantage shaping (r' = r + gamma*Phi(s') - Phi(s))")
+    ap.add_argument("--shaping-scale", type=float, default=0.15, help="magnitude of bounded VP-lead potential Phi(s)")
+    ap.add_argument("--shaping-gamma", type=float, default=1.0)
+    ap.add_argument("--shaping-lam", type=float, default=0.95)
     ap.add_argument("--max-grad-norm", type=float, default=0.5)
     ap.add_argument("--target-kl", type=float, default=0.05, help="stop PPO epochs early when approx KL exceeds this (0 = off)")
     ap.add_argument("--eval-every", type=int, default=10)
@@ -303,12 +324,59 @@ def parse():
     ap.add_argument("--chunk", type=int, default=8, help="games per rollout work unit")
     ap.add_argument("--temp", type=float, default=1.0, help="sampling temperature during rollouts")
     ap.add_argument("--seed", type=int, default=None)
-    ap.add_argument("--extra-rate", type=float, default=0.10, help="fraction of rollout games testing extra tactical/behavioral genes (0 = off)")
+    ap.add_argument("--extra-rate", type=float, default=float(p_cfg["extra_rate"]), help="fraction of rollout games testing extra tactical/behavioral genes (0 = off)")
     ap.add_argument("--gene-pool", type=int, default=6, help="number of candidate genes evolved across generations")
     ap.add_argument("--gene-gen-every", type=int, default=5, help="evolve and spread winning genes every N iters")
+    ap.add_argument("--search-rate", type=float, default=0.0, help="fraction of training rollout games using ISMCTS teacher (0 = off)")
+    ap.add_argument("--search-budget", type=int, default=int(s_cfg["human_budget_ms"]), help="ISMCTS ms budget per decision during search-guided rollouts")
+    ap.add_argument("--budget-lay-ms", type=int, default=0, help="optional ISMCTS ms budget override for lay phase (0 = use --search-budget)")
+    ap.add_argument("--budget-buy-ms", type=int, default=0, help="optional ISMCTS ms budget override for buy phase (0 = use --search-budget)")
+    ap.add_argument("--budget-vote-ms", type=int, default=0, help="optional ISMCTS ms budget override for vote phase (0 = use --search-budget)")
+    ap.add_argument("--search-dets", type=int, default=int(s_cfg["dets"]), help="ISMCTS determinizations during search-guided rollouts")
+    ap.add_argument("--search-iters", type=int, default=16, help="ISMCTS iterations per det during search-guided rollouts")
+    ap.add_argument("--search-phases", default="", help="comma-separated phases for training search (e.g. 'buy' or 'buy,vote')")
+    ap.add_argument("--distill-w", type=float, default=0.0, help="cross-entropy distillation weight toward ISMCTS-selected actions")
+    ap.add_argument("--q-blend", type=float, default=0.0, help="blend ISMCTS Q-value (2*Q-1) into value/advantage targets (0..1)")
+    ap.add_argument("--log-search-data", default="", help="append completed search-guided games to this .npz/.jsonl replay buffer")
+    ap.add_argument("--max-buffer-samples", type=int, default=int(b_cfg["max_samples"]), help="sliding-window cap on logged search replay buffer samples")
+    ap.add_argument("--distill-from", default="", help="run standalone offline AlphaZero distillation pass from this .npz/.jsonl buffer")
+    ap.add_argument("--distill-epochs", type=int, default=int(d_cfg["epochs"]), help="epochs for offline distillation")
+    ap.add_argument("--distill-lr", type=float, default=float(d_cfg["lr"]), help="learning rate for offline distillation")
+    ap.add_argument("--distill-batch", type=int, default=256, help="mini-batch size for offline distillation")
+    ap.add_argument("--distill-patience", type=int, default=int(d_cfg["patience"]), help="early stopping patience (epochs on val)")
+    ap.add_argument("--distill-half-life", type=float, default=float(b_cfg["half_life_cycles"]), help="exponential sample age half-life in cycles (0 = uniform)")
+    ap.add_argument("--distill-golden", default="", help="path to golden_test.npz (default: rl/data/golden_test.npz if present, 'none' to disable)")
+    ap.add_argument("--distill-temp", type=float, default=1.0, help="temperature on ISMCTS visit counts for target distribution pi")
+    ap.add_argument("--distill-lay-temp", type=float, default=0.0, help="optional temperature override for lay visit counts (0 = use --distill-temp)")
+    ap.add_argument("--recency-weight", type=float, default=1.0, help="deprecated fallback sampling multiplier if buffer has no cycle metadata")
+    ap.add_argument("--policy-loss-weight", type=float, default=1.0, help="policy cross-entropy loss weight during distillation")
+    ap.add_argument("--value-loss-weight", type=float, default=float(d_cfg["value_loss_weight"]), help="value MSE loss weight during distillation")
+    ap.add_argument("--lay-loss-weight", type=float, default=float(d_cfg["lay_loss_weight"]), help="phase loss share / multiplier for lay during distillation")
+    ap.add_argument("--buy-loss-weight", type=float, default=float(d_cfg["buy_loss_weight"]), help="phase loss share / multiplier for buy during distillation")
+    ap.add_argument("--vote-loss-weight", type=float, default=float(d_cfg["vote_loss_weight"]), help="phase loss share / multiplier for vote during distillation")
+    ap.add_argument("--distill-init", default="", help="source checkpoint (.pt or .json) to initialize distillation from (default: run's latest.pt)")
+    ap.add_argument("--distill-out", default="", help="output checkpoint .pt path for distilled weights (never overwrites source)")
+    ap.add_argument("--result-json", default="", help="output path for structured stage result JSON")
+    ap.add_argument("--cycle", type=int, default=0, help="current cycle index for Schema v2 metadata")
+    ap.add_argument("--net-iter", type=int, default=0, help="generating net iteration for Schema v2 metadata")
     ap.add_argument("--resume", action="store_true")
     ap.add_argument("--no-publish", action="store_true", help="do not write data/rl-weights.js")
-    return ap.parse_args()
+    ap.add_argument("--external-gate", action="store_true", help="skip internal train.py eval/promotion when managed by external SPRT gate")
+    ap.add_argument("--league", action="store_true", default=False, help="enable Phase 7 PFSP training-opponent league")
+    ap.add_argument("--league-db", default="", help="optional results.sqlite path for PFSP win rates")
+    ap.add_argument("--log-confidence-stats", action="store_true", help="diagnostic: track value-head confidence crossings vs actual outcomes (no early resign)")
+    ap.add_argument("--conf-games", type=int, default=0, help="with --log-confidence-stats, run N standalone 1v1 search-OFF self-play games and exit")
+    return ap.parse_args(argv)
+
+
+def write_json_atomic(path, obj):
+    os.makedirs(os.path.dirname(os.path.abspath(path)), exist_ok=True)
+    tmp = path + ".tmp"
+    with open(tmp, "w", encoding="utf-8") as fh:
+        json.dump(obj, fh, indent=1)
+        fh.flush()
+        os.fsync(fh.fileno())
+    os.replace(tmp, path)
 
 
 def write_js(w, path):
@@ -320,11 +388,27 @@ def write_js(w, path):
     os.replace(tmp, path)
 
 
+def _write_csv_atomic(path, rows):
+    os.makedirs(os.path.dirname(os.path.abspath(path)), exist_ok=True)
+    tmp = path + ".tmp"
+    with open(tmp, "w", newline="") as fh:
+        csv.writer(fh).writerows(rows)
+        fh.flush()
+        os.fsync(fh.fileno())
+    os.replace(tmp, path)
+
+
 def migrate_log(path):
-    """Make an old log.csv (without the phase columns) match LOG_COLS, keeping its rows."""
+    """Make an old log.csv match LOG_COLS atomically, preserving rows."""
+    if not os.path.exists(path):
+        _write_csv_atomic(path, [LOG_COLS])
+        return
     with open(path, newline="") as fh:
         rows = list(csv.reader(fh))
-    if not rows or rows[0] == LOG_COLS:
+    if rows and rows[0] == LOG_COLS:
+        return
+    if not rows:
+        _write_csv_atomic(path, [LOG_COLS])
         return
     hdr = rows[0]
     out = [LOG_COLS]
@@ -334,8 +418,20 @@ def migrate_log(path):
             d["phase"] = "hard"
             d["eval_opp"] = "hard" if d.get("eval_vs_hard") else ""
         out.append([d.get(c, "") for c in LOG_COLS])
-    with open(path, "w", newline="") as fh:
-        csv.writer(fh).writerows(out)
+    _write_csv_atomic(path, out)
+
+
+def append_log_row(path, row_dict_or_list):
+    migrate_log(path)
+    with open(path, newline="") as fh:
+        rows = list(csv.reader(fh))
+    if isinstance(row_dict_or_list, dict):
+        row = [row_dict_or_list.get(c, "") for c in LOG_COLS]
+    else:
+        r = list(row_dict_or_list)
+        row = r + [""] * max(0, len(LOG_COLS) - len(r))
+    rows.append(row[:len(LOG_COLS)])
+    _write_csv_atomic(path, rows)
 
 
 def log_hit_threshold(path, thr):
@@ -362,14 +458,52 @@ def minibatch_view(t, b):
     return n, local, opt, start
 
 
+def _compute_shaped_advantages(t, v_old, scale=0.15, gamma=1.0, lam=0.95):
+    """Ng et al. potential-based reward shaping inside GAE: r'_t = r_t + gamma*Phi(s_{t+1}) - Phi(s_t)."""
+    S = t["S"]
+    R = t["R"]
+    GID = t["GID"].cpu().numpy()
+    phi = float(scale) * torch.clamp(S[:, 1] - S[:, 9], -1.0, 1.0)
+    adv = torch.zeros_like(R)
+    N = len(R)
+    i = 0
+    while i < N:
+        g = GID[i]
+        j = i + 1
+        while j < N and GID[j] == g:
+            j += 1
+        # Trace i..j-1 chronological decisions for one player in one game
+        gae = 0.0
+        for k in range(j - 1, i - 1, -1):
+            if k == j - 1:
+                r_p = float(R[k].item()) - float(phi[k].item())
+                v_next = 0.0
+            else:
+                r_p = float(gamma) * float(phi[k + 1].item()) - float(phi[k].item())
+                v_next = float(v_old[k + 1].item())
+            delta = r_p + float(gamma) * v_next - float(v_old[k].item())
+            gae = delta + float(gamma) * float(lam) * gae
+            adv[k] = gae
+        i = j
+    return adv
+
+
 def ppo_update(net, opt, t, args, gen):
     dev = t["S"].device
     N = t["N"]
+    # Single clean terminal value target z in [-1, 0, +1]
+    r_tgt = t["R"]
+    has_vpm = "VPM" in t and float(args.aux_vp_weight) > 0
+    vp_tgt = (t["VPM"] / 12.0).clamp(-1.0, 1.0) if has_vpm else None
+    has_sq = "SQ" in t and args.distill_w > 0
     with torch.no_grad():
         v_old = net.value(t["S"])
-        adv = t["R"] - v_old
+        if getattr(args, "value_shaping", False) and "GID" in t:
+            adv = _compute_shaped_advantages(t, v_old, scale=getattr(args, "shaping_scale", 0.15), gamma=getattr(args, "shaping_gamma", 1.0), lam=getattr(args, "shaping_lam", 0.95))
+        else:
+            adv = r_tgt - v_old
     adv = (adv - adv.mean()) / (adv.std() + 1e-8)
-    stats = dict(pl=0.0, vl=0.0, ent=0.0, kl=0.0, cf=0.0, n=0)
+    stats = dict(pl=0.0, vl=0.0, aux_vl=0.0, ent=0.0, kl=0.0, cf=0.0, n=0)
     stop = False
     for ep in range(args.epochs):
         perm = torch.randperm(N, device=dev, generator=gen) if dev.type == "cpu" else torch.randperm(N, device=dev)
@@ -382,10 +516,15 @@ def ppo_update(net, opt, t, args, gen):
             ratio = (logp - t["LP"][b]).exp()
             a = adv[b]
             pl = -torch.min(ratio * a, ratio.clamp(1 - args.clip, 1 + args.clip) * a).mean()
-            v = net.value(t["S"][b])
-            vl = ((v - t["R"][b]) ** 2).mean()
+            v, vp_pred = net.value_and_aux(t["S"][b])
+            vl = ((v - r_tgt[b]) ** 2).mean()
+            aux_vl = ((vp_pred - vp_tgt[b]) ** 2).mean() if has_vpm else torch.zeros((), device=dev)
             ent = segment_entropy(logp_all, local, n).mean()
-            loss = pl + args.vf * vl - args.ent * ent
+            loss = pl + args.vf * vl + (float(args.aux_vp_weight) * aux_vl if has_vpm else 0.0) - args.ent * ent
+            if has_sq and args.distill_w > 0:
+                sm = t["SQ"][b] >= -0.5
+                if sm.any():
+                    loss = loss + args.distill_w * (-logp[sm]).mean()
             opt.zero_grad(set_to_none=True)
             loss.backward()
             torch.nn.utils.clip_grad_norm_(net.parameters(), args.max_grad_norm)
@@ -393,7 +532,7 @@ def ppo_update(net, opt, t, args, gen):
             with torch.no_grad():
                 kl = (t["LP"][b] - logp).mean().item()
                 cf = ((ratio - 1).abs() > args.clip).float().mean().item()
-            for k, x in (("pl", pl), ("vl", vl), ("ent", ent)):
+            for k, x in (("pl", pl), ("vl", vl), ("aux_vl", aux_vl), ("ent", ent)):
                 stats[k] += x.item()
             stats["kl"] += kl; stats["cf"] += cf; stats["n"] += 1
             if args.target_kl and kl > args.target_kl:
@@ -402,7 +541,417 @@ def ppo_update(net, opt, t, args, gen):
         if stop:
             break
     n = max(1, stats["n"])
-    return {k: stats[k] / n for k in ("pl", "vl", "ent", "kl", "cf")}
+    return {k: stats[k] / n for k in ("pl", "vl", "aux_vl", "ent", "kl", "cf")}
+
+
+def _compute_ece(p_np, y_np, n_bins=10):
+    if len(p_np) == 0:
+        return 0.0
+    ece = 0.0
+    n = float(len(p_np))
+    for b in range(n_bins):
+        lo = b / n_bins
+        hi = (b + 1) / n_bins
+        m = (p_np >= lo) & (p_np <= hi if b == n_bins - 1 else p_np < hi)
+        cnt = int(m.sum())
+        if cnt > 0:
+            ece += (cnt / n) * abs(float(y_np[m].mean()) - float(p_np[m].mean()))
+    return float(ece)
+
+
+def _metric_bundle(ce_np, kl_np, eq_np, v_np, z_np):
+    if len(z_np) == 0:
+        return {"n": 0, "ce": 0.0, "acc": 0.0, "kl": 0.0, "mse": 0.0, "ev": 0.0, "brier": 0.0, "ece": 0.0}
+    mse = float(np.mean((v_np - z_np) ** 2))
+    var_z = float(np.var(z_np))
+    ev = float(1.0 - mse / var_z) if var_z > 1e-8 else 0.0
+    y = np.clip((z_np + 1.0) * 0.5, 0.0, 1.0)
+    p = np.clip((v_np + 1.0) * 0.5, 0.0, 1.0)
+    brier = float(np.mean((p - y) ** 2))
+    ece = _compute_ece(p, y, n_bins=10)
+    return {
+        "n": int(len(z_np)),
+        "ce": float(np.mean(ce_np)),
+        "acc": float(np.mean(eq_np)),
+        "kl": float(np.mean(kl_np)),
+        "mse": mse,
+        "ev": ev,
+        "brier": brier,
+        "ece": ece,
+    }
+
+
+def _pack_tensors_from_buf(buf, dev, T_dist=1.0, T_lay=0.0):
+    b_s = buf["S"]
+    if b_s.shape[1] < S_DIM:
+        b_s = np.pad(b_s, ((0, 0), (0, S_DIM - b_s.shape[1])), mode="constant")
+    S = torch.from_numpy(b_s).to(dev)
+    O = torch.from_numpy(buf["O"]).to(dev)
+    I = torch.from_numpy(buf["I"]).long().to(dev)
+    MASK = torch.from_numpy(buf["legal_mask"]).to(dev)
+    VC = torch.from_numpy(buf["visit_counts"]).float().to(dev)
+    Z = torch.from_numpy(buf["z"]).float().to(dev)
+    PH = torch.from_numpy(buf["phase"]).long().to(dev)
+    vc_masked = torch.where(MASK, VC, torch.zeros_like(VC))
+    Td = max(1e-3, float(T_dist))
+    Tl = max(1e-3, float(T_lay)) if T_lay and T_lay > 0 else Td
+    if abs(Td - 1.0) > 1e-4 or abs(Tl - 1.0) > 1e-4:
+        T_vec = torch.full((len(Z), 1), Td, device=dev, dtype=VC.dtype)
+        T_vec[PH == 0] = Tl
+        vc_pow = torch.where(MASK & (vc_masked > 0), vc_masked.pow(1.0 / T_vec), torch.zeros_like(vc_masked))
+    else:
+        vc_pow = vc_masked
+    PI = vc_pow / vc_pow.sum(dim=1, keepdim=True).clamp(min=1e-8)
+    return {"S": S, "O": O, "I": I, "MASK": MASK, "VC": VC, "Z": Z, "PH": PH, "PI": PI}
+
+
+def run_distill(args, dev):
+    """Standalone offline AlphaZero distillation over Schema v2 replay buffer with deterministic game split."""
+    run = os.path.join(args.runs_root, args.run)
+    for sub in ("ckpt", "weights"):
+        os.makedirs(os.path.join(run, sub), exist_ok=True)
+
+    buf = load_buffer(args.distill_from)
+    N = int(len(buf["z"]))
+    assert N >= 10, f"Distill buffer too small: {N} samples"
+
+    init_path = args.distill_init or os.path.join(run, "ckpt", "latest.pt")
+    opt_ppo_saved = None
+    opt_distill_saved = None
+    if init_path.endswith(".json"):
+        wj = load_json(init_path)
+        cards = wj["cards"]
+        net = RaceNet(len(cards)).to(dev)
+        net.load_policy_json(wj)
+        if "V1" in wj and "vb1" in wj and "v2" in wj and "vb2" in wj:
+            with torch.no_grad():
+                old_s = wj["dims"]["S"]
+                v1_old = torch.tensor(wj["V1"], dtype=net.v1.weight.dtype).view(net.v1.out_features, old_s)
+                net.v1.weight.copy_(expand_s_weight(v1_old, old_s, net.dims["S"]))
+                net.v1.bias.copy_(torch.tensor(wj["vb1"], dtype=net.v1.bias.dtype).view_as(net.v1.bias))
+                net.v2.weight.copy_(torch.tensor(wj["v2"], dtype=net.v2.weight.dtype).view_as(net.v2.weight))
+                net.v2.bias.copy_(torch.tensor(wj["vb2"], dtype=net.v2.bias.dtype).view_as(net.v2.bias))
+        meta0 = dict(wj.get("meta") or {})
+        base_iter, base_games, phase, champ_iter = meta0.get("iter", 0), meta0.get("games", 0), "self", meta0.get("iter", 0)
+        snaps = []
+    else:
+        ck = torch.load(init_path, map_location="cpu", weights_only=False)
+        cards = ck["cards"]
+        net = RaceNet(len(cards)).to(dev)
+        sd_up = upgrade_state_dict(ck["model"])
+        upgraded_d = set(sd_up.keys()) != set(ck["model"].keys()) or any(sd_up[k].shape != ck["model"][k].shape for k in ck["model"])
+        net.load_state_dict(sd_up)
+        opt_ppo_saved = ck.get("opt_ppo") or ck.get("opt")
+        if not upgraded_d:
+            opt_distill_saved = ck.get("opt_distill")
+        base_iter, base_games = ck.get("iter", 0), ck.get("games", 0)
+        phase, champ_iter = ck.get("phase", "self"), ck.get("champion_iter")
+        snaps = ck.get("snaps", [])
+        meta0 = {"iter": base_iter, "games": base_games}
+
+    td = _pack_tensors_from_buf(buf, dev, T_dist=args.distill_temp, T_lay=args.distill_lay_temp)
+    S, O, I, MASK, VC, Z, PH, PI = td["S"], td["O"], td["I"], td["MASK"], td["VC"], td["Z"], td["PH"], td["PI"]
+    VP_TGT = torch.from_numpy(np.clip(buf.get("vp_margin", np.zeros_like(buf["z"])) / 12.0, -1.0, 1.0)).float().to(dev)
+    VP_M = torch.from_numpy((buf.get("cycle", np.zeros_like(buf["z"], dtype=np.uint32)) > 0) | (buf.get("sims", np.zeros_like(buf["z"], dtype=np.uint16)) > 0)).to(dev)
+    Q_STD = torch.from_numpy(buf.get("q_std", np.zeros_like(buf["z"]))).float().to(dev)
+    Q_GAP = torch.from_numpy(buf.get("q_gap", np.full_like(buf["z"], -1.0))).float().to(dev)
+
+    golden_td = None
+    golden_path = args.distill_golden
+    if golden_path == "":
+        cand_g = os.path.join(HERE, "data", "golden_test.npz")
+        if os.path.exists(cand_g):
+            golden_path = cand_g
+    if golden_path and golden_path.lower() != "none" and os.path.exists(golden_path):
+        golden_td = _pack_tensors_from_buf(load_buffer(golden_path), dev, T_dist=1.0, T_lay=1.0)
+
+    # Deterministic 70/15/15 split by game_id (buckets 0-69 train, 70-84 val, 85-99 test)
+    tr_np, va_np, te_np = split_indices(buf["game_id"])
+    assert len(tr_np) > 0, "Empty train split!"
+    if len(va_np) == 0:
+        va_np = tr_np[-max(1, len(tr_np) // 10):]
+    tr_idx = torch.from_numpy(tr_np).long().to(dev)
+    va_idx = torch.from_numpy(va_np).long().to(dev)
+    te_idx = torch.from_numpy(te_np).long().to(dev)
+
+    # Exponential age weighting (half-life in cycles, normalized per phase) + balanced phase sampling weights
+    if args.distill_half_life and args.distill_half_life > 0:
+        age_w = compute_sample_weights(buf["cycle"][tr_np], buf["phase"][tr_np], half_life=args.distill_half_life)
+    else:
+        age_w = np.ones((len(tr_np),), dtype=np.float32)
+
+    w_map = {0: float(args.lay_loss_weight), 1: float(args.buy_loss_weight), 6: float(args.vote_loss_weight)}
+    tr_ph_np = buf["phase"][tr_np]
+    draw_w_np = np.zeros((len(tr_np),), dtype=np.float64)
+    target_w_sum = 0.0
+    for p_val in np.unique(tr_ph_np):
+        m_p = tr_ph_np == p_val
+        wp = w_map.get(int(p_val), 1.0)
+        age_sum = float(age_w[m_p].sum())
+        if age_sum > 0 and wp > 0:
+            draw_w_np[m_p] = (wp / age_sum) * age_w[m_p]
+            target_w_sum += wp
+    if draw_w_np.sum() <= 0:
+        draw_w_np[:] = 1.0
+    draw_w_np /= draw_w_np.sum()
+    draw_prob = torch.from_numpy(draw_w_np).float().to(dev)
+    target_shares = {
+        PHASE_NAMES.get(int(p), str(p)): float(w_map.get(int(p), 1.0) / max(1e-8, target_w_sum))
+        for p in np.unique(tr_ph_np)
+    }
+
+    def eval_dataset(ds, idxs=None):
+        net.eval()
+        idx_t = idxs if idxs is not None else torch.arange(len(ds["Z"]), device=dev, dtype=torch.long)
+        if len(idx_t) == 0:
+            return None
+        ce_list, kl_list, eq_list, v_list, z_list, ph_list = [], [], [], [], [], []
+        with torch.no_grad():
+            for i in range(0, len(idx_t), args.distill_batch):
+                b = idx_t[i:i + args.distill_batch]
+                bs = len(b)
+                m_b = ds["MASK"][b]
+                O_b, I_b = ds["O"][b], ds["I"][b]
+                row_ix, opt_ix = torch.nonzero(m_b, as_tuple=True)
+                z_leg = net.logits(ds["S"][b], O_b[row_ix, opt_ix], I_b[row_ix, opt_ix], row_ix)
+                logits_pad = torch.full((bs, ds["O"].shape[1]), -1e9, device=dev, dtype=z_leg.dtype)
+                logits_pad[row_ix, opt_ix] = z_leg
+                logp_pad = torch.log_softmax(logits_pad, dim=1)
+                pi_b = ds["PI"][b]
+                ce_vec = -(pi_b * torch.where(m_b, logp_pad, torch.zeros_like(logp_pad))).sum(dim=1)
+                kl_vec = torch.where(m_b & (pi_b > 1e-12), pi_b * (torch.log(pi_b.clamp(min=1e-12)) - logp_pad), torch.zeros_like(pi_b)).sum(dim=1)
+                v_b = net.value(ds["S"][b])
+                pred_top = logits_pad.argmax(dim=1)
+                tgt_top = torch.where(m_b, ds["VC"][b], torch.full_like(ds["VC"][b], -1.0)).argmax(dim=1)
+                eq_b = (pred_top == tgt_top).float()
+                ce_list.append(ce_vec.cpu().numpy())
+                kl_list.append(kl_vec.cpu().numpy())
+                eq_list.append(eq_b.cpu().numpy())
+                v_list.append(v_b.cpu().numpy())
+                z_list.append(ds["Z"][b].cpu().numpy())
+                ph_list.append(ds["PH"][b].cpu().numpy())
+        ce_np = np.concatenate(ce_list)
+        kl_np = np.concatenate(kl_list)
+        eq_np = np.concatenate(eq_list)
+        v_np = np.concatenate(v_list)
+        z_np = np.concatenate(z_list)
+        ph_np = np.concatenate(ph_list)
+        out = {"all": _metric_bundle(ce_np, kl_np, eq_np, v_np, z_np)}
+        for p_id, p_name in ((0, "lay"), (1, "buy"), (6, "vote")):
+            m_p = ph_np == p_id
+            out[p_name] = _metric_bundle(ce_np[m_p], kl_np[m_p], eq_np[m_p], v_np[m_p], z_np[m_p])
+        return out
+
+    def _val_score(m_dict):
+        return args.policy_loss_weight * m_dict["all"]["ce"] + args.value_loss_weight * m_dict["all"]["mse"]
+
+    def _fmt_ep(ep_i, m_tr, m_va):
+        ph_s = " ".join(f"{p}:{m_va[p]['acc']*100:.1f}%(ce={m_va[p]['ce']:.3f})" for p in ("lay", "buy", "vote") if m_va[p]["n"] > 0)
+        return (f"  epoch {ep_i:2d} | tr ce={m_tr['all']['ce']:.4f} mse={m_tr['all']['mse']:.4f} acc={m_tr['all']['acc']*100:5.1f}% "
+                f"| val ce={m_va['all']['ce']:.4f} mse={m_va['all']['mse']:.4f} acc={m_va['all']['acc']*100:5.1f}% [{ph_s}]")
+
+    opt = torch.optim.Adam(net.parameters(), lr=args.distill_lr)
+    if opt_distill_saved is not None:
+        try:
+            opt.load_state_dict(opt_distill_saved)
+        except Exception:
+            pass
+    gen_draw = torch.Generator(device="cpu")
+    gen_draw.manual_seed(int(args.seed) if args.seed is not None else 42)
+    print(f"[distill] buffer={args.distill_from} N={N} (train={len(tr_np)}, val={len(va_np)}, test={len(te_np)}, golden={len(golden_td['Z']) if golden_td else 0}) | target_shares={ {k: round(v, 3) for k, v in target_shares.items()} }", flush=True)
+
+    t_dist0 = time.time()
+    m_tr0 = eval_dataset(td, tr_idx)
+    m_va0 = eval_dataset(td, va_idx)
+    print(_fmt_ep(0, m_tr0, m_va0), flush=True)
+
+    best_ep = 0
+    best_val = _val_score(m_va0)
+    best_sd = {k: v.detach().cpu().clone() for k, v in net.state_dict().items()}
+    no_improve = 0
+    drawn_ph_counts = {0: 0, 1: 0, 6: 0}
+    drawn_total = 0
+    best_ph_s = " ".join(f"{p}:{m_va0[p]['acc']*100:.1f}%(ce={m_va0[p]['ce']:.3f})" for p in ("lay", "buy", "vote") if m_va0[p]["n"] > 0)
+    last_ph_s = best_ph_s
+    last_va_mse = m_va0["all"]["mse"]
+    last_va_ce = m_va0["all"]["ce"]
+
+    for ep in range(1, args.distill_epochs + 1):
+        net.train()
+        draw_cpu = torch.multinomial(draw_prob.cpu(), len(tr_idx), replacement=True, generator=gen_draw)
+        ep_perm = tr_idx[draw_cpu.to(dev)]
+        ep_ph = PH[ep_perm]
+        for pid in (0, 1, 6):
+            drawn_ph_counts[pid] += int((ep_ph == pid).sum().item())
+        drawn_total += len(ep_perm)
+
+        for i in range(0, len(ep_perm), args.distill_batch):
+            b = ep_perm[i:i + args.distill_batch]
+            bs = len(b)
+            m_b = MASK[b]
+            O_b, I_b = O[b], I[b]
+            row_ix, opt_ix = torch.nonzero(m_b, as_tuple=True)
+            z_leg = net.logits(S[b], O_b[row_ix, opt_ix], I_b[row_ix, opt_ix], row_ix)
+            logits_pad = torch.full((bs, O.shape[1]), -1e9, device=dev, dtype=z_leg.dtype)
+            logits_pad[row_ix, opt_ix] = z_leg
+            logp_pad = torch.log_softmax(logits_pad, dim=1)
+            pl_vec = -(PI[b] * torch.where(m_b, logp_pad, torch.zeros_like(logp_pad))).sum(dim=1)
+            nw = torch.where(Q_GAP[b] >= 0.0, torch.clamp(Q_GAP[b] / (Q_STD[b] + 0.05), 0.25, 1.0), torch.ones_like(pl_vec))
+            pl = (pl_vec * nw).sum() / nw.sum().clamp(min=1e-6)
+            v, vp_pred = net.value_and_aux(S[b])
+            vl = ((v - Z[b]) ** 2).mean()
+            aux_l = torch.zeros((), device=dev)
+            if args.aux_vp_weight > 0 and VP_M[b].any():
+                vm = VP_M[b]
+                aux_l = ((vp_pred[vm] - VP_TGT[b][vm]) ** 2).mean()
+            loss = args.policy_loss_weight * pl + args.value_loss_weight * vl + float(args.aux_vp_weight) * aux_l
+            opt.zero_grad(set_to_none=True)
+            loss.backward()
+            torch.nn.utils.clip_grad_norm_(net.parameters(), args.max_grad_norm)
+            opt.step()
+
+        m_tr = eval_dataset(td, tr_idx)
+        m_va = eval_dataset(td, va_idx)
+        va_tot = _val_score(m_va)
+        last_va_mse = m_va["all"]["mse"]
+        last_va_ce = m_va["all"]["ce"]
+        last_ph_s = " ".join(f"{p}:{m_va[p]['acc']*100:.1f}%(ce={m_va[p]['ce']:.3f})" for p in ("lay", "buy", "vote") if m_va[p]["n"] > 0)
+        if va_tot < best_val - 1e-7:
+            best_val = va_tot
+            best_ep = ep
+            best_sd = {k: v.detach().cpu().clone() for k, v in net.state_dict().items()}
+            best_ph_s = last_ph_s
+            no_improve = 0
+        else:
+            no_improve += 1
+        print(_fmt_ep(ep, m_tr, m_va), flush=True)
+        if args.distill_patience > 0 and no_improve >= args.distill_patience:
+            print(f"  [early-stop] val loss did not improve for {no_improve} epochs; restoring best epoch {best_ep}", flush=True)
+            break
+
+    net.load_state_dict(best_sd)
+    eff_shares = {PHASE_NAMES[k]: round(drawn_ph_counts[k] / max(1, drawn_total), 4) for k in (0, 1, 6)}
+    print(f"  [distill] selected epoch={best_ep} | eff_shares={eff_shares}", flush=True)
+
+    # Report full metrics on train, val, test, and golden (test & golden are report-only).
+    splits_out = {
+        "tr": eval_dataset(td, tr_idx),
+        "va": eval_dataset(td, va_idx),
+        "te": eval_dataset(td, te_idx) if len(te_idx) > 0 else None,
+        "go": eval_dataset(golden_td, None) if golden_td is not None else None,
+    }
+    for s_key, s_name in (("tr", "train"), ("va", "val"), ("te", "test"), ("go", "golden")):
+        md = splits_out[s_key]
+        if not md:
+            continue
+        a = md["all"]
+        ph_part = " | ".join(
+            f"{p}:ce={md[p]['ce']:.3f},acc={md[p]['acc']*100:.1f}%,kl={md[p]['kl']:.3f}"
+            for p in ("lay", "buy", "vote") if md[p]["n"] > 0
+        )
+        print(f"  [{s_name:6s}] n={a['n']} ce={a['ce']:.4f} acc={a['acc']*100:.1f}% kl={a['kl']:.4f} "
+              f"mse={a['mse']:.4f} ev={a['ev']:.4f} brier={a['brier']:.4f} ece={a['ece']:.4f} || {ph_part}", flush=True)
+
+    tag = datetime.datetime.now().strftime("%Y%m%d-%H%M%S")
+    out_pt = args.distill_out or os.path.join(run, "ckpt", f"distill-{tag}.pt")
+    out_js = os.path.join(run, "weights", os.path.splitext(os.path.basename(out_pt))[0] + ".json")
+    os.makedirs(os.path.dirname(os.path.abspath(out_pt)), exist_ok=True)
+    os.makedirs(os.path.dirname(os.path.abspath(out_js)), exist_ok=True)
+
+    ck_out = {"phase": phase, "champion_iter": champ_iter, "model": net.state_dict(), "opt": opt.state_dict(),
+              "opt_distill": opt.state_dict(), "opt_ppo": opt_ppo_saved,
+              "iter": base_iter, "games": base_games, "best_eval": 0.0, "best_panel": 0.0,
+              "snaps": snaps, "cards": cards, "args": vars(args)}
+    torch.save(ck_out, out_pt + ".tmp")
+    os.replace(out_pt + ".tmp", out_pt)
+
+    genes_path = os.path.join(run, "genes.json")
+    meta_out = dict(meta0)
+    meta_out["distilled"] = {"buffer": os.path.basename(args.distill_from), "samples": N, "epochs": args.distill_epochs, "best_epoch": best_ep, "date": datetime.date.today().isoformat()}
+    if os.path.exists(genes_path):
+        gs = load_json(genes_path)
+        if gs.get("best"):
+            meta_out["bestGene"] = gs["best"]
+    wj = net.export(cards, meta_out)
+    save_json(wj, out_js)
+
+    metrics_payload = {
+        "stage": "distill",
+        "best_epoch": best_ep,
+        "eff_shares": eff_shares,
+        "target_shares": target_shares,
+        "val_loss_ep0": float(_val_score(m_va0)),
+        "val_loss_best": float(best_val),
+        "val_mse_ep0": float(m_va0["all"]["mse"]),
+        "val_mse_last": float(last_va_mse),
+        "val_mse_best": float(splits_out["va"]["all"]["mse"]),
+        "val_ce_ep0": float(m_va0["all"]["ce"]),
+        "val_ce_last": float(last_va_ce),
+        "val_ce_best": float(splits_out["va"]["all"]["ce"]),
+        "best_ph_s": best_ph_s,
+        "last_ph_s": last_ph_s,
+        "splits": splits_out,
+        "ckpt": out_pt,
+        "weights": out_js,
+        "elapsed_sec": round(time.time() - t_dist0, 2),
+    }
+    write_json_atomic(out_pt + ".metrics.json", metrics_payload)
+    res_dist_path = args.result_json or os.path.join(run, "result_distill.json")
+    write_json_atomic(res_dist_path, metrics_payload)
+
+    log_path = os.path.join(run, "log.csv")
+    row_d = {
+        "iter": args.net_iter or base_iter,
+        "games": base_games,
+        "decisions": N,
+        "policy_loss": f"{splits_out['va']['all']['ce']:.5f}",
+        "value_loss": f"{splits_out['va']['all']['mse']:.5f}",
+        "phase": "distill",
+        "champion_iter": champ_iter if champ_iter is not None else "",
+        "distill_best_ep": best_ep,
+        "distill_eff_shares": json.dumps(eff_shares, separators=(",", ":")),
+    }
+    for s_key in DISTILL_SPLITS:
+        md = splits_out.get(s_key)
+        if not md:
+            continue
+        for p_key in DISTILL_PH_KEYS:
+            b = md[p_key]
+            for m_key in DISTILL_METRIC_KEYS:
+                row_d[f"d_{s_key}_{p_key}_{m_key}"] = f"{b[m_key]:.5f}"
+    append_log_row(log_path, row_d)
+
+    print(f"[distill] saved checkpoint={out_pt} and weights={out_js} (source untouched)", flush=True)
+
+
+def print_confidence_summary(records, label=""):
+    n = len(records)
+    if not n:
+        print(f"[confidence] {label or 'run'}: 0 game records collected.", flush=True)
+        return
+    tot_turns = sum(r.get("total_turns", 0) for r in records)
+    tot_dec = sum(r.get("total_decisions", 0) for r in records)
+    hdr = f"[confidence] {label} N={n} games | total_turns={tot_turns} (avg {tot_turns/n:.2f}/g) | total_decisions={tot_dec} (avg {tot_dec/n:.1f}/g)"
+    print(hdr, flush=True)
+    print(f"{'Bucket':<14} | {'Cross %':>8} | {'Avg Dead T':>10} | {'Med Dead T':>10} | {'Dec Saved %':>11} | {'Comeback % (fp/cross)':>22}", flush=True)
+    print("-" * 88, flush=True)
+    for tk in ("95", "97", "98"):
+        for sk in (1, 3):
+            key = f"{tk}_{sk}"
+            crossed = [r["crossings"][key] for r in records if (r.get("crossings") or {}).get(key)]
+            cnt = len(crossed)
+            cross_pct = 100.0 * cnt / n
+            if cnt:
+                dt = [c["dead_turns"] for c in crossed]
+                dd = sum(c["dead_decisions"] for c in crossed)
+                fp = sum(1 for c in crossed if c["false_positive"])
+                avg_dt = sum(dt) / cnt
+                med_dt = float(np.median(dt))
+                dec_saved_pct = 100.0 * dd / max(1, tot_dec)
+                fp_pct = 100.0 * fp / cnt
+                print(f"{f'{tk}% s={sk}':<14} | {cross_pct:7.1f}% | {avg_dt:10.2f} | {med_dt:10.1f} | {dec_saved_pct:10.2f}% | {fp_pct:6.2f}% ({fp:>3d}/{cnt:<3d})", flush=True)
+            else:
+                print(f"{f'{tk}% s={sk}':<14} | {0.0:7.1f}% | {'-':>10} | {'-':>10} | {0.0:10.2f}% | {'0.00% (0/0)':>22}", flush=True)
 
 
 def main():
@@ -411,7 +960,29 @@ def main():
         random.seed(args.seed); np.random.seed(args.seed); torch.manual_seed(args.seed)
     dev = torch.device("cuda" if (args.device == "auto" and torch.cuda.is_available()) else ("cpu" if args.device == "auto" else args.device))
     print("device:", dev, torch.cuda.get_device_name(0) if dev.type == "cuda" else "(cpu)", flush=True)
-    run = os.path.join(HERE, "runs", args.run)
+    if args.distill_from:
+        run_distill(args, dev)
+        return
+    run = os.path.join(args.runs_root, args.run)
+    if args.log_confidence_stats and args.conf_games > 0:
+        wpath = os.path.join(run, "champion.json")
+        if not os.path.exists(wpath):
+            wpath = os.path.join(run, "best.json")
+        tmp_dir = os.path.join(run, "data", "_conf_diag_tmp")
+        shutil.rmtree(tmp_dir, ignore_errors=True)
+        os.makedirs(tmp_dir, exist_ok=True)
+        ro = Rollout(workers=args.workers, chunk=min(16, max(4, args.chunk)))
+        t0 = time.time()
+        try:
+            res = ro.rollout(wpath, tmp_dir, args.conf_games, mix={"self": 1.0}, sizes={"2": 1.0}, temp=args.temp, extraRate=0, logConfidence=True)
+        finally:
+            ro.close()
+            shutil.rmtree(tmp_dir, ignore_errors=True)
+        dt = time.time() - t0
+        recs = res.get("confRecords") or []
+        print(f"[confidence] {os.path.basename(wpath)} | {args.conf_games}g in {dt:.1f}s ({args.conf_games/max(0.1,dt):.1f} g/s) | search=OFF", flush=True)
+        print_confidence_summary(recs, f"{os.path.basename(wpath)} self-play")
+        return
     for sub in ("data", "ckpt", "weights", "snaps"):
         os.makedirs(os.path.join(run, sub), exist_ok=True)
     cfg_path = os.path.join(run, "config.json")
@@ -423,13 +994,19 @@ def main():
     ro = Rollout(workers=args.workers, chunk=args.chunk)
     try:
         latest = os.path.join(run, "ckpt", "latest.pt")
+        opt_distill = None
         if args.resume and os.path.exists(latest):
             ck = torch.load(latest, map_location="cpu", weights_only=False)
             cards = ck["cards"]
             net = RaceNet(len(cards)).to(dev)
-            net.load_state_dict(ck["model"])
+            sd_up = upgrade_state_dict(ck["model"])
+            upgraded = set(sd_up.keys()) != set(ck["model"].keys()) or any(sd_up[k].shape != ck["model"][k].shape for k in ck["model"])
+            net.load_state_dict(sd_up)
             opt = torch.optim.Adam(net.parameters(), lr=args.lr)
-            opt.load_state_dict(ck["opt"])
+            opt_src = ck.get("opt_ppo") or ck.get("opt")
+            if not upgraded and opt_src is not None:
+                opt.load_state_dict(opt_src)
+            opt_distill = ck.get("opt_distill")
             it0, games_total, best_eval, snaps = ck["iter"], ck["games"], ck["best_eval"], ck["snaps"]
             best_panel = ck.get("best_panel", 0.0)
             phase, champ_iter = ck.get("phase"), ck.get("champion_iter")
@@ -449,8 +1026,7 @@ def main():
         if os.path.exists(log_path):
             migrate_log(log_path)
         else:
-            with open(log_path, "w", newline="") as fh:
-                csv.writer(fh).writerow(LOG_COLS)
+            _write_csv_atomic(log_path, [LOG_COLS])
         gen = torch.Generator(); gen.manual_seed(args.seed or 0)
         genes_path = os.path.join(run, "genes.json")
         if args.resume and os.path.exists(genes_path):
@@ -459,6 +1035,9 @@ def main():
             gene_state.setdefault("pairWpa", {})
             if gene_state.get("pool") and not any(g.get("spec") == "pres_exploit" for g in gene_state["pool"]):
                 gene_state["pool"][-1] = random_gene(f"g{gene_state.get('gen', 1)}_pe", elites=gene_state.get("elites"), spec="pres_exploit")
+            for g in (gene_state.get("pool") or []):
+                if "holdHandMoney" not in g:
+                    g["holdHandMoney"] = round(random.uniform(*GENE_BOUNDS["holdHandMoney"]), 4)
         else:
             gene_state = init_gene_state(args.gene_pool, cards)
         gene_state["lastBatchCardWin"] = {}
@@ -505,7 +1084,9 @@ def main():
         def save_ckpt(it):
             with open(state_path, "w") as fh:
                 json.dump({"phase": phase, "champion_iter": champ_iter, "best_eval": best_eval, "best_panel": best_panel, "iter": it, "games": games_total}, fh)
-            ck = {"phase": phase, "champion_iter": champ_iter, "model": net.state_dict(), "opt": opt.state_dict(), "iter": it, "games": games_total,
+            ck = {"phase": phase, "champion_iter": champ_iter, "model": net.state_dict(),
+                  "opt": opt.state_dict(), "opt_ppo": opt.state_dict(), "opt_distill": opt_distill,
+                  "iter": it, "games": games_total,
                   "best_eval": best_eval, "best_panel": best_panel, "snaps": snaps, "cards": cards, "args": vars(args)}
             torch.save(ck, latest + ".tmp"); os.replace(latest + ".tmp", latest)
             if it % args.save_every == 0:
@@ -514,13 +1095,29 @@ def main():
         cur_w = os.path.join(run, "weights", "current.json")
         it = done_it = it0
         interrupted = False
+        conf_acc = []
+        t_ppo0 = time.time()
+        ent_start, ent_end = None, None
+        vl_vals = []
+        last_m = None
+        league_mix, league_snaps, league_probs = None, [], []
+        if args.league and phase == "self":
+            league_mix, league_snaps, league_probs, league_sum = build_pfsp_pool(
+                run, learner_iter=champ_iter, db_path=(args.league_db or None)
+            )
+            print(f"[league] PFSP pool ({len(league_snaps)} champs, mix={league_mix}): {league_sum}", flush=True)
         try:
             for it in range(it0 + 1, args.iters + 1):
                 t0 = time.time()
                 save_json(net.export(cards, meta(it - 1)), cur_w)
                 pool = [x for x in snaps if os.path.exists(x)]
                 snaps_league = []
-                if phase == "self":
+                mix_use = MIX_SELF if phase == "self" else MIX_HARD
+                if phase == "self" and args.league and league_mix is not None:
+                    mix_use = league_mix
+                    snaps_league = list(league_snaps)
+                    snap = snaps_league[0] if snaps_league else None
+                elif phase == "self":
                     # Rolling opponent pool: sample up to 6 diverse older checkpoints from pool (no frozen gate)
                     if pool:
                         snaps_league.extend(random.sample(pool, min(6, len(pool))))
@@ -535,12 +1132,52 @@ def main():
                 if os.path.exists(ddir):
                     shutil.rmtree(ddir)
                 cur_extra_rate = effective_extra_rate(args.extra_rate, gene_state, cards)
+                ro_kw = {}
+                if args.log_confidence_stats:
+                    ro_kw["logConfidence"] = True
+                if args.search_rate > 0:
+                    ro_kw.update(searchRate=args.search_rate, searchBudget=args.search_budget, searchDets=args.search_dets, searchIters=args.search_iters)
+                    pb = {k: v for k, v in (("lay", args.budget_lay_ms), ("buy", args.budget_buy_ms), ("vote", args.budget_vote_ms)) if v > 0}
+                    if pb:
+                        ro_kw["searchPhaseBudgets"] = pb
+                    if args.search_phases:
+                        ro_kw["searchPhases"] = [x.strip() for x in args.search_phases.split(",") if x.strip()]
+                    if args.log_search_data:
+                        ro_kw["logSearch"] = True
+                if phase == "self" and args.league and league_probs:
+                    ro_kw["snapProbs"] = league_probs
                 res = ro.rollout(cur_w, ddir, args.games_per_iter, snap=snap, snaps=snaps_league, temp=args.temp,
-                              mix=(MIX_SELF if phase == "self" else MIX_HARD),
-                              sizes={"2": 1.0},
-                              extraRate=cur_extra_rate,
-                              genes=(gene_state["pool"] if cur_extra_rate > 0 else None))
+                                 mix=mix_use,
+                                 sizes={"2": 1.0},
+                                 extraRate=cur_extra_rate,
+                                 genes=(gene_state["pool"] if cur_extra_rate > 0 else None), **ro_kw)
                 t1 = time.time()
+                fc = res.get("failedChunks") or []
+                if fc:
+                    print(f"[ERROR] iter {it} had {len(fc)} double-failed chunks: {fc}", flush=True)
+                comp_g = int(res.get("completedGames", (res.get("stats") or {}).get("games", 0)))
+                if comp_g < 0.95 * args.games_per_iter:
+                    print(f"[ERROR] iter {it} completed {comp_g}/{args.games_per_iter} games (<95%); retrying rollout once...", flush=True)
+                    shutil.rmtree(ddir, ignore_errors=True)
+                    ro.restart()
+                    res = ro.rollout(cur_w, ddir, args.games_per_iter, snap=snap, snaps=snaps_league, temp=args.temp,
+                                     mix=mix_use,
+                                     sizes={"2": 1.0},
+                                     extraRate=cur_extra_rate,
+                                     genes=(gene_state["pool"] if cur_extra_rate > 0 else None), **ro_kw)
+                    t1 = time.time()
+                    comp_g2 = int(res.get("completedGames", (res.get("stats") or {}).get("games", 0)))
+                    if comp_g2 < 0.95 * args.games_per_iter:
+                        raise RuntimeError(f"Iteration {it}: only {comp_g2}/{args.games_per_iter} games completed (<95%) after retry; failedChunks={res.get('failedChunks')}")
+                if args.log_confidence_stats and res.get("confRecords"):
+                    conf_acc.extend(res["confRecords"])
+                sl_path = os.path.join(ddir, "search-log.jsonl")
+                if args.log_search_data and os.path.exists(sl_path):
+                    with open(sl_path, "r", encoding="utf-8") as fh:
+                        sl_samples = [json.loads(ln) for ln in fh if ln.strip()]
+                    if sl_samples:
+                        buf_n = append_to_buffer(args.log_search_data, sl_samples, max_samples=args.max_buffer_samples)
+                        print(f"  [search log] +{len(sl_samples)} samples -> {args.log_search_data} (total={buf_n})", flush=True)
                 d = D.load_dir(ddir)
                 if d is None:
                     print("no data collected this iteration", flush=True)
@@ -580,7 +1217,7 @@ def main():
                 train_wr = vh[0] / vh[1] if vh[1] else ""
                 ev = ""; evc = ""; eval_opp = ""
                 iter_phase = phase
-                if it % args.eval_every == 0 or it == args.iters:
+                if args.eval_every > 0 and not args.external_gate and (it % args.eval_every == 0 or it == args.iters):
                     wpath = os.path.join(run, "weights", "eval.json")
                     wj = net.export(cards, meta(it))
                     save_json(wj, wpath)
@@ -711,15 +1348,39 @@ def main():
                        f"{m['kl']:.5f}", f"{m['cf']:.4f}", (f"{train_wr:.3f}" if train_wr != "" else ""), (f"{ev:.3f}" if ev != "" else ""),
                        f"{dt:.1f}", f"{t1 - t0:.1f}", f"{t2 - t1:.1f}", f"{st['games'] / (t1 - t0):.2f}", f"{d['N'] / (t1 - t0):.0f}",
                        iter_phase, eval_opp, (f"{evc:.3f}" if evc != "" else ""), (champ_iter if champ_iter is not None else "")]
-                with open(log_path, "a", newline="") as fh:
-                    csv.writer(fh).writerow(row)
+                if os.path.exists(log_path):
+                    migrate_log(log_path)
+                append_log_row(log_path, row)
+                if ent_start is None:
+                    ent_start = float(m["ent"])
+                ent_end = float(m["ent"])
+                vl_vals.append(float(m["vl"]))
+                last_m = dict(m)
                 print(f"iter {it:4d} | games {games_total:6d} | dec {d['N']:6d} | ret {row[3]:>7} | ent {row[6]} | kl {row[7]} | "
                       f"{iter_phase} | vsHard(train) {row[9] or '-':>5} | eval {row[10] or row[18] or '-':>5} | {dt:.1f}s ({row[14]} g/s)", flush=True)
         except KeyboardInterrupt:
             interrupted = True
             print("\nInterrupted: saving checkpoint", flush=True)
             save_ckpt(done_it)
+        res_ppo_path = args.result_json or os.path.join(run, "result_ppo.json")
+        write_json_atomic(res_ppo_path, {
+            "stage": "ppo",
+            "it_start": it0 + 1,
+            "it_end": done_it,
+            "games_total": games_total,
+            "ent_start": ent_start,
+            "ent_end": ent_end,
+            "mean_vl": (sum(vl_vals) / len(vl_vals)) if vl_vals else None,
+            "last_metrics": last_m,
+            "ckpt": latest,
+            "weights": os.path.join(run, "weights", f"iter-{done_it:05d}.json") if done_it else cur_w,
+            "log_path": log_path,
+            "interrupted": interrupted,
+            "elapsed_sec": round(time.time() - t_ppo0, 2),
+        })
         print("done." if not interrupted else "stopped.", flush=True)
+        if args.log_confidence_stats and conf_acc:
+            print_confidence_summary(conf_acc, "Training Rollout")
     finally:
         ro.close()
 

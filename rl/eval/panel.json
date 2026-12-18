@@ -1,0 +1,82 @@
+{
+  "version": 1,
+  "max_frozen_nets": 12,
+  "pinned_nets": [
+    "iter-500",
+    "B0"
+  ],
+  "members": [
+    {
+      "name": "TRUMP",
+      "kind": "scripted",
+      "level": "hard"
+    },
+    {
+      "name": "DESANTIS",
+      "kind": "scripted",
+      "level": "overthrow"
+    },
+    {
+      "name": "BERNIE",
+      "kind": "scripted",
+      "level": "medium"
+    },
+    {
+      "name": "iter-500",
+      "kind": "net",
+      "iter": 500,
+      "weights": "rl/eval/panel_weights/iter-00500.json",
+      "pinned": true
+    },
+    {
+      "name": "iter-820",
+      "kind": "net",
+      "iter": 820,
+      "weights": "rl/eval/panel_weights/iter-00820.json",
+      "pinned": false
+    },
+    {
+      "name": "iter-1029",
+      "kind": "net",
+      "iter": 1029,
+      "weights": "rl/eval/panel_weights/iter-01029.json",
+      "pinned": false
+    },
+    {
+      "name": "champ-01139",
+      "kind": "net",
+      "iter": 1139,
+      "weights": "rl/eval/panel_weights/champ-01139.json",
+      "pinned": false
+    },
+    {
+      "name": "champ-01754",
+      "kind": "net",
+      "iter": 1754,
+      "weights": "rl/eval/panel_weights/champ-01754.json",
+      "pinned": false
+    },
+    {
+      "name": "B0",
+      "kind": "net",
+      "iter": 2454,
+      "tag": "iter-2454-distill",
+      "weights": "rl/eval/panel_weights/B0-champ-02454.json",
+      "pinned": true
+    },
+    {
+      "name": "iter-2594-ppo",
+      "kind": "net",
+      "iter": 2594,
+      "weights": "rl/eval/panel_weights/iter-2594-ppo.json",
+      "pinned": false
+    },
+    {
+      "name": "iter-2629-distill",
+      "kind": "net",
+      "iter": 2629,
+      "weights": "rl/eval/panel_weights/iter-2629-distill.json",
+      "pinned": false
+    }
+  ]
+}

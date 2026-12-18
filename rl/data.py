@@ -2,29 +2,44 @@
 import glob
 import json
 import os
+import zlib
 import numpy as np
 import torch
 
 FIELDS = [("S", np.float32), ("O", np.float32), ("I", np.int32), ("OF", np.int32), ("K", np.int32),
-          ("LP", np.float32), ("R", np.float32), ("T", np.int32), ("GID", np.int32)]
+          ("LP", np.float32), ("R", np.float32), ("T", np.int32), ("GID", np.int32), ("SQ", np.float32),
+          ("GID64", np.uint64), ("CYCLE", np.uint32), ("NETITER", np.uint32), ("SIMS", np.uint16),
+          ("ROOTQ", np.float32), ("QSTD", np.float32), ("VPM", np.float32)]
 
 
 def load_shard(prefix):
-    """prefix = path without extension. Returns dict of numpy arrays plus N, M, stats."""
+    """prefix = path without extension. Verifies byte length + CRC32 (if present) and returns arrays."""
     with open(prefix + ".json") as fh:
         hdr = json.load(fh)
     with open(prefix + ".bin", "rb") as fh:
         buf = fh.read()
+    if "bin_bytes" in hdr and len(buf) != int(hdr["bin_bytes"]):
+        raise ValueError(f"byte length mismatch for {prefix}: got {len(buf)}, expected {hdr['bin_bytes']}")
+    if "crc32" in hdr:
+        got_crc = zlib.crc32(buf) & 0xFFFFFFFF
+        exp_crc = int(hdr["crc32"]) & 0xFFFFFFFF
+        if got_crc != exp_crc:
+            raise ValueError(f"CRC32 mismatch for {prefix}: got {got_crc:#010x}, expected {exp_crc:#010x}")
     N, M, SD, AD = hdr["N"], hdr["M"], hdr["SD"], hdr["AD"]
     out, off = {}, 0
+    fmap = dict(FIELDS)
     for f, nb in ((f["name"], f["bytes"]) for f in hdr["fields"]):
-        dt = dict(FIELDS)[f]
-        out[f] = np.frombuffer(buf, dtype=dt, count=nb // 4, offset=off)
+        dt = np.dtype(fmap[f])
+        if off + nb > len(buf):
+            raise ValueError(f"truncated field {f} in {prefix}")
+        out[f] = np.frombuffer(buf, dtype=dt, count=nb // dt.itemsize, offset=off)
         off += nb
+    if off != len(buf):
+        raise ValueError(f"trailing/short bytes in {prefix}: consumed {off} vs {len(buf)}")
     out["S"] = out["S"].reshape(N, SD)
     out["O"] = out["O"].reshape(M, AD)
     assert len(out["OF"]) == N + 1 and out["OF"][-1] == M and len(out["K"]) == N and len(out["I"]) == M
-    out.update(N=N, M=M, stats=hdr["stats"])
+    out.update(N=N, M=M, stats=hdr["stats"], schema_version=hdr.get("schema_version", 1))
     return out
 
 
@@ -50,6 +65,9 @@ def merge(shards):
     N = sum(s["N"] for s in shards)
     M = sum(s["M"] for s in shards)
     d = {k: np.concatenate([s[k] for s in shards]) for k in ("S", "O", "I", "K", "LP", "R", "T")}
+    for opt_k in ("SQ", "GID64", "CYCLE", "NETITER", "SIMS", "ROOTQ", "QSTD", "VPM"):
+        if all(opt_k in s for s in shards):
+            d[opt_k] = np.concatenate([s[opt_k] for s in shards])
     ofs, base, gbase, gids = [np.zeros(1, np.int32)], 0, 0, []
     for s in shards:
         ofs.append(s["OF"][1:] + base)
@@ -67,14 +85,28 @@ def merge(shards):
 
 
 def load_dir(path):
-    """Load and merge all shards in a directory (e.g. runs/NAME/data/iter-00042)."""
+    """Load and merge all valid shards in a directory, skipping and logging any bad shards."""
     prefixes = sorted(p[:-5] for p in glob.glob(os.path.join(path, "shard-*.json")))
-    return merge([load_shard(p) for p in prefixes])
+    shards = []
+    for p in prefixes:
+        try:
+            shards.append(load_shard(p))
+        except Exception as exc:
+            print(f"[data] WARNING: skipping bad shard {p}: {exc}", flush=True)
+    return merge(shards)
 
 
 def to_torch(d, device="cpu"):
     """Convert merged numpy dict to torch tensors on device. Adds CNT (options per decision) and DEC (decision of each option)."""
     t = {k: torch.from_numpy(np.ascontiguousarray(d[k])).to(device) for k in ("S", "O", "LP", "R")}
+    for opt_f in ("SQ", "ROOTQ", "QSTD", "VPM"):
+        if opt_f in d:
+            t[opt_f] = torch.from_numpy(np.ascontiguousarray(d[opt_f])).to(device)
+    for opt_i in ("CYCLE", "NETITER", "SIMS"):
+        if opt_i in d:
+            t[opt_i] = torch.from_numpy(np.ascontiguousarray(d[opt_i]).astype(np.int64)).to(device)
+    if "GID64" in d:
+        t["GID64"] = np.ascontiguousarray(d["GID64"])
     for k in ("I", "OF", "K", "T", "GID"):
         t[k] = torch.from_numpy(np.ascontiguousarray(d[k])).to(device).long()
     t["CNT"] = t["OF"][1:] - t["OF"][:-1]

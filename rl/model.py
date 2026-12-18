@@ -6,7 +6,49 @@ import torch.nn as nn
 import torch.nn.functional as F
 
 warnings.filterwarnings('ignore', message='.*index_reduce.*')
-S_DIM, A_DIM, E_DIM, H, H2 = 48, 43, 16, 128, 128
+S_DIM, A_DIM, E_DIM, H, H2 = 71, 49, 16, 128, 128
+
+
+def expand_s_weight(v1, old_S=48, new_S=S_DIM):
+    """Expand v1.weight [VH, old_S] -> [VH, new_S] keeping trained weights intact."""
+    if v1.shape[1] == new_S:
+        return v1
+    out = torch.zeros((v1.shape[0], new_S), dtype=v1.dtype, device=v1.device)
+    out[:, :old_S] = v1[:, :old_S]
+    return out
+
+
+def expand_l1_weight(w1, old_S=48, new_S=S_DIM, old_A=43, new_A=A_DIM, old_E=E_DIM):
+    """Expand l1.weight [H, old_S+old_A+old_E] -> [H, new_S+new_A+old_E] keeping trained weights intact."""
+    if w1.shape[1] == new_S + new_A + old_E:
+        return w1
+    out = torch.zeros((w1.shape[0], new_S + new_A + old_E), dtype=w1.dtype, device=w1.device)
+    out[:, :old_S] = w1[:, :old_S]
+    out[:, new_S:new_S + old_A] = w1[:, old_S:old_S + old_A]
+    out[:, new_S + new_A:] = w1[:, old_S + old_A:]
+    return out
+
+
+def upgrade_state_dict(sd):
+    """Upgrade legacy S=48 / A=43 checkpoints seamlessly to S=71, A=49 without losing existing weights."""
+    sd = dict(sd)
+    w1 = sd.get("l1.weight")
+    if w1 is not None and w1.shape[1] != S_DIM + A_DIM + E_DIM:
+        in_d = w1.shape[1]
+        pair = next(((s, a) for s in (48, S_DIM) for a in (43, A_DIM) if s + a + E_DIM == in_d), None)
+        if pair is None:
+            raise AssertionError(f"Unsupported l1.weight input dim: {in_d}")
+        sd["l1.weight"] = expand_l1_weight(w1, pair[0], S_DIM, pair[1], A_DIM, E_DIM)
+    v1 = sd.get("v1.weight")
+    if v1 is not None and v1.shape[1] != S_DIM:
+        if v1.shape[1] not in (48, S_DIM):
+            raise AssertionError(f"Unsupported v1.weight input dim: {v1.shape[1]}")
+        sd["v1.weight"] = expand_s_weight(v1, v1.shape[1], S_DIM)
+    if "vp_head.weight" not in sd:
+        vh = sd["v1.weight"].shape[0] if "v1.weight" in sd else 128
+        sd["vp_head.weight"] = torch.zeros((1, vh), dtype=sd["v2.weight"].dtype if "v2.weight" in sd else torch.float32)
+        sd["vp_head.bias"] = torch.zeros((1,), dtype=sd["vp_head.weight"].dtype)
+    return sd
 
 
 class RaceNet(nn.Module):
@@ -20,12 +62,14 @@ class RaceNet(nn.Module):
         self.l3 = nn.Linear(H2, 1)
         self.v1 = nn.Linear(S, VH)
         self.v2 = nn.Linear(VH, 1)
+        self.vp_head = nn.Linear(VH, 1)
         nn.init.normal_(self.emb.weight, std=0.3)
         nn.init.orthogonal_(self.l1.weight, 2 ** 0.5); nn.init.zeros_(self.l1.bias)
         nn.init.orthogonal_(self.l2.weight, 2 ** 0.5); nn.init.zeros_(self.l2.bias)
         nn.init.orthogonal_(self.l3.weight, 0.01); nn.init.zeros_(self.l3.bias)
         nn.init.orthogonal_(self.v1.weight, 2 ** 0.5); nn.init.zeros_(self.v1.bias)
         nn.init.orthogonal_(self.v2.weight, 1.0); nn.init.zeros_(self.v2.bias)
+        nn.init.orthogonal_(self.vp_head.weight, 0.5); nn.init.zeros_(self.vp_head.bias)
 
     def logits(self, S, O, I, dec):
         """S [n,48] per decision; O [m,43]; I [m] embedding rows; dec [m] decision index (into S) of each option."""
@@ -36,6 +80,10 @@ class RaceNet(nn.Module):
 
     def value(self, S):
         return self.v2(F.relu(self.v1(S))).squeeze(1)
+
+    def value_and_aux(self, S):
+        h = F.relu(self.v1(S))
+        return self.v2(h).squeeze(1), self.vp_head(h).squeeze(1)
 
     # ---------- JSON export / import (row-major [out][in], as rl.js rlLoad expects) ----------
     def export(self, cards, meta=None):
@@ -50,11 +98,19 @@ class RaceNet(nn.Module):
 
     def load_policy_json(self, w):
         d = w["dims"]
-        assert (d["S"], d["A"], d["E"], d["H"], d["H2"]) == tuple(self.dims[k] for k in ("S", "A", "E", "H", "H2"))
+        assert d["S"] in (48, self.dims["S"]) and d["E"] == self.dims["E"] and d["H"] == self.dims["H"] and d["H2"] == self.dims["H2"]
         with torch.no_grad():
             def put(p, a):
                 p.copy_(torch.tensor(a, dtype=p.dtype).view_as(p))
-            put(self.emb.weight, w["emb"]); put(self.l1.weight, w["W1"]); put(self.l1.bias, w["b1"])
+            put(self.emb.weight, w["emb"])
+            if d["S"] == self.dims["S"] and d["A"] == self.dims["A"]:
+                put(self.l1.weight, w["W1"])
+            elif d["A"] in (43, self.dims["A"]):
+                w1_old = torch.tensor(w["W1"], dtype=self.l1.weight.dtype).view(self.dims["H"], d["S"] + d["A"] + d["E"])
+                self.l1.weight.copy_(expand_l1_weight(w1_old, d["S"], self.dims["S"], d["A"], self.dims["A"], d["E"]))
+            else:
+                raise AssertionError(f"Unsupported A dim: {d['A']}")
+            put(self.l1.bias, w["b1"])
             put(self.l2.weight, w["W2"]); put(self.l2.bias, w["b2"]); put(self.l3.weight, w["w3"]); put(self.l3.bias, w["b3"])
 
 

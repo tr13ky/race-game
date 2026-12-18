@@ -99,3 +99,7 @@ Run `python rl/test_parity.py` after any change to features or the network.
 - `playwright not found` / browser missing: redo `cd rl && npm install && npx playwright install chromium`.
 - Slow rollouts: games are CPU-bound in the browser. Raise `--workers` up to your physical core count; the GPU only helps the update step.
 - Changing features in `rl.js` (state/option sizes) invalidates old checkpoints; start a new `--run`.
+
+## Large artifacts (not in git)
+
+`rl/eval/panel_weights/`, `rl/data/*.npz`, `*.sqlite` and `rl/runs/` are git-ignored. Panel weights and training runs live in `E:\race-rl` (the owner's PC).

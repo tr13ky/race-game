@@ -1,0 +1,106 @@
+{
+  "version": 2,
+  "players": 2,
+  "run_root": "E:\\race-rl\\runs",
+  "baseline_b0": {
+    "name": "B0",
+    "tag": "iter-2454-distill",
+    "weights": "rl/eval/panel_weights/B0-champ-02454.json"
+  },
+  "split": {
+    "train_pct": 70,
+    "val_pct": 15,
+    "test_pct": 15,
+    "by": "game_id"
+  },
+  "ppo": {
+    "iters_per_cycle": 35,
+    "games_per_iter": 256,
+    "workers": 10,
+    "device": "cuda",
+    "lr": 0.0002,
+    "ent": 0.005,
+    "epochs": 4,
+    "minibatch": 4096,
+    "clip": 0.2,
+    "vf": 0.5,
+    "extra_rate": 0.0,
+    "aux_vp_weight": 0.25,
+    "value_shaping": false
+  },
+  "search": {
+    "games": 44,
+    "chunk": 2,
+    "dets": 8,
+    "depth": 1,
+    "rollout_rounds": 2,
+    "sims": {
+      "lay": 256,
+      "buy": 64,
+      "vote": 64
+    },
+    "wall_cap_mult": 3.0,
+    "gumbel_k": 16,
+    "c_visit": 50,
+    "c_scale": 0.1,
+    "temp_early": 1.0,
+    "temp_late": 0.25,
+    "temp_switch_round": 4,
+    "human_budget_ms": 250
+  },
+  "buffer": {
+    "path": "rl/data/search_buffer.npz",
+    "max_samples": 30000,
+    "half_life_cycles": 3.0,
+    "evict_by": "game_id",
+    "deduplicate": true
+  },
+  "distill": {
+    "epochs": 8,
+    "patience": 2,
+    "lr": 0.0002,
+    "value_loss_weight": 1.5,
+    "lay_loss_weight": 1.35,
+    "buy_loss_weight": 0.75,
+    "vote_loss_weight": 0.75,
+    "aux_vp_weight": 0.25
+  },
+  "eval": {
+    "select_pairs": 100,
+    "panel_pairs": 200,
+    "temp": 0.0,
+    "search": false,
+    "use_best_gene": true,
+    "seed_banks": {
+      "eval-A": "rl/eval/seeds/eval-A.json",
+      "gate": "rl/eval/seeds/gate.json",
+      "select": "rl/eval/seeds/select.json"
+    },
+    "panel_path": "rl/eval/panel.json",
+    "db_path": "rl/eval/results.sqlite",
+    "bt_anchor": "TRUMP",
+    "bt_anchor_rating": 1000.0,
+    "bt_bootstrap": 1000,
+    "max_frozen_nets": 12
+  },
+  "gate": {
+    "elo0": 0.0,
+    "elo1": 15.0,
+    "alpha": 0.05,
+    "beta": 0.10,
+    "batch_pairs": 50,
+    "max_pairs": 4000
+  },
+  "league": {
+    "enabled": false,
+    "self": 0.50,
+    "champions": 0.35,
+    "scripted": 0.15,
+    "max_pool_champions": 10
+  },
+  "pruning": {
+    "keep_last_iters": 10,
+    "delete_older_cycles": 3,
+    "warn_free_gb": 5.0
+  }
+}

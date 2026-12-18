@@ -278,8 +278,6 @@
   .corp.used{opacity:.4}
   .card.can{outline:2px solid #e0b83a99;outline-offset:1px}
   .shopc.poor .card{opacity:.45}
-  #shopCtl{display:flex;gap:6px;flex-wrap:wrap;align-items:center;margin:0 0 10px;font-size:12px}
-  #shopCtl select{background:#14111a;color:var(--text);border:1px solid var(--line);border-radius:6px;padding:4px 6px;font:inherit}
   #logBody .sep{font-weight:700;color:var(--gold);border-bottom:1px solid var(--gold);margin-top:8px}
   #logBody .cn{color:#d7c6ff;border-bottom:1px dotted #8a7aa8;cursor:help}
   #ovl{position:fixed;inset:0;z-index:45;background:rgba(0,0,0,.6);display:grid;place-items:center}
@@ -433,7 +431,7 @@
   <section id="me"></section>
 </div>
 
-<aside class="drawer" id="shopDrawer"><header><h3>Shop</h3><span id="shopInfo" class="muted"></span><button onclick="toggleDrawer('shopDrawer',false)">Close</button></header><div class="body"><div id="shopHead"></div><button id="shopDone" class="primary" hidden onclick="doneBuying()" title="Done buying (D)">Done buying</button><div id="shopRefreshBar"></div><div id="shopSlots"></div><div id="shopCtl"></div><div id="shopGrid"></div></div></aside>
+<aside class="drawer" id="shopDrawer"><header><h3>Shop</h3><span id="shopInfo" class="muted"></span><button onclick="toggleDrawer('shopDrawer',false)">Close</button></header><div class="body"><div id="shopHead"></div><button id="shopDone" class="primary" hidden onclick="doneBuying()" title="Done buying (D)">Done buying</button><div id="shopRefreshBar"></div><div id="shopSlots"></div><div id="shopGrid"></div></div></aside>
 <aside class="drawer" id="logDrawer"><header><h3>Game log</h3><button onclick="toggleDrawer('logDrawer',false)">Close</button></header><div class="body" id="logBody"></div></aside>
 <div id="zoom"></div>
 <div id="tip"></div>
@@ -688,11 +686,11 @@ function staysEntrenched(c){
   if(c.silenced)return false;
   return autoEntrenched(c)||((c.keep||c.entX>0)&&!c.silenced)||persistEntrench(c)}
 
-function topCard(p){if(!p.deck.length&&p.discard.length){p.deck=shuffle(p.discard);p.discard=[];log(`${p.name} shuffles their discard pile into a new deck.`)}return p.deck[p.deck.length-1]}
-function drawCards(p,n){let got=0;for(let i=0;i<n;i++){const c=topCard(p);if(!c)break;p.deck.pop();c.__from='deck';c.__sil=false;p.hand.push(c);zoneMoved(c,'hand');got++}return got}
+function topCard(p){if(!p.deck.length&&p.discard.length){p.discard.forEach(c=>{delete c.__publicTop;delete c.__knownTop;delete c.__knownTopBy});p.deck=shuffle(p.discard);p.discard=[];log(`${p.name} shuffles their discard pile into a new deck.`)}return p.deck[p.deck.length-1]}
+function drawCards(p,n){let got=0;for(let i=0;i<n;i++){const c=topCard(p);if(!c)break;p.deck.pop();delete c.__publicTop;delete c.__knownTop;delete c.__knownTopBy;c.__from='deck';c.__sil=false;p.hand.push(c);zoneMoved(c,'hand');got++}return got}
 // When a card leaves play it remembers its state (c.prev), so later effects can use it (e.g. the votes it had).
-function removeCard(c){c.zgen=(c.zgen||0)+1;c.__from=zoneKey(c);c.rev=null;c.leftAtk=c.__from==='play'?atkOf(c):null;if(c.__from==='play')c.prev={votes:votesOn(c),atk:atkOf(c),atkMod:c.atkMod||0,factions:factionsOf(c),district:districtOf(c),entrenched:typeof staysEntrenched==='function'?!!staysEntrenched(c):false,activated:!!c.activated,owner:c.owner,round:G.round};c.__sil=!!c.silenced;if(G.limbo){const i=G.limbo.indexOf(c);if(i>=0){G.limbo.splice(i,1);return}}for(const d of G.districts){const i=d.cards.indexOf(c);if(i>=0){d.cards.splice(i,1);return}}const p=G.players[c.owner];for(const z of ['hand','classified','discard','deck','purged']){const i=p[z].indexOf(c);if(i>=0){p[z].splice(i,1);return}}}
-function resetCard(c){if(c.trueOwner!=null){c.owner=c.trueOwner;delete c.trueOwner;delete c.ctrlUntil}Object.assign(c,{vSpent:false,entGiven:false,entGrant:null,vars:{},cants:{},extraFac:[],extraFacTurn:[],atkMod:0,votes:0,silenced:false,activated:false,faceUp:false,fresh:false,keep:false,entX:0,acts:0,played:0})}
+function removeCard(c){c.zgen=(c.zgen||0)+1;c.__from=zoneKey(c);c.rev=null;delete c.__publicTop;delete c.__knownTop;delete c.__knownTopBy;c.leftAtk=c.__from==='play'?atkOf(c):null;if(c.__from==='play')c.prev={votes:votesOn(c),atk:atkOf(c),atkMod:c.atkMod||0,factions:factionsOf(c),district:districtOf(c),entrenched:typeof staysEntrenched==='function'?!!staysEntrenched(c):false,activated:!!c.activated,owner:c.owner,round:G.round};c.__sil=!!c.silenced;if(G.limbo){const i=G.limbo.indexOf(c);if(i>=0){G.limbo.splice(i,1);return}}for(const d of G.districts){const i=d.cards.indexOf(c);if(i>=0){d.cards.splice(i,1);return}}const p=G.players[c.owner];for(const z of ['hand','classified','discard','deck','purged']){const i=p[z].indexOf(c);if(i>=0){p[z].splice(i,1);return}}}
+function resetCard(c){if(c.trueOwner!=null){c.owner=c.trueOwner;delete c.trueOwner;delete c.ctrlUntil}delete c.__publicTop;delete c.__knownTop;delete c.__knownTopBy;Object.assign(c,{vSpent:false,entGiven:false,entGrant:null,vars:{},cants:{},extraFac:[],extraFacTurn:[],atkMod:0,votes:0,silenced:false,activated:false,faceUp:false,fresh:false,keep:false,entX:0,acts:0,played:0})}
 function onPlayed(c,d){
   c.played=G.round;
   if(G.campaign&&c.up)campApplyUp(c); // CAMPAIGN HOOK: card upgrades apply when a card enters play
@@ -795,7 +793,7 @@ function slotClick(d,i){const D=G.districts[d];const id=D.slot[i];
   if(G.ui.mode==='buy'&&slotRule(d).buy&&slotCtl(d)===G.ui.p&&C(id).cost<=curP().money)endStep({d,i});else showCard(id)}
 // Designer rule: a bought printed-Foreigner card goes into the buyer's discard pile; everything else (including all-types cards) goes on top of the deck.
 function buyDest(c){return def(c).factions.includes('Foreigner')?'discard':'top'}// printed Foreigner only; cards that merely count as Foreigner (all-types, gained factions) go on top of the deck
-function placeBought(p,c){const z=buyDest(c);if(z==='discard')p.discard.push(c);else p.deck.push(c);c.__from='shop';zoneMoved(c,z);return z}
+function placeBought(p,c){const z=buyDest(c);if(z==='discard')p.discard.push(c);else{c.__publicTop=G.round;p.deck.push(c)}c.__from='shop';zoneMoved(c,z);return z}
 async function buyCard(p,i){const id=G.shop[i];const c=mk(id,p.idx);if(!G.sandbox&&!(await payBuyCost(p,c)))return false;if(!G.sandbox){G.shop.splice(G.shop.indexOf(id),1);p.money-=C(id).cost}const z=placeBought(p,c);log(`${p.name} buys ${C(id).name} for $${shopCost(id)} (${z==='discard'?'into discard':'on top of deck'}).`);await afterBuy(p,c);fireEvent('bought',{card:c,by:p.idx});return true}
 const bigImg=id=>`<div class="insp"><div class="big" style="background-image:url('${C(id).img}')"></div></div>`;
 
@@ -891,7 +889,7 @@ async function manipulate(p,n){
   for(let i=0;i<n;i++){
     const c=p.deck[p.deck.length-1-kept];if(!c)break;
     const yes=await choose(`Manipulate: card ${i+1} from the top is <b>${esc(def(c).name)}</b>. Discard it?`,[{label:'Discard',value:true},{label:'Keep on top',value:false,primary:true}],{html:bigImg(c.id),ai:{kind:'manipulate',card:c.id}});
-    if(yes){discardCard(c);discarded++;if(def(c).onDiscard)await def(c).onDiscard(c)}else kept++;
+    if(yes){discardCard(c);discarded++;if(def(c).onDiscard)await def(c).onDiscard(c)}else{c.__knownTop=G.round;c.__knownTopBy=p.idx;kept++}
   }
   log(`${p.name} manipulates ${n}${discarded?` and discards ${discarded}`:''}.`);
   return discarded;
@@ -1147,11 +1145,13 @@ function cardClick(uid){
   if(c.faceUp||c.owner===G.viewer)showCard(c.id);
 }
 // Double-click any visible card (in play, in hand, in a pile view) to open its card menu.
-let LAST_DOWN={uid:null,t:0};document.addEventListener('pointerdown',e=>{const el=e.target.closest&&e.target.closest('[data-uid]');LAST_DOWN={uid:el?+el.dataset.uid:null,t:Date.now()}},true);
+let LAST_DOWN={uid:null,t:0};document.addEventListener('pointerdown',e=>{const el=e.target.closest&&e.target.closest('[data-uid]');LAST_DOWN={uid:el?+el.dataset.uid:null,t:Date.now()};const sc=shopCardEl(e);if(sc)LAST_SHOP={id:sc.dataset.id,t:Date.now()}},true);
+let LAST_SHOP=null;
 function openCardMenu(uid){const c=findCard(uid);if(!c)return false;if(typeof hideZoom==='function')hideZoom();if(G.busy||G.target){if(c.faceUp||canSee(c,G.viewer))showCard(c.id);return true}if(c.faceUp||c.owner===G.viewer){$('#modal').hidden=true;$('#modal').innerHTML='';inspect(c)};return true}
-document.addEventListener('dblclick',e=>{if(typeof G==='undefined'||!G||G.sim)return;const el=e.target.closest&&e.target.closest('[data-uid]');const uid=el?+el.dataset.uid:(Date.now()-LAST_DOWN.t<700?LAST_DOWN.uid:null);if(uid==null)return;if(openCardMenu(uid))e.preventDefault()});
+const shopCardEl=e=>e.target.closest&&e.target.closest('#shopGrid .card[data-id],#shopSlots .card[data-id]');
+document.addEventListener('dblclick',e=>{if(typeof G==='undefined'||!G||G.sim)return;{const sc=shopCardEl(e),id=sc?sc.dataset.id:(LAST_SHOP&&Date.now()-LAST_SHOP.t<700?LAST_SHOP.id:null);if(id){e.preventDefault();showCard(id);return}}const el=e.target.closest&&e.target.closest('[data-uid]');const uid=el?+el.dataset.uid:(Date.now()-LAST_DOWN.t<700?LAST_DOWN.uid:null);if(uid==null)return;if(openCardMenu(uid))e.preventDefault()});
 // Right-click a card (Arena style) to open its card menu; during targeting, right-click still cancels.
-document.addEventListener('contextmenu',e=>{if(e.defaultPrevented||typeof G==='undefined'||!G||G.sim)return;const el=e.target.closest&&e.target.closest('[data-uid]');if(!el)return;e.preventDefault();openCardMenu(+el.dataset.uid)});
+document.addEventListener('contextmenu',e=>{if(typeof G!=='undefined'&&G&&!G.sim){const sc=shopCardEl(e);if(sc){e.preventDefault();showCard(sc.dataset.id);return}}if(e.defaultPrevented||typeof G==='undefined'||!G||G.sim)return;const el=e.target.closest&&e.target.closest('[data-uid]');if(!el)return;e.preventDefault();openCardMenu(+el.dataset.uid)});
 // Read-only viewer: sits on top of any prompt or menu (it never touches #modal, so the prompt is not replaced or lost).
 function showCard(id){openPview(esc(C(id).name),bigImg(id))}
 function openPview(title,html,tgt){hideZoom();const v=$('#pview');v.dataset.tgt=tgt?'1':'';v.innerHTML=`<div class="box" role="dialog" aria-label="viewer"><h3>${title}</h3>${html}<div class="opts" style="margin-top:10px"><button class="primary" onclick="hidePview()" title="Esc">Close</button></div></div>`;v.hidden=false;v.onclick=e=>{if(e.target===v)hidePview()}}
@@ -1576,8 +1576,6 @@ function renderMe(){
     <div id="bar" class="${!active||!show||u.mode==='lay'||u.mode==='activate'?'compact':''}"><span class="msg">${msg}</span>${btns}</div>`;
   if(active&&show&&u.mode==='lay'&&!p.ai)document.querySelectorAll('#hand .card').forEach(e=>e.draggable=true);
 }
-const SHOPUI={sort:'shop',fac:''};
-function shopCtl(v,k){SHOPUI[k]=v;renderShop()}
 function doneBuying(){if(G&&G.ui&&G.ui.mode==='buy')endStep(null)}
 function renderShop(){
   const buying=G.ui.mode==='buy';const p=buying?curP():(G.viewer!=null?G.players[G.viewer]:null);
@@ -1587,23 +1585,18 @@ function renderShop(){
   $('#shopHead').innerHTML=`${p?`<span><b style="color:${p.color}">${esc(p.name)}</b> ${buying?'has':'have'} <span class="money" title="Money">$${p.money}</span></span>`:''}<span class="sp"></span><span class="muted" title="Cards left in the shop deck / shop discard">${G.sandbox?'Sandbox: unlimited free copies':`${sd} left in deck${G.shopDiscard.length?` · ${G.shopDiscard.length} in discard`:''}`}</span>`;
   const db=$('#shopDone');if(db)db.hidden=!(buying&&mine);
   const bb=$('#shopRefreshBar');if(bb)bb.innerHTML=G.ui.rsel?`<b>Click shop cards to mark them for refresh (${G.ui.rsel.size} marked).</b><button class="primary" onclick="shopRefreshGo()">Refresh marked</button><button onclick="shopRefreshCancel()">Cancel</button>`:(buying&&canRefreshShop(p)?`<button class="primary" onclick="shopRefreshStart()">${esc(def(shopRefreshCard(p)).name)}: refresh shop cards</button>`:'');
-  const sc=$('#shopCtl');if(sc&&!sc.firstChild){const o=(v,l,cur)=>`<option value="${v}" ${v===cur?'selected':''}>${l}</option>`;
-    sc.innerHTML=`<label>Sort <select onchange="shopCtl(this.value,'sort')" aria-label="Sort shop">${o('shop','Shop order',SHOPUI.sort)}${o('cost','Cost',SHOPUI.sort)}${o('name','Name',SHOPUI.sort)}${o('faction','Faction',SHOPUI.sort)}</select></label><label>Faction <select onchange="shopCtl(this.value,'fac')" aria-label="Filter shop by faction">${o('','All',SHOPUI.fac)}${ALL_TYPES.map(f=>o(f,f,SHOPUI.fac)).join('')}</select></label>`}
   // District shop slots: cards held by a District; only its controller (at this turn's election) may buy them.
   const slots=[];G.districts.forEach((D,di)=>(D.slot||[]).forEach((id,si)=>slots.push({D,di,id,si})));
   const tag=(cost,can,need)=>`<span class="tagc ${can?'ok':'no'}" title="${can?'You can afford it':'Not enough money'}">$${cost}${can||!need?'':` · need $${need} more`}</span>`;
   $('#shopSlots').innerHTML=slots.length?`<h4>Held by Districts</h4><div class="row2">${slots.map(({D,di,id,si})=>{
     const may=mine&&slotRule(di).buy&&slotCtl(di)===p.idx;const ok=may&&C(id).cost<=p.money;const who=slotCtl(di);
-    return `<div class="shopc ${mine&&!ok?'poor':''}"><div class="card s click" data-img="${C(id).img}" style="background-image:url('${C(id).img}');${ok?'border-color:var(--gold)':''}" onclick="slotClick(${di},${si})" title="${esc(C(id).name)}"></div><span><b>${esc(D.name)}</b></span>${tag(C(id).cost,!mine||ok,mine&&may?C(id).cost-p.money:0)}<span class="muted" style="font-size:11px">${!mine?'':may?(ok?'':'too expensive'):who==null?'no controller':'only '+esc(G.players[who].name)+' can buy'}</span>${ok?`<button class="primary" onclick="slotClick(${di},${si})">Buy</button>`:''}</div>`}).join('')}</div>`:'';
+    return `<div class="shopc ${mine&&!ok?'poor':''}"><div class="card s click" data-id="${id}" data-img="${C(id).img}" style="background-image:url('${C(id).img}');${ok?'border-color:var(--gold)':''}" onclick="slotClick(${di},${si})" title="${esc(C(id).name)}"></div><span><b>${esc(D.name)}</b></span>${tag(C(id).cost,!mine||ok,mine&&may?C(id).cost-p.money:0)}<span class="muted" style="font-size:11px">${!mine?'':may?(ok?'':'too expensive'):who==null?'no controller':'only '+esc(G.players[who].name)+' can buy'}</span>${ok?`<button class="primary" onclick="slotClick(${di},${si})">Buy</button>`:''}</div>`}).join('')}</div>`:'';
   let idx=G.shop.map((id,i)=>i);
-  const fs=i=>C(G.shop[i]).factions||[];
-  if(SHOPUI.fac)idx=idx.filter(i=>fs(i).includes(SHOPUI.fac));
-  const nm=i=>C(G.shop[i]).name,fc=i=>fs(i).join(',');
-  if(SHOPUI.sort==='cost')idx.sort((a,b)=>C(G.shop[a]).cost-C(G.shop[b]).cost||nm(a).localeCompare(nm(b)));
-  else if(SHOPUI.sort==='name')idx.sort((a,b)=>nm(a).localeCompare(nm(b)));
-  else if(SHOPUI.sort==='faction')idx.sort((a,b)=>fc(a).localeCompare(fc(b))||nm(a).localeCompare(nm(b)));
+  // Display order only (idx points into G.shop, so buying / refreshing by index is unaffected): faction, then cost, then name. Sandbox keeps the full-deck order.
+  if(!G.sandbox){const fk=i=>{const f=C(G.shop[i]).factions||[];const k=ALL_TYPES.findIndex(t=>f.includes(t));return k<0?99:k};
+    idx.sort((a,b)=>fk(a)-fk(b)||C(G.shop[a]).cost-C(G.shop[b]).cost||C(G.shop[a]).name.localeCompare(C(G.shop[b]).name))}
   $('#shopGrid').innerHTML=idx.map(i=>{const id=G.shop[i];const ok=mine&&!G.ui.rsel&&shopCost(id)<=p.money;const poor=mine&&!G.ui.rsel&&!ok;
-    return `<div class="shopc ${G.ui.rsel&&G.ui.rsel.has(i)?'rsel':''} ${poor?'poor':''}"><div class="card h click" data-img="${C(id).img}" style="background-image:url('${C(id).img}');${ok?'border-color:var(--gold)':''}" onclick="buyClick(${i})" title="${poor?'Too expensive':ok?'Click to buy':esc(C(id).name)}"></div><span>${esc(C(id).name)}</span>${tag(shopCost(id),!mine||ok,poor?shopCost(id)-p.money:0)}${ok?`<button class="primary" onclick="buyClick(${i})">Buy</button>`:''}${G.sandbox&&mine?`<button onclick="sandboxHand(${i})" title="Sandbox: add a copy straight to your hand">Put in hand</button>`:''}</div>`}).join('')||'<span class="muted">No shop cards match this filter.</span>';
+    return `<div class="shopc ${G.ui.rsel&&G.ui.rsel.has(i)?'rsel':''} ${poor?'poor':''}"><div class="card h click" data-id="${id}" data-img="${C(id).img}" style="background-image:url('${C(id).img}');${ok?'border-color:var(--gold)':''}" onclick="buyClick(${i})" title="${poor?'Too expensive':ok?'Click to buy':esc(C(id).name)}"></div><span>${esc(C(id).name)}</span>${tag(shopCost(id),!mine||ok,poor?shopCost(id)-p.money:0)}${ok?`<button class="primary" onclick="buyClick(${i})">Buy</button>`:''}${G.sandbox&&mine?`<button onclick="sandboxHand(${i})" title="Sandbox: add a copy straight to your hand">Put in hand</button>`:''}</div>`}).join('')||'<span class="muted">The shop is empty.</span>';
 }
 function toggleMenu(e){e.stopPropagation();const m=$('#gmenu');m.hidden=!m.hidden;$('#menuBtn').setAttribute('aria-expanded',String(!m.hidden))}
 document.addEventListener('click',()=>{const m=$('#gmenu');if(m&&!m.hidden){m.hidden=true;$('#menuBtn').setAttribute('aria-expanded','false')}});
@@ -1986,6 +1979,12 @@ function openSettings(){openOvl('settings',`<h3>Settings</h3><p class="muted">Sa
   <label class="ck">Music track <select aria-label="Music track" onchange="setPref('bgmTrack',this.value)"><option value="auto" ${PREF.bgmTrack==='auto'?'selected':''}>Auto (rotate)</option>${BGM_TRACKS.map(t=>`<option value="${esc(t.file)}" ${PREF.bgmTrack===t.file?'selected':''}>${esc(t.name)}</option>`).join('')}</select></label>
   <label class="ck">Volume <input type="range" min="0" max="100" value="${PREF.vol}" aria-label="Sound effects volume" oninput="setPref('vol',+this.value)" onchange="sfxPlay('buy')"></label>`)}
 
+/* ---------- card details window: a click outside it closes it (same as Close) ---------- */
+const inspOpen=()=>{const m=$('#modal');return !!m&&!m.hidden&&!!m.querySelector('.insp .tools')&&!pviewOpen()};
+let INSP_DOWN=false;
+document.addEventListener('mousedown',e=>{INSP_DOWN=inspOpen()&&!e.target.closest('#modal .box')},true);
+document.addEventListener('click',e=>{if(!INSP_DOWN)return;INSP_DOWN=false;if(!inspOpen()||e.target.closest('#modal .box'))return;
+  const b=[...$('#modal').querySelectorAll('.opts button')].find(b=>/^close$/i.test(b.textContent.trim()));if(b){e.stopPropagation();e.preventDefault();b.click()}},true);
 /* ---------- keyboard ---------- */
 function escClose(){
   if(typeof pviewOpen==='function'&&pviewOpen()){hidePview();return}
@@ -2134,5 +2133,6 @@ $('#start').onclick=()=>{const n=+$('#np').value;const kinds=Array.from({length:
 <script src="net.js"></script>
 <script src="data/rl-weights.js"></script>
 <script src="rl.js"></script>
+<script src="ismcts.js"></script>
 </body>
 </html>

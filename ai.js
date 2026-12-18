@@ -388,7 +388,7 @@ async function aiStep(mode,p){
   try{
     if(mode==='lay')await aiLay(p);
     else if(mode==='activate')await aiActivate(p);
-    else if(mode==='vote'){const f=G.ui.fist||0;pickStrat(p);const w={...p.ai.w,...sMods(p)};let keep=0;{const gt=presCommit(p,f);if(gt!=null){G.actor=prev;endStep({cand:p.idx,amt:gt});return}}if(f>=2&&G.districts.some((_,i)=>controller(i)===p.idx)&&Math.random()<(w.gLocal??w.local))keep=2*Math.max(1,Math.round(Math.floor(f/2)*(w.gLocal??0.5)*(1-(w.gPres??0.5)*0.5)));G.actor=prev;endStep({cand:p.idx,amt:Math.max(0,f-keep)});return}
+    else if(mode==='vote'){const f=G.ui.fist||0;if(typeof isRL==='function'&&isRL(p)&&typeof rlVote==='function'){const amt=rlVote(p,f);G.actor=prev;endStep({cand:p.idx,amt});return}pickStrat(p);const w={...p.ai.w,...sMods(p)};let keep=0;{let gt=presCommit(p,f);if(gt!=null){if(f>=2&&typeof ismctsShouldRun==='function'&&ismctsShouldRun(p,'vote')&&typeof ismctsPickVote==='function')gt=ismctsPickVote(p,f,gt);G.actor=prev;endStep({cand:p.idx,amt:gt});return}}if(f>=2&&G.districts.some((_,i)=>controller(i)===p.idx)&&Math.random()<(w.gLocal??w.local))keep=2*Math.max(1,Math.round(Math.floor(f/2)*(w.gLocal??0.5)*(1-(w.gPres??0.5)*0.5)));G.actor=prev;endStep({cand:p.idx,amt:Math.max(0,f-keep)});return}
     else if(mode==='buy'){G.actor=prev;endStep(aiBuy(p));return}
   }finally{G.actor=prev}
   if(G.ui.mode===mode&&G.ui.p===p.idx)endStep();
