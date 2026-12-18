@@ -29,7 +29,7 @@ Chinese Businessman|When put in discard: Create a {corp}.
 Clockwork Elves|Activate: Play a card from the top card of each player's deck under your control and any number of cards from your hand.
 Coyote|If an ability you control triggers from a card being discarded or entering a discard pile, copy it. You may choose new targets for the copy.\nEntrenched 1
 Crisis Actor|Activate: Activate or copy a Phase End ability of target Conspiracy here.
-Dark Money|Activate: Target player gains 2 {money}.
+Dark Money|Activate: Target player gains 3 {money}.
 DD|Activate: If you control this District, remove 1 {vote} from target card here and gain +2 {vote}.
 Deepfake|Has all card types.\nActivate: Play an AI, then copy target Activate of another card here.
 Dove|Progressives have Activate: Target player draws a card. This is the only Activate ability this card may use this turn if used.\nActivate: Move.

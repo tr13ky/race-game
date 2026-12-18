@@ -1,3 +1,11 @@
 
 .venv-rl/
 rl-tools/
+_backup-*/
+_to_delete/
+_xfer/
+rl/runs-old-*/
+rl/data/search_buffer*.npz
+__pycache__/
+*.pyc
+ui/
