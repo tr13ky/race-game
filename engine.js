@@ -263,7 +263,7 @@ PRIM.play={cat:'zone',label:'Play a card: put it in a District and activate it (
 PRIM.gain={cat:'resource',label:'Gain a resource ($, popularity, VP, votes; negative = lose)',params:[['res','res','Resource'],P_N,P_WHO],ai:{w:s=>s.res==='votes'?2:s.res==='money'?0.8:s.res==='pop'?(s.who&&s.who!=='me'&&!s.give&&!(+s.n<0)?-0.125:0.25):0.4,
     harm:s=>s.give||(typeof s.n==='number'&&s.n<0&&s.who&&s.who!=='me')?1:0,tags:s=>['resource'],make:s=>s.res==='money'?['money']:[]},run:async(x,s)=>{
   const n=num(x,s.n);
-  if(s.res==='votes'){await placeVotes(x.p,n,cn(x));x.did=true;return}
+  if(s.res==='votes'){await placeVotes(x.p,n,cn(x),x.card&&x.card.kind==='policy');x.did=true;return}
   if(s.res==='vp'){x.p.vp+=n;log(`${x.p.name} gains ${n} VP (${cn(x)}).`);x.did=true;return}
   if(s.give){ // take from another player
     for(const q of await whoList(x,s.who==='me'?'choose':s.who,s.res==='money'?'loses $':'loses popularity')){if(q===x.p)continue;
@@ -285,7 +285,7 @@ PRIM.modify={cat:'stat',label:'Change a stat (Attack, votes, Entrench X) of card
   if(s.stat==='votes'&&s.moveTo==='self'){const t=await pickT(x,s.tgt,'loses votes',c=>c!==x.card&&votesOn(c)>0);x.did=!!t;if(t&&inPlay(x.card)){const k=Math.min(num(x,s.n),votesOn(t));t.votes-=k;x.card.votes+=k;log(`${cn(x)} moves ${k} vote(s) from ${cardLabel(t)}.`)}return}
   if(s.stat==='votes'){
     const n=num(x,s.n);x.did=false;
-    if(s.on==='bank'){await placeVotes(x.p,n,cn(x));x.did=true;return}
+    if(s.on==='bank'){await placeVotes(x.p,n,cn(x),x.card&&x.card.kind==='policy');x.did=true;return}
     let cs=[];if(s.on==='self'){if(inPlay(x.card))cs=[x.card]}else if(s.on==='allHere'){cs=hereCards(x).filter(c=>!s.faction||factionsOf(c).includes(resF(s.faction,x.card,x)))}else{const t=await pickT(x,s.tgt,`gets ${n} vote(s)`);if(t)cs=[t]}
     cs.forEach(c=>{c.votes+=n;log(`${cardLabel(c)} gains ${n} vote(s) (${cn(x)}).`)});x.did=cs.length>0;return}
   const n=num(x,s.n);let cs=[];const f=c=>!s.faction||factionsOf(c).includes(resF(s.faction,x.card,x));

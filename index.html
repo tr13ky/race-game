@@ -700,10 +700,12 @@ function onPlayed(c,d){
   onEnterHere(c,d); // District rules (enter hook): policies like "Units played here gain +1 Attack"
 }
 function canPlayHere(p,d){return canPlayLimit(p,d)}
-async function placeVotes(p,n,why){
+async function placeVotes(p,n,why,cur){// cur: policy-sourced vote, placed with the vote on the cursor (same as the popularity bonus vote) instead of a banner prompt
   const a0=G.actor;G.actor=p.idx;try{
   for(let i=0;i<n;i++){
-    const t=await chooseCard(`${esc(p.name)}: place 1 vote${why?' ('+why+')':''} on one of your cards in play.`,c=>c.owner===p.idx&&c.faceUp,{auto:true});
+    let t;
+    if(cur&&!p.ai&&!G.sim){render();popBonusToast(p,'up');try{t=await chooseCard(`${esc(p.name)}: place 1 vote${why?' ('+why+')':''} on one of your cards in play.`,c=>c.owner===p.idx&&c.faceUp,{bare:true,kw:'Vote'})}finally{popTagClear()}}
+    else t=await chooseCard(`${esc(p.name)}: place 1 vote${why?' ('+why+')':''} on one of your cards in play.`,c=>c.owner===p.idx&&c.faceUp,{auto:true});
     if(t){t.votes++;log(`${p.name} places a vote on ${def(t).name}${why?' ('+why+')':''}.`)}else{log(`${p.name} has no card in play, so the vote${why?' ('+why+')':''} is lost.`);break}
   }}finally{G.actor=a0}
 }
@@ -1280,7 +1282,7 @@ async function sellYield(p,D,val,income){if(!income)fireEvent('corpSold',{d:D.id
   if(y.res==='money'){const n=val*y.n;p.money+=n;log(`${p.name} gains $${n} (${why}).`);if(n>0)fireEvent('gainMoney',{d:D.idx,owner:p.idx,by:p.idx,amount:n})}
   if(y.res==='pop'){addPop(p,y.n*val);log(`${p.name} gains ${y.n*val} popularity (${why}).`)}
   if(y.res==='atk')await placeAtk(p,val*y.n,why);
-  if(y.res==='votes')await placeVotes(p,val*y.n,why);
+  if(y.res==='votes')await placeVotes(p,val*y.n,why,true);
 }
 // Corporations: one click activates (no dialog). Right-click opens the menu with abilities granted by cards. No destroy option.
 function corpReady(d,i){if(!G||G.busy||G.target||!G.ui||G.ui.mode!=='activate')return false;const p=curP();const k=G.districts[d]&&G.districts[d].corps[i];return !!(p&&!p.ai&&k&&k.owner===p.idx&&!k.used&&G.viewer===p.idx&&viewerMayAct(p))}
