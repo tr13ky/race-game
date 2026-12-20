@@ -1,0 +1,35 @@
+
+<div id="setup">
+  <h1 style="margin-top:0">RACE <span class="muted" style="font-size:14px">prototype</span></h1>
+  <p class="muted">2-4 players at one screen. Any seat can be a human or an AI (Easy, Medium or Hard). With one human player you always sit at the bottom; in hot-seat games whoever is acting sits at the bottom, with everyone else across the table. The game runs card abilities from the Card editor. Pick "Automatic cards only" to play with just the cards whose effects run themselves.</p>
+  <div class="row"><label for="np">Players</label>
+    <select id="np"><option>2</option><option>3</option><option>4</option></select></div>
+  <div id="names"></div>
+  <div class="row"><label for="vpTarget">Victory points to win</label><input id="vpTarget" type="number" min="1" max="99" value="12" style="width:70px"></div>
+  <div class="row"><label class="ck"><input type="checkbox" id="sandbox"> Sandbox: every card in the shop, free</label></div>
+  <div class="row"><label for="pool">Cards</label><select id="pool"><option value="all">All cards (some are applied by hand)</option><option value="auto" selected>Automatic cards only (every effect runs itself)</option></select></div>
+  <p class="muted" style="margin:0">AI players work best with "Automatic cards only". In "All cards", an AI skips the parts of a card that are done by hand.</p>
+  <div class="row"><label class="ck"><input type="checkbox" id="handoff" checked> Show "pass the device" screens between players</label></div>
+  <div class="row"><button class="primary" id="start">Start game</button><button onclick="openGuide()">Rules</button><button onclick="openEditor()">Card editor</button></div>
+</div>
+
+<div id="game" hidden>
+  <section id="me"></section>
+</div>
+
+<aside class="drawer" id="shopDrawer"><header><h3>Shop</h3><span id="shopInfo" class="muted"></span><button onclick="toggleDrawer('shopDrawer',false)">Close</button></header><div class="body"><div id="shopHead"></div><button id="shopDone" class="primary" hidden onclick="doneBuying()" title="Done buying (D)">Done buying</button><div id="shopRefreshBar"></div><div id="shopSlots"></div><div id="shopGrid"></div></div></aside>
+<aside class="drawer" id="logDrawer"><header><h3>Game log</h3><button onclick="toggleDrawer('logDrawer',false)">Close</button></header><div class="body" id="logBody"></div></aside>
+<div id="zoom"></div>
+<div id="tip"></div>
+<div id="ovl" hidden></div>
+<div id="tbanner" hidden></div>
+<div id="hint" hidden></div>
+<div id="modal" hidden></div>
+<div id="pview" hidden></div>
+<div id="editor" hidden role="dialog" aria-label="Card editor">
+  <header><h2>Card editor</h2><span class="muted">Changes save in this browser and apply right away, even mid-game.</span><span id="edMsg" class="muted"></span><span class="sp"></span>
+   <button onclick="edExport()">Export</button><button onclick="edImport()">Import</button><button onclick="edResetAll()">Reset all</button><button class="primary" onclick="closeEditor()">Close</button></header>
+  <div class="edbody"><nav id="edList"></nav><main id="edMain"></main></div>
+  <div id="edIO" hidden></div>
+</div>
+

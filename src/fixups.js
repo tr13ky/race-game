@@ -1,4 +1,4 @@
-// Wording fixes for legacy DOM panels (index.html must stay untouched): pile viewer notes, "You's" possessives, "You has".
+// Wording fixes for legacy DOM panels (core.js is shared with the bots/tests; fix wording here): pile viewer notes, "You's" possessives, "You has".
 const HINT = /(Most recent first\.\s*)?Click (a card|cards?) to (enlarge( it| them)?|move it to another zone)\.?\s*/gi
 function fix(root) {
   const q = s => root.querySelectorAll(s)
