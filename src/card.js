@@ -1,9 +1,23 @@
-import { Container, Graphics, Sprite, Text, Texture, Rectangle, ColorMatrixFilter } from 'pixi.js'
+import { Assets, Container, Graphics, Sprite, Text, Texture, Rectangle, ColorMatrixFilter } from 'pixi.js'
 import { tex, crop } from './assets.js'
 
 const ts = (size, fill, weight = '700') => ({ fontFamily: 'system-ui, Segoe UI, sans-serif', fontSize: size, fill, fontWeight: weight, stroke: { color: 0x000000, width: Math.max(2, size / 4), join: 'round' } })
 export const mkText = (str, size, fill = 0xffffff, weight = '700') => { const t = new Text({ text: String(str), style: ts(size, fill, weight), resolution: Math.max(2, window.devicePixelRatio || 1) }); return t }
 const plain = t => { t.style.stroke = { color: 0, width: 0 }; return t }
+
+// Compact (in-play) cards show cards/art/<slug>.webp: only the art window of the printed card (x 37-711, y 37-620 of 750x1050).
+// The tile is wider than that window, so the art is scaled to fill the width and cropped equally top and bottom (same centre).
+// If an art file is missing the tile falls back to the old crop of the full card render.
+const artMissing = new Set(), artCrops = new Map()
+const artUrl = u => /^cards\/(?!card-back)[^/]+\.webp$/.test(u || '') ? u.replace('cards/', 'cards/art/') : null
+function artCrop(url, t, aspect) {
+  const key = url + '|' + aspect.toFixed(3); let c = artCrops.get(key)
+  if (!c) {
+    const w = t.source.pixelWidth, h = t.source.pixelHeight, fh = Math.min(h, Math.round(w / aspect))
+    c = new Texture({ source: t.source, frame: new Rectangle(0, Math.round((h - fh) / 2), w, fh) }); artCrops.set(key, c)
+  }
+  return c
+}
 
 const dashed = (g, x, y, w, h, dash, gap) => {
   const seg = (x1, y1, x2, y2) => {
@@ -55,8 +69,19 @@ export class CardView extends Container {
     // art
     const url = sp.hidden ? 'cards/card-back.webp' : sp.url
     this.url = url
-    const apply = t => { if (this.url !== url) return; this.art.texture = hand ? t : crop(url, t); this.art.width = w; this.art.height = h }
-    const t = tex(url, apply); if (t) apply(t); else this.art.texture = Texture.EMPTY
+    const aurl = hand || sp.hidden ? null : artUrl(url)
+    if (aurl && !artMissing.has(aurl)) {
+      const applyA = t => { if (this.url !== url) return; this.art.texture = artCrop(aurl, t, w / h); this.art.width = w; this.art.height = h }
+      const ta = tex(aurl, applyA)
+      if (ta) applyA(ta)
+      else {
+        this.art.texture = Texture.EMPTY
+        Assets.load(aurl).catch(() => { artMissing.add(aurl); if (this.url === url && this.spec) { this.sig = ''; this.update(this.spec) } })
+      }
+    } else {
+      const apply = t => { if (this.url !== url) return; this.art.texture = hand ? t : crop(url, t); this.art.width = w; this.art.height = h }
+      const t = tex(url, apply); if (t) apply(t); else this.art.texture = Texture.EMPTY
+    }
     this.maskG.clear().roundRect(0, 0, w, h, rad).fill(0xffffff)
     this.art.filters = null
     if (sp.sil && !hand && sp.mode !== 'small') {            // silenced: art desaturated and dimmed (the ribbon is drawn with the overlays)
