@@ -1,4 +1,4 @@
-import { Container, Graphics, Sprite, Text, Texture, Rectangle } from 'pixi.js'
+import { Container, Graphics, Sprite, Text, Texture, Rectangle, ColorMatrixFilter } from 'pixi.js'
 import { tex, crop } from './assets.js'
 
 const ts = (size, fill, weight = '700') => ({ fontFamily: 'system-ui, Segoe UI, sans-serif', fontSize: size, fill, fontWeight: weight, stroke: { color: 0x000000, width: Math.max(2, size / 4), join: 'round' } })
@@ -59,6 +59,9 @@ export class CardView extends Container {
     const t = tex(url, apply); if (t) apply(t); else this.art.texture = Texture.EMPTY
     this.maskG.clear().roundRect(0, 0, w, h, rad).fill(0xffffff)
     this.art.filters = null
+    if (sp.sil && !hand && sp.mode !== 'small') {            // silenced: art desaturated and dimmed (the ribbon is drawn with the overlays)
+      const f = new ColorMatrixFilter(); f.desaturate(); f.brightness(0.62, true); this.art.filters = [f]
+    }
     this.dim.clear()
     if (sp.fd && !sp.hidden) this.dim.roundRect(0, 0, w, h, rad).fill({ color: 0x0b0806, alpha: 0.55 })
     else if (sp.hidden) this.dim.roundRect(0, 0, w, h, rad).fill({ color: 0x000000, alpha: 0.35 })
@@ -74,15 +77,6 @@ export class CardView extends Container {
       sg.roundRect(b, b, w - 2 * b, h - 2 * b, Math.max(1, rad - b)).stroke({ color: 0x15161a, width: 1.2, alpha: 0.95 })
       const rv = [[b / 2, b / 2], [w - b / 2, b / 2], [b / 2, h - b / 2], [w - b / 2, h - b / 2], [w / 2, b / 2], [w / 2, h - b / 2], [b / 2, h / 2], [w - b / 2, h / 2]]
       for (const [x, y] of rv) sg.circle(x, y, Math.max(1.1, 1.25 * k)).fill(0xc9ced6).stroke({ color: 0x1b1c20, width: 0.8 })
-      ins += b
-    }
-    if (inP && sp.sil) {                                    // silenced: muted purple-grey band with diagonal hatching
-      const b = 3.5 * k, o = ins
-      sg.roundRect(o + b / 2, o + b / 2, w - 2 * o - b, h - 2 * o - b, Math.max(1, rad - o)).stroke({ color: 0x6f6784, width: b, alpha: 0.96 })
-      const sp2 = 3.6 * k
-      for (let x = o; x < w - o - b; x += sp2) { sg.moveTo(x, o).lineTo(x + b, o + b); sg.moveTo(x, h - o - b).lineTo(x + b, h - o) }
-      for (let y = o + b; y < h - o - 2 * b; y += sp2) { sg.moveTo(o, y).lineTo(o + b, y + b); sg.moveTo(w - o - b, y).lineTo(w - o, y + b) }
-      sg.stroke({ color: 0x241f2e, width: 1, alpha: 0.85 })
       ins += b
     }
     if (inP && sp.fd && !sp.hidden || (inP && sp.fd && sp.hidden)) {   // face-down in play: dashed brass outline
@@ -106,7 +100,7 @@ export class CardView extends Container {
   buildOverlay(sp, w, h, k, ins) {
     const fs = n => Math.max(8, Math.round(n * k))
     const acts = sp.acts || [], n = acts.length
-    const lay = this.lay = { w, h, atk: null, vote: null, acts: [], counter: null }
+    const lay = this.lay = { w, h, atk: null, vote: null, acts: [], counter: null, sil: null }
     const R = (x, y, ww, hh) => ({ x, y, w: ww, h: hh })
     const ar = Math.max(15 * k, 9), over = 4 * k
     const cx = ar - over, cy = ar - over
@@ -134,6 +128,20 @@ export class CardView extends Container {
         b.on('pointerout', e => { e.stopPropagation(); if (this.actOut) this.actOut(a, b) })
         this.over.addChild(b)
       })
+    }
+    if (sp.sil) {                                           // silenced ribbon: dark band, gold lettering, muted speaker-off icon; right of the stat badges so they stay clear
+      const rh = Math.max(11, 17 * k), x0 = Math.min(w * 0.3, 29 * k), ry = Math.round(h * 0.5 - rh / 2) - 1, nt = rh * 0.4
+      const rg = new Graphics()
+      rg.poly([x0 + nt, ry, w, ry, w, ry + rh, x0 + nt, ry + rh, x0, ry + rh / 2]).fill({ color: 0x14100b, alpha: 0.93 })
+      rg.moveTo(x0 + nt, ry).lineTo(w, ry).moveTo(x0 + nt, ry + rh).lineTo(w, ry + rh).stroke({ color: 0xd9a93a, width: Math.max(1, 1.2 * k), alpha: 0.95 })
+      const ix = x0 + nt + rh * 0.55, iy = ry + rh / 2, u = rh * 0.26                // speaker with a slash, all in a muted grey-gold
+      rg.poly([ix - u * 1.1, iy - u * 0.5, ix - u * 0.2, iy - u * 0.5, ix + u * 0.7, iy - u * 1.2, ix + u * 0.7, iy + u * 1.2, ix - u * 0.2, iy + u * 0.5, ix - u * 1.1, iy + u * 0.5]).fill(0x8f8266)
+      rg.moveTo(ix - u * 1.3, iy + u * 1.4).lineTo(ix + u * 1.3, iy - u * 1.4).stroke({ color: 0xbfae86, width: Math.max(1.1, 1.3 * k) })
+      this.over.addChild(rg)
+      const tx = plain(mkText('SILENCED', Math.max(8, Math.round(rh * 0.62)), 0xf0c25a, '800')); tx.anchor.set(0, 0.5)
+      const tx0 = ix + u * 1.8, room = w - 2 - tx0; if (tx.width > room) tx.scale.set(room / tx.width)
+      tx.position.set(tx0, iy); this.over.addChild(tx)
+      lay.sil = R(x0, ry, w - x0, rh)
     }
     if (sp.entN > 0) {                                      // entrench counter plate on the frame, top centre
       const cr = 5.5 * k, cyy = Math.min(ins, 7 * k) / 2 + 1 * k
