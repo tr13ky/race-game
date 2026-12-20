@@ -22,7 +22,7 @@ export class Hud {
     }
     const votesOn = p => G.districts.reduce((s, d) => s + d.cards.filter(c => c.owner === p.idx && c.faceUp).reduce((a, c) => a + R.votesOn(c), 0), 0) + ((G.fist && G.fist[p.idx]) || 0)
     const canClass = u.mode === 'lay' && ctx.active && !u.classifiedPlayed && me.classified.length < 2
-    const tg = ctx.tgt ? { k: ctx.tgt.kind, ok: [...(ctx.tgt.ok || [])], p: [...(ctx.tgt.okP || [])], c: Object.keys(ctx.tgt.okC || {}), cancel: !!ctx.tgt.cancel, nl: ctx.tgt.noneLabel } : null
+    const tg = ctx.tgt ? { k: ctx.tgt.kind, ok: [...(ctx.tgt.ok || [])], p: [...(ctx.tgt.okP || [])], c: Object.keys(ctx.tgt.okC || {}), cancel: !!ctx.tgt.cancel, nl: ctx.tgt.noneLabel, d: ctx.tgt.dist, h: ctx.tgt.hint, kw: ctx.tgt.kw } : null
     // zoneAct cards (Ghosts in the purge pile, Migrant Worker in the discard pile, ...) that the engine says can activate right now
     const modalOpen = !!(document.getElementById('modal') && !document.getElementById('modal').hidden)
     const zq = { discard: [], purged: [] }
@@ -162,6 +162,28 @@ export class Hud {
         chip.on('pointerover', () => t.showTip(full, chip)); chip.on('pointerout', () => t.hideTip())
         if (polPick) { chip.cursor = 'pointer'; chip.on('pointertap', () => R.pickTarget(i)) }
         L.addChild(chip); so.policy = chip
+        // A prompt asked by this District's policy (e.g. "each player may swap 1 of their cards here"): highlight the strip, show the hint and clickable buttons on the policy bar.
+        const T = ctx.tgt
+        if (T && T.dist === i && !G.over) {
+          const hint = T.kind === 'yesno' ? (T.hint || 'Use this policy?') : (T.kw ? `Click a card to ${T.kw}` : T.kind === 'card' ? 'Click a highlighted card' : (T.title || '').replace(/<[^>]*>/g, ''))
+          const bar = new Container(); bar.eventMode = 'static'
+          bar.addChild(new Graphics().roundRect(px0, py0, pw0, ph0, 8 * s).fill(0x2a1d08).stroke({ color: 0xffd25a, width: 2.5 }))
+          const bs = []
+          if (T.kind === 'yesno') bs.push(['Yes', true, 0xd9a93a, 'Yes (Y)'], ['Skip', false, 0x5a4a38, 'Skip: do nothing (N, Esc)'])
+          else if (T.cancel) bs.push(['Skip', null, 0x5a4a38, 'Skip: do nothing (Esc)'])
+          const bw = 44 * s, bh = Math.min(24 * s, ph0 - 8 * s), gp = 5 * s, btnsW = bs.length ? bs.length * bw + (bs.length - 1) * gp + 8 * s : 0
+          const ht = mkText(hint, Math.round(11.5 * s), 0xfff0c8, '600'); ht.style.stroke = { color: 0, width: 0 }; ht.style.wordWrap = true; ht.style.wordWrapWidth = Math.max(40, pw0 - btnsW - 20 * s)
+          for (let fs = 11.5; fs >= 9.5 && ht.height > ph0 - 4 * s; fs -= 0.5) ht.style.fontSize = Math.round(fs * s)
+          ht.anchor.set(0, 0.5); ht.position.set(px0 + 9 * s, py0 + ph0 / 2); bar.addChild(ht)
+          bs.forEach(([lb, v, fill, tip], k) => {
+            const b = this.btn(lb, bw, bh, { fill, text: v === false || v === null ? 0xf3e8cc : 0x1b1206, size: Math.round(13 * s), onTap: e => { e && e.stopPropagation && e.stopPropagation(); R.pickTarget(v) } })
+            b.position.set(px0 + pw0 - btnsW + 4 * s + k * (bw + gp), py0 + (ph0 - bh) / 2)
+            b.on('pointerover', () => t.showTip(tip, b)); b.on('pointerout', () => t.hideTip()); bar.addChild(b)
+          })
+          bar.on('pointerover', () => t.showTip(hint, bar)); bar.on('pointerout', () => t.hideTip())
+          L.addChild(bar)
+          const hl = new Graphics(); quad(hl, i, sy, sy1, 1).stroke({ color: 0xffd25a, width: 2.5, alpha: 0.95 }); hl.eventMode = 'none'; L.addChild(hl)
+        }
       }
       {
         const y = p && R.polYield ? R.polYield(p) : null
