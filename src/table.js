@@ -348,7 +348,10 @@ export class Table {
     if (!G || G.sim || !ctx || !ctx.lay || G.busy || G.target || G.ui.mode !== 'lay' || this.dragging) return
     const me = ctx.me
     const hv = [...this.views.values()].find(v => v.hovered && v.card && v.card.owner === me.idx && v.spec && !v.destroyed && (v.parent === this.layers.hand || v.parent === this.layers.cards))
-    let c = hv ? hv.card : me.hand.find(x => x.uid === G.ui.sel)
+    // A tile that just moved out from under a still pointer gets no new pointerover from Pixi, so fall back to a bounds test at the pointer.
+    const pt = this.pointer
+    const under = !hv && pt ? [...this.views.values()].filter(v => v.card && v.card.owner === me.idx && v.spec && !v.destroyed && v.parent === this.layers.cards && v.getBounds().containsPoint(pt.x, pt.y)).sort((a, b) => b.zIndex - a.zIndex)[0] : null
+    let c = hv ? hv.card : under ? under.card : me.hand.find(x => x.uid === G.ui.sel)
     if (!c) return
     let from = 'hand', srcLane = -1
     if (!me.hand.includes(c)) {
