@@ -78,9 +78,10 @@ export class Table {
     const me = G.players[G.seat], u = G.ui || { mode: 'idle' }
     const active = u.mode !== 'idle' && u.p === me.idx, show = G.viewer === me.idx
     const myTurn = active && show && R.viewerMayAct(me)
-    const lay = u.mode === 'lay' && myTurn
+    const resp = G.resp && R.respMine() && G.resp.seat === me.idx && show ? G.resp : null     // Classified controls B: you hold priority in a response window
+    const lay = u.mode === 'lay' && myTurn && !resp
     const tgt = G.target && R.tgtMine() ? G.target : null
-    this.ctx = { G, me, u, active, show, lay, tgt, myTurn }
+    this.ctx = { G, me, u, active, show, lay, tgt, myTurn, resp }
     const used = new Set()
     const place = (key, c, mode, w, x, y, o = {}) => {
       used.add(key)
@@ -174,7 +175,7 @@ export class Table {
     const d = hidden ? null : R.def(c)
     const T = !!R.tgtOkCard(c) && ctx.tgt
     const sp = { mode: mode === 'small' ? 'small' : mode, w, hidden, url: d ? d.img : 'cards/card-back.webp', color: hex(owner.color), tgt: !!T,
-      sel: !!o.sel, res: !o.stackView && !!(G.stack && G.stack.some(e => e.src === c.uid)), rt: !o.stackView && !!(G.stack && G.stack.some(e => e.tg && e.tg.includes(c.uid))), fd: inP && !c.faceUp, showStats: mode !== 'hand' && inP && c.faceUp && !hidden, hover: mode === 'hand' ? null : { scale: 1.06, y: o.hoverDy != null ? o.hoverDy : -3 }, fresh: !!(c.fresh && c.owner === ctx.me.idx && ctx.lay && (inP || owner.classified.includes(c))) }
+      sel: !!o.sel, res: !o.stackView && !!(G.stack && G.stack.some(e => e.src === c.uid)), rt: !o.stackView && !!(G.stack && G.stack.some(e => e.tg && e.tg.includes(c.uid))), resp: ctx.resp && ctx.resp.ids.includes(c.uid) ? (ctx.resp.armed === c.uid ? 'armed' : 'ok') : null, fd: inP && !c.faceUp, showStats: mode !== 'hand' && inP && c.faceUp && !hidden, hover: mode === 'hand' ? null : { scale: 1.06, y: o.hoverDy != null ? o.hoverDy : -3 }, fresh: !!(c.fresh && c.owner === ctx.me.idx && ctx.lay && (inP || owner.classified.includes(c))) }
     if (inP && mode !== 'small' && !hidden) {            // card states are border effects; "used" has no visual (the Activate control just disappears)
       sp.sil = !!c.silenced
       sp.entr = !!R.staysEntrenched(c)
@@ -221,6 +222,7 @@ export class Table {
       if (this.suppressTap) { this.suppressTap = false; return }
       const R = this.R, c = v.card; if (!c) return
       this.hideTip()
+      if (this.ctx && this.ctx.resp && this.ctx.resp.ids.includes(c.uid)) { R.respArm(c.uid); return }      // Classified controls B: click arms / un-arms
       if (R.tgtOkCard(c) && R.G.target) { R.tgtCard(c.uid); return }
       if (false && v.spec.acts.length === 1) { if (!v.spec.acts[0].used && v.spec.onAct) v.spec.onAct(v.spec.acts[0]); return }
       R.cardClick(c.uid)
@@ -230,7 +232,8 @@ export class Table {
   onMove(e) {
     this.pointer = { x: e.global.x, y: e.global.y }
     const d = this.down
-    if (d && !this.dragging && this.ctx && this.ctx.lay && d.v.spec && !d.v.destroyed && ((d.v.spec.mode === 'hand' && d.v.parent === this.layers.hand) || d.v.spec.fresh) && Math.hypot(e.global.x - d.x, e.global.y - d.y) > 8) this.startDrag(d, e)
+    const respDrag = d && this.ctx && this.ctx.resp && d.v.card && this.ctx.resp.ids.includes(d.v.card.uid)
+    if (d && !this.dragging && this.ctx && (this.ctx.lay || respDrag) && d.v.spec && !d.v.destroyed && (respDrag || (d.v.spec.mode === 'hand' && d.v.parent === this.layers.hand) || d.v.spec.fresh) && Math.hypot(e.global.x - d.x, e.global.y - d.y) > 8) this.startDrag(d, e)
     const dr = this.dragging
     if (dr) {
       const v = dr.view
@@ -243,9 +246,9 @@ export class Table {
     this.hoverEnd(); this.hideTip()
     const R = this.R, G = R.G, me = G.players[G.seat], v = d.v, c = v.card
     v.hovered = false; v.dragging = true; v.eventMode = 'none'
-    const src = v.spec.mode === 'hand' ? 'hand' : (me.classified.includes(c) ? 'cls' : 'lane')
+    const src = this.ctx.resp && c && this.ctx.resp.ids.includes(c.uid) ? 'resp' : v.spec.mode === 'hand' ? 'hand' : (me.classified.includes(c) ? 'cls' : 'lane')
     const srcLane = src === 'lane' ? G.districts.findIndex(dd => dd.cards.includes(c)) : -1
-    this.dragging = { view: v, ox: v.x - d.x, oy: v.y - d.y, lane: undefined, layer: v.parent, src, srcLane, ret: src !== 'hand' }
+    this.dragging = { view: v, ox: v.x - d.x, oy: v.y - d.y, lane: undefined, layer: v.parent, src, srcLane, ret: src !== 'hand' && src !== 'resp' }
     this.layers.drag.addChild(v); v.scale.set(1.08); v.tscale = 1.08; v.trot = 0
     this.suppressTap = true; this.updatePreview()
     // cheap drop highlights straight from the lane quads / slot rects (no engine call, no re-render)
@@ -253,7 +256,7 @@ export class Table {
     this.dragOK = [0, 1, 2].map(i => i !== srcLane && R.canPlayHere(me, i))
     const canNew = !(G.ui.classifiedPlayed || me.classified.length >= 2)
     this.dragSlots = this.classRects.map((r, k) => {
-      if (src === 'cls') return 'none'
+      if (src === 'cls' || src === 'resp') return 'none'
       const occ = me.classified[k]
       if (R.hasCant(c, 'classify')) return 'none'
       if (occ) return occ.fresh ? 'swap' : 'none'
@@ -297,8 +300,9 @@ export class Table {
     if (this.dragHL) { this.dragHL.destroy({ children: true }); this.dragHL = null; this.dragG = null }
     dr.layer.addChild(v)
     this.dirty = true                                        // any rejected drop simply eases back to where it came from (~150ms)
-    if (!c || v.destroyed || G.ui.mode !== 'lay') return
     const x = e.global.x, y = e.global.y
+    if (dr.src === 'resp') { const d = this.laneAt(x, y); if (c && typeof d === 'number' && this.dragOK[d]) R.respPlay(d, c.uid); return }      // Classified controls B: drop on a valid District plays it; anywhere else it goes back
+    if (!c || v.destroyed || G.ui.mode !== 'lay') return
     const from = dr.src
     if (from !== 'hand' && y >= m.handTop - 40 * m.s) { R.layUndo(c.uid); return }
     const tgt = this.laneAt(x, y)

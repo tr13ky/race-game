@@ -55,7 +55,7 @@ export class CardView extends Container {
   update(sp) {
     this.spec = sp
     const actSig = (sp.acts || []).map(a => a.key + ':' + (a.used ? 1 : 0)).join(',')
-    const sig = [sp.mode, sp.w, sp.url, sp.hidden, sp.fd, sp.atk, sp.atkTone, sp.votes, sp.entr, sp.entN, sp.sil, sp.rt, actSig, sp.tgt, sp.sel, sp.res, sp.color, sp.fresh, sp.actMulti, sp.showStats].join('|')
+    const sig = [sp.mode, sp.w, sp.url, sp.hidden, sp.fd, sp.atk, sp.atkTone, sp.votes, sp.entr, sp.entN, sp.sil, sp.rt, actSig, sp.tgt, sp.sel, sp.res, sp.color, sp.fresh, sp.resp, sp.actMulti, sp.showStats].join('|')
     if (sig === this.sig) return
     this.sig = sig
     const w = sp.w, hand = sp.mode === 'hand'
@@ -112,6 +112,9 @@ export class CardView extends Container {
     if (sp.rt) this.fx.roundRect(-2, -2, w + 4, h + 4, rad + 2).stroke({ color: 0xff6fb0, width: 2.5, alpha: 0.95 })
     if (sp.res) this.fx.roundRect(-2, -2, w + 4, h + 4, rad + 2).stroke({ color: 0xff9a3c, width: 3 })
     if (sp.sel) this.fx.roundRect(-3, -3, w + 6, h + 6, rad + 3).stroke({ color: 0xffd25a, width: 3 })
+    // Classified response window (controls B): 'ok' = may answer (gold ring), 'armed' = chosen (bright green glow)
+    if (sp.resp === 'ok') this.fx.roundRect(-3, -3, w + 6, h + 6, rad + 3).stroke({ color: 0xffd25a, width: 3, alpha: 0.9 })
+    if (sp.resp === 'armed') { this.fx.roundRect(-6, -6, w + 12, h + 12, rad + 6).stroke({ color: 0x5dff8a, width: 8, alpha: 0.3 }); this.fx.roundRect(-3, -3, w + 6, h + 6, rad + 3).stroke({ color: 0x5dff8a, width: 3.5 }) }
     if (sp.tgt) { this.fx.roundRect(-4, -4, w + 8, h + 8, rad + 4).stroke({ color: 0x3fe6d8, width: 6, alpha: 0.28 }); this.fx.roundRect(-2, -2, w + 4, h + 4, rad + 2).stroke({ color: 0x3fe6d8, width: 2.5 }) }
     // ---- overlays ----
     for (const c of this.over.removeChildren()) c.destroy({ children: true })

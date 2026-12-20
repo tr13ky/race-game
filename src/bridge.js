@@ -7,7 +7,7 @@
     'commitVotes', 'doneBuying', 'buyClick', 'pickTarget', 'tgtCard', 'tgtPlayer', 'tgtCorp', 'tgtPile', 'tgtInPile', 'tgtOkCard', 'tgtMine', 'curP',
     'viewerMayAct', 'def', 'atkOf', 'hasCant', 'districtOf', 'polYield', 'corpCap', 'clsAutoPass', 'toggleAutoPass', 'baseAtk', 'votesOn', 'controller', 'power', 'PFAC', 'renderAvatarSVG', 'avatarStateFor', 'AVATAR_LIST', 'defaultAvatarFor',
     'BOT_NAMES', 'VP_DEFAULT', 'PCOLORS', 'isUnit', 'inPlay', 'canSee', 'staysEntrenched', 'canPlayHere', 'toggleDrawer', 'openPile', 'cardsAt',
-    'homeSeat', 'showCard', 'cardClick', 'openCardMenu', 'findCard', 'vpWin', 'PILE_NAME', 'esc', 'hidePview', 'pviewOpen', 'hideZoom', 'CARD_TEXT', 'voteAdj', 'voteUpd', 'voteRead', 'canZoneAct', 'zoneActOK', 'zoneActs', 'cond', 'busy', 'applyTool', 'stepText', 'choose']
+    'homeSeat', 'showCard', 'cardClick', 'openCardMenu', 'findCard', 'vpWin', 'PILE_NAME', 'esc', 'hidePview', 'pviewOpen', 'hideZoom', 'CARD_TEXT', 'voteAdj', 'voteUpd', 'voteRead', 'canZoneAct', 'zoneActOK', 'zoneActs', 'cond', 'busy', 'applyTool', 'stepText', 'choose', 'respArm', 'respPlay', 'respPass', 'respMine', 'clsMode', 'setPref', 'PREF', 'openSettings']
   var R = {}
   names.forEach(function (n) {
     try { var v = (0, eval)(n); R[n] = v } catch (e) {

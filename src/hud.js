@@ -31,7 +31,7 @@ export class Hud {
     const sig = JSON.stringify([m.W, m.H, this.force, G.round, G.phase, G.president, G.over, R.clsAutoPass ? R.clsAutoPass(me) : 0, G.districts.map((d, i) => R.corpCap ? R.corpCap(i) : 3), u.mode, u.sel, u.p, ctx.myTurn, ctx.lay, canClass, G.busy, tg,
       G.players.map(p => [p.vp, p.money, p.pop, p.popStart, p.upHit, p.downHit, p.hand.length, p.deck.length, p.discard.length, p.classified.length, p.purged.length, p.avatar, votesOn(p), R.avatarStateFor ? R.avatarStateFor(p) : 0]),
       G.districts.map((d, i) => [d.policy && d.policy.text, d.policy && d.policy.f, R.controller(i), G.players.map(p => R.power(i, p.idx)), d.corps.map((k, ki) => [k.owner, k.used, R.corpReady(i, ki)])]),
-      ctx.lay && u.sel && G.districts.map((d, i) => R.canPlayHere(me, i)), zq, modalOpen])
+      ctx.lay && u.sel && G.districts.map((d, i) => R.canPlayHere(me, i)), zq, modalOpen, ctx.resp && [ctx.resp.src, ctx.resp.armed, G.districts.map((d, i) => R.canPlayHere(me, i))], R.clsMode()])
     if (sig === this.sig) return
     this.sig = sig; this.force = false
     this.clear(); this.sig = sig
@@ -101,14 +101,16 @@ export class Hud {
       quad(zone, i, y0, y1, 3).fill({ color: 0x000000, alpha: 0.14 }).stroke({ color: 0xd9b46a, width: 1, alpha: 0.22 })
       quad(zone, i, sy, sy1, 3).fill({ color: 0x090604, alpha: 0.65 }).stroke({ color: 0xb98b3c, width: 1, alpha: 0.45 })
       const DT = ctx.tgt && ctx.tgt.kind === 'district' && ctx.tgt.ok.has(i)
-      const canHere = dropOn && R.canPlayHere(me, i)
+      const respHere = !!(ctx.resp && ctx.resp.armed != null && R.canPlayHere(me, i))
+      const canHere = (dropOn && R.canPlayHere(me, i)) || respHere
       const polPick = DT && ctx.tgt.polPick
-      if (canHere) quad(zone, i, sy1, y1, 3).fill({ color: 0xffd25a, alpha: 0.07 }).stroke({ color: 0xffd25a, width: 2, alpha: 0.65 })
+      if (canHere) quad(zone, i, sy1, y1, 3).fill({ color: 0xffd25a, alpha: respHere ? 0.16 : 0.07 }).stroke({ color: 0xffd25a, width: 2, alpha: 0.65 })
       if (DT) quad(zone, i, y0, y1, 1).fill({ color: 0x3fe6d8, alpha: 0.06 }).stroke({ color: 0x3fe6d8, width: 3 })
       zone.eventMode = 'static'; zone.cursor = DT || canHere ? 'pointer' : 'default'
       zone.on('pointertap', () => {
         const g = R.G, tg = g.target
         if (tg && tg.kind === 'district' && tg.ok.has(i) && R.tgtMine()) R.pickTarget(i)
+        else if (!tg && g.resp && g.resp.armed != null && R.respMine()) R.respPlay(i)
         else if (!tg && g.ui.mode === 'lay' && g.ui.sel != null && g.ui.p === g.seat) R.layTo(i)
       })
       L.addChild(zone)
@@ -404,6 +406,12 @@ export class Hud {
       pc.on('pointerover', () => { g.alpha = 0.88; t.showTip(`Activate from your ${z === 'purged' ? 'purge' : 'discard'} pile`, pc) }); pc.on('pointerout', () => { g.alpha = 1; t.hideTip() })
       L.addChild(pc)
     }
+    {
+      const B = R.clsMode() === 'B', r0 = t.classRects[0]
+      const cm = this.btn(`Classified: ${B ? 'B (new)' : 'A (classic)'}`, r0.w, 26 * s, { fill: 0x2a1c14, text: 0xe9d7a6, size: Math.round(12 * s), onTap: () => { R.setPref('clsCtl', B ? 'A' : 'B'); t.invalidate() } })
+      cm.position.set(r0.x, r0.y - 66 * s); L.addChild(cm)
+      cm.on('pointerover', () => t.showTip(B ? 'B: click a Classified card to arm it, then click or drop it on a District. Space passes. Click to switch to A.' : 'A: Classified cards are played from a prompt. Click to switch to B.', cm)); cm.on('pointerout', () => t.hideTip())
+    }
     if (R.clsAutoPass && !me.ai) {
       const on = R.clsAutoPass(me), r0 = t.classRects[0]
       const ap = this.btn(`Auto-pass ${on ? 'ON' : 'OFF'} (P)`, r0.w, 26 * s, { fill: on ? 0x2f7d4a : 0x3a2c1a, text: 0xf3e8cc, size: Math.round(13 * s), onTap: () => { R.toggleAutoPass(me.idx); t.invalidate() } })
@@ -430,7 +438,8 @@ export class Hud {
     const sb = this.btn(`Shop (${G.shop.length})`, 104 * s, 30 * s, { fill: 0x3a2c1a, text: 0xf3e8cc, size: Math.round(14 * s), onTap: () => R.toggleDrawer('shopDrawer') }); sb.position.set(12 * s, 10 * s)
     const lb = this.btn('Log', 60 * s, 30 * s, { fill: 0x3a2c1a, text: 0xf3e8cc, size: Math.round(14 * s), onTap: () => R.toggleDrawer('logDrawer') }); lb.position.set(124 * s, 10 * s)
     const nb = this.btn('New game', 90 * s, 30 * s, { fill: 0x2a1c14, text: 0xd8c8a8, size: Math.round(13 * s), onTap: () => location.reload() }); nb.position.set(192 * s, 10 * s)
-    L.addChild(sb, lb, nb)
+    const gb = this.btn('Settings', 84 * s, 30 * s, { fill: 0x2a1c14, text: 0xd8c8a8, size: Math.round(13 * s), onTap: () => R.openSettings() }); gb.position.set(290 * s, 10 * s)
+    L.addChild(sb, lb, nb, gb)
     const bw = 270 * s, bh = 62 * s, bx = m.W - bw - 6 * s, by = m.H - bh - 6 * s
     let label, onTap, on = ctx.myTurn && !G.busy
     const mode = u.mode
@@ -440,10 +449,11 @@ export class Hud {
       else if (mode === 'vote') { label = 'Commit votes'; onTap = () => commitVote() }
       else if (mode === 'buy') { label = 'Done buying'; onTap = () => R.doneBuying() }
     }
+    if (ctx.resp) { label = 'Pass (Space)'; onTap = () => R.respPass(); on = true }
     if (!label) { label = G.over ? 'Game over' : G.busy ? 'Resolving\u2026' : (G.phase || '') + '\u2026'; on = false }
     L.addChild(Object.assign(this.btn(label, bw, bh, { disabled: !on, onTap, size: Math.round(24 * s) }), { x: bx, y: by }))
     const pr = G.players[G.president]
-    const info = mkText(`Turn ${G.round}  \u00B7  ${G.phase || ''}  \u00B7  \u2605 ${pr ? pr.name : ''}`, Math.round(18 * s), 0xe9d7a6, '700')
+    const info = mkText(ctx.resp ? `Respond to ${ctx.resp.src}? Click a Classified card, then a District` : `Turn ${G.round}  \u00B7  ${G.phase || ''}  \u00B7  \u2605 ${pr ? pr.name : ''}`, Math.round(18 * s), 0xe9d7a6, '700')
     info.anchor.set(1, 1); info.position.set(m.W - 12 * s, by - 8 * s); L.addChild(info)
     if (ctx.tgt && ctx.tgt.cancel) {
       const sk = this.btn(ctx.tgt.noneLabel || 'Skip', 130 * s, 40 * s, { fill: 0x5a3a2a, text: 0xfff0d8, size: Math.round(16 * s), onTap: () => R.pickTarget(null) }); sk.position.set(bx - 140 * s, by + (bh - 40 * s) / 2); L.addChild(sk)
