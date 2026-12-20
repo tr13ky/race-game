@@ -1,4 +1,4 @@
-import { Container, Graphics, Sprite, Texture } from 'pixi.js'
+import { Container, Graphics, Sprite, Texture, Rectangle } from 'pixi.js'
 import { mkText } from './card.js'
 import { tex, avatarTex } from './assets.js'
 import { commitVote } from './votepanel.js'
@@ -10,7 +10,7 @@ const clean = t => String(t || '').replace(/\{(\w+)\}/g, '$1')
 // Everything that is not a card view: lanes, strips, portraits, resource chips, piles, phase button. Rebuilt only when its signature changes.
 export class Hud {
   constructor(table) { this.t = table; this.sig = ''; this.force = false; this.buyKey = null; this.drawerOpen = false }
-  clear() { for (const k of ['lanes', 'hud', 'over']) this.t.layers[k].removeChildren().forEach(c => c.destroy({ children: true })); this.sig = '' }
+  clear() { this.t.hideTip(); for (const k of ['lanes', 'hud', 'over']) this.t.layers[k].removeChildren().forEach(c => c.destroy({ children: true })); this.sig = '' }
 
   update(m, ctx, lanes) {
     const t = this.t, R = t.R, G = ctx.G, me = ctx.me, u = ctx.u
@@ -23,10 +23,15 @@ export class Hud {
     const votesOn = p => G.districts.reduce((s, d) => s + d.cards.filter(c => c.owner === p.idx && c.faceUp).reduce((a, c) => a + R.votesOn(c), 0), 0) + ((G.fist && G.fist[p.idx]) || 0)
     const canClass = u.mode === 'lay' && ctx.active && !u.classifiedPlayed && me.classified.length < 2
     const tg = ctx.tgt ? { k: ctx.tgt.kind, ok: [...(ctx.tgt.ok || [])], p: [...(ctx.tgt.okP || [])], c: Object.keys(ctx.tgt.okC || {}), cancel: !!ctx.tgt.cancel, nl: ctx.tgt.noneLabel } : null
+    // zoneAct cards (Ghosts in the purge pile, Migrant Worker in the discard pile, ...) that the engine says can activate right now
+    const modalOpen = !!(document.getElementById('modal') && !document.getElementById('modal').hidden)
+    const zq = { discard: [], purged: [] }
+    if (ctx.myTurn && u.mode === 'activate' && !G.busy && !G.target && !modalOpen) for (const z of ['discard', 'purged']) zq[z] = this.zoneEntries(me, z).map(e => e.c.uid + ':' + e.i)
+    ctx.zq = zq
     const sig = JSON.stringify([m.W, m.H, this.force, G.round, G.phase, G.president, G.over, R.clsAutoPass ? R.clsAutoPass(me) : 0, G.districts.map((d, i) => R.corpCap ? R.corpCap(i) : 3), u.mode, u.sel, u.p, ctx.myTurn, ctx.lay, canClass, G.busy, tg,
       G.players.map(p => [p.vp, p.money, p.pop, p.popStart, p.upHit, p.downHit, p.hand.length, p.deck.length, p.discard.length, p.classified.length, p.purged.length, p.avatar, votesOn(p), R.avatarStateFor ? R.avatarStateFor(p) : 0]),
       G.districts.map((d, i) => [d.policy && d.policy.text, d.policy && d.policy.f, R.controller(i), G.players.map(p => R.power(i, p.idx)), d.corps.map((k, ki) => [k.owner, k.used, R.corpReady(i, ki)])]),
-      ctx.lay && u.sel && G.districts.map((d, i) => R.canPlayHere(me, i))])
+      ctx.lay && u.sel && G.districts.map((d, i) => R.canPlayHere(me, i)), zq, modalOpen])
     if (sig === this.sig) return
     this.sig = sig; this.force = false
     this.clear(); this.sig = sig
@@ -38,6 +43,32 @@ export class Hud {
     if (G.over) this.drawOver(m, G)
   }
 
+  // Cards in my discard / purged pile with a zoneAct ability that is legal now (the engine's own canZoneAct plus each ability's own condition).
+  zoneEntries(me, z) {
+    const R = this.t.R, out = []
+    for (const c of me[z]) {
+      if (!R.canZoneAct(c, me)) continue
+      R.zoneActs(c).forEach((a, i) => { if (!a.if || R.cond(a.if, { p: me, card: c, d: -1 })) out.push({ c, a, i }) })
+    }
+    return out
+  }
+  // One entry: start it. Several: ask which card (one choice per distinct card name; copies are interchangeable).
+  async pileActivate(z) {
+    const t = this.t, R = t.R, G = R.G, me = G.players[G.seat], md = document.getElementById('modal')
+    if (G.busy || G.target || (md && !md.hidden) || G.ui.mode !== 'activate' || G.ui.p !== me.idx) return
+    const seen = new Set(), es = this.zoneEntries(me, z).filter(e => { const k = R.def(e.c).name + ':' + e.i; if (seen.has(k)) return false; seen.add(k); return true })
+    if (!es.length) return
+    let e = es[0]
+    if (es.length > 1) {
+      const opts = es.map((x, j) => ({ label: `${R.esc(R.def(x.c).name)}: ${R.esc((x.a.do || []).map(R.stepText).join(', then '))}`, value: j, primary: j === 0 }))
+      opts.push({ label: 'Cancel', value: null })
+      const v = await R.choose(`Activate which card from your ${z === 'purged' ? 'purge pile' : 'discard pile'}?`, opts)
+      if (v == null) return
+      e = es[v]
+    }
+    if (!R.canZoneAct(e.c, me)) return
+    R.busy(() => R.applyTool(e.c, 'zact:' + e.i))
+  }
   btn(label, w, h, o = {}) {
     const c = new Container(); c.eventMode = o.disabled ? 'none' : 'static'; c.cursor = 'pointer'
     const fill = o.disabled ? 0x3a3128 : (o.fill ?? 0xd9a93a)
@@ -338,6 +369,19 @@ export class Hud {
     slot('deck', 'Deck', b.x + 14 * s, me.deck.length, pileTap('deck'), ctx.tgt && R.tgtInPile(me, 'deck').length > 0)
     slot('discard', 'Discard', b.x + 118 * s, me.discard.length, pileTap('discard'), ctx.tgt && R.tgtInPile(me, 'discard').length > 0)
     slot('purged', 'Purged', b.x + 220 * s, me.purged.length, pileTap('purged'), ctx.tgt && R.tgtInPile(me, 'purged').length > 0)
+    // "Activate" pill over a pile (same look as the pills on cards in play) when one of its cards can use a zoneAct ability now
+    for (const [z, x] of [['discard', b.x + 118 * s], ['purged', b.x + 220 * s]]) {
+      if (!(ctx.zq && ctx.zq[z] && ctx.zq[z].length)) continue
+      const pw = 84 * s, ph = Math.max(24 * s, 22), px = x + 35 * s - pw / 2, py = b.y + 38 * s + 98 * s - ph * 0.62
+      const pc = new Container(); pc.eventMode = 'static'; pc.cursor = 'pointer'; pc.position.set(px, py); pc.label = 'pilepill-' + z
+      const g = new Graphics().roundRect(0, 0, pw, ph, ph / 2).fill(0xd9a93a).stroke({ color: 0xfff0b8, width: 1.5 })
+      g.roundRect(2, 2, pw - 4, ph / 2 - 1, ph / 4).fill({ color: 0xffffff, alpha: 0.14 })
+      const tx = mkText('Activate', Math.max(11, Math.round(13 * s)), 0x1b1206, '800'); tx.style.stroke = { color: 0, width: 0 }; tx.anchor.set(0.5); tx.position.set(pw / 2, ph / 2)
+      pc.addChild(g, tx); pc.hitArea = new Rectangle(-2, Math.min(0, (ph - 36) / 2), pw + 4, Math.max(ph, 36))
+      pc.on('pointertap', e => { e.stopPropagation(); this.pileActivate(z) })
+      pc.on('pointerover', () => { g.alpha = 0.88; t.showTip(`Activate from your ${z === 'purged' ? 'purge' : 'discard'} pile`, pc) }); pc.on('pointerout', () => { g.alpha = 1; t.hideTip() })
+      L.addChild(pc)
+    }
     if (R.clsAutoPass && !me.ai) {
       const on = R.clsAutoPass(me), r0 = t.classRects[0]
       const ap = this.btn(`Auto-pass ${on ? 'ON' : 'OFF'} (P)`, r0.w, 26 * s, { fill: on ? 0x2f7d4a : 0x3a2c1a, text: 0xf3e8cc, size: Math.round(13 * s), onTap: () => { R.toggleAutoPass(me.idx); t.invalidate() } })
