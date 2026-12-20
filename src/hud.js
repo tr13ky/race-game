@@ -196,8 +196,8 @@ export class Hud {
     // The number you would land on: a small outlined pill just BELOW the bar (clear of the VP badge, the Atk/Vote labels and the current-value bubble). Hidden when it equals the current value.
     if (this.pv && this.pv.disp !== b.pop) {
       const col = this.pv.disp > b.pop ? 0xffd34d : 0xff8a7e, gt = b.gt
-      gt.text = String(this.pv.disp); gt.style.fill = col; gt.style.fontSize = Math.round(11 * s); gt.anchor.set(0.5)
-      const pw = Math.max(18 * s, gt.width + 10 * s), ph = 14 * s, top = y + 12.5 * s
+      gt.text = String(this.pv.disp); gt.style.fill = col; gt.style.fontSize = Math.max(9, Math.round(10.5 * s)); gt.anchor.set(0.5)
+      const pw = Math.max(17 * s, gt.width + 9 * s), ph = 13 * s, top = y + 11.5 * s
       g.moveTo(x2, y + h / 2).lineTo(x2, top).stroke({ color: col, width: 1, alpha: 0.7 })
       g.roundRect(x2 - pw / 2, top, pw, ph, ph / 2).fill({ color: 0x100a05, alpha: 0.8 }).stroke({ color: col, width: 1.2 })
       gt.position.set(x2, top + ph / 2)
