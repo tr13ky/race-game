@@ -186,12 +186,22 @@ export class Hud {
     if (key === b.last) return
     b.last = key; b.shown = sh
     const g = b.gh, s = b.s, y = b.y, h = b.h; g.clear()
-    if (!this.pv && Math.abs(sh - b.pop) < 0.02) { b.gt.text = ''; return }
+    b.gt.text = ''
+    if (!this.pv && Math.abs(sh - b.pop) < 0.02) return
     const x1 = b.pos(b.pop), x2 = b.pos(sh)
     g.roundRect(Math.min(x1, x2), y - h / 2 + 1, Math.abs(x2 - x1), h - 2, 3).fill({ color: sh >= b.pop ? 0xffd34d : 0xff6b5e, alpha: 0.55 })
     const gc = sh <= b.dn ? 0xff4a4a : sh >= b.up ? 0x4aa8ff : 0
     if (gc) b.glow(g, x2, y, gc, 11 * s, 0.22)
     g.circle(x2, y, 11 * s).fill({ color: 0xffffff, alpha: 0.28 }).stroke({ color: gc || 0xffffff, width: 2, alpha: 0.9 })
+    // The number you would land on: a small outlined pill just BELOW the bar (clear of the VP badge, the Atk/Vote labels and the current-value bubble). Hidden when it equals the current value.
+    if (this.pv && this.pv.disp !== b.pop) {
+      const col = this.pv.disp > b.pop ? 0xffd34d : 0xff8a7e, gt = b.gt
+      gt.text = String(this.pv.disp); gt.style.fill = col; gt.style.fontSize = Math.round(11 * s); gt.anchor.set(0.5)
+      const pw = Math.max(18 * s, gt.width + 10 * s), ph = 14 * s, top = y + 12.5 * s
+      g.moveTo(x2, y + h / 2).lineTo(x2, top).stroke({ color: col, width: 1, alpha: 0.7 })
+      g.roundRect(x2 - pw / 2, top, pw, ph, ph / 2).fill({ color: 0x100a05, alpha: 0.8 }).stroke({ color: col, width: 1.2 })
+      gt.position.set(x2, top + ph / 2)
+    }
   }
   popBar(parent, p, cx, y, w, s, isMe) {
     const t = this.t
@@ -218,7 +228,7 @@ export class Hud {
     pt(dn, 'Atk', 0xff4a4a, 0xd23a3a, p.downHit); pt(up, 'Vote', 0x4aa8ff, 0x2f7fd6, p.upHit)
     // live preview ghost (own bar only; eased in tickPreview)
     if (isMe) {
-      const gh = new Graphics(), gt = mkText('', Math.round(12 * s), 0xffffff, '800'); gt.anchor.set(0.5); gt.style.stroke = { color: 0, width: 3 }
+      const gh = new Graphics(), gt = mkText('', Math.round(12 * s), 0xffffff, '800'); gt.anchor.set(0.5); gt.style.stroke = { color: 0, width: 0 }
       c.addChild(gh, gt)
       this.bar = { gh, gt, glow, x0, w, y, h, s, pop: p.pop, pos, dn, up, shown: this.pv ? this.pv.disp : p.pop, last: null }
     }
