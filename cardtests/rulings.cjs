@@ -68,11 +68,13 @@ R['R13 rewards before new policy']=[
 R['R14 buy control snapshot']=[
   t('I control the District at the end of the play phase; it is lost in the Election: I still count as its controller for buying',{d0:[V('v',{atkMod:1}),OV('o')]},[['snapctl'],['kill','v'],['election'],['probe','c','slotCtl(0)']],{probe:{c:0}},NS),
 ];
-// ---- R15 1v1: giving Attack/votes only on your own cards ----
-R['R15 1v1 give only own']=[
-  t('Ghostly Grifter purged: its +1 vote cannot go on the opponent unit (1v1)',{d0:['Ghostly Grifter',OV('o')]},[['purge','S']],{card:{o:{votes:0}}},{subject:'Ghostly Grifter'}),
-  t('...but it can go on my own unit',{d0:['Ghostly Grifter',V('v'),OV('o')]},[['purge','S']],{card:{v:{votes:1},o:{votes:0}}},{subject:'Ghostly Grifter'}),
+// ---- R15 1v1 (narrowed by the designer): only the Attack/votes from POPULARITY and from CORPORATIONS must go on your own cards; card abilities work as printed ----
+R['R15 1v1 popularity/corp give only own']=[
+  t('Ghostly Grifter purged (card ability): its +1 vote CAN go on the opponent unit in 1v1',{d0:['Ghostly Grifter',OV('o')]},[['purge','S']],{card:{o:{votes:1}}},{subject:'Ghostly Grifter',picks:['o']}),
+  t('...and still on my own unit',{d0:['Ghostly Grifter',V('v'),OV('o')]},[['purge','S']],{card:{v:{votes:1},o:{votes:0}}},{subject:'Ghostly Grifter',picks:['v']}),
   t('harmful effects still target opponents: remove a vote (Voter Fraud)',{d0:['Voter Fraud',V('m',{atkMod:2}),OV('o',{votes:2})]},[ACT()],{card:{o:{votes:-1}}},{subject:'Voter Fraud',picks:['o']}),
+  t('popularity +3 vote (1v1): the prompt offers only MY cards',{d0:[V('v'),OV('o')]},[['aprobe','o',"G.sim=false;const old=window.chooseCard;let r=null;window.chooseCard=async(t,f,x)=>{r=allInPlay().filter(f).map(c=>c.owner===0?'mine':'theirs').sort().join();return null};try{await popBonus(me,'up',3)}finally{window.chooseCard=old;G.sim=true;if(typeof popTagClear==='function')popTagClear()}return r"]],{probe:{o:'mine'}},NS),
+  t('corporation votes (1v1): placeVotes offers only MY cards',{d0:[V('v'),OV('o')]},[['aprobe','o',"const old=window.chooseCard;let r=null;window.chooseCard=async(t,f,x)=>{r=allInPlay().filter(f).map(c=>c.owner===0?'mine':'theirs').sort().join();return null};try{await placeVotes(me,1,'corp')}finally{window.chooseCard=old}return r"]],{probe:{o:'mine'}},NS),
 ];
 
 // ---- R19 +1 Attack placement uses the token-on-cursor style (bare prompt with the keyword), not the long banner ----

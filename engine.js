@@ -303,7 +303,7 @@ PRIM.modify={cat:'stat',label:'Change a stat (Attack, votes, Entrench X) of card
   if(s.stat==='votes'){
     const n=num(x,s.n);x.did=false;
     if(s.on==='bank'){await placeVotes(x.p,n,cn(x),x.card&&x.card.kind==='policy');x.did=true;return}
-    let cs=[];if(s.on==='self'){if(inPlay(x.card))cs=[x.card]}else if(s.on==='allHere'){cs=hereCards(x).filter(c=>!s.faction||factionsOf(c).includes(resF(s.faction,x.card,x)))}else{const t=await pickT(x,s.tgt,`gets ${n} vote(s)`,giveOnlyOwn(x,s));if(t)cs=[t]}
+    let cs=[];if(s.on==='self'){if(inPlay(x.card))cs=[x.card]}else if(s.on==='allHere'){cs=hereCards(x).filter(c=>!s.faction||factionsOf(c).includes(resF(s.faction,x.card,x)))}else{const t=await pickT(x,s.tgt,`gets ${n} vote(s)`);if(t)cs=[t]}
     cs.forEach(c=>{c.votes+=n;log(`${cardLabel(c)} gains ${n} vote(s) (${cn(x)}).`)});x.did=cs.length>0;return}
   const n=num(x,s.n);let cs=[];const f=c=>!s.faction||factionsOf(c).includes(resF(s.faction,x.card,x));
   if(s.on==='self'){if(inPlay(x.card))cs=[x.card]}
@@ -312,7 +312,7 @@ PRIM.modify={cat:'stat',label:'Change a stat (Attack, votes, Entrench X) of card
   else if(s.on==='allHere')cs=hereCards(x).filter(c=>isUnit(c)&&f(c));
   else if(s.on==='lastD'){cs=getD(x)!=null?G.districts[getD(x)].cards.filter(c=>c.faceUp&&isUnit(c)&&f(c)):[]}
   else if(s.on==='district'){const d=await chooseDistrict(`${cn(x)}: all units in which District get ${n>0?'+':''}${n} Attack?`,undefined,{kind:'district',harm:n<0?1:0});setD(x,d);cs=G.districts[d].cards.filter(c=>c.faceUp&&isUnit(c)&&f(c))}
-  else{const t=await pickT(x,s.tgt,`gets ${n>0?'+':''}${n} Attack`,andF(isUnit,giveOnlyOwn(x,s)),s.tgt&&s.tgt.quiet?{search:true}:{});if(t)cs=[t]}
+  else{const t=await pickT(x,s.tgt,`gets ${n>0?'+':''}${n} Attack`,isUnit,s.tgt&&s.tgt.quiet?{search:true}:{});if(t)cs=[t]}
   cs=cs.filter(isUnit);cs.forEach(c=>c.atkMod+=n);if(cs.length)log(`${cn(x)}: ${cs.map(c=>def(c).name).join(', ')} ${n>0?'+':''}${n} Attack.`);x.did=cs.length>0}};
 /* status: flags on cards, players or the game */
 PRIM.setStatus={cat:'status',label:'Set a status (silenced, can activate again, Entrenched, can\'t ...)',params:[['status','status','Status'],P_TGT],ai:{w:s=>({silenced:1.2,activated:1,entrenched:1,skipDiscard:1})[s.status]||0.4,harm:s=>s.status==='silenced'||s.status==='entrenched'?1:0,deny:s=>s.status==='silenced'?'silence':null,tags:s=>['status']},
@@ -467,9 +467,7 @@ function tgtFilter(x,t,extra,mass){
 const TZONES={play:'In play',hand:'Hand',top:'Top of deck',deck:'Anywhere in deck',classified:'Classified',discard:'Discard',purge:'Purge pile',shop:'Shop'};
 function zonesOf(t){if(!t||typeof t!=='object')return ['play'];if(t.zones&&t.zones.length)return t.zones;const z=[];if(t.inPlay!==false)z.push('play');if(t.anyZone)z.push('classified','hand','deck','discard','purge');if(t.discard)z.push('discard');return z.length?z:['play']}
 // A step whose first primitive chooses a card can have its target chosen before the response window (Classified responses).
-// R15: in a 1v1 game an effect that GIVES Attack or votes can only be placed on the acting player's own cards (harmful effects can still hit opponents). With 3-4 players nothing changes.
-function giveOnlyOwn(x,rs){if(G.players.length!==2||!rs||rs.a!=='modify')return null;let n=1;try{n=num(x,rs.n)}catch(e){}const gives=(rs.stat==='votes'&&!rs.remove&&!rs.moveTo&&n>0)||(rs.stat==='atk'&&n>0);return gives?(c=>c.owner===x.p.idx):null}
-const andF=(a,b)=>!a?b:!b?a:(c=>a(c)&&b(c));
+// R15 (narrowed): in a 1v1 game only the Attack/votes from POPULARITY (+3/-3 bonus) and from CORPORATIONS must go on your own cards (placeAtk/placeVotes and the popularity prompts in core.js). Card abilities work as printed and may target opponents.
 function preTargetable(s){if(s.if||s.may||s.noPre||s.each)return false;const rs=resolveStep(s)[0];if(!rs||rs.noPre||rs.each||rs.eachOwner)return false;const P=PRIM[rs.a];const t=rs.tgt;
   return !!(P&&P.pre&&P.pre(rs)&&t&&typeof t==='object'&&t.owner!=='lastOwner'&&!t.notLast&&zonesOf(t).every(z=>z==='play'))}
 let _respBusy=0;
@@ -657,7 +655,7 @@ async function runAbility(c,ab,p,d,extra){
     x.pre=new Map();x.preEach=new Map();
     for(const s of ab.do||[]){const rs=resolveStep(s)[0];x.prim=rs;
       if(rs&&rs.a==='moveZone'&&rs.eachOwner&&!s.if&&!s.may){const L=[];const sa=G.actor;for(const q of order(x.p.idx)){const t=await pickT(x,rs.tgt,eachWhat(rs,q),c=>c.owner===q.idx);if(t){L.push({c:t,z:zoneKey(t),d:districtOf(t)});x.stk.tg.push(t.uid);render()}if(G.over)return}G.actor=sa;x.preEach.set(rs,L)}
-      else if(preTargetable(s)){const t=await pickT(x,rs.tgt,'is targeted',rs.a==='setStatus'&&rs.status==='silenced'&&x.p.ai?silenceable:(andF(rs.a==='modify'&&rs.stat==='votes'&&rs.remove?c=>votesOn(c)>0:null,giveOnlyOwn(x,rs))));x.pre.set(s,t?{c:t,z:zoneKey(t),d:districtOf(t)}:null);if(t){x.stk.tg.push(t.uid);render()}else if(x.zres&&x.p&&!x.p.ai){x.zres.cancelled=true;log(`${cn(x)}: no target chosen, so the Activate is cancelled.`);return}if(G.over)return}}
+      else if(preTargetable(s)){const t=await pickT(x,rs.tgt,'is targeted',rs.a==='setStatus'&&rs.status==='silenced'&&x.p.ai?silenceable:(rs.a==='modify'&&rs.stat==='votes'&&rs.remove?c=>votesOn(c)>0:null));x.pre.set(s,t?{c:t,z:zoneKey(t),d:districtOf(t)}:null);if(t){x.stk.tg.push(t.uid);render()}else if(x.zres&&x.p&&!x.p.ai){x.zres.cancelled=true;log(`${cn(x)}: no target chosen, so the Activate is cancelled.`);return}if(G.over)return}}
     const z0=zoneKey(c),d0=districtOf(c),g0=c.zgen||0;
     await responseWindow(def(c).name);
     if(G.over)return;
