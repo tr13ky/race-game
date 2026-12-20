@@ -43,12 +43,12 @@ export class Hud {
     if (G.over) this.drawOver(m, G)
   }
 
-  // Cards in my discard / purged pile with a zoneAct ability that is legal now (the engine's own canZoneAct plus each ability's own condition).
+  // Cards in my discard / purged pile with a zoneAct ability that is legal now (the engine's own canZoneAct, then zoneActOK per ability: condition, cost and something to do, e.g. Migrant Worker needs a District with a corporation).
   zoneEntries(me, z) {
     const R = this.t.R, out = []
     for (const c of me[z]) {
       if (!R.canZoneAct(c, me)) continue
-      R.zoneActs(c).forEach((a, i) => { if (!a.if || R.cond(a.if, { p: me, card: c, d: -1 })) out.push({ c, a, i }) })
+      R.zoneActs(c).forEach((a, i) => { if (R.zoneActOK(c, a, me)) out.push({ c, a, i }) })
     }
     return out
   }
@@ -66,7 +66,7 @@ export class Hud {
       if (v == null) return
       e = es[v]
     }
-    if (!R.canZoneAct(e.c, me)) return
+    if (!R.canZoneAct(e.c, me) || !R.zoneActOK(e.c, e.a, me)) return
     R.busy(() => R.applyTool(e.c, 'zact:' + e.i))
   }
   btn(label, w, h, o = {}) {
