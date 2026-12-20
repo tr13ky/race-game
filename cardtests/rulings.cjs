@@ -16,14 +16,14 @@ R['R2 unaffordable activation']=[
 ];
 // ---- R3 top of deck reshuffles the discard under the cards still in the deck ----
 R['R3 deck top reshuffle']=[
-  t('Manipulate 3 with 1 card in the deck: discard shuffled UNDER it, the old card stays on top',{me:{deck:['Rally'],discard:['Voter','Voter','Protestor']},d0:['Weather']},[ACT()],{check:[['deck refilled, Rally still on top',a=>a.me.deck.length===4&&a.me.deck[0]==='Rally'&&a.me.discard.length===0]]},{subject:'Weather'}),
+  t('Manipulate 3 with 1 card in the deck: discard shuffled UNDER it, the old card stays on top',{me:{deck:['Rally'],discard:['Voter','Voter','Protestor']},d0:['Prophecy',V('u1'),V('u2'),V('u3')]},[ACT()],{check:[['deck refilled, Rally still on top',a=>a.me.deck.length===4&&a.me.deck[0]==='Rally'&&a.me.discard.length===0]]},{subject:'Prophecy'}),
   t('a "top of deck" target pool reshuffles an empty deck first (opponent deck empty, discard full)',{opp:{discard:['Voter']},d0:['Weather']},[['aprobe','top',"const x={p:me,card:A.tags.S,d:0,vars:{}};const r=await pickT(x,{kind:'card',where:'any',owner:'opp',zones:['top']},'x',null,{search:true});return r?def(r).name:null"]],{probe:{top:'Voter'}},{subject:'Weather'}),
 ];
 // ---- R4 Manipulate X: one decision, choose keep/discard and the order ----
 R['R4 Manipulate (surveil)']=[
-  t('Manipulate 3: ONE prompt; discard the 2nd card, keep the others reordered (3rd on top, then 1st)',{me:{deck:['Voter','Protestor','Rally','Voter']},d0:['Weather']},[ACT()],{check:[NP(/Manipulate/,1),['order',a=>JSON.stringify(a.me.deck)==='["Rally","Voter","Voter#2"]'||JSON.stringify(a.me.deck)==='["Rally","Voter"]'||(a.me.deck[0]==='Rally'&&a.me.deck[1]==='Voter'&&a.me.deck.length===3)],['discarded Protestor',a=>a.me.discard.includes('Protestor')]]},{subject:'Weather',picks:[{manip:{discard:[1],keep:[2,0]}}]}),
-  t('Manipulate: discarded cards fire "when discarded" (Ghostly Grifter +2 popularity)',{me:{deck:['Ghostly Grifter','Voter','Voter']},d0:['Weather']},[ACT()],{d:{'me.pop':2,'me.discard':1}},{subject:'Weather',picks:[{manip:{discard:[0]}}]}),
-  t('Manipulate with fewer cards than X shows what exists (deck 2, discard 0, X=3)',{me:{deck:['Voter','Rally']},d0:['Weather']},[ACT()],{check:[NP(/Manipulate/,1),['kept both',a=>a.me.deck.length===2]]},{subject:'Weather'}),
+  t('Manipulate 3: ONE prompt; discard the 2nd card, keep the others reordered (3rd on top, then 1st)',{me:{deck:['Voter','Protestor','Rally','Voter']},d0:['Prophecy',V('u1'),V('u2'),V('u3')]},[ACT()],{check:[NP(/Manipulate/,1),['order',a=>JSON.stringify(a.me.deck)==='["Rally","Voter","Voter#2"]'||JSON.stringify(a.me.deck)==='["Rally","Voter"]'||(a.me.deck[0]==='Rally'&&a.me.deck[1]==='Voter'&&a.me.deck.length===3)],['discarded Protestor',a=>a.me.discard.includes('Protestor')]]},{subject:'Prophecy',picks:[{manip:{discard:[1],keep:[2,0]}}]}),
+  t('Manipulate: discarded cards fire "when discarded" (Ghostly Grifter +2 popularity)',{me:{deck:['Ghostly Grifter','Voter','Voter']},d0:['Prophecy',V('u1'),V('u2'),V('u3')]},[ACT()],{d:{'me.pop':2,'me.discard':1}},{subject:'Prophecy',picks:[{manip:{discard:[0]}}]}),
+  t('Manipulate with fewer cards than X shows what exists (deck 2, discard 0, X=3)',{me:{deck:['Voter','Rally']},d0:['Prophecy',V('u1'),V('u2'),V('u3')]},[ACT()],{check:[NP(/Manipulate/,1),['kept both',a=>a.me.deck.length===2]]},{subject:'Prophecy'}),
 ];
 // ---- R5 Voter Fraud / DD: gain only if a vote was removed ----
 R['R5 remove then gain']=[

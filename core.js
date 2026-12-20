@@ -4,27 +4,27 @@
    name|pop|atk ('' = not a unit, * = variable)|cost|factions
    ============================================================ */
 const RAW=`5G Tower|2||3|Conspiracy
-Adderall|2||1|Corporate Conspiracy
+Adderall|2||0|Corporate Conspiracy
 Adrenochrome|-3||1|Conspiracy
 AI|-1|1||Foreigner Parasite|token=1
 AI Creative Cosiety|1||2|Corporate Progressive Conspiracy
 AI Polycule|0|1|1|Corporate Progressive
-Alcohol|1||1|Fascist Conspiracy
+Alcohol|1||0|Fascist Conspiracy
 Alien|-2|1|2|Foreigner Conspiracy
 All Natural Test|-2||3|Fascist
-Antifa|-3|3|1|Progressive Conspiracy
+Antifa|-2|3|1|Progressive Conspiracy
 Anunnaki|-3|3|3|Conspiracy
-Assassinate|-4||2|State
+Assassinate|-3||2|State
 Assassination Attempt|3||2|Fascist
 Asylum Seeker|1|2|1|Foreigner
-Auto Gecko|-3|3|1|Fascist
+Auto Gecko|-1|3|1|Fascist
 Baby Rattler|-4|2|2|Fascist
-Ban Shrooms|-1||1|Fascist Conspiracy
+Ban Shrooms|-3||1|Fascist Conspiracy
 Bat|-3|2|2|Foreigner Conspiracy
 Battle Droid|-2|3|2|Corporate Foreigner Parasite
 Bear|-1|3|3|Corporate
 Black Bloc|0|0|1|Progressive
-Blonde|3|1|1|Fascist Conspiracy
+Blonde|2|1|1|Fascist Conspiracy
 Book Worm|1|*|3|Fascist
 Brat|1|1|1|Progressive Foreigner
 Bull|3|3|3|Corporate
@@ -36,7 +36,7 @@ Coyote|0|2|2|Foreigner
 Crisis Actor|1|1|1|Conspiracy Citizen
 Dark Money|-3||0|Corporate|starter=1,pos=2
 DD|2|2|2|Corporate Fascist
-Deepfake|-2||2|Child
+Deepfake|-1||1|Child
 Dove|2|1|2|Progressive
 Drain the Swamp|1||3|Fascist
 Education Camp|-2||1|Fascist Foreigner
@@ -44,7 +44,7 @@ Ex CEO|-3|1|3|Corporate Fascist Foreigner
 Exorcist|-1|2|3|Fascist
 Fast Food|-1||1|Corporate
 Feminist|0|2|1|Progressive Citizen
-Fentanyl|-2||1|Foreigner Conspiracy
+Fentanyl|-2||0|Foreigner Conspiracy
 Fish Ins|-3|2|3|Foreigner Citizen
 Florida Man|2|1|1|Foreigner
 Foreign Aid|-2|*|3|Foreigner
@@ -53,18 +53,18 @@ Freedom Fighter|3|4|3|Citizen
 Gay Frogs|1|2|1|Conspiracy
 Ghostly Grifter|0|2|2|Child
 Ghosts|-4|6|4|Fascist
-GOD|-7|7|5|Fascist Foreigner Conspiracy
+GOD|-5|5|5|Fascist Foreigner Conspiracy
 Hawk|-2|3|2|Fascist
 HOA|-1|2|0|Fascist|starter=1,pos=0
 Hollow Earth|-2||3|Conspiracy
 Houthi Pirates|-3|3|2|Progressive Foreigner
-Hyperstition|2||2|Conspiracy
+Hyperstition|4||2|Conspiracy
 ICE|-3|2|3|State Fascist
 Illuminati Initiate|-1|2|2|Conspiracy
 Info Radio Host|-3|2|2|Corporate Fascist
 Intern|2|1|0|Foreigner|starter=1,pos=5
 Internet Forum Consultant|-1|2|3|Progressive
-Israel|1||2|Foreigner Conspiracy
+Israel|-3||3|Foreigner Conspiracy
 Lame Stream Media|-3||1|Corporate Progressive
 Lizard|-2|2|4|Conspiracy
 M.E.T.A|-3||3|Corporate
@@ -75,7 +75,7 @@ Master Debater|2|2|2|Fascist
 Migrant Worker|0|2|2|Foreigner Citizen
 MK Ultra|-3||2|State
 Molotov Cocktail|-2||1|Progressive
-Moon|3||1|Conspiracy
+Moon|2||1|Conspiracy
 Music Cultists|0|2|2|Progressive
 Old Enough to Vote|2|1|1|Child
 Operative|-2|3|2|State
@@ -90,7 +90,7 @@ Pride Boys|-1|2|1|Fascist
 Proletariat|1|2|1|Progressive Citizen
 Protestor|1|0|0|Citizen|starter=1,pos=4
 Proxy Pylon|0|2|2|Fascist
-Purity Tester|2|2|2|Child
+Purity Tester|3|2|2|Child
 Q|-3|2|3|Conspiracy
 Rally|0|1|0|Progressive|starter=1,pos=1
 Real Fake News|-2||2|Corporate Conspiracy
@@ -107,16 +107,16 @@ Semi-Auto Assault Rifle|-3||2|Fascist
 Shadow|2|1|0|Conspiracy|starter=1,pos=7
 Silence|-1||0|Cabal|starter=1,pos=6
 Space Laser|-2||2|Conspiracy
-State-Assigned Body|1|2|2|Child
+State-Assigned Body|1|1|2|Child
 Student Activist|0|2|1|Progressive
-Subversive Socialist|0|2|2|Progressive
+Subversive Socialist|-1|2|2|Progressive
 Supreme Commander|-3|4|3|Fascist
 Synthetic Flock|0|0|2|Corporate Fascist Progressive
 T.A.R.O.T. W.I.T.C.H.|0|2|2|Progressive Conspiracy
 Tech Bro|0|1|1|Corporate Citizen
 Terrorist|-3|4|3|Foreigner
-Think Tank|-2|1|3|Child
-To the Moon|1||1|Corporate
+Think Tank|-1|1|3|Child
+To the Moon|3||1|Corporate
 Trading Card Scalper|0|2|4|Foreigner
 Transition|-1||2|Progressive Conspiracy
 TV Ad|3||2|Corporate
@@ -133,7 +133,7 @@ Voter|1|1|0|Citizen|starter=2,pos=3
 Voter Fraud|-1||1|Fascist Conspiracy
 Voter ID|-2||2|Fascist
 Weather|3||1|Conspiracy
-Weed|1||1|Progressive Conspiracy
+Weed|1||0|Progressive Conspiracy
 Wiki Leaks|2|2|1|Conspiracy
 Mafia for Hire|0|3|2|Corporate
 Private Island Manager|-2|1|2|Corporate Conspiracy
@@ -145,7 +145,12 @@ Chemtrails|0||2|Conspiracy
 Deep State|-2||2|Conspiracy
 UFO|-2|3|4|Foreigner Conspiracy
 Inside Trader|-1|1|3|Corporate
-Pump and Dump|-2||1|Corporate`;
+Pump and Dump|-2||1|Corporate
+Prophecy|3||3|Conspiracy
+Wall Street Wolf|0|4|2|Corporate
+Luigi|2|3|2|Child
+Paranoia|1||3|Cabal Parasite
+Insurance CEO|0|1|2|Corporate`;
 
 const PCOLORS=['#e5533d','#3d8fe5','#3fc46c','#e5c33d'];
 const DISTRICT_NAMES=['Capital','Heartland','Coast']; // GUESS
@@ -613,7 +618,7 @@ async function playRound(){
   P.forEach(p=>p.skipDiscard=false);
   await flushPending();
   P.forEach(p=>[...p.classified,...p.hand,...p.deck,...p.discard,...p.purged].forEach(c=>c.silenced=false));
-  G.noTgtUnits=false;
+  G.noTgtUnits=false;P.forEach(p=>p.corpChoice=false);
   const allCards=[...G.districts.flatMap(d=>d.cards),...P.flatMap(p=>[...p.hand,...p.classified,...p.deck,...p.discard,...p.purged])];allCards.forEach(c=>{if(c.rev&&c.rev.until==='turn')c.rev=null});
   G.districts.forEach(d=>d.cards.forEach(c=>{c.silenced=false;c.extraFacTurn=[];if(c.cants)for(const k in c.cants)if(c.cants[k]==='turn')delete c.cants[k]}));
   G.districts.forEach(d=>d.cards.forEach(c=>{if(c.ctrlUntil==='turn'){log(`${def(c).name} returns to ${G.players[c.trueOwner].name}'s control.`);c.owner=c.trueOwner;delete c.trueOwner;delete c.ctrlUntil}}));
@@ -906,7 +911,11 @@ async function playerTools(){
 // Corporations (Colin): no selling. Each has "Activate: gain 1 of its District's resource" (once per turn, in your Activate step).
 async function corpActivate(p,D,k){if(k.used)return;if(k.owner!==p.idx){log(`${p.name} can't activate a corporation in ${D.name}: ${G.players[k.owner].name} owns it.`);return}k.used=true;log(`${p.name} activates a corporation in ${D.name}.`);await sellYield(p,D,1,true);await flushPending();render()}
 async function sellYield(p,D,val,income){if(!income)fireEvent('corpSold',{d:D.idx,owner:p.idx,by:p.idx});
-  const y=polYield(D.policy);if(!y){log(`${D.name} has no policy, so its corporations give nothing.`);return}const why=income?`${val} corporation${val>1?'s':''} in ${D.name}`:`sold a corporation in ${D.name}`;
+  let y=polYield(D.policy);
+  // Union Worker: until end of turn the player chooses what resource their corporations give (the standard yields, or the District's own).
+  if(p.corpChoice){const base=[{res:'money',n:1},{res:'pop',n:2},{res:'atk',n:1},{res:'votes',n:1}],opts=[];for(const o of [y,...base])if(o&&!opts.some(q=>q.res===o.res))opts.push(o);
+    const k=await choose(`${esc(p.name)}: what does the corporation in ${esc(D.name)} give?`,opts.map((o,i)=>({label:`${o.res==='votes'?'':o.n+' '}${ic(o.res==='votes'?'vote':o.res)}`.replace(/^1 /,''),value:i})),{ai:{kind:'corpYield'}});y=opts[k==null?0:k]}
+  if(!y){log(`${D.name} has no policy, so its corporations give nothing.`);return}const why=income?`${val} corporation${val>1?'s':''} in ${D.name}`:`sold a corporation in ${D.name}`;
   if(y.res==='money'){const n=val*y.n;p.money+=n;log(`${p.name} gains $${n} (${why}).`);if(n>0)fireEvent('gainMoney',{d:D.idx,owner:p.idx,by:p.idx,amount:n})}
   if(y.res==='pop'){addPop(p,y.n*val);log(`${p.name} gains ${y.n*val} popularity (${why}).`)}
   if(y.res==='atk')await placeAtk(p,val*y.n,why);

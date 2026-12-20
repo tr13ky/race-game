@@ -17,7 +17,7 @@ const KEYWORDS={
   // stats
   votes:{label:'Gain votes',params:[KP.n,['on','onVote','On'],KP.tgt,['faction','faction','Only faction']],steps:[{a:'modify',stat:'votes',n:'$n',on:'$on',tgt:'$tgt',faction:'$faction'}]},
   atk:{label:'Gain Attack (negative = lose)',params:[KP.n,['on','onAtk','On'],KP.tgt,['faction','faction','Only faction']],steps:[{a:'modify',stat:'atk',n:'$n',on:'$on',tgt:'$tgt',faction:'$faction'}]},
-  removeVote:{label:'Remove votes from target card',params:[KP.n,KP.tgt,['each','check','Each player does it with a card of their own (if they have one)']],steps:[{a:'modify',stat:'votes',remove:true,n:'$n',tgt:'$tgt',each:'$each'}]},
+  removeVote:{label:'Remove votes from target card',params:[KP.n,KP.tgt,['each','check','Each player does it with a card of their own (if they have one)'],['all','check','Remove all votes from every card here (no target)']],steps:[{a:'modify',stat:'votes',remove:true,n:'$n',tgt:'$tgt',each:'$each',all:'$all'}]},
   moveVotes:{label:'Move votes from target card to this card',params:[KP.n,KP.tgt],steps:[{a:'modify',stat:'votes',moveTo:'self',n:'$n',tgt:'$tgt'}]},
   entrench:{label:'Target card is Entrenched for X turns',params:[KP.tgt,KP.n],steps:[{a:'modify',stat:'entX',n:'$n',tgt:'$tgt'}]},
   growCorp:{label:'Grow one of your corporations by 1',params:[],steps:[{a:'modify',stat:'corp',n:1}]},
@@ -26,6 +26,7 @@ const KEYWORDS={
   untap:{label:'Target card can be activated again this turn',params:[KP.tgt],steps:[{a:'setStatus',status:'activated',tgt:'$tgt'}]},
   unentrench:{label:'Target card loses Entrenched',params:[KP.tgt],steps:[{a:'setStatus',status:'entrenched',tgt:'$tgt'}]},
   skipDiscard:{label:'May skip discarding next clean up (player status)',params:[KP.who],steps:[{a:'setStatus',status:'skipDiscard',who:'$who'}]},
+  corpChoice:{label:'Until end of turn, the player chooses what resource each of their corporations gives (player status)',params:[KP.who],steps:[{a:'setStatus',status:'corpChoice',who:'$who'}]},
   cant:{label:"Target card gets a Can't",params:[KP.tgt,['cant','cantSel',"Can't"],['dur','dur','How long']],steps:[{a:'setStatus',status:'cant',tgt:'$tgt',cant:'$cant',dur:'$dur'}]},
   gainFaction:{label:'Target card gains a faction type',params:[KP.tgt,['gfac','gfac','Faction'],['dur','dur','How long']],steps:[{a:'setStatus',status:'faction',tgt:'$tgt',gfac:'$gfac',dur:'$dur'}]},
   noTargetUnits:{label:"Until end of turn, units can't be targeted",params:[],steps:[{a:'setStatus',status:'noTargetUnits'}]},
@@ -65,8 +66,8 @@ const KEYWORDS={
   revealTop:{label:'Reveal the top card of your deck (later steps can use "That card")',params:[],steps:[{a:'target',tgt:{kind:'card',where:'any',owner:'me',zones:['top'],quiet:true,auto:true},quiet:true,silent:true},{a:'reveal',tgt:'last',if:'did'}]},
   pickDistrict:{label:'Choose a District (later steps can use "that District")',params:[],steps:[{a:'choose',what:'district'}]},
   // flow
-  trigAct:{label:"Activate target card's Activate ability",params:[KP.tgt,['reuse','check','Even if it was already activated this turn'],['copy','check','Copy it: you control the effect and the card stays unused']],steps:[{a:'activate',which:'activate',tgt:'$tgt',reuse:'$reuse',copy:'$copy'}]},
-  trigPE:{label:"Trigger target card's Phase End abilities",params:[KP.tgt,['reuse','check','Even if they already triggered this turn'],['copy','check',"Copy it: you control the effect, with this card's District as \"here\""]],steps:[{a:'activate',which:'phaseEnd',tgt:'$tgt',reuse:'$reuse',copy:'$copy'}]},
+  trigAct:{label:"Activate target card's Activate ability",params:[KP.tgt,['reuse','check','Even if it was already activated this turn'],['copy','check','Copy it: you control the effect and the card stays unused'],['byOwner','check',"The card's controller copies it (they pay, choose and gain)"],['all','check','Copy all its Activate abilities, not just one']],steps:[{a:'activate',which:'activate',tgt:'$tgt',reuse:'$reuse',copy:'$copy',byOwner:'$byOwner',all:'$all'}]},
+  trigPE:{label:"Trigger target card's Phase End abilities",params:[KP.tgt,['reuse','check','Even if they already triggered this turn'],['copy','check',"Copy it: you control the effect, with this card's District as \"here\""],['byOwner','check',"The card's controller copies it (they pay, choose and gain; its own District is \"here\")"]],steps:[{a:'activate',which:'phaseEnd',tgt:'$tgt',reuse:'$reuse',copy:'$copy',byOwner:'$byOwner'}]},
   forEachDistrict:{label:'For each District: do these steps there ("here" = that District)',params:[],steps:[{a:'forEach',over:'districts',do:'$do'}]},
   inThatD:{label:'Do these steps in that District (chosen in an earlier step; "here" = there)',params:[],steps:[{a:'inDistrict',do:'$do'}]},
   againByPurge:{label:'You may purge this card to repeat the ability',params:[],steps:[{a:'repeat'}]}
@@ -78,7 +79,7 @@ const ACTION_ALIASES={
   purgeTop:{to:'purgeTop'},purgeHand:{to:'purgeHand'},discardHand:{to:'discardHand'},toZone:{to:'toZone'},move:{to:'move'},gainFaction:{to:'gainFaction'},cant:{to:'cant'},silence:{to:'silence'},
   removeVote:{to:'removeVote'},classifyTop:{to:'classifyTop'},deckToDiscard:{to:'deckToDiscard'},playTop:{to:'play',set:{where:'choose'}},playFromHand:{to:'playFromHand'},playSelf:{to:'playSelf'},
   buy:{to:'buy'},refresh:{to:'refresh'},trigAct:{to:'trigAct'},trigPE:{to:'trigPE'},control:{to:'control'},destroyCorp:{to:'destroyCorp'},moveCorp:{to:'moveCorp'},multiMove:{to:'multiMove'},
-  skipDiscard:{to:'skipDiscard'},entrench:{to:'entrench'},unentrench:{to:'unentrench'},discardTop:{to:'discardTop'},shuffleDeck:{to:'shuffleDeck'},discardRandom:{to:'discardRandom'},
+  skipDiscard:{to:'skipDiscard'},stealCorp:{to:'stealCorp'},corpChoice:{to:'corpChoice'},entrench:{to:'entrench'},unentrench:{to:'unentrench'},discardTop:{to:'discardTop'},shuffleDeck:{to:'shuffleDeck'},discardRandom:{to:'discardRandom'},
   stealMoney:{to:'stealMoney'},stealPop:{to:'stealPop'},moveVotes:{to:'moveVotes'},growCorp:{to:'growCorp'},holdVotes:{to:'holdVotes'},halfVote:{to:'holdVotes'},becomePresident:{to:'becomePresident'},
   untap:{to:'untap'},shuffleIn:{to:'shuffleIn'},search:{to:'search'},massZone:{to:'massZone'},shopPile:{to:'shopPile'},playShopTop:{to:'playShopTop'},nameCard:{to:'nameCard'},
   revealTop:{to:'revealTop'},reveal:{to:'reveal'},noTargetUnits:{to:'noTargetUnits'},copyCard:{to:'copyCard'},vp:{to:'vp'},chooseOne:{to:'chooseOne'},forEachDistrict:{to:'forEachDistrict'},

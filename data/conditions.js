@@ -49,7 +49,8 @@ const COND_ALIASES={
   units3PlusHere:{label:'3 or more units here',e:cm(CT({where:'hereOnly',kind:'unit'}),'>=',3)},
   aloneHere:{label:'This is your only card here',e:cm(CT({where:'hereOnly',owner:'me'}),'=',1)},
   oppMorePop:{label:'An opponent has more popularity than you',e:cm(V('oppMax.pop'),'>',V('me.pop'))},
-  round3:{label:'It is turn 3 or later',e:cm(V('game.round'),'>=',3)}
+  round3:{label:'It is turn 3 or later',e:cm(V('game.round'),'>=',3)},
+  sharesType:{label:'All your cards in play share at least 1 card type',e:V('me.sharesType')}
 };
 // Faction of "that card": 'lastFac:X' / 'lastNotFac:X' are patterns, not names.
 const COND_PREFIX={lastFac:{label:f=>`That card is ${f}`,e:f=>({fac:f,of:'last'})},lastNotFac:{label:f=>`That card is not ${f}`,e:f=>({not:{fac:f,of:'last'}})}};
