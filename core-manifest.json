@@ -1,0 +1,4 @@
+{
+  "core": "core.js",
+  "scripts": ["avatars.js", "data/card-text.js", "data/rules.js", "data/policies.js", "data/keywords.js", "data/conditions.js", "engine.js", "data/ai-trained.js", "ai.js", "net.js", "data/rl-weights.js", "rl.js", "ismcts.js"]
+}

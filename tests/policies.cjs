@@ -1,7 +1,7 @@
 #!/usr/bin/env node
 // Policy tests: for EVERY policy (28), enact it in District 0 of a scripted game and assert what its printed text promises.
 // The same scripted game runs on any build (the untouched baseline with its policy flags, or the rule-data build); results must match.
-// Usage: node policies.cjs <repoDir> [--json out.json]     (<repoDir> holds index.html engine.js ai.js net.js rl.js data/ cards/ icons/)
+// Usage: node policies.cjs <repoDir> [--json out.json]     (<repoDir> holds core.js engine.js ai.js net.js rl.js data/ cards/ icons/)
 // Expectations come from the policy TEXT (and Colin's rulings: ties for most/least VP include every tied player; held shop cards are bought by the
 // controller at this turn's election (G.ctlTurn); votes in a no-pickup District stay on cards). The observations of the two builds are also compared by compare mode:
 //   node policies.cjs <dirA> --compare <dirB>   (prints every observation that differs)
@@ -289,7 +289,7 @@ function expect(n,O){ // returns list of failure strings
 // ---------------------------------------------------------------- run
 (async()=>{
   const tmp=fs.mkdtempSync(path.join(os.tmpdir(),'poltests-'));
-  const build=d=>{const t=fs.mkdtempSync(path.join(os.tmpdir(),'poltests-'));for(const f of ['engine.js','ai.js','net.js','rl.js'])if(fs.existsSync(path.join(d,f)))fs.copyFileSync(path.join(d,f),path.join(t,f));fs.cpSync(path.join(d,'data'),path.join(t,'data'),{recursive:true});fs.copyFileSync(path.join(d,'index.html'),path.join(t,'race-prototype.html'));for(const x of ['cards','icons','rl'])if(fs.existsSync(path.join(d,x)))fs.symlinkSync(path.join(d,x),path.join(t,x),'junction');return t};
+  const build=d=>{const t=fs.mkdtempSync(path.join(os.tmpdir(),'poltests-'));for(const f of ['engine.js','ai.js','net.js','rl.js'])if(fs.existsSync(path.join(d,f)))fs.copyFileSync(path.join(d,f),path.join(t,f));fs.cpSync(path.join(d,'data'),path.join(t,'data'),{recursive:true});fs.copyFileSync(path.join(d,'core.js'),path.join(t,'core.js'));fs.writeFileSync(path.join(t,'race-prototype.html'),require(path.join(__dirname,'../pagebuild.cjs')).buildHtml(d));for(const x of ['cards','icons','rl'])if(fs.existsSync(path.join(d,x)))fs.symlinkSync(path.join(d,x),path.join(t,x),'junction');return t};
   const runDir=async d=>{
     const t=build(d);const browser=await chromium.launch({executablePath:fs.existsSync('/usr/bin/google-chrome')?'/usr/bin/google-chrome':undefined,args:['--no-sandbox','--allow-file-access-from-files']});
     const errs=[];let page;

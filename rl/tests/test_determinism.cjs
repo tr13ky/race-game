@@ -36,7 +36,7 @@ function resolveChrome() {
     const page = await browser.newPage();
     const pageErrors = [];
     page.on('pageerror', e => pageErrors.push(e.message));
-    await page.goto(url.pathToFileURL(path.join(repo, 'index.html')).href, { waitUntil: 'load' });
+    await page.goto(require('../../pagebuild.cjs').pageUrl(repo), { waitUntil: 'load' });
     await page.evaluate(wj => { RL.train = rlLoad(JSON.parse(wj)); }, b0Json);
 
     const res = await page.evaluate(async (seedList) => {

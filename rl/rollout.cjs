@@ -21,7 +21,7 @@ const arg = (n, d) => { const i = argv.indexOf('--' + n); return i >= 0 ? argv[i
 const WORKERS = Math.max(1, +arg('workers', Math.max(1, os.cpus().length - 1)));
 const CHUNK = Math.max(1, +arg('chunk', 8));          // games per rollout call (work unit)
 const REPO = path.resolve(arg('repo', path.join(__dirname, '..')));
-const URL = require('url').pathToFileURL(path.join(REPO, 'index.html')).href;
+const URL = require('../pagebuild.cjs').pageUrl(REPO);
 const TIMEOUT = 120000;
 
 const reply = o => process.stdout.write(JSON.stringify(o) + '\n');
@@ -35,7 +35,7 @@ async function setupPage(page) {
   page.on('console', m => { if (m.type() === 'error' && !/Failed to load resource/.test(m.text())) log('console.error:', m.text().slice(0, 300)); });
   await page.goto(URL, { waitUntil: 'load' });
   const has = await page.evaluate(() => typeof rlRollout === 'function');
-  if (!has) { // index.html does not load rl.js (yet): inject it ourselves
+  if (!has) { // the page does not load rl.js (yet): inject it ourselves
     const w = path.join(REPO, 'data', 'rl-weights.js');
     const hasW = await page.evaluate(() => typeof RL_WEIGHTS !== 'undefined');
     if (!hasW && fs.existsSync(w)) await page.addScriptTag({ path: w });

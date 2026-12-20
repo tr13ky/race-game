@@ -36,7 +36,7 @@ const TARGET = { lay: 150, buy: 60, vote: 60 };
   });
   try {
     const page = await browser.newPage();
-    await page.goto(url.pathToFileURL(path.join(repo, 'index.html')).href, { waitUntil: 'load' });
+    await page.goto(require('../../pagebuild.cjs').pageUrl(repo), { waitUntil: 'load' });
     await page.evaluate(({ b0, w1029 }) => {
       RL.train = rlLoad(JSON.parse(b0));
       RL.snap = rlLoad(JSON.parse(w1029));

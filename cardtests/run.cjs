@@ -1,6 +1,6 @@
 #!/usr/bin/env node
 // Per-card behaviour tests for RACE.  Usage: node run.cjs <codeDir> [--out results.json] [--only "Card A,Card B"] [--verbose]
-// <codeDir> holds index.html engine.js ai.js net.js rl.js data/ (cards/ icons/ are symlinked).  Does not modify <codeDir>.
+// <codeDir> holds core.js engine.js ai.js net.js rl.js data/ (cards/ icons/ are symlinked).  Does not modify <codeDir>.
 const fs=require('fs'),path=require('path'),os=require('os');
 const {chromium}=require('./pw.cjs');
 const {install}=require('./adapter.cjs');
@@ -8,7 +8,7 @@ const args=process.argv.slice(2);
 const codeDir=path.resolve(args.find(a=>!a.startsWith('--')&&args[args.indexOf(a)-1]!=='--out'&&args[args.indexOf(a)-1]!=='--only')||'');
 const arg=k=>{const i=args.indexOf(k);return i>=0?args[i+1]:null};
 const outFile=arg('--out'),only=arg('--only')?arg('--only').split(','):null,verbose=args.includes('--verbose');
-if(!fs.existsSync(path.join(codeDir,'index.html'))){console.error('usage: run.cjs <codeDir> [--out file.json]');process.exit(2)}
+if(!fs.existsSync(path.join(codeDir,"core.js"))){console.error('usage: run.cjs <codeDir> [--out file.json]');process.exit(2)}
 const CASES=require('./cases.cjs');
 const CASE_TIMEOUT=7000;
 
@@ -16,7 +16,7 @@ const CASE_TIMEOUT=7000;
 const tmp=fs.mkdtempSync(path.join(os.tmpdir(),'cardtests-'));
 for(const f of ['engine.js','ai.js','net.js','rl.js'])if(fs.existsSync(path.join(codeDir,f)))fs.copyFileSync(path.join(codeDir,f),path.join(tmp,f));
 fs.cpSync(path.join(codeDir,'data'),path.join(tmp,'data'),{recursive:true});
-fs.copyFileSync(path.join(codeDir,'index.html'),path.join(tmp,'race-prototype.html'));
+fs.copyFileSync(path.join(codeDir,'core.js'),path.join(tmp,'core.js'));fs.writeFileSync(path.join(tmp,'race-prototype.html'),require(path.join(__dirname,'../pagebuild.cjs')).buildHtml(codeDir));
 for(const d of ['cards','icons','rl'])if(fs.existsSync(path.join(codeDir,d)))fs.symlinkSync(path.join(codeDir,d),path.join(tmp,d),'junction');
 
 // ---- expectation checking (done in node on JSON snapshots) ----

@@ -28,7 +28,7 @@ const OPP_WEIGHTS = arg('opp-weights', null) ? path.resolve(arg('opp-weights', '
 const WORKERS = Math.max(1, +arg('workers', Math.min(8, Math.max(1, os.cpus().length - 1))));
 const REPO = path.resolve(arg('repo', path.join(__dirname, '..')));
 const WEIGHTS = path.resolve(arg('weights', path.join(REPO, 'rl', 'runs', 'gpu1', 'weights', 'iter-01029.json')));
-const URL = require('url').pathToFileURL(path.join(REPO, 'index.html')).href;
+const URL = require('../pagebuild.cjs').pageUrl(REPO);
 
 function resolveChrome() {
   if (process.env.RACE_CHROME) return process.env.RACE_CHROME;

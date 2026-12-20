@@ -289,7 +289,7 @@ const AVATAR_QUIPS = {
   rebel:   ["Power to the street!", "Burn the script!", "No kings here!"]
 };
 
-// Election-win pose (victory, or ~30% angry_win). Quips go through the page's single bubble system (sayLine in index.html).
+// Election-win pose (victory, or ~30% angry_win). Quips go through the page's single bubble system (sayLine in core.js).
 function triggerAvatarElectionWin(p, kind) {
   if (!G || G.sim || !p) return;
   p.avMood = Math.random() < 0.30 ? 'angry_win' : 'victory';
