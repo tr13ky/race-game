@@ -721,7 +721,10 @@ async function placeVotes(p,n,why,cur){// cur: policy-sourced vote, placed with 
 }
 async function placeAtk(p,n,why){
   for(let i=0;i<n;i++){
-    const t=await chooseCard(`${esc(p.name)}: place +1 Attack${why?' ('+why+')':''} on one of your units in play.`,c=>c.owner===p.idx&&c.faceUp&&isUnit(c),{auto:true});
+    let t;const msg=`${esc(p.name)}: place +1 Attack${why?' ('+why+')':''} on one of your units in play.`,fl=c=>c.owner===p.idx&&c.faceUp&&isUnit(c);
+    // R19: same style as vote placement: the +1 Attack token on the cursor and on the popularity bar (no long banner)
+    if(!p.ai&&!G.sim){render();popBonusToast(p,'down');try{t=await chooseCard(msg,fl,{bare:true,kw:'+1 Attack'})}finally{popTagClear()}}
+    else t=await chooseCard(msg,fl,{auto:true});
     if(t){t.atkMod++;log(`${p.name} places +1 Attack on ${def(t).name}${why?' ('+why+')':''}.`)}else log(`${p.name} has no unit for the Attack.`);
   }
 }
@@ -739,7 +742,7 @@ async function flushPending(){
 function addPop(p,n){
   if(!n)return;
   if(p.popStart==null){p.popStart=p.pop;p.upop=p.pop}
-  p.pop=Math.max(-10,Math.min(10,p.pop+n));p.net+=n;
+  p.pop=Math.max(-10,Math.min(10,p.pop+n));p.net+=n;if(p.pop<=-10)p.hit10=true;   // R12: reaching -10 at any moment locks this turn's vote pickup (reset at Upkeep)
   // Bonuses compare the NET change this turn (uncapped running value minus the start-of-turn baseline, so they still work at the
   // -10/10 ends). They are NOT checked here: all popularity changes of one event (e.g. every card flipping in the Reveal step, or all
   // parts of one card ability) are applied first, then popSettle() checks once, so one event gives at most one of the two bonuses.
@@ -780,10 +783,10 @@ async function popBonus(p,kind,net){
   render();popBonusToast(p,kind);
   try{
   if(kind==='up'){
-    const t=await chooseCard(`${esc(p.name)} has net popularity +${net} this turn: place 1 vote on any card in play.`,c=>c.faceUp,{bare:true,kw:'Vote'});
+    const t=await chooseCard(`${esc(p.name)} has net popularity +${net} this turn: place 1 vote on any card in play.`,c=>c.faceUp&&(G.players.length>2||c.owner===p.idx),{bare:true,kw:'Vote'});   // R15: 1v1: only your own cards
     if(t){t.votes++;log(`Net popularity ${fmtNet(net)} this turn: ${p.name} gains +1 vote, placed on ${cardLabel(t)}.`)}else log(`Net popularity ${fmtNet(net)} this turn: ${p.name} gains +1 vote, but has no card in play for it, so it is lost.`)
   }else{
-    const t=await chooseCard(`${esc(p.name)} has net popularity ${fmtNet(net)} this turn: place +1 Attack on any unit in play.`,c=>c.faceUp&&isUnit(c),{bare:true,kw:'+1 Attack'});
+    const t=await chooseCard(`${esc(p.name)} has net popularity ${fmtNet(net)} this turn: place +1 Attack on any unit in play.`,c=>c.faceUp&&isUnit(c)&&(G.players.length>2||c.owner===p.idx),{bare:true,kw:'+1 Attack'});
     if(t){t.atkMod++;log(`Net popularity ${fmtNet(net)} this turn: ${p.name} gains +1 Attack, placed on ${cardLabel(t)}.`)}else log(`Net popularity ${fmtNet(net)} this turn: ${p.name} gains +1 Attack, but there is no unit in play.`);
   }
   }finally{popTagClear()}
@@ -799,7 +802,7 @@ function drawShopCost(cost){const f=()=>{for(let i=G.shopDeck.length-1;i>=0;i--)
 // The shop always has a $1, a $2 and a $3+ card (when any are left); the other slots are random.
 function refillShop(){G.shopDiscard.push(...G.shop);G.shop=[];const n=2*G.players.length;for(const k of [1,2,3]){const c=drawShopCost(k);if(c!=null)G.shop.push(c)}while(G.shop.length<n){const c=drawShop();if(!c)break;G.shop.push(c)}fillSlots()}
 function fillSlots(){if(!G.districts)return;G.districts.forEach(d=>{const h=slotRule(d.idx).n;d.slot=d.slot||[];while(d.slot.length>h)G.shopDiscard.push(d.slot.pop());while(d.slot.length<h){const c=drawShop();if(!c)break;d.slot.push(c)}})}
-// Who may buy from a District's held shop cards: its controller at this turn's election (clean up empties Districts before Buy).
+// Who may buy from a District's held shop cards: its controller at the END OF THE PLAY PHASE (R14; snapshot G.ctlTurn taken when the Phase end starts).
 function slotCtl(d){return G.ctlTurn&&G.ctlTurn[d]!==undefined?G.ctlTurn[d]:controller(d)}
 function slotClick(d,i){const D=G.districts[d];const id=D.slot[i];
   if(G.ui.mode==='buy'&&slotRule(d).buy&&slotCtl(d)===G.ui.p&&C(id).cost<=curP().money)endStep({d,i});else showCard(id)}
@@ -1025,7 +1028,7 @@ function revealAll(){const P=G.players;
 async function playRound(){
   const P=G.players;
   G.phase='Upkeep';log(`— Turn ${G.round}: ${G.players[G.president].name} —`);
-  P.forEach(p=>{drawCards(p,5);p.net=0;p.upHit=false;p.downHit=false;p.popDirty=false;p.vpStart=p.vp;p.popStart=p.pop;p.upop=p.pop});
+  P.forEach(p=>{drawCards(p,5);p.hit10=false;p.net=0;p.upHit=false;p.downHit=false;p.popDirty=false;p.vpStart=p.vp;p.popStart=p.pop;p.upop=p.pop});
   for(let i=0;i<G.districts.length;i++)await runDistrictTrigger(i,'turnStart',P[0]); // policy / card rules: "at the start of turn"
   await flushPending();
   G.phase='Lay';sfxPlay('turn');
@@ -1048,7 +1051,9 @@ async function playRound(){
     await forcedActivations(p);if(G.over)return;
   }
   G.viewer=null;
-  G.phase='Phase end';render();
+  G.phase='Phase end';
+  snapControl();
+  render();
   await cardsPhaseEnd();
   await policyPhaseEnd();
   await flushPending();
@@ -1080,6 +1085,8 @@ async function cleanUpPlay(){
   for(const d of G.districts)for(const c of [...d.cards]){if(!stay.has(c)&&!staysEntrenched(c))discardCard(c);else{c.activated=false;c.acts=0;c.usedAct=null;c.exclUsed=false;c.grantUsed=false;if(c.entX>0)c.entX--}}
   G.xUsed={};
 }
+// R14: who controls each District at the END of the play phase decides who may buy the shop cards it holds (not the Election, not the end of Phase end).
+function snapControl(){G.ctlTurn=G.districts.map((_,i)=>controller(i))}
 function oppPat(i){if(!G)return null;if(!G.oppPat)G.oppPat=G.players.map(()=>({layD:[0,0,0],layTot:0,layAtk:0,clsLaid:0,clsRev:0,clsRevAtk:0,clsRevDisrupt:0,clsRevLate:0,voteFist:0,votePres:0,voteN:0}));return G.oppPat[i]||null}
 function fmtNet(n){return (n>0?'+':'')+n}
 
@@ -1092,10 +1099,12 @@ async function policyPhaseEnd(){
   }
   G.actor=null;
 }
+// R12: once a player has been at -10 popularity at any moment of the turn they pick up no votes in this Election (even if they climbed back).
+const votesLocked=p=>!!(p.hit10||p.pop<=-10);
 async function election(){
   const P=G.players;G.phase='Election';render();
   for(let di=0;di<G.districts.length;di++)await runDistrictTrigger(di,'electionStart',P[G.president]);
-  const ctl=G.ctlTurn=G.districts.map((_,i)=>controller(i));if(ctl.some(x=>x!=null))sfxPlay('district');
+  const ctl=G.districts.map((_,i)=>controller(i));if(ctl.some(x=>x!=null))sfxPlay('district');   // (local elections use the control at the Election; G.ctlTurn, used for buying, was fixed at the end of the play phase)
   const count=P.map(p=>ctl.filter(x=>x===p.idx).length);
   let over=null;
   for(const p of P){if(wouldOverthrow(p))over=p}
@@ -1103,10 +1112,11 @@ async function election(){
   const fist=G.fist=P.map(p=>{
     let v=0;
     G.districts.forEach(d=>{if(votesStay(d.idx))return;d.cards.forEach(c=>{if(c.owner===p.idx&&c.faceUp)v+=votesOn(c)})});
-    if(p.pop<=-10){log(`${p.name} is at ${p.pop} popularity and cannot pick up votes.`);v=0}
+    if(votesLocked(p)){log(`${p.name} reached -10 popularity this turn and cannot pick up votes.`);v=0}
     v+=p.bank;p.bank=0;return v});
   // Every vote comes off every card once they are picked up (printed "Has X votes" are used up until the card leaves play).
-  G.districts.forEach(d=>{if(votesStay(d.idx))return;d.cards.forEach(c=>{c.votes=0;c.vSpent=true})});
+  // (R12: a player who cannot pick up votes keeps the votes on their cards: Entrenched cards hold them, the others leave play at Clean up)
+  G.districts.forEach(d=>{if(votesStay(d.idx))return;d.cards.forEach(c=>{if(votesLocked(G.players[c.owner]))return;c.votes=0;c.vSpent=true})});
   const fist0=fist.slice();
   log(`Votes picked up: ${P.map(p=>`${p.name} ${fist[p.idx]}`).join(', ')}.`);
   let winner=null;let commits=[];
@@ -1297,7 +1307,7 @@ async function applyTool(c,v){
   const p=curP();const owner=G.players[c.owner];
   // Activating (any kind) is only for the player whose step it is, and only on cards they control right now.
   if(c.owner!==p.idx&&(v==='act'||(typeof v==='string'&&(v.startsWith('zact:')||v.startsWith('grant:'))))){log(`${p.name} can't activate ${def(c).name}: ${G.players[c.owner].name} controls it.`);return}
-  if(typeof v==='string'&&v.startsWith('zact:')){const a=zoneActs(c)[+v.slice(5)];if(a&&canZoneAct(c,p))await useZoneAct(c,a,p);return}
+  if(typeof v==='string'&&v.startsWith('zact:')){const a=zoneActs(c)[+v.slice(5)];if(a&&canZoneAct(c,p)&&zoneActOK(c,a,p))await useZoneAct(c,a,p);return}
   if(typeof v==='string'&&v.startsWith('act:')){c.__actPick=+v.slice(4);v='act'}
   if(typeof v==='string'&&v.startsWith('grant:')){const g=grantedActs(factionsOf(c),c)[+v.slice(6)];if(g&&!c.activated&&!c.grantUsed)await useGranted(c,g[0],g[1],p);return}
   switch(v){

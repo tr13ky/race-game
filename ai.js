@@ -223,6 +223,9 @@ function aiChoose(p,title,options,desc){
     const ids=desc.cards||(desc.card?[desc.card]:[]);const disc=[],keep=[];
     ids.forEach((id,i)=>{const d=id==='intern'&&(p.money>=1||G.shop.some(sid=>shopCost(sid)<=p.money))?true:!(cardValue(id,p)>=w.manipKeep);(d?disc:keep).push(i)});
     keep.sort((a,b)=>cardValue(ids[b],p)-cardValue(ids[a],p)||a-b);return {discard:disc,keep}}
+  if(kind==='shopPlay'){let best=ok[0].value,bs=-1e9;ok.forEach(o=>{const sc=cardValue(G.shop[o.value],p);if(sc>bs){bs=sc;best=o.value}});return best}
+  if(kind==='activateWhich'){ // R10: which Activate of a card (played from another zone): the same step weights / target value the bots use to decide whether to activate
+    let best=ok[0].value,bs=-1e9;ok.forEach((o,k)=>{const ab=desc.acts[k];const sc=aiAbilityScore(desc.card,ab,p);if(sc>bs){bs=sc;best=o.value}});return best}
   if(kind==='chooseOne'){
     const buyOpt=ok.find(o=>/buy a card/i.test(o.label));
     if(buyOpt){const hasRally=allInPlay().some(c=>c.owner===p.idx&&c.faceUp&&!c.activated&&!c.silenced&&c.id==='rally')||p.hand.some(c=>c.id==='rally');
@@ -348,6 +351,8 @@ function bestTargetValue(c,p,ab){
     else v=t.owner===p.idx?-Math.max(0.5,purgeCost(t,p,avg)):denyValue(t,p);
     if(v>best)best=v}
   return best}
+function aiAbilityScore(c,ab,p){if(ab.pay&&!canPay(p,ab.pay))return -1e9;let v=0;for(const x of ab.do||[])for(const q of stepAI(x)){v+=q.w-(q.suicide?100:0)-(q.harm&&!harmTarget(q.r)?1:0)}
+  const b=bestTargetValue(c,p,ab);if(b!=null)v+=Math.max(-3,Math.min(3,b));return v}
 function aiWantsActivate(c,p){
   if((def(c).rule.abilities||[]).some(a=>a.on==='activate'&&stepsOf(a.do).some(st=>stepAI(st).some(q=>q.suicide))))return false;/* an ability that loses the game */
   if(c.id==='silence'){const opp=allInPlay().some(t=>t.owner!==p.idx&&silenceable(t));if(!opp)return false}
@@ -505,7 +510,7 @@ async function aiActivate(p){
     await applyTool(c,'act');await flushPending();await pause();if(G.over)return;
   }
   // abilities usable from hand / discard / purge pile / Classified
-  for(const c of [...p.hand,...p.discard,...p.purged,...p.classified])if(canZoneAct(c,p)){const a=zoneActs(c).find(a=>!a.if||cond(a.if,{p,card:c,d:-1}));if(a){await useZoneAct(c,a,p);await flushPending();await pause();if(G.over)return}}
+  for(const c of [...p.hand,...p.discard,...p.purged,...p.classified])if(canZoneAct(c,p)){const a=zoneActs(c).find(a=>zoneActOK(c,a,p));if(a){await useZoneAct(c,a,p);await flushPending();await pause();if(G.over)return}}
   // corporations: Activate each for its District's resource
   for(const D of G.districts)for(const k of D.corps.slice())if(k.owner===p.idx&&!k.used&&D.corps.includes(k)){await corpActivate(p,D,k);await pause();if(G.over)return}
 }

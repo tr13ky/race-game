@@ -91,7 +91,7 @@ C['Book Worm']=[
   t('atk equals cards in my purge pile',{me:{purged:['Voter','Voter','Protestor']},d0:['Book Worm']},[],{card:{S:{atk:'=3'}}}),
   t('Entrenched: pay by purging a card from discard',{me:{discard:['Protestor']},d0:['Book Worm']},[['entCosts']],{loc:{Protestor:'me.purged'},card:{S:{ent:true}}}),
   t('cannot stay Entrenched with empty discard',{d0:['Book Worm']},[['entCosts']],{card:{S:{ent:false}}})];
-C['Brat']=t('discard a card from hand: another unit here gains +2 votes',{me:{hand:['Protestor']},d0:['Brat',OV('o')]},[ACT()],{loc:{Protestor:'me.discard'},card:{o:{votes:2}}},{picks:['o','Protestor']});
+C['Brat']=t('discard a card from hand: another unit here gains +2 votes',{me:{hand:['Protestor']},d0:['Brat',V('o')]},[ACT()],{loc:{Protestor:'me.discard'},card:{o:{votes:2}}},{picks:['o','Protestor']});
 C['Bull']=[
   t('once per turn when you would buy: may refresh shop slots (available while in play)',{d0:['Bull']},[['probe','can','A.canBull(me)']],{probe:{can:true}}),
   t('(control) not available without Bull',{d0:['Voter']},[['probe','can','A.canBull(me)']],{probe:{can:false}},{subject:false}),
@@ -253,7 +253,7 @@ C['MK Ultra']=[
   t('not President: nothing',{president:'opp',d0:['MK Ultra',OV('o')]},[ACT()],{card:{o:{ctl:'opp'}}},{picks:['o']})];
 C['Molotov Cocktail']=[
   t('kill the unit with the most attack here',{d0:['Molotov Cocktail',V('m',{atkMod:3}),OV('o')]},[ACT()],{loc:{m:'me.discard',o:'d0'}},{picks:['Kill the unit']}),
-  t('target Progressive gains +2 attack',{d0:['Molotov Cocktail',OV('p',{fac:['Progressive']})]},[ACT()],{card:{p:{atk:2}}},{picks:['Progressive','p']})];
+  t('target Progressive gains +2 attack',{d0:['Molotov Cocktail',V('p',{fac:['Progressive']})]},[ACT()],{card:{p:{atk:2}}},{picks:['Progressive','p']})];
 C['Moon']=[
   t('Activate: play a card from my hand',{me:{hand:['Voter']},d0:['Moon']},[ACT()],{loc:{Voter:['d0','d1','d2']}}),
   ENT('Moon')];
@@ -372,7 +372,7 @@ C['Think Tank']=[
 C['To the Moon']=t('whenever I gain $ from a card effect: gain 2 more (designer edit: Dark Money now $3)',{d0:['To the Moon','Dark Money']},[['act',0,'Dark Money']],{d:{'me.money':5}},{picks:['me']});
 C['Trading Card Scalper']=[
   t('if possible all targets must target this card',{president:'me',d0:['Trading Card Scalper',V('m')],d1:[{c:'Assassinate',o:'opp'}],shopDeck:['Fast Food']},[['act',0,'Assassinate',{by:'opp'}]],{loc:{S:'me.discard',m:'d0'}},{picks:['m']}),
-  t('when put in discard: play the top card of any shop deck',{me:{hand:['Trading Card Scalper']},shopDeck:['Fast Food']},[['discardEffect','S']],{check:[['shop card played',a=>/^d/.test(a.cards['new:Fast Food']?.loc)]]}),
+  t('when put in discard: play one of the face-up shop cards (R18); its slot stays empty until the end-of-turn refill, like a purchase',{me:{hand:['Trading Card Scalper']},shop:['Voter','Fast Food']},[['discardEffect','S']],{d:{shop:-1},check:[['chosen shop card played',a=>/^d/.test(a.cards['new:Fast Food']?.loc)&&!a.shop.includes('Fast Food')&&a.shop.length===1]]},{picks:['Fast Food']}),
   ENT('Trading Card Scalper')];
 C['Transition']=t('kill target unit; its controller plays a different unit from their discard; it gains a type of my choice',{opp:{discard:['Protestor']},d0:['Transition',OV('o')]},[ACT()],{loc:{o:'opp.discard',Protestor:['d0','d1','d2']},card:{Protestor:{fac:'Fascist',ctl:'opp'}}},{picks:['o','Protestor','d0','Fascist']});
 C['TV Ad']=[

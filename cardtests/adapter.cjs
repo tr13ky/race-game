@@ -166,11 +166,12 @@ function install(){
       case 'addPop':{addPop(G.players[sideIdx(a)],b);await flushPending();break}
       case 'phase':G.phase=a;break;
       case 'forced':await forcedActivations(G.players[sideIdx(a||'me')]);break; // "you must Activate" cards (Auto Gecko)
+      case 'snapctl':snapControl();break;   // R14
       case 'reveal':{G.phase='Reveal';revealAll();await flushPending();G.phase='Activate';break}   // flip ALL face-down cards, then fire the played triggers (R8)
       case 'cleanup':{G.phase='Clean up';await cleanUpPlay();await flushPending();G.phase='Activate';break}   // Clean up for the cards in play (R9)
       case 'phaseEndAll':{G.phase='Phase end';await cardsPhaseEnd();await policyPhaseEnd();await flushPending();break}
       case 'election':{ // the Election with scripted votes: players commit all their votes to themselves (opts.votes: {me:n,opp:n} overrides), no local-election spending unless the engine asks
-        const sv=window.step;window.step=(mode,p,extra)=>Promise.resolve(mode==='vote'?{cand:p.idx,amt:extra.amt,locs:[],store:extra.store||0,plan:[]}:null);
+        const sv=window.step;window.step=(mode,p,extra)=>Promise.resolve(mode==='vote'?{cand:p.idx,amt:extra.fist,locs:[],store:extra.store||0,plan:[]}:null);
         G.phase='Phase end';try{await election()}finally{window.step=sv}break}
       case 'aprobe':{A.probes=A.probes||{};A.probes[a]=await (new Function('G','A','me','opp','return (async()=>{'+b+'})()'))(G,A,G.players[0],G.players[1]);break}   // like probe, but the body is async (can await engine functions)
       case 'probe':{A.probes=A.probes||{};A.probes[a]=(new Function('G','A','me','opp','return ('+b+')'))(G,A,G.players[0],G.players[1]);break}

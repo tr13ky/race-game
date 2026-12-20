@@ -110,8 +110,22 @@ function exprText(e){
 function condLabel(k){if(k&&typeof k==='object')return exprText(k);return CONDS[k||'']||String(k)}
 // Activate abilities usable from hand / discard / purge pile / Classified (zoneAct abilities). Once per turn per card.
 function zoneActs(c){if(!c||c.silenced||inPlay(c))return [];const z=zoneKey(c);return (def(c).rule.abilities||[]).filter(a=>a.on==='zoneAct'&&(a.zones||['discard']).includes(z))}
-function canZoneAct(c,p){return c.owner===p.idx&&c.zaRound!==G.round&&zoneActs(c).some(a=>!a.if||cond(a.if,{p,card:c,d:-1}))}
-async function useZoneAct(c,a,p){if(c.owner!==p.idx){log(`${p.name} can't activate ${def(c).name}: ${G.players[c.owner].name} controls it.`);return}c.zaRound=G.round;log(`${p.name} activates ${def(c).name} from their ${ZKEYS[zoneKey(c)].toLowerCase()}.`);fireEvent('activated',{card:c,by:p.idx});await runAbility(c,{...a,on:'activate'},p,-1)}
+// R16: a zoneAct is only legal if it can actually do something: its condition holds, its cost is affordable, every step that needs a target has one
+// (Ghosts: a card with a vote) and every "play" step has a District (Migrant Worker: one with a corporation). Optional (may) steps and area effects do not count.
+function zoneActDoable(c,a,p){
+  const x={p,card:c,d:-1,vars:{}};
+  try{for(const s of a.do||[])for(const rs of resolveStep(s)){
+    if(rs.if||rs.may)continue;
+    if(rs.a==='play'){const t0=rs.tgt||'self';if(t0==='self'||t0==='last'){if(!G.districts.some((_,k)=>canPlayHere(p,k)&&(!rs.needCorp||G.districts[k].corps.length>0)))return false}}
+    else if(rs.a==='moveZone'&&rs.tgt&&typeof rs.tgt==='object'&&!rs.from&&!rs.mass&&!rs.search&&!rs.multi&&!rs.each&&!rs.eachOwner&&rs.to!=='district'){
+      const f=tgtFilter(x,rs.tgt,c2=>c2!==c);const zs=zonesOf(rs.tgt);let any=false;
+      if(zs.includes('play'))any=allInPlay().some(f);
+      for(const q of G.players){if(any)break;for(const [z,l] of [['hand',q.hand],['discard',q.discard],['purge',q.purged],['classified',q.classified],['deck',q.deck]])if(zs.includes(z)&&l.some(f)){any=true;break}if(!any&&zs.includes('top')&&q.deck.length&&f(q.deck[q.deck.length-1]))any=true}
+      if(!any)return false}}}catch(e){}
+  return true}
+function zoneActOK(c,a,p){return (!a.if||cond(a.if,{p,card:c,d:-1}))&&canPay(p,a.pay)&&zoneActDoable(c,a,p)}
+function canZoneAct(c,p){return c.owner===p.idx&&c.zaRound!==G.round&&zoneActs(c).some(a=>zoneActOK(c,a,p))}
+async function useZoneAct(c,a,p){if(c.owner!==p.idx){log(`${p.name} can't activate ${def(c).name}: ${G.players[c.owner].name} controls it.`);return}if(c.zaRound===G.round||!zoneActOK(c,a,p)){log(`${p.name} can't use ${def(c).name}'s Activate right now.`);return}const zk0=zoneKey(c),za0=c.zaRound;c.zaRound=G.round;const zres={};log(`${p.name} activates ${def(c).name} from their ${ZKEYS[zoneKey(c)].toLowerCase()}.`);fireEvent('activated',{card:c,by:p.idx});await runAbility(c,{...a,on:'activate'},p,-1,{zres});if(zres.cancelled&&zoneKey(c)===zk0)c.zaRound=za0}   // R16: cancelling the target before anything happened does not use up the once-per-turn Activate
 // Revealed cards: c.rev = {all:true} or {to:[player idx]}, with until 'turn' or 'zone' (cleared when the card changes zones).
 // Cards with the seeZone hook (persistent "seeHidden") let their controller see Classified cards and the top of every deck.
 function seesHidden(pi){if(!G||!G.districts||pi==null)return false;return modList('seeZone').some(([s])=>s.owner===pi)}
@@ -181,9 +195,12 @@ const PILE={ // moves of whole piles / the top of a deck / cards of a hand (from
   // shop piles ($1 / $2 / $3+ / main deck): into your discard, or play the top card of one you choose under your control
   'shop>discard':{run:async(x,s,q)=>{const n=num(x,s.n);let k=0;for(let i=0;i<n;i++){const id=drawShopCost(+s.pile||1);if(id==null)break;const c=mk(id,q.idx);q.discard.push(c);c.__from='shop';zoneMoved(c,'discard');k++}log(`${q.name} puts ${k} card(s) from the $${+s.pile||1}${+s.pile>=3?"+":""} shop pile into their discard (${cn(x)}).`);x.did=k>0}},
   'shop>play':{run:async(x,s,q)=>{
-    let v=s.pile;if(v==='choose')v=await choose(`${cn(x)}: play the top card of which shop deck?`,[{label:'The $1 pile',value:1},{label:'The $2 pile',value:2},{label:'The $3+ pile',value:3},{label:'The main shop deck',value:0}]);
-    const id=v?drawShopCost(v):drawShop();if(id==null){log('That shop deck is empty.');x.did=false;return}
-    const c=mk(id,q.idx);const d=await chooseDistrictCard(c,`${cn(x)}: play <b>${esc(def(c).name)}</b>, the top card of that shop deck, in which District?`,i=>canPlayHere(q,i));c.faceUp=true;G.districts[d].cards.push(c);c.__from='shop';addPop(q,def(c).pop);onPlayed(c,d);
+    // R18: "the top card of any shop deck" = one of the face-up cards shown in the shop: the player picks one, it is played, and its slot stays empty until the shop is refilled at the end of the turn (exactly like a card that was bought).
+    let id;if(s.pile==='choose'){if(!G.shop.length){log('The shop has no cards.');x.did=false;return}
+      const i=await choose(`${cn(x)}: play which card from the shop?`,G.shop.map((cid,k)=>({label:`${esc(C(cid).name)} <span class="muted">($${C(cid).cost})</span>`,value:k})),{ai:{kind:'shopPlay'}});
+      if(i==null||!G.shop[i]){x.did=false;return}id=G.shop.splice(i,1)[0]}
+    else{id=s.pile?drawShopCost(s.pile):drawShop();if(id==null){log('That shop deck is empty.');x.did=false;return}}
+    const c=mk(id,q.idx);const d=await chooseDistrictCard(c,`${cn(x)}: play <b>${esc(def(c).name)}</b>, the shop card, in which District?`,i=>canPlayHere(q,i));if(d==null){G.shop.push(id);x.did=false;return}c.faceUp=true;G.districts[d].cards.push(c);c.__from='shop';addPop(q,def(c).pop);onPlayed(c,d);
     log(`${q.name} plays ${def(c).name} from the shop into ${G.districts[d].name} (${cn(x)}).`);x.last=c;x.did=true;await activateNow(c,q)}}
 };
 async function movePile(x,s){const op=PILE[s.from+'>'+s.to];if(!op){log(`${cn(x)}: nothing to move.`);x.did=false;return}
@@ -286,7 +303,7 @@ PRIM.modify={cat:'stat',label:'Change a stat (Attack, votes, Entrench X) of card
   if(s.stat==='votes'){
     const n=num(x,s.n);x.did=false;
     if(s.on==='bank'){await placeVotes(x.p,n,cn(x),x.card&&x.card.kind==='policy');x.did=true;return}
-    let cs=[];if(s.on==='self'){if(inPlay(x.card))cs=[x.card]}else if(s.on==='allHere'){cs=hereCards(x).filter(c=>!s.faction||factionsOf(c).includes(resF(s.faction,x.card,x)))}else{const t=await pickT(x,s.tgt,`gets ${n} vote(s)`);if(t)cs=[t]}
+    let cs=[];if(s.on==='self'){if(inPlay(x.card))cs=[x.card]}else if(s.on==='allHere'){cs=hereCards(x).filter(c=>!s.faction||factionsOf(c).includes(resF(s.faction,x.card,x)))}else{const t=await pickT(x,s.tgt,`gets ${n} vote(s)`,giveOnlyOwn(x,s));if(t)cs=[t]}
     cs.forEach(c=>{c.votes+=n;log(`${cardLabel(c)} gains ${n} vote(s) (${cn(x)}).`)});x.did=cs.length>0;return}
   const n=num(x,s.n);let cs=[];const f=c=>!s.faction||factionsOf(c).includes(resF(s.faction,x.card,x));
   if(s.on==='self'){if(inPlay(x.card))cs=[x.card]}
@@ -295,7 +312,7 @@ PRIM.modify={cat:'stat',label:'Change a stat (Attack, votes, Entrench X) of card
   else if(s.on==='allHere')cs=hereCards(x).filter(c=>isUnit(c)&&f(c));
   else if(s.on==='lastD'){cs=getD(x)!=null?G.districts[getD(x)].cards.filter(c=>c.faceUp&&isUnit(c)&&f(c)):[]}
   else if(s.on==='district'){const d=await chooseDistrict(`${cn(x)}: all units in which District get ${n>0?'+':''}${n} Attack?`,undefined,{kind:'district',harm:n<0?1:0});setD(x,d);cs=G.districts[d].cards.filter(c=>c.faceUp&&isUnit(c)&&f(c))}
-  else{const t=await pickT(x,s.tgt,`gets ${n>0?'+':''}${n} Attack`,isUnit,s.tgt&&s.tgt.quiet?{search:true}:{});if(t)cs=[t]}
+  else{const t=await pickT(x,s.tgt,`gets ${n>0?'+':''}${n} Attack`,andF(isUnit,giveOnlyOwn(x,s)),s.tgt&&s.tgt.quiet?{search:true}:{});if(t)cs=[t]}
   cs=cs.filter(isUnit);cs.forEach(c=>c.atkMod+=n);if(cs.length)log(`${cn(x)}: ${cs.map(c=>def(c).name).join(', ')} ${n>0?'+':''}${n} Attack.`);x.did=cs.length>0}};
 /* status: flags on cards, players or the game */
 PRIM.setStatus={cat:'status',label:'Set a status (silenced, can activate again, Entrenched, can\'t ...)',params:[['status','status','Status'],P_TGT],ai:{w:s=>({silenced:1.2,activated:1,entrenched:1,skipDiscard:1})[s.status]||0.4,harm:s=>s.status==='silenced'||s.status==='entrenched'?1:0,deny:s=>s.status==='silenced'?'silence':null,tags:s=>['status']},
@@ -450,6 +467,9 @@ function tgtFilter(x,t,extra,mass){
 const TZONES={play:'In play',hand:'Hand',top:'Top of deck',deck:'Anywhere in deck',classified:'Classified',discard:'Discard',purge:'Purge pile',shop:'Shop'};
 function zonesOf(t){if(!t||typeof t!=='object')return ['play'];if(t.zones&&t.zones.length)return t.zones;const z=[];if(t.inPlay!==false)z.push('play');if(t.anyZone)z.push('classified','hand','deck','discard','purge');if(t.discard)z.push('discard');return z.length?z:['play']}
 // A step whose first primitive chooses a card can have its target chosen before the response window (Classified responses).
+// R15: in a 1v1 game an effect that GIVES Attack or votes can only be placed on the acting player's own cards (harmful effects can still hit opponents). With 3-4 players nothing changes.
+function giveOnlyOwn(x,rs){if(G.players.length!==2||!rs||rs.a!=='modify')return null;let n=1;try{n=num(x,rs.n)}catch(e){}const gives=(rs.stat==='votes'&&!rs.remove&&!rs.moveTo&&n>0)||(rs.stat==='atk'&&n>0);return gives?(c=>c.owner===x.p.idx):null}
+const andF=(a,b)=>!a?b:!b?a:(c=>a(c)&&b(c));
 function preTargetable(s){if(s.if||s.may||s.noPre||s.each)return false;const rs=resolveStep(s)[0];if(!rs||rs.noPre||rs.each||rs.eachOwner)return false;const P=PRIM[rs.a];const t=rs.tgt;
   return !!(P&&P.pre&&P.pre(rs)&&t&&typeof t==='object'&&t.owner!=='lastOwner'&&!t.notLast&&zonesOf(t).every(z=>z==='play'))}
 let _respBusy=0;
@@ -632,7 +652,7 @@ async function runAbility(c,ab,p,d,extra){
     x.pre=new Map();x.preEach=new Map();
     for(const s of ab.do||[]){const rs=resolveStep(s)[0];x.prim=rs;
       if(rs&&rs.a==='moveZone'&&rs.eachOwner&&!s.if&&!s.may){const L=[];const sa=G.actor;for(const q of order(x.p.idx)){const t=await pickT(x,rs.tgt,eachWhat(rs,q),c=>c.owner===q.idx);if(t){L.push({c:t,z:zoneKey(t),d:districtOf(t)});x.stk.tg.push(t.uid);render()}if(G.over)return}G.actor=sa;x.preEach.set(rs,L)}
-      else if(preTargetable(s)){const t=await pickT(x,rs.tgt,'is targeted',rs.a==='setStatus'&&rs.status==='silenced'&&x.p.ai?silenceable:(rs.a==='modify'&&rs.stat==='votes'&&rs.remove?c=>votesOn(c)>0:null));x.pre.set(s,t?{c:t,z:zoneKey(t),d:districtOf(t)}:null);if(t){x.stk.tg.push(t.uid);render()}if(G.over)return}}
+      else if(preTargetable(s)){const t=await pickT(x,rs.tgt,'is targeted',rs.a==='setStatus'&&rs.status==='silenced'&&x.p.ai?silenceable:(andF(rs.a==='modify'&&rs.stat==='votes'&&rs.remove?c=>votesOn(c)>0:null,giveOnlyOwn(x,rs))));x.pre.set(s,t?{c:t,z:zoneKey(t),d:districtOf(t)}:null);if(t){x.stk.tg.push(t.uid);render()}else if(x.zres&&x.p&&!x.p.ai){x.zres.cancelled=true;log(`${cn(x)}: no target chosen, so the Activate is cancelled.`);return}if(G.over)return}}
     const z0=zoneKey(c),d0=districtOf(c),g0=c.zgen||0;
     await responseWindow(def(c).name);
     if(G.over)return;
@@ -881,7 +901,9 @@ function compileCard(id){
   d.act=acts.length?async x=>{let ab=acts[0],ix=0;const c=x.card;const pk=c&&c.__actPick;if(c)c.__actPick=null;
     const free=acts.map((a,i)=>i).filter(i=>!(c&&c.usedAct&&c.usedAct[i]));const cand=(free.length?free:acts.map((a,i)=>i)).filter(i=>canPay(x.p,acts[i].pay));
     if(!cand.length||(acts.length>1&&pk!=null&&acts[pk]&&!canPay(x.p,acts[pk].pay))){log(`${x.p.name} can't pay for ${d.name}'s Activate.`);return false}   // R2: a failed attempt does not use the card up
-    if(acts.length>1&&pk!=null&&acts[pk])ix=pk;else if(cand.length>1){const o=cand.map((i,k)=>({label:esc(abilityText(acts[i])),value:i,primary:k===0}));ix=await choose(`${esc(d.name)}: which Activate?`,o)}else ix=cand[0];
+    // R10: several Activates and the card was not activated through one of its own buttons (played from discard/purge/deck/Classified, copied, ...): the player CHOOSES which one (no default). Only one legal Activate: no question.
+    const legal=cand.filter(i=>!acts[i].if||cond(acts[i].if,{p:x.p,card:c,d:x.d}));const L=legal.length?legal:cand;
+    if(acts.length>1&&pk!=null&&acts[pk])ix=pk;else if(L.length>1){const o=L.map(i=>({label:esc(abilityText(acts[i])),value:i}));ix=await choose(`${esc(d.name)}: which Activate?`,o,{ai:{kind:'activateWhich',card:c,acts:L.map(i=>acts[i])}})}else ix=L[0];
     ab=acts[ix];if(c){c.usedAct=c.usedAct||{};c.usedAct[ix]=true;if(ab.exclusive)c.exclUsed=true}
     await runAbility(c,ab,x.p,x.d)}:null;
   d.onDiscard=null;d.onPurge=null;d.onEnter=false;

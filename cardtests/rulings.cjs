@@ -43,4 +43,48 @@ R['R8 simultaneous reveal']=[
 R['R9 clean up order']=[
   t('Book Worm can purge a card that was in play this turn',{d0:['Book Worm',V('v')]},[['cleanup']],{loc:{v:'me.purged','Book Worm':'d0'}},NS),
 ];
+
+// ---- R10 several Activates on a card played from another zone: the player chooses, no default ----
+R['R10 which Activate']=[
+  t('no option is pre-selected (primary) in the which-Activate prompt',{d0:['Plane 2-4']},[['aprobe','cap',"const old=window.choose;let cap=null;window.choose=async(t,o)=>{if(!cap&&/which Activate/.test(t)){cap=o.map(x=>!!x.primary);return o[1].value}return old(t,o)};try{await def(A.tags.S).act({p:me,card:A.tags.S,d:0})}finally{window.choose=old}return cap"]],{probe:{cap:[false,false]}},{subject:'Plane 2-4'}),
+  t('only one legal Activate left: no question at all',{d0:[{c:'Plane 2-4',act:true}]},[['aprobe','cap',"A.tags.S.usedAct={0:true};const old=window.choose;let asked=false;window.choose=async(t,o)=>{if(/which Activate/.test(t)){asked=true;return o[0].value}return old(t,o)};try{await def(A.tags.S).act({p:me,card:A.tags.S,d:0})}finally{window.choose=old}return asked"]],{probe:{cap:false}},{subject:'Plane 2-4'}),
+];
+// ---- R12 reaching -10 locks the vote pickup for the turn; votes on their cards stay ----
+R['R12 -10 lockout']=[
+  t('hit -10 during the turn, climbed back: picks up nothing; votes stay on the card (Entrenched Panther)',{d0:['Panther',V('v')]},[['addPop','me',-10],['addPop','me',6],['election'],['probe','p','G.players[0].pop']],{probe:{p:-4},check:[['Panther keeps its votes (not spent)',(a)=>a.cards.Panther.votesOn===2],['no VP from the election (no votes picked up)',(a)=>a.me.vp===0&&a.opp.vp===2]]},NS),
+  t('control: not locked out when popularity never reached -10: picks up and wins',{d0:['Panther',V('v')]},[['addPop','me',-9],['election']],{check:[['I won the presidency (+2 VP)',(a)=>a.me.vp===2]]},NS),
+];
+// ---- R11 overthrow is decided before votes are picked up; Panther's attack (from its votes) counts ----
+R['R11 overthrow check']=[
+  t('Panther wins District A through its votes (attack = votes) and I control 2 more Districts than anyone: overthrow before votes are picked up',{d0:['Panther',OV('o')],d1:[V('v')]},[['election']],{check:[['overthrew (+2 VP, nobody voted)',(a)=>a.me.vp>=2],['log says OVERTHROWS',(a)=>a.log.some(l=>/OVERTHROWS/.test(l))]]},NS),
+  t('popularity does not matter: at -10 popularity the overthrow still happens',{me:{pop:-10},d0:[V('a')],d1:[V('b')]},[['election']],{check:[['overthrew',(a)=>a.me.vp>=2&&a.log.some(l=>/OVERTHROWS/.test(l))]]},NS),
+  t('only 1 District more is not enough',{d0:[V('a')],d1:[OV('b')],d2:[V('c')]},[['election']],{check:[['no overthrow',(a)=>!a.log.some(l=>/OVERTHROWS/.test(l))]]},NS),
+];
+// ---- R13 District control rewards come before any new policy ----
+R['R13 rewards before new policy']=[
+  t('Control: gain 2 popularity (old policy) is paid at Phase end, BEFORE the President enacts a new policy',{policy:{d0:{id:18,name:'Progressive policy 18',f:'Progressive',text:'Control: Gain 2 pop.',none:false}},d0:[V('v')]},[['phaseEndAll'],['election']],{d:{'me.pop':2},check:[['reward logged before the policy is enacted',(a)=>{const L=a.log.slice().reverse();const r=L.findIndex(l=>/gains 2 popularity/.test(l)),e=L.findIndex(l=>/enacts|discards the policy/.test(l));return r>=0&&e>r}]]},NS),
+];
+// ---- R14 control for buying held cards: snapshot at the end of the play phase ----
+R['R14 buy control snapshot']=[
+  t('I control the District at the end of the play phase; it is lost in the Election: I still count as its controller for buying',{d0:[V('v',{atkMod:1}),OV('o')]},[['snapctl'],['kill','v'],['election'],['probe','c','slotCtl(0)']],{probe:{c:0}},NS),
+];
+// ---- R15 1v1: giving Attack/votes only on your own cards ----
+R['R15 1v1 give only own']=[
+  t('Ghostly Grifter purged: its +1 vote cannot go on the opponent unit (1v1)',{d0:['Ghostly Grifter',OV('o')]},[['purge','S']],{card:{o:{votes:0}}},{subject:'Ghostly Grifter'}),
+  t('...but it can go on my own unit',{d0:['Ghostly Grifter',V('v'),OV('o')]},[['purge','S']],{card:{v:{votes:1},o:{votes:0}}},{subject:'Ghostly Grifter'}),
+  t('harmful effects still target opponents: remove a vote (Voter Fraud)',{d0:['Voter Fraud',V('m',{atkMod:2}),OV('o',{votes:2})]},[ACT()],{card:{o:{votes:-1}}},{subject:'Voter Fraud',picks:['o']}),
+];
+
+// ---- R19 +1 Attack placement uses the token-on-cursor style (bare prompt with the keyword), not the long banner ----
+R['R19 placeAtk cursor style']=[
+  t('placeAtk asks with bare:true and kw "+1 Attack" (human, real UI mode)',{d0:[V('v')]},[['aprobe','o',"G.sim=false;const old=window.chooseCard;let o=null;window.chooseCard=async(t,f,x)=>{o=x;return A.tags.v};try{await placeAtk(me,1,'corp')}finally{window.chooseCard=old;G.sim=true;if(typeof popTagClear==='function')popTagClear()}return o&&{bare:!!o.bare,kw:o.kw}"]],{probe:{o:{bare:true,kw:'+1 Attack'}},card:{v:{atkMod:1}}},NS),
+];
+
+// ---- R16 zoneAct legality: it must be able to do something; the once-per-turn use is spent only when it goes ahead ----
+R['R16 zoneAct legality']=[
+  t('Migrant Worker in the discard, no District has a corporation: cannot activate, not used up',{me:{discard:['Migrant Worker']},d0:[V('v')]},[['zact','S'],['probe','z','(A.tags.S.zaRound||0)'],['probe','can','canZoneAct(A.tags.S,G.players[0])']],{loc:{S:'me.discard'},probe:{z:0,can:false}},{subject:'Migrant Worker'}),
+  t('Migrant Worker with a corporation: played into that District',{me:{discard:['Migrant Worker']},corps:{d1:[['me',1]]},d0:[V('v')]},[['zact','S']],{loc:{S:'d1'}},{subject:'Migrant Worker'}),
+  t('Ghosts in the purge pile, no card has a vote: cannot activate, stays purged, not used up',{me:{purged:['Ghosts']},d0:[{c:'Rally',tag:'r'}]},[['zact','S'],['probe','z','(A.tags.S.zaRound||0)']],{loc:{S:'me.purged'},probe:{z:0}},{subject:'Ghosts'}),
+  t('Ghosts: cancelling the target changes nothing and keeps the once-per-turn use',{me:{purged:['Ghosts'],deck:['Voter']},d0:[OV('o',{votes:1})]},[['zact','S'],['probe','z','(A.tags.S.zaRound||0)']],{loc:{S:'me.purged',o:'d0'},probe:{z:0}},{subject:'Ghosts',picks:['none']}),
+];
 return R};
