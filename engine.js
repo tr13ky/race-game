@@ -378,7 +378,7 @@ async function endIfLost(){
   const best=[...G.players.filter(p=>p!==q)].sort((a,b)=>b.vp-a.vp||b.pop-a.pop)[0];if(!best)return;
   log(`${q.name} lost the game. ${best.name} wins.`);G.over=true;G.phase='Game over';G.winner=best.idx;if(G.onOver)G.onOver(best);if(G.sim)return;
   if(typeof learnFromGame==='function')learnFromGame(best.idx);render();
-  const v=await choose(`${esc(q.name)} loses. ${esc(best.name)} wins RACE!`,[{label:'Back to main menu',value:1,primary:true},{label:'Look at the table',value:0}],{html:`<p>${G.players.map(p=>`${esc(p.name)}: ${p.vp} VP, ${p.pop} popularity`).join('<br>')}</p>`,ai:{kind:'human'}});if(v)toMain()}
+  const v=await choose((typeof youv==="function"?youv:x=>x)(`${esc(q.name)} loses. ${esc(best.name)} wins RACE!`),[{label:'Back to main menu',value:1,primary:true},{label:'Look at the table',value:0}],{html:`<p>${G.players.map(p=>`${esc(p.name)}: ${p.vp} VP, ${p.pop} popularity`).join('<br>')}</p>`,ai:{kind:'human'}});if(v)toMain()}
 // auction: each player (the one who does it last) wagers an amount of a resource; the highest wager wins (ties: the earliest from the player who does it); the winner pays it and runs the steps ("that card" = the target before).
 PRIM.auction={cat:'game',label:'Auction: every player wagers popularity, the highest wager wins and does the steps (pays the wager)',params:[['res','auctionRes','Wager']],ai:{w:1,tags:['auction']},text:s=>`auction: each player wagers ${s.res==='money'?'$':'popularity'}, the highest wager wins and: ${(s.do||[]).map(stepText).join(', then ')||'nothing'}`,run:async(x,s)=>{
   const res=s.res||'pop',what=x.last?esc(def(x.last).name):'it';const bids=[];const a0=G.actor;

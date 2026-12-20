@@ -675,7 +675,10 @@ function controller(d){
     if(!ps.length)return null;const sc=ps.map(p=>popAt(d,p.idx));const m=Math.max(...sc);const t=ps.filter((p,i)=>sc[i]===m);return t.length===1?t[0].idx:null}
   let best=0,bp=null,tie=false;for(const p of G.players){const v=power(d,p.idx);if(v>best){best=v;bp=p.idx;tie=false}else if(v===best&&v>0)tie=true}return tie?null:bp}
 function order(start){const n=G.players.length;return Array.from({length:n},(_,i)=>G.players[(start+i)%n])}
-function log(m){G.log.unshift(m);if(G.sim){if(G.log.length>400)G.log.length=200;return}sfxLog(m);renderLog()}
+// the local player is named "You": "You wins" -> "You win"
+const YOU_V={wins:'win',loses:'lose',plays:'play',gains:'gain',takes:'take',draws:'draw',pays:'pay',buys:'buy',discards:'discard',keeps:'keep',reveals:'reveal',activates:'activate',uses:'use',puts:'put',kills:'kill',passes:'pass',becomes:'become',controls:'control',places:'place',shuffles:'shuffle',swaps:'swap',wagers:'wager',gets:'get',moves:'move',returns:'return',concedes:'concede',has:'have',is:'are',steals:'steal',loots:'loot',bribes:'bribe',spends:'spend',sells:'sell',votes:'vote',elects:'elect'};
+function youv(s){return typeof s==='string'?s.replace(/\bYou (\w+)\b/g,(m,v)=>YOU_V[v]?'You '+YOU_V[v]:m):s}
+function log(m){if(!G.sim)m=youv(m);G.log.unshift(m);if(G.sim){if(G.log.length>400)G.log.length=200;return}sfxLog(m);renderLog()}
 function cardLabel(c){const p=G.players[c.owner];const d=districtOf(c);
   if(!c.faceUp&&d>=0)return `${p.name}'s face-down card in ${G.districts[d].name}`;
   if(p.classified.includes(c))return `${p.name}'s Classified card`;
@@ -1085,7 +1088,7 @@ async function election(){
   if(top.length){
     const best=[...top].sort((a,b)=>b.vp-a.vp||b.pop-a.pop)[0];
     G.over=true;G.phase='Game over';G.winner=best.idx;if(G.onOver)G.onOver(best);if(!G.sim)sfxPlay(P[best.idx].ai?'lose':'win');if(!G.sim&&typeof triggerAvatarElectionWin==='function')triggerAvatarElectionWin(best,'game');if(!G.sim)P.forEach(q=>{if(q.ai)speak(q.idx,q.idx===best.idx?'win':'lose',true)});if(G.sim)return;if(G.campaign){render();await campaignRaceOver(best);return} /* CAMPAIGN HOOK: reward / end screens instead of New game */ if(typeof learnFromGame==='function')learnFromGame(best.idx);render();
-    await choose(`${esc(best.name)} wins RACE!`,[{label:'New game',value:1,primary:true}],{html:`<p>${P.map(p=>`${esc(p.name)}: ${p.vp} VP, ${p.pop} popularity`).join('<br>')}</p>`,ai:{kind:'human'}});
+    await choose(youv(`${esc(best.name)} wins RACE!`),[{label:'New game',value:1,primary:true}],{html:`<p>${P.map(p=>`${esc(p.name)}: ${p.vp} VP, ${p.pop} popularity`).join('<br>')}</p>`,ai:{kind:'human'}});
     toMain();return;
   }
 }
@@ -1613,7 +1616,7 @@ async function menuGo(k){
     const p=await choose('Who concedes?',G.players.map(p=>({label:esc(p.name),value:p})).concat([{label:'Cancel',value:null}]),{ai:{kind:'human'},html:'<p class="muted">The player who concedes loses. The leader among the others (most VP, then popularity) wins.</p>'});
     if(!p)return;const rest=G.players.filter(q=>q!==p);const best=[...rest].sort((a,b)=>b.vp-a.vp||b.pop-a.pop)[0];
     G.over=true;G.phase='Game over';log(`${p.name} concedes. ${best.name} wins.`);render();
-    const v=await choose(`${esc(p.name)} concedes. ${esc(best.name)} wins RACE!`,[{label:'Back to main menu',value:1,primary:true},{label:'Look at the table',value:0}],{ai:{kind:'human'},html:`<p>${G.players.map(q=>`${esc(q.name)}: ${q.vp} VP, ${q.pop} popularity`).join('<br>')}</p>`});
+    const v=await choose(youv(`${esc(p.name)} concedes. ${esc(best.name)} wins RACE!`),[{label:'Back to main menu',value:1,primary:true},{label:'Look at the table',value:0}],{ai:{kind:'human'},html:`<p>${G.players.map(q=>`${esc(q.name)}: ${q.vp} VP, ${q.pop} popularity`).join('<br>')}</p>`});
     if(v)toMain();
   }
 }
