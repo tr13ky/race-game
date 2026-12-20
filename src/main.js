@@ -7,6 +7,7 @@ import { showSetup } from './setup.js'
 import { installVotePanel } from './votepanel.js'
 import { installFixups } from './fixups.js'
 import { installManip, syncManip } from './manip.js'
+import { installTestMode } from './testmode.js'
 
 const url = p => new URL(p, document.baseURI).href
 const text = async p => { const r = await fetch(url(p)); if (!r.ok) throw new Error(p + ' ' + r.status); return r.text() }
@@ -29,6 +30,7 @@ async function boot() {
   document.getElementById('pixi').appendChild(app.canvas)
   installVotePanel(RACE)
   installManip(RACE)
+  installTestMode()   // test panel + debug menu (hidden until testing mode / Ctrl+Shift+D)
   const table = new Table(app, RACE)
   window.__pixiRender = () => { table.invalidate(); syncManip() }
   window.__table = table

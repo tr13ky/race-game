@@ -1,0 +1,44 @@
+/* Testing mode, test panel, debug menu, and the card editor on the new table. */
+/* the card editor: shown above everything (the old stylesheet hides #legacy-root #editor; this wins by specificity) */
+#legacy-root #editor:not([hidden]){display:grid!important;z-index:70;font:14px system-ui,Segoe UI,sans-serif}
+#legacy-root #edIO:not([hidden]){z-index:71}
+#editor,#edIO{color:#f0e6d2}
+/* main screen */
+#ui-setup .tm-setup{margin-top:6px}
+#ui-setup .tm-ck{width:auto!important;display:inline-flex;align-items:center;gap:6px;color:#f0e6d2}
+#ui-setup .tm-opts{margin:0 0 4px 12px;padding:4px 10px 6px;border-left:2px solid #6b5230}
+#ui-setup .tm-hint{color:#a89878;font-size:11px}
+#ui-setup .tm-btn{background:#2d2217;color:#f0e6d2;border:1px solid #8a6a32;border-radius:6px;padding:6px 14px;cursor:pointer;font:inherit}
+#ui-setup .tm-btn:hover{background:#4a3623}
+#ui-setup .box{max-height:94vh;overflow:auto}
+/* in-game bar + panels */
+#tm-bar{position:fixed;left:50%;top:6px;transform:translateX(-50%);z-index:44;display:flex;gap:6px;align-items:center;background:#2a1c10ee;border:1px solid #d9a93a;border-radius:16px;padding:3px 10px;font:12px system-ui,Segoe UI,sans-serif;color:#e8c46a}
+#tm-bar[hidden]{display:none}
+#tm-bar button,#tm-panel button,#dbg-panel button{background:#2d2217;color:#f0e6d2;border:1px solid #8a6a32;border-radius:6px;font:12px system-ui,Segoe UI,sans-serif;padding:3px 8px;cursor:pointer}
+#tm-bar button:hover,#tm-panel button:hover,#dbg-panel button:hover{background:#4a3623}
+#tm-panel button:disabled,#dbg-panel button:disabled{opacity:.4;cursor:default}
+#tm-panel,#dbg-panel{position:fixed;top:40px;bottom:12px;z-index:44;width:340px;box-sizing:border-box;overflow:auto;background:#1d150ef2;border:1px solid #8a6a32;border-radius:10px;padding:8px 10px;font:13px system-ui,Segoe UI,sans-serif;color:#f0e6d2;box-shadow:0 10px 40px #000c}
+#tm-panel{right:8px}#dbg-panel{left:8px;width:380px}
+#tm-panel[hidden],#dbg-panel[hidden]{display:none}
+#tm-panel header,#dbg-panel header{display:flex;align-items:center;gap:6px;margin-bottom:6px;color:#e8c46a}
+#tm-panel .sp,#dbg-panel .sp{flex:1}
+#tm-panel h4,#dbg-panel h4{margin:10px 0 4px;color:#e8c46a;font-size:12px;text-transform:uppercase;letter-spacing:1px}
+#tm-panel input,#tm-panel select,#dbg-panel input,#dbg-panel select{background:#120c07;color:#f0e6d2;border:1px solid #6b5230;border-radius:5px;padding:3px 6px;font:inherit}
+#tm-q{width:100%;box-sizing:border-box;margin:6px 0}
+.tm-row{display:flex;align-items:center;gap:6px;flex-wrap:wrap}.tm-na{margin-left:auto;font-size:11px;color:#b8a888}
+#tm-list{height:210px;overflow:auto;border:1px solid #4a3a22;border-radius:6px;background:#120c07}
+.tm-item{display:flex;align-items:center;gap:8px;padding:2px 6px;cursor:pointer}.tm-item:hover{background:#2d2217}.tm-item.on{background:#5a4220}
+.tm-item img{width:26px;height:36px;object-fit:cover;border-radius:3px}.tm-item span{flex:1}.tm-item small{color:#b8a888}.tm-item i{color:#ffd25a;font-style:normal}
+.tm-empty{color:#7d6d52;padding:6px;font-style:italic}
+.tm-sel{margin:6px 0 4px;color:#cdbb97}
+.tm-zones{display:flex;flex-wrap:wrap;gap:4px;margin:3px 0}
+.tm-chips{display:flex;flex-wrap:wrap;gap:4px;min-height:22px}.chip{background:#3a2c1a;border:1px solid #6b5230;border-radius:10px;padding:1px 8px;font-size:11px;cursor:pointer}
+.tm-msg{margin-top:6px;color:#ffd25a;min-height:16px}
+#dbg-panel .dbg-grid{display:grid;grid-template-columns:96px 70px auto 1fr;gap:4px 6px;align-items:center;margin-top:6px}
+#dbg-panel .dbg-grid input{width:62px}
+#dbg-panel .dbg-wide{width:100%;margin-bottom:4px}
+#dbg-panel .dbg-stat{color:#cdbb97;font-size:12px}
+#dbg-panel .dbg-ck{display:block;margin:10px 0 4px}
+#dbg-panel .dbg-lines{font-size:11px;color:#cdbb97;padding:2px 6px;max-height:140px;overflow:auto}
+/* prompts raised above the panels while one is open, so a debug action's prompt is never hidden behind it */
+body.tm-open #modal,body.tm-open #pview,body.tm-open #tbanner{z-index:47}
