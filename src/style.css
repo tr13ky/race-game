@@ -81,3 +81,31 @@ button{font-family:system-ui,Segoe UI,sans-serif}
 .vp-locbox:not(.stack) .vp-tile b{font-size:20px;margin:0;line-height:1}
 .vp-locbox:not(.stack) .vp-tile small.nm{font-size:10px;max-width:56px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
 .vp-locbox:not(.stack) .vp-tile small.cost{position:absolute;right:5px;top:3px;font-size:11px}
+
+/* ---- Manipulate window (manip.js); hides the fallback modal while showing ---- */
+body.manip-on #modal{visibility:hidden}
+#manip-win{position:fixed;inset:0;z-index:48;display:none;align-items:center;justify-content:center;background:rgba(6,4,2,.72);font:15px system-ui,Segoe UI,sans-serif;color:#f0e6d2;--mcw:200px;user-select:none;touch-action:none}
+#manip-win .mp-box{background:#1d150e;border:1px solid #8a6a32;border-radius:14px;padding:12px 22px 14px;box-shadow:0 12px 50px #000c;max-width:96vw;box-sizing:border-box;text-align:center}
+#manip-win h3{margin:0;color:#e8c46a;font-size:22px;letter-spacing:.5px}
+#manip-win .mp-hint{margin:2px 0 8px;color:#b8a888;font-size:13px}
+#manip-win .mp-body{display:flex;flex-direction:column;gap:8px}
+#manip-win .mp-zone{background:#120c07;border:1px dashed #6b5230;border-radius:10px;padding:4px 12px 8px;transition:border-color .12s,background .12s}
+#manip-win .mp-zone.over{border-color:#d9a93a;background:#1a1209}
+#manip-win .mp-zone.disc{border-color:#5a2a22}#manip-win .mp-zone.disc.over{border-color:#e07a5f}
+#manip-win h4{margin:2px 0 4px;text-align:left;font-size:13px;color:#e8c46a;text-transform:uppercase;letter-spacing:1px}
+#manip-win h4 small{margin-left:8px;color:#b8a888;font-weight:400}
+#manip-win .mp-row{display:flex;gap:14px;justify-content:center;align-items:center;min-height:calc(var(--mcw)*1.4 + 8px);flex-wrap:nowrap}
+#manip-win .mp-card{position:relative;width:var(--mcw);aspect-ratio:5/7;flex:0 0 auto;cursor:grab;border-radius:8px;transition:transform .12s,box-shadow .12s}
+#manip-win .mp-card:hover{transform:scale(1.12);z-index:5;box-shadow:0 8px 24px #000c}
+#manip-win .mp-card img{width:100%;height:100%;display:block;border-radius:8px;object-fit:cover;pointer-events:none}
+#manip-win .mp-zone.disc .mp-card img{filter:grayscale(.55) brightness(.8)}
+#manip-win .mp-card.lifted{opacity:.25}
+#manip-win .mp-tag{position:absolute;left:50%;top:-9px;transform:translateX(-50%);background:#d9a93a;color:#1b1206;font-weight:700;font-size:11px;padding:1px 8px;border-radius:9px}
+#manip-win .mp-ins-l::before,#manip-win .mp-ins-r::after{content:"";position:absolute;top:-4px;bottom:-4px;width:4px;border-radius:2px;background:#f6dd9a}
+#manip-win .mp-ins-l::before{left:-9px}#manip-win .mp-ins-r::after{right:-9px}
+#manip-win .mp-empty{color:#7d6d52;font-style:italic}
+#manip-win .mp-foot{margin-top:10px}
+#manip-win .mp-done{background:#d9a93a;color:#1b1206;border:1px solid #f6dd9a;border-radius:8px;font-weight:700;font-size:16px;padding:8px 38px;cursor:pointer}
+#manip-win.note{background:transparent;pointer-events:none;align-items:flex-start;padding-top:70px}
+#manip-win.note .mp-box{padding:8px 16px}#manip-win.note h3,#manip-win.note .mp-foot,#manip-win.note .mp-hint{display:none}
+.mp-ghost{border-radius:8px;box-shadow:0 14px 34px #000d}.mp-ghost img{width:100%;height:100%;border-radius:8px;object-fit:cover;display:block}

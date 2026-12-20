@@ -6,6 +6,7 @@ import { Table } from './table.js'
 import { showSetup } from './setup.js'
 import { installVotePanel } from './votepanel.js'
 import { installFixups } from './fixups.js'
+import { installManip, syncManip } from './manip.js'
 
 const url = p => new URL(p, document.baseURI).href
 const text = async p => { const r = await fetch(url(p)); if (!r.ok) throw new Error(p + ' ' + r.status); return r.text() }
@@ -27,8 +28,9 @@ async function boot() {
   await app.init({ resizeTo: window, antialias: true, autoDensity: true, resolution: window.devicePixelRatio || 1, background: '#0b0907' })
   document.getElementById('pixi').appendChild(app.canvas)
   installVotePanel(RACE)
+  installManip(RACE)
   const table = new Table(app, RACE)
-  window.__pixiRender = () => table.invalidate()
+  window.__pixiRender = () => { table.invalidate(); syncManip() }
   window.__table = table
   table.invalidate()
   showSetup(RACE, () => table.invalidate())
