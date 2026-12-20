@@ -1,0 +1,35 @@
+import './style.css'
+import { Application } from 'pixi.js'
+import { Table } from './table.js'
+import { showSetup } from './setup.js'
+import { installVotePanel } from './votepanel.js'
+import { installFixups } from './fixups.js'
+
+const url = p => new URL(p, document.baseURI).href
+const text = async p => { const r = await fetch(url(p)); if (!r.ok) throw new Error(p + ' ' + r.status); return r.text() }
+const loadScript = src => new Promise((res, rej) => { const s = document.createElement('script'); s.src = url(src); s.onload = res; s.onerror = () => rej(new Error('failed ' + src)); document.body.append(s) })
+
+async function boot() {
+  // 1) legacy markup first, so every getElementById in the old code resolves
+  const [markup, css, manifest] = await Promise.all([text('legacy/markup.html'), text('legacy/style.css'), fetch(url('legacy/manifest.json')).then(r => r.json())])
+  const st = document.createElement('style'); st.id = 'legacy-css'; st.textContent = css; document.head.prepend(st)
+  document.getElementById('legacy-root').innerHTML = markup
+  // 2) game scripts as classic scripts, in the original order, then the bridge
+  await loadScript('legacy/core.js')
+  for (const s of manifest.scripts) await loadScript('legacy/' + s)
+  await loadScript('legacy/bridge.js')
+  const RACE = window.RACE
+  installFixups()
+  // 3) Pixi
+  const app = new Application()
+  await app.init({ resizeTo: window, antialias: true, autoDensity: true, resolution: window.devicePixelRatio || 1, background: '#0b0907' })
+  document.getElementById('pixi').appendChild(app.canvas)
+  installVotePanel(RACE)
+  const table = new Table(app, RACE)
+  window.__pixiRender = () => table.invalidate()
+  window.__table = table
+  table.invalidate()
+  showSetup(RACE, () => table.invalidate())
+  window.__ready = true
+}
+boot().catch(e => { console.error(e); document.body.insertAdjacentHTML('beforeend', `<pre style="position:fixed;top:0;color:#f88;z-index:99">${e.stack}</pre>`) })
