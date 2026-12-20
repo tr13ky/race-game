@@ -70,7 +70,7 @@ C['Auto Gecko']=[
   t('negative pop: must activate (forced)',{me:{pop:-2,deck:['Voter']},d0:['Auto Gecko']},[['forced']],{d:{'me.purged':1}}),
   t('non-negative pop: not forced',{me:{pop:2,deck:['Voter']},d0:['Auto Gecko']},[['forced']],{d:{'me.purged':0}})];
 C['Baby Rattler']=t('for each player kill target unit they control',{d0:['Baby Rattler',V('m'),OV('o')]},[ACT()],{loc:{m:'me.discard',o:'opp.discard'}},{picks:['m','o']});
-C['Ban Shrooms']=t('remove 1 vote, manipulate 2',{me:{deck:['Voter','Protestor','Rally']},d0:['Ban Shrooms',OV('o',{votes:2})]},[ACT()],{card:{o:{votes:-1}},d:{'me.discard':1,'me.deck':-1},check:[NP(/Manipulate/,2)]},{picks:['o','Discard','Keep']});
+C['Ban Shrooms']=t('remove 1 vote, manipulate 2',{me:{deck:['Voter','Protestor','Rally']},d0:['Ban Shrooms',OV('o',{votes:2})]},[ACT()],{card:{o:{votes:-1}},d:{'me.discard':1,'me.deck':-1},check:[NP(/Manipulate/,1)]},{picks:["o",{manip:{discard:[0]}}]});
 C['Bat']=[
   t('Activate: move',{d0:['Bat']},[ACT()],{loc:{S:'d1'}},{picks:['d1']}),
   t('put in discard by a card effect: kill all units in target District',{d0:['Bat'],d1:[V('m'),OV('o')]},[['discardEffect','S']],{loc:{m:'me.discard',o:'opp.discard'}},{picks:['d1']}),
@@ -167,8 +167,8 @@ C['Gay Frogs']=[
   t('declining the repeat keeps Gay Frogs',{d0:['Gay Frogs'],d1:[OV('o',{atkMod:3})]},[ACT()],{card:{o:{atk:-1}},loc:{S:'d0'}},{picks:['d1','No']})];
 C['Ghostly Grifter']=[
   t('Has all card types',{d0:['Ghostly Grifter']},[],{check:[['all types',a=>['Progressive','Fascist','Conspiracy','Citizen'].every(f=>a.cards['Ghostly Grifter'].fac.includes(f))]]}),
-  t('when put into your deck: Manipulate 1',{me:{hand:['Ghostly Grifter'],deck:['Voter']}},[['moveTo','S','top']],{check:[NP(/Manipulate/,1)]},{picks:['Keep']}),
-  t('when purged: target unit gains +1 vote, then move self to discard (designer edit 2026-12-17; differs from printed text); discard trigger gives +2 pop',{d0:['Ghostly Grifter',V('v')]},[['purge','S']],{card:{v:{votes:1}},loc:{S:'me.discard'},d:{'me.pop':2}},{picks:['v'],note:'designer edit: purge then goes to discard (not a kill), firing gain 2 popularity'}),
+  t('when put into your deck: Manipulate 1',{me:{hand:['Ghostly Grifter'],deck:['Voter']}},[['moveTo','S','top']],{check:[NP(/Manipulate/,1)]}),
+  t('when purged: target unit gains +1 vote; the card STAYS in the purge pile (R6, reverses the 2026-12-17 edit)',{d0:['Ghostly Grifter',V('v')]},[['purge','S']],{card:{v:{votes:1}},loc:{S:'me.purged'},d:{'me.pop':0}},{picks:['v']}),
   t('when put in discard: gain 2 popularity',{me:{hand:['Ghostly Grifter']}},[['discardHand','S']],{d:{'me.pop':2}},{picks:['Voter']})];
 C['Ghosts']=[
   t('if put in the discard: purge it instead',{d0:['Ghosts']},[['discardEffect','S']],{loc:{S:'me.purged'}}),
@@ -210,7 +210,7 @@ C['Intern']=[
 C['Internet Forum Consultant']=t('target two other units here: one gains +1 vote, other\'s controller draws and may skip discarding',{opp:{deck:['Voter']},d0:['Internet Forum Consultant',V('a'),OV('b')]},[ACT()],{card:{a:{votes:1}},d:{'opp.hand':1},eq:{'opp.skipDiscard':true}},{picks:['a','b']});
 C['Israel']=[
   t('Activate: purge a card I own in play or discard',{me:{discard:['Voter']},d0:['Israel']},[ACT()],{loc:{Voter:'me.purged'}},{picks:['Voter']}),
-  t('whenever I activate a Conspiracy: Manipulate 2 (plus its own Manipulate 1)',{me:{deck:['Voter','Voter','Voter']},d0:['Israel','Shadow']},[['act',0,'Shadow']],{check:[NP(/Manipulate/,3)]})];
+  t('whenever I activate a Conspiracy: Manipulate 2 (plus its own Manipulate 1)',{me:{deck:['Voter','Voter','Voter']},d0:['Israel','Shadow']},[['act',0,'Shadow']],{check:[NP(/Manipulate/,2)]})];
 C['Lame Stream Media']=t('create a corporation; gain 1 popularity (designer edit 2026-12-17: flat 1; differs from printed sum-of-resources text)',{corps:{d1:[['opp',2]],d2:[['me',3]]},d0:['Lame Stream Media']},[ACT()],
   {d:{'d0.corps':1},check:[['gained pop = flat 1',(a,b)=>a.me.pop-b.me.pop===1]]},{manual:true});
 C['Lizard']=[
@@ -224,24 +224,24 @@ C['M.E.T.A']=[
 C['Macro Plastics']=t('create a corporation in each District',{d0:['Macro Plastics']},[ACT()],{d:{'d0.corps':1,'d1.corps':1,'d2.corps':1}});
 C['Mail in Voting']=t('has 10 votes',{d0:['Mail in Voting']},[],{card:{S:{votesOn:'=10'}}});
 C['Masons']=[
-  t('all 3 Districts have exactly 3 units (any owner counts): A manipulate 5, B corp, C classify 2',{me:{deck:['Voter','Voter','Voter','Voter','Voter','Voter','Voter']},d0:['Masons',V('a'),OV('b')],d1:[V('c'),OV('d'),V('e')],d2:[V('f'),V('g'),OV('h')]},[ACT()],{d:{'d0.corps':0,'d1.corps':1,'d2.corps':0,'me.classified':2},check:[NP(/Manipulate/,5)]}),
-  t('only A has exactly 3: only Manipulate 5 (no corp, nothing classified)',{me:{deck:['Voter','Voter','Voter','Voter','Voter','Voter','Voter']},d0:['Masons',V('a'),V('b')],d1:[V('c'),V('d')],d2:[V('f'),V('g'),V('h'),V('i')]},[ACT()],{d:{'d0.corps':0,'d1.corps':0,'d2.corps':0,'me.classified':0},check:[NP(/Manipulate/,5)]}),
+  t('all 3 Districts have exactly 3 units (any owner counts): A manipulate 5, B corp, C classify 2',{me:{deck:['Voter','Voter','Voter','Voter','Voter','Voter','Voter']},d0:['Masons',V('a'),OV('b')],d1:[V('c'),OV('d'),V('e')],d2:[V('f'),V('g'),OV('h')]},[ACT()],{d:{'d0.corps':0,'d1.corps':1,'d2.corps':0,'me.classified':2},check:[NP(/Manipulate/,1)]}),
+  t('only A has exactly 3: only Manipulate 5 (no corp, nothing classified)',{me:{deck:['Voter','Voter','Voter','Voter','Voter','Voter','Voter']},d0:['Masons',V('a'),V('b')],d1:[V('c'),V('d')],d2:[V('f'),V('g'),V('h'),V('i')]},[ACT()],{d:{'d0.corps':0,'d1.corps':0,'d2.corps':0,'me.classified':0},check:[NP(/Manipulate/,1)]}),
   t('only B has exactly 3: only a corporation, in B',{me:{deck:['Voter','Voter','Voter','Voter','Voter','Voter','Voter']},d0:['Masons',V('a')],d1:[V('c'),V('d'),V('e')],d2:[V('f')]},[ACT()],{d:{'d0.corps':0,'d1.corps':1,'d2.corps':0,'me.classified':0},check:[NP(/Manipulate/,0)]}),
   t('only C has exactly 3: only classify 2 (opponent unit counts)',{me:{deck:['Voter','Voter','Voter','Voter','Voter','Voter','Voter']},d0:['Masons'],d1:[V('c')],d2:[V('f'),OV('g'),V('h')]},[ACT()],{d:{'d0.corps':0,'d1.corps':0,'d2.corps':0,'me.classified':2},check:[NP(/Manipulate/,0)]}),
   t('no District has exactly 3 (2 and 4 do not count): nothing happens',{me:{deck:['Voter','Voter','Voter','Voter','Voter','Voter','Voter']},d0:['Masons',V('a')],d1:[V('c'),V('d'),V('e'),V('x')],d2:[V('f')]},[ACT()],{d:{'d0.corps':0,'d1.corps':0,'d2.corps':0,'me.classified':0},check:[NP(/Manipulate/,0)]}),
-  t('A and C have exactly 3, B does not: Manipulate 5 and classify 2, no corp',{me:{deck:['Voter','Voter','Voter','Voter','Voter','Voter','Voter']},d0:['Masons',V('a'),V('b')],d1:[V('c')],d2:[V('f'),V('g'),V('h')]},[ACT()],{d:{'d0.corps':0,'d1.corps':0,'d2.corps':0,'me.classified':2},check:[NP(/Manipulate/,5)]}),
-  t('Masons in A, exactly 3 units only in A: only that District effect',{me:{deck:['Voter','Voter','Voter','Voter','Voter','Voter','Voter']},d0:['Masons',V('a'),OV('b')],d1:[V('s1')],d2:[V('s2')]},[ACT()],{d:{'d0.corps':0,'d1.corps':0,'d2.corps':0,'me.classified':0},check:[NP(/Manipulate/,5)]}),
+  t('A and C have exactly 3, B does not: Manipulate 5 and classify 2, no corp',{me:{deck:['Voter','Voter','Voter','Voter','Voter','Voter','Voter']},d0:['Masons',V('a'),V('b')],d1:[V('c')],d2:[V('f'),V('g'),V('h')]},[ACT()],{d:{'d0.corps':0,'d1.corps':0,'d2.corps':0,'me.classified':2},check:[NP(/Manipulate/,1)]}),
+  t('Masons in A, exactly 3 units only in A: only that District effect',{me:{deck:['Voter','Voter','Voter','Voter','Voter','Voter','Voter']},d0:['Masons',V('a'),OV('b')],d1:[V('s1')],d2:[V('s2')]},[ACT()],{d:{'d0.corps':0,'d1.corps':0,'d2.corps':0,'me.classified':0},check:[NP(/Manipulate/,1)]}),
   t('Masons in A, exactly 3 units only in B: only that District effect',{me:{deck:['Voter','Voter','Voter','Voter','Voter','Voter','Voter']},d0:['Masons',V('s0')],d1:[V('p1'),V('q1'),OV('r1')],d2:[V('s2')]},[ACT()],{d:{'d0.corps':0,'d1.corps':1,'d2.corps':0,'me.classified':0},check:[NP(/Manipulate/,0)]}),
   t('Masons in A, exactly 3 units only in C: only that District effect',{me:{deck:['Voter','Voter','Voter','Voter','Voter','Voter','Voter']},d0:['Masons',V('s0')],d1:[V('s1')],d2:[V('p2'),V('q2'),OV('r2')]},[ACT()],{d:{'d0.corps':0,'d1.corps':0,'d2.corps':0,'me.classified':2},check:[NP(/Manipulate/,0)]}),
-  t('Masons in B, exactly 3 units only in A: only that District effect',{me:{deck:['Voter','Voter','Voter','Voter','Voter','Voter','Voter']},d0:[V('p0'),V('q0'),OV('r0')],d1:['Masons',V('s1')],d2:[V('s2')]},[ACT()],{d:{'d0.corps':0,'d1.corps':0,'d2.corps':0,'me.classified':0},check:[NP(/Manipulate/,5)]}),
+  t('Masons in B, exactly 3 units only in A: only that District effect',{me:{deck:['Voter','Voter','Voter','Voter','Voter','Voter','Voter']},d0:[V('p0'),V('q0'),OV('r0')],d1:['Masons',V('s1')],d2:[V('s2')]},[ACT()],{d:{'d0.corps':0,'d1.corps':0,'d2.corps':0,'me.classified':0},check:[NP(/Manipulate/,1)]}),
   t('Masons in B, exactly 3 units only in B: only that District effect',{me:{deck:['Voter','Voter','Voter','Voter','Voter','Voter','Voter']},d0:[V('s0')],d1:['Masons',V('a'),OV('b')],d2:[V('s2')]},[ACT()],{d:{'d0.corps':0,'d1.corps':1,'d2.corps':0,'me.classified':0},check:[NP(/Manipulate/,0)]}),
   t('Masons in B, exactly 3 units only in C: only that District effect',{me:{deck:['Voter','Voter','Voter','Voter','Voter','Voter','Voter']},d0:[V('s0')],d1:['Masons',V('s1')],d2:[V('p2'),V('q2'),OV('r2')]},[ACT()],{d:{'d0.corps':0,'d1.corps':0,'d2.corps':0,'me.classified':2},check:[NP(/Manipulate/,0)]}),
-  t('Masons in C, exactly 3 units only in A: only that District effect',{me:{deck:['Voter','Voter','Voter','Voter','Voter','Voter','Voter']},d0:[V('p0'),V('q0'),OV('r0')],d1:[V('s1')],d2:['Masons',V('s2')]},[ACT()],{d:{'d0.corps':0,'d1.corps':0,'d2.corps':0,'me.classified':0},check:[NP(/Manipulate/,5)]}),
+  t('Masons in C, exactly 3 units only in A: only that District effect',{me:{deck:['Voter','Voter','Voter','Voter','Voter','Voter','Voter']},d0:[V('p0'),V('q0'),OV('r0')],d1:[V('s1')],d2:['Masons',V('s2')]},[ACT()],{d:{'d0.corps':0,'d1.corps':0,'d2.corps':0,'me.classified':0},check:[NP(/Manipulate/,1)]}),
   t('Masons in C, exactly 3 units only in B: only that District effect',{me:{deck:['Voter','Voter','Voter','Voter','Voter','Voter','Voter']},d0:[V('s0')],d1:[V('p1'),V('q1'),OV('r1')],d2:['Masons',V('s2')]},[ACT()],{d:{'d0.corps':0,'d1.corps':1,'d2.corps':0,'me.classified':0},check:[NP(/Manipulate/,0)]}),
   t('Masons in C, exactly 3 units only in C: only that District effect',{me:{deck:['Voter','Voter','Voter','Voter','Voter','Voter','Voter']},d0:[V('s0')],d1:[V('s1')],d2:['Masons',V('a'),OV('b')]},[ACT()],{d:{'d0.corps':0,'d1.corps':0,'d2.corps':0,'me.classified':2},check:[NP(/Manipulate/,0)]}),
   t('Masons in B, no District has 3 (Masons own District has 2): nothing',{me:{deck:['Voter','Voter','Voter','Voter','Voter','Voter','Voter']},d0:[V('a'),V('b'),V('c'),V('d')],d1:['Masons',V('e')],d2:[V('f')]},[ACT()],{d:{'d0.corps':0,'d1.corps':0,'d2.corps':0,'me.classified':0},check:[NP(/Manipulate/,0)]}),
   t('Masons in C, no District has 3 (Masons own District has 4): nothing',{me:{deck:['Voter','Voter','Voter','Voter','Voter','Voter','Voter']},d0:[V('a'),V('b')],d1:[V('c')],d2:['Masons',V('f'),V('g'),V('h')]},[ACT()],{d:{'d0.corps':0,'d1.corps':0,'d2.corps':0,'me.classified':0},check:[NP(/Manipulate/,0)]}),
-  t('Masons in B with exactly 3 in A and C: manipulate 5 and classify 2, no corp',{me:{deck:['Voter','Voter','Voter','Voter','Voter','Voter','Voter']},d0:[V('a'),V('b'),V('c')],d1:['Masons'],d2:[V('f'),V('g'),V('h')]},[ACT()],{d:{'d0.corps':0,'d1.corps':0,'d2.corps':0,'me.classified':2},check:[NP(/Manipulate/,5)]})];
+  t('Masons in B with exactly 3 in A and C: manipulate 5 and classify 2, no corp',{me:{deck:['Voter','Voter','Voter','Voter','Voter','Voter','Voter']},d0:[V('a'),V('b'),V('c')],d1:['Masons'],d2:[V('f'),V('g'),V('h')]},[ACT()],{d:{'d0.corps':0,'d1.corps':0,'d2.corps':0,'me.classified':2},check:[NP(/Manipulate/,1)]})];
 C['Master Debater']=[
   t('when killed: return to play with its votes + 1',{d0:[{c:'Master Debater',votes:2}]},[['kill','S']],{loc:{S:['d0','d1','d2']},card:{S:{votes:'=3'}}}),
   t('when purged: return to play with its votes + 1',{d0:[{c:'Master Debater',votes:2}]},[['purge','S']],{loc:{S:['d0','d1','d2']},card:{S:{votes:'=3'}}})];
@@ -268,10 +268,10 @@ C['Old Enough to Vote']=[
   t('opponents must pay 3 popularity to target this unit',{president:'me',opp:{pop:5},d0:['Old Enough to Vote'],d1:[{c:'Assassinate',o:'opp'}]},[['act',0,'Assassinate',{by:'opp'}]],{d:{'opp.pop':-3}},{picks:['Old Enough to Vote']})];
 C['Operative']=[
   t('Has 1 vote',{d0:['Operative']},[],{card:{S:{votesOn:'=1'}}}),
-  t('Activate as President: Manipulate 2',{president:'me',me:{deck:['Voter','Voter','Voter']},d0:['Operative']},[ACT()],{d:{'me.discard':1},check:[NP(/Manipulate/,2)]},{picks:['Discard','Keep']}),
+  t('Activate as President: Manipulate 2',{president:'me',me:{deck:['Voter','Voter','Voter']},d0:['Operative']},[ACT()],{d:{'me.discard':1},check:[NP(/Manipulate/,1)]},{picks:[{manip:{discard:[0]}}]}),
   t('Activate when not President: nothing',{president:'opp',me:{deck:['Voter','Voter','Voter']},d0:['Operative']},[ACT()],{d:{'me.discard':0},check:[NP(/Manipulate/,0)]})];
 C['Operative Paperclip']=[
-  t('enters District A: Manipulate 2',{me:{hand:['Operative Paperclip'],deck:['Voter','Voter','Voter']}},[['play','S',0]],{d:{'me.discard':1},check:[NP(/Manipulate/,2)]},{picks:['Discard','Keep']}),
+  t('enters District A: Manipulate 2',{me:{hand:['Operative Paperclip'],deck:['Voter','Voter','Voter']}},[['play','S',0]],{d:{'me.discard':1},check:[NP(/Manipulate/,1)]},{picks:[{manip:{discard:[0]}}]}),
   t('enters District B: gain 3 popularity',{me:{hand:['Operative Paperclip']}},[['play','S',1]],{d:{'me.pop':3}}),
   t('enters District C: purge a card from my discard',{me:{hand:['Operative Paperclip'],discard:['Voter']}},[['play','S',2]],{loc:{Voter:'me.purged'}})];
 C['Panther']=[
@@ -311,7 +311,7 @@ C['Q']=t('whenever a Conspiracy is activated here: target unit gains +2 atk',{me
 C['Rally']=[
   t('Activate paying 3 popularity: play the top card of my deck',{me:{pop:5,deck:['Black Bloc']},d0:['Rally']},[ACT()],{d:{'me.pop':-3},loc:{'Black Bloc':['d0','d1','d2']}}),
 ];
-C['Real Fake News']=t('each opponent loses 3 popularity; Manipulate 2',{me:{deck:['Voter','Voter']},opp:{pop:2},d0:['Real Fake News']},[ACT()],{d:{'opp.pop':-3,'me.pop':0},check:[NP(/Manipulate/,2)]});
+C['Real Fake News']=t('each opponent loses 3 popularity; Manipulate 2',{me:{deck:['Voter','Voter']},opp:{pop:2},d0:['Real Fake News']},[ACT()],{d:{'opp.pop':-3,'me.pop':0},check:[NP(/Manipulate/,1)]});
 C['Red-40']=t('create a corporation in any district; units there lose atk equal to corporations in that District',{d0:['Red-40'],d1:[OV('o',{atkMod:3})]},[ACT()],{d:{'d1.corps':1},card:{o:{atk:-1}}},{picks:['d1']});
 C['Redact']=t('classify target card in play',{d0:['Redact',OV('o')]},[ACT()],{loc:{o:'opp.classified'}},{picks:['o']});
 C['Resentment']=[
@@ -332,7 +332,7 @@ C['Self Insert']=[
 C['Semi-Auto Assault Rifle']=[
   t('control this District: kill target unit',{d0:['Semi-Auto Assault Rifle',V('m',{atkMod:2}),OV('o')]},[ACT()],{loc:{o:'opp.discard'}},{picks:['o']}),
   t('not controlling: target Fascist gains +3 atk (no kill)',{d0:['Semi-Auto Assault Rifle',V('m'),OV('o',{atkMod:2}),{c:'Pride Boys',tag:'f'}]},[ACT()],{card:{f:{atk:3}},loc:{o:'d0',m:'d0'}},{picks:['f','f']})];
-C['Shadow']=t('Manipulate 1',{me:{deck:['Voter','Rally']},d0:['Shadow']},[ACT()],{loc:{Voter:'me.discard'}},{picks:['Discard']});
+C['Shadow']=t('Manipulate 1',{me:{deck:['Voter','Rally']},d0:['Shadow']},[ACT()],{loc:{Voter:'me.discard'}},{picks:[{manip:{discard:[0]}}]});
 C['Silence']=[
   t('target card in play loses all abilities until end of turn; purge Silence',{d0:['Silence',{c:'Fast Food',o:'opp'}]},[ACT()],{card:{'Fast Food':{sil:true}},loc:{Silence:'me.purged'}},{picks:['Fast Food']}),
   t('hand cards are no longer valid targets (face down)',{opp:{hand:['Fast Food']},d0:['Silence']},[ACT()],{card:{'Fast Food':{sil:false}}},{picks:['Fast Food']}),
@@ -407,7 +407,7 @@ C['Voter Fraud']=[
   t('not controlling: nothing',{d0:['Voter Fraud',OV('o',{votes:2,atkMod:4})]},[ACT()],{card:{o:{votes:0},S:{votes:0}}},{picks:['o']})];
 C['Voter ID']=t('each player removes 2 votes and purges a card from hand',{me:{hand:['Protestor']},opp:{hand:['Rally']},d0:['Voter ID',V('m',{votes:3})],d1:[OV('o',{votes:3})]},[ACT()],
   {loc:{Protestor:'me.purged',Rally:'opp.purged'},check:[['4 votes removed in total',a=>a.cards.m.votes+a.cards.o.votes===2]]},{picks:['m','Protestor','o','Rally'],note:'audit: pre-chosen target used for the first player, not each player choosing'});
-C['Weather']=t('Manipulate 3',{me:{deck:['Voter','Voter','Voter']},d0:['Weather']},[ACT()],{check:[NP(/Manipulate/,3)]});
+C['Weather']=t('Manipulate 3',{me:{deck:['Voter','Voter','Voter']},d0:['Weather']},[ACT()],{check:[NP(/Manipulate/,1)]});
 C['Weed']=[
   t('other Progressives have Entrench 1',{me:{hand:[{c:'Voter',fac:['Progressive']}]},d0:['Weed']},[['play','Voter',1]],{card:{Voter:{ent:true,entX:'=1'},Weed:{entX:'=0'}}})];
 C['Wiki Leaks']=t('play any number of cards from my hand',{me:{hand:['Voter','Protestor']},d0:['Wiki Leaks']},[ACT()],{loc:{Voter:['d0','d1','d2'],Protestor:['d0','d1','d2']}});
@@ -441,3 +441,6 @@ const NOGEN=['Education Camp','Fish Ins','Houthi Pirates','Florida Man'];
   if(!C[n])C[n]=[];if(!Array.isArray(C[n]))C[n]=C[n].manualOnly?C[n]:[C[n]];
   if(Array.isArray(C[n])&&!NOGEN.includes(n))C[n].push(t('Buy: put in discard',{me:{money:9}},[['buy',n]],{loc:{bought:'me.discard'}},{subject:false}));
 });
+
+// Designer rulings of 2026-12-20 (R1..R20): one or more cases per ruling, in rulings.cjs
+Object.assign(C,require('./rulings.cjs')({t,V,OV,ACT,NP,ENT}));

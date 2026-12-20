@@ -204,7 +204,7 @@ async function moveMass(x,s){
   const f=tgtFilter(x,t,null,true);const zs=zonesOf(t);const pool=[];
   if(zs.includes('play'))allInPlay().filter(c=>f(c)&&(d==null||districtOf(c)===d)).forEach(c=>pool.push(c));
   for(const q of G.players)for(const [z,l] of [['hand',q.hand],['discard',q.discard],['purge',q.purged],['classified',q.classified],['deck',q.deck]])if(zs.includes(z))l.filter(f).forEach(c=>pool.push(c));
-  if(zs.includes('top'))G.players.forEach(q=>{const c=q.deck[q.deck.length-1];if(c&&f(c)&&!pool.includes(c))pool.push(c)});
+  if(zs.includes('top'))G.players.forEach(q=>{const c=topCard(q);if(c&&f(c)&&!pool.includes(c))pool.push(c)});
   let k=0;for(const c of [...new Set(pool)])if(await sendTo(x,c,s.to||'hand',true,s.ctl==='activator'?'activator':s.ctl==='controller'))k++;
   log(`${cn(x)}: ${k} card(s) go to ${(ZONE_TO[s.to||'hand']||'').replace(/ \(.*\)$/,'').toLowerCase()}.`);x.did=k>0}
 // Search: pick cards from a deck/discard/etc and put them into a zone.
@@ -281,7 +281,7 @@ PRIM.modify={cat:'stat',label:'Change a stat (Attack, votes, Entrench X) of card
   if(s.stat==='votes'&&s.remove){
     if(s.each&&!x.__each){let any=false;const a0=G.actor;for(const q of order(x.p.idx)){const y={...x,__each:true,__q:q};G.actor=q.idx;await PRIM.modify.run(y,s);any=any||y.did}G.actor=a0;x.did=any;return}
     if(s.each){x.did=false;for(let i=0;i<num(x,s.n);i++){const t=await pickT(x,s.tgt,'loses a vote',c=>votesOn(c)>0&&c.owner===x.__q.idx);if(!t)break;t.votes-=1;x.did=true;log(`${cardLabel(t)} loses 1 vote (${cn(x)}).`)}return}
-    const t=await pickT(x,s.tgt,'loses votes',c=>votesOn(c)>0&&(!x.__q||c.owner===x.__q.idx));x.did=!!t;if(t){const k=Math.min(num(x,s.n),votesOn(t));t.votes-=k;log(`${cardLabel(t)} loses ${k} vote(s) (${cn(x)}).`)}return}
+    const t=await pickT(x,s.tgt,'loses votes',c=>votesOn(c)>0&&(!x.__q||c.owner===x.__q.idx));x.did=false;if(t){const k=Math.min(num(x,s.n),votesOn(t));if(k>0){t.votes-=k;x.did=true;log(`${cardLabel(t)} loses ${k} vote(s) (${cn(x)}).`)}else log(`${cardLabel(t)} has no vote to lose (${cn(x)}).`)}return}   // R5: did = a vote was really removed
   if(s.stat==='votes'&&s.moveTo==='self'){const t=await pickT(x,s.tgt,'loses votes',c=>c!==x.card&&votesOn(c)>0);x.did=!!t;if(t&&inPlay(x.card)){const k=Math.min(num(x,s.n),votesOn(t));t.votes-=k;x.card.votes+=k;log(`${cn(x)} moves ${k} vote(s) from ${cardLabel(t)}.`)}return}
   if(s.stat==='votes'){
     const n=num(x,s.n);x.did=false;
@@ -363,7 +363,7 @@ PRIM.activate={cat:'flow',label:"Activate target card's Activate (or Phase End) 
     const t=await pickT(x,s.tgt,'triggers its Phase End',c=>inPlay(c)&&!c.silenced&&def(c).rule.abilities.some(a=>a.on==='phaseEnd')&&(s.reuse||s.copy||c.peRound!==G.round));x.did=!!t;if(!t)return;x.last=t;
     if(s.copy){log(`${cn(x)} copies the Phase End of ${cardLabel(t)}.`);const d=x.d>=0?x.d:districtOf(t);for(const ab of def(t).rule.abilities.filter(a=>a.on==='phaseEnd'))await runAbility(t,ab,x.p,d);return}
     log(`${cn(x)} triggers the Phase End of ${cardLabel(t)}${s.reuse?' (even if already triggered)':''}.`);await runTrigger(t,'phaseEnd');return}
-  const t=await pickT(x,s.tgt,'is activated',c=>inPlay(c)&&!!def(c).act&&(s.reuse||!c.activated));x.did=!!t;if(!t)return;x.last=t;if(!inPlay(t)||!def(t).act||(!s.reuse&&t.activated)){x.did=false;return}
+  const t=await pickT(x,s.tgt,'is activated',c=>inPlay(c)&&!!def(c).act&&(s.reuse||!c.activated)&&actPayable(c,s.copy?x.p:G.players[c.owner]));x.did=!!t;if(!t)return;x.last=t;if(!inPlay(t)||!def(t).act||(!s.reuse&&t.activated)){x.did=false;return}
   if(s.copy){log(`${cn(x)} copies the Activate of ${cardLabel(t)}.`);await def(t).act({p:x.p,card:t,d:districtOf(t)});return}
   const o=G.players[t.owner];t.activated=true;t.acts=(t.acts||0)+1;log(`${cn(x)} activates ${cardLabel(t)}${s.reuse?' (even if used)':''}.`);fireEvent('activated',{card:t,by:x.p.idx});
   await def(t).act({p:o,card:t,d:districtOf(t)})}};
@@ -501,7 +501,7 @@ async function pickT(x,t,what,extra,opts={}){
     if(zs.includes('play'))allInPlay().filter(f).forEach(c=>pool.push([c,`in play, ${G.districts[districtOf(c)].name}, ${c.owner===x.p.idx?'yours':esc(G.players[c.owner].name)+"'s"}`]));
     for(const q of order(x.p.idx)){const nm=q===x.p?'your':esc(q.name)+"'s";
       if(zs.includes('hand'))q.hand.filter(f).forEach(c=>pool.push([c,`${nm} hand`]));
-      if(zs.includes('top')&&!zs.includes('deck')&&q.deck.length){const c=q.deck[q.deck.length-1];if(f(c))pool.push([c,`top of ${nm} deck`])}
+      if(zs.includes('top')&&!zs.includes('deck')&&topCard(q)){const c=q.deck[q.deck.length-1];if(f(c))pool.push([c,`top of ${nm} deck`])}
       if(zs.includes('deck'))q.deck.filter(f).forEach(c=>pool.push([c,`${nm} deck`]));
       if(zs.includes('classified'))q.classified.filter(f).forEach(c=>pool.push([c,`${nm} Classified`]));
       if(zs.includes('discard'))q.discard.filter(f).forEach(c=>pool.push([c,`${nm} discard`]));
@@ -597,7 +597,7 @@ function aiTargetPause(){const a=G&&G.actor!=null&&G.players[G.actor];return !G.
 // A card worth silencing: not already silenced, and it has abilities or Entrenched to lose (AI targeting).
 function silenceable(c){if(c.silenced)return false;const r=def(c).rule||{};return (r.abilities||[]).some(a=>a.on!=='note'&&a.on!=='bought'&&a.on!=='buyCost')||!!r.entrenched||!!r.entX||(c.entX>0)||persistEntrench(c)}
 // Colin: a human chooses whether a card activates as it is played; if not, it stays unactivated and can be activated later in their Activate step.
-async function askActivateOnPlay(c,p){if(!def(c).act)return true;if(typeof isAI==='function'&&isAI(p))return typeof aiWantsActivate==='function'?aiWantsActivate(c,p):true;if(G.sim)return true;const a0=G.actor;G.actor=p.idx;try{const v=await choose(`${esc(p.name)}: ${esc(def(c).name)} was played. Activate it now?`,[{label:'Activate',value:1,primary:true},{label:'Not now',value:2}]);if(v!==1){log(`${p.name} plays ${def(c).name} without activating it.`);return false}return true}finally{G.actor=a0}}
+async function askActivateOnPlay(c,p){if(!def(c).act)return true;if(!actPayable(c,p)){log(`${p.name} can't pay for ${def(c).name}'s Activate.`);return false}if(typeof isAI==='function'&&isAI(p))return typeof aiWantsActivate==='function'?aiWantsActivate(c,p):true;if(G.sim)return true;const a0=G.actor;G.actor=p.idx;try{const v=await choose(`${esc(p.name)}: ${esc(def(c).name)} was played. Activate it now?`,[{label:'Activate',value:1,primary:true},{label:'Not now',value:2}]);if(v!==1){log(`${p.name} plays ${def(c).name} without activating it.`);return false}return true}finally{G.actor=a0}}
 async function activateNow(c,p){if(!inPlay(c)||c.silenced)return;if(!(await askActivateOnPlay(c,p)))return;c.activated=true;c.acts=(c.acts||0)+1;if(!def(c).act)return;log(`${p.name}'s ${def(c).name} activates as it is played.`);fireEvent('activated',{card:c,by:p.idx});await def(c).act({p,card:c,d:districtOf(c)})}
 async function toDiscardByEffect(c,killed){if(inPlay(c)&&hasCant(c,'leavePlay')){log(`${def(c).name} can't leave play.`);return}const wasIn=inPlay(c);const d0=districtOf(c);if(killed&&selfHook(c,'notKilled'))killed=false;/* e.g. Ghostly Grifter: put into discard, not killed */discardCard(c);if(killed&&wasIn)fireEvent('killed',{card:c,d:d0,by:G.actor!=null?G.actor:c.owner});if(def(c).onDiscard&&!c.silenced)await def(c).onDiscard(c)}
 // A yes/no asked by a policy: answered with Yes / No buttons on that District's policy bar (a table prompt like picking a target; guests answer it through G.target).
@@ -606,23 +606,33 @@ async function runSteps(x,steps){
   for(const s of steps||[]){
     if(G.over)return;
     if(s.if&&!cond(s.if,x)){continue}
+    if(s.may){const pc=stepPayCost(x,s);if(pc&&!canPay(x.p,pc)){log(`${x.p.name} can't pay ${payText(pc)} (${cn(x)}).`);x.did=false;continue}}
     if(s.may&&!(await (x.polD!=null?polYesno(x,s):yesno(`${cn(x)}: ${esc(stepText(s))}?`)))){x.did=false;continue}
     x.curStep=s;await runPrims(x,s);x.curStep=null;render();
   }
 }
 // Run one step: keywords and old action names are expanded into primitive steps first.
 async function runPrims(x,s){for(const rs of resolveStep(s)){if(G.over)return;if(rs.if&&!cond(rs.if,x))continue;const P=PRIM[rs.a];if(P){x.prim=rs;const pv=window.CURSRC,pk=window.CURKW;window.CURSRC=x.card&&x.card.kind!=='policy'&&x.card.uid!=null?x.card.uid:null;window.CURKW=kwOf(rs);try{await P.run(x,rs)}finally{window.CURSRC=pv;window.CURKW=pk}}}}
+// R1/R2: ONE affordability check for costs {money:n,pop:n}, used by the activation rules (actPayable), the UI (actEntries, actionable, hasActsLeft), the bots and runAbility.
+// PAYING popularity needs enough of it: the result must stay >= -10 (paying down to exactly -10 is fine). LOSING popularity (an effect, a negative printed
+// popularity) is never blocked; addPop clamps at -10. So only costs (ab.pay, "you may pay" steps) go through here.
+function canPay(p,pay){if(!pay)return true;if(pay.money&&p.money<pay.money)return false;if(pay.pop&&p.pop-pay.pop<-10)return false;return true}
+const payText=pay=>[pay.money?'$'+pay.money:'',pay.pop?pay.pop+' popularity':''].filter(Boolean).join(' and ');
+// Can this card's Activate be used by p right now? pk = the wanted Activate (index among its Activates), else any Activate that is still unused.
+function actPayable(c,p,pk){const acts=(def(c)&&def(c).acts)||[];if(!acts.length)return true;const idx=pk!=null&&acts[pk]?[pk]:acts.map((a,i)=>i);const free=idx.filter(i=>!(c.usedAct&&c.usedAct[i]));return (free.length?free:idx).some(i=>canPay(p,acts[i].pay))}
+// A "you may lose N popularity (pay)" step (Panther): the cost, so it can be refused when it is unaffordable.
+function stepPayCost(x,s){const r=resolveStep(s)[0];if(!r||r.a!=='gain'||r.res!=='pop'||(r.who&&r.who!=='me')||r.give)return null;const n=num(x,r.n);return n<0?{pop:-n}:null}
 async function runAbility(c,ab,p,d,extra){
   const x={p:p||G.players[c.owner],card:c,d:d==null?districtOf(c):d,ab,did:true,__run:true,vars:{},polD:ab.polD!=null?ab.polD:(c.kind==='policy'?c.district:null),...(extra||{})};const prevActor=G.actor;G.actor=x.p.idx;G.abDepth=(G.abDepth||0)+1;try{
   if(ab.if&&!cond(ab.if,x)){log(`${cn(x)}: condition not met (${condLabel(ab.if)}).`);return}
-  if(ab.pay){if(ab.pay.money){if(x.p.money<ab.pay.money){log(`${x.p.name} can't pay $${ab.pay.money}.`);return}x.p.money-=ab.pay.money;log(`${x.p.name} pays $${ab.pay.money}.`)}if(ab.pay.pop){addPop(x.p,-ab.pay.pop);log(`${x.p.name} pays ${ab.pay.pop} popularity.`)}}
+  if(ab.pay){if(!canPay(x.p,ab.pay)){log(`${x.p.name} can't pay ${payText(ab.pay)}.`);return}if(ab.pay.money){x.p.money-=ab.pay.money;log(`${x.p.name} pays $${ab.pay.money}.`)}if(ab.pay.pop){addPop(x.p,-ab.pay.pop);log(`${x.p.name} pays ${ab.pay.pop} popularity.`)}}
   if((ab.on==='activate'||ab.on==='phaseEnd')&&c.kind!=='policy'&&!ab.quiet){ // (policies and quiet abilities are not card abilities: no stack, no Classified responses)
     // Targets are chosen before the ability resolves, then any player may respond with Classified cards.
     x.stk={src:c.uid,tg:[]};(G.stack=G.stack||[]).push(x.stk);render();
     x.pre=new Map();x.preEach=new Map();
     for(const s of ab.do||[]){const rs=resolveStep(s)[0];x.prim=rs;
       if(rs&&rs.a==='moveZone'&&rs.eachOwner&&!s.if&&!s.may){const L=[];const sa=G.actor;for(const q of order(x.p.idx)){const t=await pickT(x,rs.tgt,eachWhat(rs,q),c=>c.owner===q.idx);if(t){L.push({c:t,z:zoneKey(t),d:districtOf(t)});x.stk.tg.push(t.uid);render()}if(G.over)return}G.actor=sa;x.preEach.set(rs,L)}
-      else if(preTargetable(s)){const t=await pickT(x,rs.tgt,'is targeted',rs.a==='setStatus'&&rs.status==='silenced'&&x.p.ai?silenceable:null);x.pre.set(s,t?{c:t,z:zoneKey(t),d:districtOf(t)}:null);if(t){x.stk.tg.push(t.uid);render()}if(G.over)return}}
+      else if(preTargetable(s)){const t=await pickT(x,rs.tgt,'is targeted',rs.a==='setStatus'&&rs.status==='silenced'&&x.p.ai?silenceable:(rs.a==='modify'&&rs.stat==='votes'&&rs.remove?c=>votesOn(c)>0:null));x.pre.set(s,t?{c:t,z:zoneKey(t),d:districtOf(t)}:null);if(t){x.stk.tg.push(t.uid);render()}if(G.over)return}}
     const z0=zoneKey(c),d0=districtOf(c),g0=c.zgen||0;
     await responseWindow(def(c).name);
     if(G.over)return;
@@ -777,6 +787,7 @@ async function payBuyCost(p,c){
   const x={p,card:c,d:-1,did:true};
   for(const ab of abs){
     if(ab.pay&&ab.pay.money&&p.money<C(c.id).cost+ab.pay.money){log(`${p.name} can't pay the extra $${ab.pay.money} to buy ${def(c).name}.`);return false}
+    if(ab.pay&&ab.pay.pop&&!canPay(p,{pop:ab.pay.pop})){log(`${p.name} can't pay ${ab.pay.pop} popularity to buy ${def(c).name}.`);return false}
     if(!(await yesno(`Buying ${esc(def(c).name)} has an additional cost: ${esc(abilityText(ab).replace(/^[^:]*: /,''))} Pay it?`)))return false;
     if(ab.pay){if(ab.pay.money)p.money-=ab.pay.money;if(ab.pay.pop)addPop(p,-ab.pay.pop)}
     x.ab=ab;for(const s of ab.do||[]){if(s.if&&!cond(s.if,x))continue;x.did=false;await runPrims(x,s);if(!x.did&&s.a!=='manual'){log(`${p.name} couldn't pay the additional cost, so ${def(c).name} isn't bought.`);return false}}
@@ -868,7 +879,8 @@ function compileCard(id){
   d.acts=acts;
   // Several Activate abilities: each may be used once per turn (c.usedAct), unless a rule says only one (ability.exclusive).
   d.act=acts.length?async x=>{let ab=acts[0],ix=0;const c=x.card;const pk=c&&c.__actPick;if(c)c.__actPick=null;
-    const free=acts.map((a,i)=>i).filter(i=>!(c&&c.usedAct&&c.usedAct[i]));const cand=free.length?free:acts.map((a,i)=>i);
+    const free=acts.map((a,i)=>i).filter(i=>!(c&&c.usedAct&&c.usedAct[i]));const cand=(free.length?free:acts.map((a,i)=>i)).filter(i=>canPay(x.p,acts[i].pay));
+    if(!cand.length||(acts.length>1&&pk!=null&&acts[pk]&&!canPay(x.p,acts[pk].pay))){log(`${x.p.name} can't pay for ${d.name}'s Activate.`);return false}   // R2: a failed attempt does not use the card up
     if(acts.length>1&&pk!=null&&acts[pk])ix=pk;else if(cand.length>1){const o=cand.map((i,k)=>({label:esc(abilityText(acts[i])),value:i,primary:k===0}));ix=await choose(`${esc(d.name)}: which Activate?`,o)}else ix=cand[0];
     ab=acts[ix];if(c){c.usedAct=c.usedAct||{};c.usedAct[ix]=true;if(ab.exclusive)c.exclUsed=true}
     await runAbility(c,ab,x.p,x.d)}:null;
@@ -961,7 +973,7 @@ function abilityText(a){
 }
 const MUST_OPTS=()=>({'':'No (optional)',always:'Always',...Object.fromEntries(Object.entries(CONDS).filter(([k])=>k&&k!=='did'))});
 async function forcedActivations(p){
-  for(const c of allInPlay().filter(c=>c.owner===p.idx&&c.faceUp&&!c.silenced&&!c.activated&&def(c).act)){
+  for(const c of allInPlay().filter(c=>c.owner===p.idx&&c.faceUp&&!c.silenced&&!c.activated&&def(c).act&&actPayable(c,p))){
     const ab=(def(c).rule.abilities||[]).find(a=>a.on==='activate'&&a.must);if(!ab||!inPlay(c)||c.activated)continue;
     const x={p,card:c,d:districtOf(c)};if(ab.must!=='always'&&!cond(ab.must,x))continue;
     c.activated=true;c.acts=(c.acts||0)+1;log(`${p.name} must activate ${def(c).name}.`);fireEvent('activated',{card:c,by:p.idx});await def(c).act({p,card:c,d:districtOf(c)});await flushPending();render();if(G.over)return}

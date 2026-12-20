@@ -32,7 +32,8 @@ function install(){
       if(/respond to .* with a Classified/i.test(T)){idx=options.findIndex(o=>/pass/i.test(strip(o.label)));if(idx<0)idx=options.length-1;A.trace.push(`choose(auto-pass): ${T.slice(0,80)}`);return res(options[idx].value)}
       const e=nextPick();
       if(e!==undefined){
-        if(typeof e==='number')idx=e;
+        if(e&&typeof e==='object'&&e.manip){window.__chooseText=JSON.stringify(e.manip);idx=options.findIndex(o=>o.value==='__manip');how='script'}   // Manipulate answer {discard:[i],keep:[i]} (R4)
+        else if(typeof e==='number')idx=e;
         else if(typeof e==='function')idx=e(options.map(o=>strip(o.label)));
         else if(typeof e==='string'){
           const cd=resolveCard(e);
@@ -165,6 +166,13 @@ function install(){
       case 'addPop':{addPop(G.players[sideIdx(a)],b);await flushPending();break}
       case 'phase':G.phase=a;break;
       case 'forced':await forcedActivations(G.players[sideIdx(a||'me')]);break; // "you must Activate" cards (Auto Gecko)
+      case 'reveal':{G.phase='Reveal';revealAll();await flushPending();G.phase='Activate';break}   // flip ALL face-down cards, then fire the played triggers (R8)
+      case 'cleanup':{G.phase='Clean up';await cleanUpPlay();await flushPending();G.phase='Activate';break}   // Clean up for the cards in play (R9)
+      case 'phaseEndAll':{G.phase='Phase end';await cardsPhaseEnd();await policyPhaseEnd();await flushPending();break}
+      case 'election':{ // the Election with scripted votes: players commit all their votes to themselves (opts.votes: {me:n,opp:n} overrides), no local-election spending unless the engine asks
+        const sv=window.step;window.step=(mode,p,extra)=>Promise.resolve(mode==='vote'?{cand:p.idx,amt:extra.amt,locs:[],store:extra.store||0,plan:[]}:null);
+        G.phase='Phase end';try{await election()}finally{window.step=sv}break}
+      case 'aprobe':{A.probes=A.probes||{};A.probes[a]=await (new Function('G','A','me','opp','return (async()=>{'+b+'})()'))(G,A,G.players[0],G.players[1]);break}   // like probe, but the body is async (can await engine functions)
       case 'probe':{A.probes=A.probes||{};A.probes[a]=(new Function('G','A','me','opp','return ('+b+')'))(G,A,G.players[0],G.players[1]);break}
       default:throw new Error('unknown step '+op);
     }

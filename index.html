@@ -693,11 +693,14 @@ function staysEntrenched(c){
   if(c.silenced)return false;
   return autoEntrenched(c)||((c.keep||c.entX>0)&&!c.silenced)||persistEntrench(c)}
 
-function topCard(p){if(!p.deck.length&&p.discard.length){p.discard.forEach(c=>{delete c.__publicTop;delete c.__knownTop;delete c.__knownTopBy});p.deck=shuffle(p.discard);p.discard=[];log(`${p.name} shuffles their discard pile into a new deck.`)}return p.deck[p.deck.length-1]}
+// R3: the ONE helper every effect that reads or uses the top of a deck goes through. If the deck has fewer than n cards, the discard pile is shuffled
+// and put UNDER the cards still in the deck (the cards already in the deck stay on top). Returns how many cards the deck has afterwards.
+function ensureDeck(p,n=1){if(p.deck.length<n&&p.discard.length){p.discard.forEach(c=>{delete c.__publicTop;delete c.__knownTop;delete c.__knownTopBy});p.deck=[...shuffle(p.discard),...p.deck];p.discard=[];log(`${p.name} shuffles their discard pile into their deck.`)}return p.deck.length}
+function topCard(p){ensureDeck(p,1);return p.deck[p.deck.length-1]}
 function drawCards(p,n){let got=0;for(let i=0;i<n;i++){const c=topCard(p);if(!c)break;p.deck.pop();delete c.__publicTop;delete c.__knownTop;delete c.__knownTopBy;c.__from='deck';c.__sil=false;p.hand.push(c);zoneMoved(c,'hand');got++}return got}
 // When a card leaves play it remembers its state (c.prev), so later effects can use it (e.g. the votes it had).
 function removeCard(c){c.zgen=(c.zgen||0)+1;c.__from=zoneKey(c);c.rev=null;delete c.__publicTop;delete c.__knownTop;delete c.__knownTopBy;c.leftAtk=c.__from==='play'?atkOf(c):null;if(c.__from==='play')c.prev={votes:votesOn(c),atk:atkOf(c),atkMod:c.atkMod||0,factions:factionsOf(c),district:districtOf(c),entrenched:typeof staysEntrenched==='function'?!!staysEntrenched(c):false,activated:!!c.activated,owner:c.owner,round:G.round};c.__sil=!!c.silenced;if(G.limbo){const i=G.limbo.indexOf(c);if(i>=0){G.limbo.splice(i,1);return}}for(const d of G.districts){const i=d.cards.indexOf(c);if(i>=0){d.cards.splice(i,1);return}}const p=G.players[c.owner];for(const z of ['hand','classified','discard','deck','purged']){const i=p[z].indexOf(c);if(i>=0){p[z].splice(i,1);return}}}
-function resetCard(c){if(c.trueOwner!=null){c.owner=c.trueOwner;delete c.trueOwner;delete c.ctrlUntil}delete c.__publicTop;delete c.__knownTop;delete c.__knownTopBy;Object.assign(c,{vSpent:false,entGiven:false,entGrant:null,vars:{},cants:{},extraFac:[],extraFacTurn:[],atkMod:0,votes:0,silenced:false,activated:false,faceUp:false,fresh:false,keep:false,entX:0,acts:0,played:0})}
+function resetCard(c){if(c.trueOwner!=null){c.owner=c.trueOwner;delete c.trueOwner;delete c.ctrlUntil}delete c.__publicTop;delete c.__knownTop;delete c.__knownTopBy;Object.assign(c,{vSpent:false,entGiven:false,entGrant:null,vars:{},cants:{},extraFac:[],extraFacTurn:[],atkMod:0,votes:0,silenced:false,activated:false,usedAct:null,exclUsed:false,grantUsed:false,grantRound:0,faceUp:false,fresh:false,keep:false,entX:0,acts:0,played:0})}
 function onPlayed(c,d){
   c.played=G.round;
   if(G.campaign&&c.up)campApplyUp(c); // CAMPAIGN HOOK: card upgrades apply when a card enters play
@@ -893,16 +896,64 @@ async function chooseCard(t,f,{classified=false,optional=false,ai=null,auto=fals
 }
 function polGlow(d,ms=1200){if(!G||G.sim)return;G.polfx={d,until:Date.now()+ms};render();setTimeout(()=>{if(G&&G.polfx&&Date.now()>=G.polfx.until-20)render()},ms+40)}
 const polActive=i=>{if(!G)return false;const t=G.target;if(t&&t.dist===i&&tgtMine())return true;return !!(G.polfx&&G.polfx.d===i&&Date.now()<G.polfx.until)};
+// R4 Manipulate X (like MTG Surveil): the top X cards are revealed at once and the player makes ONE decision about all of them.
+// DATA SHAPE (for the Pixi UI). While the decision is open, G.manip = {p:<player idx>, n:<cards shown>, cards:[{i,uid,id,name,img},...]}
+//   cards[0] is the current top of the deck (i = position, 0 = top). The decision is answered with
+//     {discard:[i,...], keep:[i,...]}   i = position in G.manip.cards (0 = top)
+//     discard: those cards go to the discard pile (their "when discarded" triggers fire, top to bottom).
+//     keep:    the cards that stay on top, in the order wanted: keep[0] becomes the new top card.
+//   A card in neither list is kept, after the listed ones, in its old order. {} keeps everything as it is.
+//   A UI answers by calling manipDone(answer) (the fallback modal's Done button does exactly that). The fallback modal
+//   on its .box (the modal is only the fallback: a UI that draws G.manip itself should call manipDone). Bots answer through choose() with ai:{kind:'manipulate',cards:[ids]} and return the same shape.
+function manipAnswer(r,n){ // normalise any answer to {disc:[positions],keep:[positions top-first]}
+  let o=r;if(typeof r==='string'){try{o=JSON.parse(r)}catch(e){o=null}}
+  if(!o||typeof o!=='object')o={};
+  const ok=i=>Number.isInteger(i)&&i>=0&&i<n;const disc=[...new Set((o.discard||[]).filter(ok))];
+  const keep=[...new Set((o.keep||[]).filter(i=>ok(i)&&!disc.includes(i)))];
+  for(let i=0;i<n;i++)if(!disc.includes(i)&&!keep.includes(i))keep.push(i);
+  return {disc:disc.sort((a,b)=>a-b),keep}}
 async function manipulate(p,n){
-  let discarded=0,kept=0;topCard(p);
-  for(let i=0;i<n;i++){
-    const c=p.deck[p.deck.length-1-kept];if(!c)break;
-    const yes=await choose(`Manipulate: card ${i+1} from the top is <b>${esc(def(c).name)}</b>. Discard it?`,[{label:'Discard',value:true},{label:'Keep on top',value:false,primary:true}],{html:bigImg(c.id),ai:{kind:'manipulate',card:c.id}});
-    if(yes){discardCard(c);discarded++;if(def(c).onDiscard)await def(c).onDiscard(c)}else{c.__knownTop=G.round;c.__knownTopBy=p.idx;kept++}
-  }
-  log(`${p.name} manipulates ${n}${discarded?` and discards ${discarded}`:''}.`);
-  return discarded;
+  n=Math.max(0,n|0);if(!n)return 0;
+  ensureDeck(p,n);const m=Math.min(n,p.deck.length);
+  if(!m){log(`${p.name} manipulates ${n}, but has no cards.`);return 0}
+  const cs=[];for(let i=0;i<m;i++)cs.push(p.deck[p.deck.length-1-i]); // cs[0] = top
+  const AIp=typeof isAI==='function'&&isAI(p);
+  if(!G.sim&&!AIp)G.manip={p:p.idx,n:m,cards:cs.map((c,i)=>({i,uid:c.uid,id:c.id,name:def(c).name,img:C(c.id).img}))};
+  let r;
+  try{
+    window.__chooseText='';
+    r=await choose(`Manipulate ${m}: look at the top ${m===1?'card':m+' cards'} of your deck. Keep each on top or discard it, and put the kept ones in the order you want.`,[{label:'Done',value:'__manip',primary:true}],
+      {html:manipHTML(cs),ai:{kind:'manipulate',cards:cs.map(c=>c.id)}});
+    if(r==='__manip')r=window.__chooseText;
+  }finally{G.manip=null;window.__mp=null}
+  const a=manipAnswer(r,m);
+  // take the m cards off the deck, put the kept ones back (keep[0] on top), discard the others top to bottom
+  for(let i=0;i<m;i++)p.deck.pop();
+  for(let k=a.keep.length-1;k>=0;k--){const c=cs[a.keep[k]];c.__knownTop=G.round;c.__knownTopBy=p.idx;p.deck.push(c)}
+  for(const i of a.disc){const c=cs[i];delete c.__publicTop;delete c.__knownTop;delete c.__knownTopBy;discardCard(c);if(def(c).onDiscard)await def(c).onDiscard(c)}
+  log(`${p.name} manipulates ${n}${a.disc.length?` and discards ${a.disc.length}`:''}.`);
+  return a.disc.length;
 }
+// Fallback modal for Manipulate: the cards side by side, a Keep/Discard toggle and left/right arrows under each kept card. Drawn into #manipBox.
+function manipHTML(cs){
+  if(typeof document==='undefined')return '';
+  window.__mp={cs:cs.map(c=>({id:c.id,name:def(c).name})),ord:cs.map((_,i)=>i),disc:new Set()};
+  return `<div id="manipBox" class="manipbox"></div><input type="text" data-ans="1" id="manipAns" style="display:none"><img alt="" width="1" height="1" style="position:absolute;opacity:0" src="data:image/gif;base64,R0lGODlhAQABAAAAACH5BAEKAAEALAAAAAABAAEAAAICTAEAOw==" onload="manipDraw()">`}
+function manipDraw(){
+  const S=window.__mp,box=document.getElementById('manipBox');if(!S||!box)return;
+  const kept=S.ord.filter(i=>!S.disc.has(i)),gone=S.ord.filter(i=>S.disc.has(i));
+  const cell=(i,pos)=>{const k=S.disc.has(i);const nm=['Top','2nd','3rd','4th','5th','6th'][pos]||(pos+1)+'th';
+    return `<div class="mcell" style="display:inline-block;vertical-align:top;margin:4px;text-align:center;width:128px;${k?'opacity:.55':''}"><div style="font-size:11px;opacity:.8">${k?'Discard':nm}</div>
+      <div style="width:120px;height:168px;margin:2px auto;background:url('${C(S.cs[i].id).img}') center/cover;border-radius:6px"></div>
+      <div><button ${k?'disabled':''} onclick="manipMove(${i},-1)">&#9664;</button> <button onclick="manipToggle(${i})">${k?'Keep':'Discard'}</button> <button ${k?'disabled':''} onclick="manipMove(${i},1)">&#9654;</button></div></div>`};
+  box.innerHTML=`<div style="font-size:12px;opacity:.8;margin-bottom:2px">On top of your deck, left to right:</div>${kept.map((i,k)=>cell(i,k)).join('')||'<i>(none)</i>'}${gone.length?'<div style="font-size:12px;opacity:.8;margin-top:6px">Going to your discard pile:</div>'+gone.map(i=>cell(i,0)).join(''):''}`;
+  const a=document.getElementById('manipAns');if(a)a.value=JSON.stringify({keep:kept,discard:gone});
+}
+function manipToggle(i){const S=window.__mp;if(!S)return;if(S.disc.has(i))S.disc.delete(i);else S.disc.add(i);manipDraw()}
+function manipMove(i,d){const S=window.__mp;if(!S)return;const kept=S.ord.filter(k=>!S.disc.has(k));const a=kept.indexOf(i),b=a+d;if(a<0||b<0||b>=kept.length)return;
+  const j=kept[b],ia=S.ord.indexOf(i),ib=S.ord.indexOf(j);S.ord[ia]=j;S.ord[ib]=i;manipDraw()}
+// For a UI that draws the decision itself: answer it (see the data shape above) and close the fallback modal.
+function manipDone(answer){const m=document.getElementById('modal');const a=document.getElementById('manipAns');if(!m||!a)return false;a.value=JSON.stringify(answer||{});const b=m.querySelector('button.primary');if(b){b.click();return true}return false}
 // Same pop-up as Manipulate (big card picture + buttons) for playing the top card of a deck: the player picks the District. AI / simulations use the normal District prompt.
 async function chooseDistrictCard(c,t,f=()=>true,ai=null){
   const aiDec=typeof isAI==='function'&&typeof decider==='function'&&isAI(decider());
@@ -966,6 +1017,11 @@ function newGame(names,handoffOn,cfg={}){
 }
 async function loop(){const g=G;while(!g.over&&G===g){g.round++;if(!g.sim&&g.round>1)g.players.forEach(p=>{if(p.ai&&g.players.some(o=>o!==p&&o.vp-p.vp>=3))speak(p.idx,'losing')});await playRound();if(g.sim&&g.round>=40&&!g.over){g.over=true;g.winner=null;if(g.onOver)g.onOver(null)}}}
 
+// R8: simultaneous placement. Pass 1 flips EVERY face-down card (and applies its popularity); pass 2 fires the played/entering triggers (same order as before),
+// so every unit played this phase is already face up and visible to effects like Viking.
+function revealAll(){const P=G.players;
+  const flipped=[];G.districts.forEach((d,di)=>d.cards.forEach(c=>{if(!c.faceUp){c.faceUp=true;const op=oppPat(c.owner);if(op&&di>=0&&di<3){op.layD[di]=(op.layD[di]||0)+1;op.layTot++;if(isUnit(c)&&(typeof def(c).atk==='number'?def(c).atk:0)>0)op.layAtk++}addPop(P[c.owner],def(c).pop);flipped.push([c,di])}}));
+  for(const [c,di] of flipped)onPlayed(c,di)}
 async function playRound(){
   const P=G.players;
   G.phase='Upkeep';log(`— Turn ${G.round}: ${G.players[G.president].name} —`);
@@ -981,7 +1037,7 @@ async function playRound(){
   }
   G.viewer=null;
   G.phase='Reveal';
-  G.districts.forEach((d,di)=>d.cards.forEach(c=>{if(!c.faceUp){c.faceUp=true;const op=oppPat(c.owner);if(op&&di>=0&&di<3){op.layD[di]=(op.layD[di]||0)+1;op.layTot++;if(isUnit(c)&&(typeof def(c).atk==='number'?def(c).atk:0)>0)op.layAtk++}addPop(P[c.owner],def(c).pop);onPlayed(c,di);}}));
+  revealAll();
   P.forEach(p=>log(`${p.name}'s popularity: ${p.pop} (${fmtNet(p.net)} this turn).`));
   render();await flushPending();
   G.phase='Activate';
@@ -999,12 +1055,7 @@ async function playRound(){
   await election();
   if(!G||G.over)return;
   G.phase='Clean up';render();
-  applyEntrenchGrants();
-  await entrenchCosts();
-  await entrenchCheck();
-  applyEntrenchGrants();
-  for(const d of G.districts)for(const c of [...d.cards]){if(!staysEntrenched(c))discardCard(c);else{c.activated=false;c.acts=0;c.usedAct=null;c.exclUsed=false;c.grantUsed=false;if(c.entX>0)c.entX--}}
-  G.xUsed={};
+  await cleanUpPlay();
   for(const p of P){const list=(p.skipDiscard||skipDiscardMod(p))&&p.hand.length?await chooseKeep(p):p.hand.slice();const n=list.length;p.money+=n;if(n)log(`${p.name} discards ${n} card(s) from hand for $${n}.`);if(p.hand.length>n)log(`${p.name} keeps ${p.hand.length-n} card(s) in hand.`);for(const c of list)await discardFromHand(c)}
   P.forEach(p=>p.skipDiscard=false);
   await flushPending();
@@ -1016,6 +1067,18 @@ async function playRound(){
   G.phase='Buy';
   await buyPhase();
   if(!G.sandbox)refillShop();render();
+}
+// Clean up, the cards in play: R9 order (leavers go to the discard before pay-to-stay costs).
+async function cleanUpPlay(){
+  applyEntrenchGrants();
+  // R9: decide who stays first, send the cards that are certain to leave to the discard BEFORE the Entrenched pay-to-stay costs (e.g. Book Worm's
+  // "purge a card from your discard"), so a card that was in play this turn can be paid with. Cards with a cost (and Entrenched cards) are still in play here.
+  const stay=new Set(G.districts.flatMap(d=>d.cards).filter(c=>staysEntrenched(c)));
+  for(const d of G.districts)for(const c of [...d.cards])if(!stay.has(c)&&!(def(c).rule.entrenched==='cost'&&!c.silenced))discardCard(c);
+  await entrenchCosts();
+  await entrenchCheck();
+  for(const d of G.districts)for(const c of [...d.cards]){if(!stay.has(c)&&!staysEntrenched(c))discardCard(c);else{c.activated=false;c.acts=0;c.usedAct=null;c.exclUsed=false;c.grantUsed=false;if(c.entX>0)c.entX--}}
+  G.xUsed={};
 }
 function oppPat(i){if(!G)return null;if(!G.oppPat)G.oppPat=G.players.map(()=>({layD:[0,0,0],layTot:0,layAtk:0,clsLaid:0,clsRev:0,clsRevAtk:0,clsRevDisrupt:0,clsRevLate:0,voteFist:0,votePres:0,voteN:0}));return G.oppPat[i]||null}
 function fmtNet(n){return (n>0?'+':'')+n}
@@ -1188,7 +1251,7 @@ const actShort=t=>t.replace(/^(You must activate this\. |If [^,]*, you must acti
 // Every Activate a card has right now, own and granted alike: {key, text, by, used}. Own abilities are used once each per turn (unless exclusive); a granted one is that card's only Activate that turn.
 function actEntries(c,loose){const out=[];if(!actBase(c,loose))return out;const al=actList(c);const multi=al.length>1;
   const ownOK=actsLeftOn(c)&&c.grantRound!==G.round&&!c.grantUsed;
-  if(def(c).act)al.forEach((a,i)=>out.push({key:i,text:abilityText(a),by:null,used:!ownOK||(multi&&!!((c.usedAct&&c.usedAct[i])||c.exclUsed)&&!(extraLeft(c)>0))}));
+  if(def(c).act)al.forEach((a,i)=>out.push({key:i,text:abilityText(a),by:null,unaffordable:!canPay(G.players[c.owner],a.pay),used:!ownOK||!canPay(G.players[c.owner],a.pay)||(multi&&!!((c.usedAct&&c.usedAct[i])||c.exclUsed)&&!(extraLeft(c)>0))}));
   grantedActs(factionsOf(c),c).forEach(([s,a],gi)=>out.push({key:'g'+gi,text:'Activate: '+(a.do||[]).map(stepText).join(', then '),by:def(s).name,used:!!c.activated||c.grantRound===G.round}));
   return out}
 function canQuickAct(c){return actEntries(c).some(e=>!e.used)}
@@ -1238,7 +1301,7 @@ async function applyTool(c,v){
   if(typeof v==='string'&&v.startsWith('act:')){c.__actPick=+v.slice(4);v='act'}
   if(typeof v==='string'&&v.startsWith('grant:')){const g=grantedActs(factionsOf(c),c)[+v.slice(6)];if(g&&!c.activated&&!c.grantUsed)await useGranted(c,g[0],g[1],p);return}
   switch(v){
-    case 'act':if(!p.ai)hintDone('activate');if(c.activated&&!ownLeftNow(c))useExtraAct(c);c.activated=true;c.acts=(c.acts||0)+1;log(`${p.name} activates ${def(c).name}.`);fireEvent('activated',{card:c,by:p.idx});if(def(c).act)await def(c).act({p,card:c,d:districtOf(c)});break;
+    case 'act':if(def(c).act&&!actPayable(c,p,c.__actPick)){log(`${p.name} can't pay for ${def(c).name}'s Activate.`);c.__actPick=null;break}if(!p.ai)hintDone('activate');if(c.activated&&!ownLeftNow(c))useExtraAct(c);c.activated=true;c.acts=(c.acts||0)+1;log(`${p.name} activates ${def(c).name}.`);fireEvent('activated',{card:c,by:p.idx});if(def(c).act)await def(c).act({p,card:c,d:districtOf(c)});break;
     case 'a+':c.atkMod++;log(`${cardLabel(c)}: +1 Attack.`);break;
     case 'a-':c.atkMod--;log(`${cardLabel(c)}: -1 Attack.`);break;
     case 'v+':c.votes++;log(`${cardLabel(c)}: +1 vote.`);break;
@@ -1426,7 +1489,7 @@ function homeSeat(){if(!G||!G.players)return null;const h=G.players.filter(p=>!p
 // Anything this player can still do in their Activate step (cards, granted abilities, policies, other-zone abilities, corporations).
 function hasActsLeft(p){
   for(const c of allInPlay()){if(c.owner!==p.idx||c.silenced)continue;const dd=districtOf(c);
-    if(def(c).act&&actsLeftOn(c)&&c.grantRound!==G.round&&!c.grantUsed)return true;
+    if(def(c).act&&actsLeftOn(c)&&c.grantRound!==G.round&&!c.grantUsed&&actPayable(c,p))return true;
     if(!c.activated&&grantedActs(factionsOf(c),c).length)return true}
   if([...p.hand,...p.discard,...p.purged,...p.classified].some(c=>canZoneAct(c,p)))return true;
   return G.districts.some(D=>D.corps.some(k=>k.owner===p.idx&&!k.used));
@@ -1948,7 +2011,7 @@ function renderLog(){
 /* ---------- unused activations: confirm when ending the Activate step ---------- */
 function countActsLeft(p){let n=0;
   for(const c of allInPlay()){if(c.owner!==p.idx||c.silenced)continue;const dd=districtOf(c);
-    if((def(c).act&&actsLeftOn(c)&&c.grantRound!==G.round&&!c.grantUsed)||(!c.activated&&grantedActs(factionsOf(c),c).length))n++}
+    if((def(c).act&&actsLeftOn(c)&&c.grantRound!==G.round&&!c.grantUsed&&actPayable(c,p))||(!c.activated&&grantedActs(factionsOf(c),c).length))n++}
   n+=[...p.hand,...p.discard,...p.purged,...p.classified].filter(c=>canZoneAct(c,p)).length;
   n+=G.districts.reduce((s,D)=>s+D.corps.filter(k=>k.owner===p.idx&&!k.used).length,0);return n}
 async function doneActivating(){

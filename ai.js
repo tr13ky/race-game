@@ -219,9 +219,10 @@ function aiChoose(p,title,options,desc){
   if(kind==='clsReveal'){const cs=vals.filter(v=>v&&v.uid);if(!cs.length)return null;
     if(p.ai.oldReveal){if(Math.random()<0.5)return null;cs.sort((a,b)=>cardValue(b.id,p)-cardValue(a.id,p));return cs[0]}
     return clsRevealPick(p,cs)}
-  if(kind==='manipulate'){
-    if(desc.card==='intern'&&typeof p!=='undefined'&&(p.money>=1||G.shop.some(id=>shopCost(id)<=p.money)))return ok.find(o=>o.value===true)?true:ok[0].value;
-    const keep=desc.card?cardValue(desc.card,p)>=w.manipKeep:true;return ok.find(o=>o.value===!keep)?!keep:ok[0].value}
+  if(kind==='manipulate'){ // R4: one decision for all the revealed cards: answer {discard:[i],keep:[i top-first]} (i = position, 0 = top)
+    const ids=desc.cards||(desc.card?[desc.card]:[]);const disc=[],keep=[];
+    ids.forEach((id,i)=>{const d=id==='intern'&&(p.money>=1||G.shop.some(sid=>shopCost(sid)<=p.money))?true:!(cardValue(id,p)>=w.manipKeep);(d?disc:keep).push(i)});
+    keep.sort((a,b)=>cardValue(ids[b],p)-cardValue(ids[a],p)||a-b);return {discard:disc,keep}}
   if(kind==='chooseOne'){
     const buyOpt=ok.find(o=>/buy a card/i.test(o.label));
     if(buyOpt){const hasRally=allInPlay().some(c=>c.owner===p.idx&&c.faceUp&&!c.activated&&!c.silenced&&c.id==='rally')||p.hand.some(c=>c.id==='rally');
@@ -491,7 +492,7 @@ async function aiLay(p){
 async function aiActivate(p){
   const w=p.ai.w;
   for(let guard=0;guard<30;guard++){
-    const cs=G.districts.flatMap(d=>d.cards).filter(c=>c.owner===p.idx&&c.faceUp&&(!c.activated||ownLeftNow(c)||extraLeft(c)>0)&&!c.silenced&&def(c).act&&c.__skipR!==G.round);
+    const cs=G.districts.flatMap(d=>d.cards).filter(c=>c.owner===p.idx&&c.faceUp&&(!c.activated||ownLeftNow(c)||extraLeft(c)>0)&&!c.silenced&&def(c).act&&c.__skipR!==G.round&&actPayable(c,p));
     if(!cs.length)break;
     const isManip=c=>JSON.stringify((def(c).rule&&def(c).rule.abilities)||[]).includes('manipulate');
     const isPlayTop=c=>JSON.stringify((def(c).rule&&def(c).rule.abilities)||[]).includes('"top"');
