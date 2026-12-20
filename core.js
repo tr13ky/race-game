@@ -870,7 +870,7 @@ async function applyTool(c,v){
     case 'pur':purge(c);break;
     case 'hand':log(`${cardLabel(c)} returns to hand.`);removeCard(c);resetCard(c);G.players[c.owner].hand.push(c);zoneMoved(c,'hand');break;
     case 'top':log(`${cardLabel(c)} goes on top of its owner's deck.`);removeCard(c);resetCard(c);G.players[c.owner].deck.push(c);zoneMoved(c,'top');break;
-    case 'cls':removeCard(c);resetCard(c);G.players[c.owner].classified.push(c);zoneMoved(c,'classified');log(`${owner.name} classifies ${def(c).name}.`);break;
+    case 'cls':if(clsBlocked(G.players[c.owner],c))break;removeCard(c);resetCard(c);G.players[c.owner].classified.push(c);zoneMoved(c,'classified');log(`${owner.name} classifies ${def(c).name}.`);break;
     case 'ctlT':case 'ctlL':takeControl(c,p,v==='ctlT'?'turn':'leaves');break;
     case 'moveto':await moveMenu(c);break;
     case 'hdis':log(`${p.name} discards ${def(c).name} from hand.`);await discardFromHand(c);break;

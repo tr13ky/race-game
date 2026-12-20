@@ -182,7 +182,7 @@ PRIM.target={cat:'target',label:'Target a card (later steps can use "That card")
 const PILE={ // moves of whole piles / the top of a deck / cards of a hand (from>to)
   'top>hand':{who:(x,s)=>'draws '+num(x,s.n),run:async(x,s,q)=>{const g=drawCards(q,num(x,s.n));log(`${q.name} draws ${g} card(s) (${cn(x)}).`)}},
   'top>purge':{run:async(x,s,q)=>{let k=0;for(let i=0;i<num(x,s.n);i++){const c=topCard(q);if(!c)break;purge(c);k++}x.did=k>0}},
-  'top>classified':{run:async(x,s,q)=>{let k=0;for(let i=0;i<num(x,s.n);i++){const c=topCard(q);if(!c||(s.cap&&q.classified.length>=s.cap))break;if(hasCant(c,'classify')){log(`${def(c).name} can't be Classified, so it stays on top of ${q.name}'s deck (${cn(x)}).`);break}removeCard(c);q.classified.push(c);zoneMoved(c,'classified');k++}if(k||!s.cap)log(`${q.name} classifies ${k} card(s) from the top of their deck (${cn(x)}).`);x.did=k>0}},
+  'top>classified':{run:async(x,s,q)=>{let k=0;for(let i=0;i<num(x,s.n);i++){const c=topCard(q);if(!c||(s.cap&&q.classified.length>=s.cap))break;if(c&&clsBlocked(q,c,x))break;if(hasCant(c,'classify')){log(`${def(c).name} can't be Classified, so it stays on top of ${q.name}'s deck (${cn(x)}).`);break}removeCard(c);q.classified.push(c);zoneMoved(c,'classified');k++}if(k||!s.cap)log(`${q.name} classifies ${k} card(s) from the top of their deck (${cn(x)}).`);x.did=k>0}},
   'top>discard':{who:()=>'discards from the top of their deck',run:async(x,s,q)=>{let k=0;for(let i=0;i<num(x,s.n);i++){const c=topCard(q);if(!c)break;q.deck.pop();delete c.__publicTop;delete c.__knownTop;delete c.__knownTopBy;q.discard.push(c);c.__from='top';zoneMoved(c,'discard');k++}log(`${q.name} discards ${k} card(s) from the top of their deck (${cn(x)}).`)}},
   'deck>discard':{who:()=>'puts their deck into their discard',run:async(x,s,q)=>{const moved=q.deck.splice(0);q.discard.push(...moved);moved.forEach(c=>{delete c.__publicTop;delete c.__knownTop;delete c.__knownTopBy;c.__from='deck';zoneMoved(c,'discard')});log(`${q.name}'s deck goes into their discard (${cn(x)}).`)}},
   'discard>deck':{who:()=>'shuffles',run:async(x,s,q)=>{q.discard.forEach(c=>{delete c.__publicTop;delete c.__knownTop;delete c.__knownTopBy});q.deck.push(...q.discard.splice(0));shuffle(q.deck);log(`${q.name} shuffles their discard into their deck (${cn(x)}).`)}},
@@ -593,11 +593,17 @@ async function replaceEvent(event,ev){
       else if(rd.to)ev.zone=rd.to}
     return ev}
   return ev}
+// Classified limit (designer ruling 2026-12-20): NO effect may put a card into a Classified zone that already holds its maximum. The card stays where it was, the step counts as not done.
+function clsMax(p){return 2}
+function clsFull(o,c){return o.classified.length>=clsMax(o)&&!o.classified.includes(c)}
+function clsBlocked(o,c,x){if(!clsFull(o,c))return false;log(`${def(c).name} stays where it is: ${o.name}'s Classified zone is full (${o.classified.length}/${clsMax(o)})${x?' ('+cn(x)+')':''}.`);return true}
 // Move a card to a zone by a card effect (hand, top, deck = shuffle in, discard = kill if a unit in play, purge, classified).
 async function sendTo(x,t,zone,noRedirect,toCtl){
   if(inPlay(t)&&hasCant(t,'leavePlay')){log(`${cardLabel(t)} can't leave play.`);return false}
   if(zone==='classified'&&hasCant(t,'classify')){log(`${def(t).name} can't be Classified.`);return false}
+  if(zone==='classified'&&clsBlocked(G.players[t.owner],t,x))return false;
   {const ev=await replaceEvent('zoneMove',{card:t,by:x.p.idx,zone,from:zoneKey(t)});if(ev===false)return false;t=ev.card;zone=ev.zone}
+  if(zone==='classified'&&clsBlocked(G.players[t.owner],t,x))return false;
   if(zone==='play'){const o=G.players[t.owner];const d=await chooseDistrict(`${esc(def(t).name)}: put it in which District?`,i=>canPlayHere(o,i));const lbl=cardLabel(t);removeCard(t);resetCard(t);t.faceUp=true;G.districts[d].cards.push(t);onPlayed(t,d);log(`${lbl} is put into ${G.districts[d].name} (${cn(x)}).`);return true}
   if(zone==='purge'||zone==='discard'){if(!noRedirect||(inPlay(t)&&isUnit(t))){await killOrPurge(x,t,zone);return true}
     if(zone==='purge'){x.val=inPlay(t)?atkOf(t):0;log(`${cn(x)} purges ${cardLabel(t)}.`);purge(t);return true}

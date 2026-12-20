@@ -91,12 +91,19 @@ R['R16 zoneAct legality']=[
   t('Ghosts: cancelling the target changes nothing and keeps the once-per-turn use',{me:{purged:['Ghosts'],deck:['Voter']},d0:[OV('o',{votes:1})]},[['zact','S'],['probe','z','(A.tags.S.zaRound||0)']],{loc:{S:'me.purged',o:'d0'},probe:{z:0}},{subject:'Ghosts',picks:['none']}),
 ];
 
+// ---- R21 the Classified limit applies to every effect that classifies a card ----
+R['R21 Classified limit']=[
+  t('Redact (generic classify effect) on my own unit, my Classified 2/2: nothing moves, unit stays in play',{me:{classified:['Voter','Voter']},d0:['Redact',V('v')]},[ACT()],{loc:{v:'d0'},d:{'me.classified':0}},{subject:'Redact',picks:['v']}),
+  t('Redact on an opponent unit whose owner has Classified 2/2: stays (the owner\'s zone is the one that counts)',{opp:{classified:['Voter','Voter']},d0:['Redact',OV('o')]},[ACT()],{loc:{o:'d0'}},{subject:'Redact',picks:['o']}),
+  t('control: Redact with room (1/2) still classifies',{me:{classified:['Voter']},d0:['Redact',V('v')]},[ACT()],{loc:{v:'me.classified'}},{subject:'Redact',picks:['v']}),
+];
+
 // ---- R20 ICE: Activate: move target unit (a Citizen is killed instead). Phase End: if you are the President, classify this card ----
 const ICEx={subject:'ICE'};
 R['R20 ICE']=[
   t('Phase End as President: classified',{president:'me',d0:['ICE']},[['pe']],{loc:{S:'me.classified'}},ICEx),
   t('Phase End, not President: stays',{president:'opp',d0:['ICE']},[['pe']],{loc:{S:'d0'}},ICEx),
-  t('Phase End as President, Classified already 2/2: still classified (current behavior, no 2-card cap on effects; reported as ambiguous)',{president:'me',me:{classified:['Voter','Voter']},d0:['ICE']},[['pe']],{loc:{S:'me.classified'}},ICEx),
+  t('Phase End as President, Classified already 2/2: ICE stays in play (Classified limit applies to every effect)',{president:'me',me:{classified:['Voter','Voter']},d0:['ICE']},[['pe']],{loc:{S:'d0'}},ICEx),
   t('Phase End as President, silenced: stays',{president:'me',d0:[{c:'ICE',sil:true}]},[['pe']],{loc:{S:'d0'}},ICEx),
   t('two ICE as President: both classified',{president:'me',d0:['ICE','ICE']},[['pe']],{check:[['both',a=>a.cards.ICE.loc==='me.classified'&&a.cards['ICE#2'].loc==='me.classified']]},ICEx),
   t('opponent President, my stolen ICE under opp control: opp is President -> classified (to its owner)',{president:'opp',d0:[{c:'ICE',o:'opp'}]},[['pe']],{check:[['left play',a=>!/^d/.test(a.cards.ICE.loc)]]},{subject:false}),
