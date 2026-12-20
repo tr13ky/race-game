@@ -1,0 +1,20 @@
+{
+  "_note": "Cards changed, added or fixed recently. Testing mode (ui/src/testmode.js) deals every card listed here into your opening hand. Add a new group at the top when you change more cards. Names must match the card names in data/rules.js exactly.",
+  "groups": [
+    {
+      "date": "2026-12-20",
+      "label": "5 new cards",
+      "cards": ["Prophecy", "Wall Street Wolf", "Luigi", "Paranoia", "Insurance CEO"]
+    },
+    {
+      "date": "2026-12-20",
+      "label": "33 cards updated from the designer images (reports/card-changes-2026-12-20.md)",
+      "cards": ["Pump and Dump", "Voter Fraud", "GOD", "Real Fake News", "Voter ID", "Hyperstition", "Drain the Swamp", "Israel", "To the Moon", "Auto Gecko", "Subversive Socialist", "State-Assigned Body", "Antifa", "Molotov Cocktail", "Semi-Auto Assault Rifle", "Adderall", "Alcohol", "Weed", "Fentanyl", "Union Worker", "Anunnaki", "Crisis Actor", "HOA", "Assassinate", "Think Tank", "Purity Tester", "Deepfake", "Blonde", "Rust Belt Worker", "Moon", "Ban Shrooms", "Weather", "DD"]
+    },
+    {
+      "date": "2026-12-20",
+      "label": "cards fixed later the same day (reports/code-map-2026-12-20.md section 2)",
+      "cards": ["Voter Fraud", "DD", "Trading Card Scalper", "Operative Paperclip", "ICE", "Migrant Worker", "Ghosts", "Seeing Stone", "Ghostly Grifter", "Private Island Manager", "Book Worm", "Viking", "Weed", "Plane 2-4"]
+    }
+  ]
+}
