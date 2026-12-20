@@ -714,7 +714,7 @@ async function placeVotes(p,n,why,cur){// cur: policy-sourced vote, placed with 
   const a0=G.actor;G.actor=p.idx;try{
   for(let i=0;i<n;i++){
     let t;
-    if(cur&&!p.ai&&!G.sim){render();popBonusToast(p,'up');try{t=await chooseCard(`${esc(p.name)}: place 1 vote${why?' ('+why+')':''} on one of your cards in play.`,c=>c.owner===p.idx&&c.faceUp,{bare:true,kw:'Vote'})}finally{popTagClear()}}
+    if(!p.ai&&!G.sim){render();popBonusToast(p,'up',{cursorOnly:!cur});try{t=await chooseCard(`${esc(p.name)}: place 1 vote${why?' ('+why+')':''} on one of your cards in play.`,c=>c.owner===p.idx&&c.faceUp,{bare:true,kw:'Vote'})}finally{popTagClear()}}
     else t=await chooseCard(`${esc(p.name)}: place 1 vote${why?' ('+why+')':''} on one of your cards in play.`,c=>c.owner===p.idx&&c.faceUp,{auto:true});
     if(t){t.votes++;log(`${p.name} places a vote on ${def(t).name}${why?' ('+why+')':''}.`)}else{log(`${p.name} has no card in play, so the vote${why?' ('+why+')':''} is lost.`);break}
   }}finally{G.actor=a0}
@@ -723,7 +723,7 @@ async function placeAtk(p,n,why){
   for(let i=0;i<n;i++){
     let t;const msg=`${esc(p.name)}: place +1 Attack${why?' ('+why+')':''} on one of your units in play.`,fl=c=>c.owner===p.idx&&c.faceUp&&isUnit(c);
     // R19: same style as vote placement: the +1 Attack token on the cursor and on the popularity bar (no long banner)
-    if(!p.ai&&!G.sim){render();popBonusToast(p,'down');try{t=await chooseCard(msg,fl,{bare:true,kw:'+1 Attack'})}finally{popTagClear()}}
+    if(!p.ai&&!G.sim){render();popBonusToast(p,'down',{cursorOnly:true});try{t=await chooseCard(msg,fl,{bare:true,kw:'+1 Attack'})}finally{popTagClear()}}
     else t=await chooseCard(msg,fl,{auto:true});
     if(t){t.atkMod++;log(`${p.name} places +1 Attack on ${def(t).name}${why?' ('+why+')':''}.`)}else log(`${p.name} has no unit for the Attack.`);
   }
@@ -770,10 +770,12 @@ function popTagPlace(){
   if(POPCUR&&!POPCUR.isConnected)document.body.appendChild(POPCUR);
   t.el.style.left=Math.max(70,Math.min(innerWidth-70,r.left+r.width/2))+'px';t.el.style.top=Math.max(4,r.top-8)+'px';
 }
-function popBonusToast(p,kind){
+function popCursor(kind,n){popCurClear();const ci=document.createElement('div');ci.className='popcursor '+kind;ci.innerHTML=`<img alt="" src="${kind==='up'?ICON.vote:ICON.atk}" style="width:100%;height:100%">${n>1?`<b style="position:absolute;right:-8px;bottom:-6px;background:#1b1206;color:#ffd25a;border:1px solid #8a6a32;border-radius:9px;padding:0 5px;font:700 13px system-ui">${n}</b>`:''}`;document.body.appendChild(ci);POPCUR=ci;popCurMove()}
+function popBonusToast(p,kind,o){
   popTagClear();
   if(G.sim||typeof document==='undefined')return;
-  if(!p.ai){const ci=document.createElement('img');ci.className='popcursor '+kind;ci.alt='';ci.src=kind==='up'?ICON.vote:ICON.atk;document.body.appendChild(ci);POPCUR=ci;popCurMove()}
+  if(!p.ai)popCursor(kind,(o&&o.n)||1);
+  if(o&&o.cursorOnly)return;   // R19: only the icon on the cursor (no popularity-bar tag)
   const el=document.createElement('div');el.className='popbonus '+kind;
   el.innerHTML=`<span>+1</span><img src="${kind==='up'?ICON.vote:ICON.atk}" alt="">`;
   document.body.appendChild(el);POPTAG={el,p};popTagPlace();
@@ -880,7 +882,7 @@ function pickPrompt(title,options,pick,o){
     else if(pick.corps)t.kind='corp',pick.corps.forEach(([d,k],i)=>t.okC[d+','+k]=i);
     else (pick.cards||[]).forEach(c=>t.ok.add(c.uid));
     if(pick.pol!=null){t.dist=pick.pol;t.bare=true;t.kw=pick.kw||null}   // asked by a policy: the prompt lives on that District's policy bar
-    else{const sr=pick.src!=null?pick.src:window.CURSRC;if(sr!=null){t.bare=true;t.src=sr;t.kw=window.CURKW||null}}
+    else{const sr=pick.src!=null?pick.src:window.CURSRC;if(sr!=null){t.bare=true;t.src=sr;t.kw=window.CURKW||null;t.tok=window.CURTOK||null}}
     G.target=t;hideZoom();render()};go()});
 }
 function chooseDistrict(t,f=()=>true,ai=null){// ai: {kind:'district',harm,auto} for AI players; auto: skip the prompt when only one District is allowed
@@ -895,7 +897,7 @@ async function chooseCard(t,f,{classified=false,optional=false,ai=null,auto=fals
   {const hid=noChoose();cs=cs.filter(c=>!hid(c))}cs=cs.filter(f);if(!cs.length){log('No valid target.');return null}
   if(auto&&cs.length===1&&!optional)return cs[0];
   if(src==null&&district==null&&window.CURSRC!=null)src=window.CURSRC;if(src!=null)bare=true;
-  return new Promise(res=>{G.target={kind:'card',title:t,ok:new Set(cs.map(c=>c.uid)),cancel:true,optional,bare,src,dist:district,kw:kw||(src!=null?window.CURKW:null)||null,res};hideZoom();render()});
+  return new Promise(res=>{G.target={kind:'card',title:t,ok:new Set(cs.map(c=>c.uid)),cancel:true,optional,bare,src,dist:district,kw:kw||(src!=null?window.CURKW:null)||null,tok:src!=null?(window.CURTOK||null):null,res};hideZoom();render()});
 }
 function polGlow(d,ms=1200){if(!G||G.sim)return;G.polfx={d,until:Date.now()+ms};render();setTimeout(()=>{if(G&&G.polfx&&Date.now()>=G.polfx.until-20)render()},ms+40)}
 const polActive=i=>{if(!G)return false;const t=G.target;if(t&&t.dist===i&&tgtMine())return true;return !!(G.polfx&&G.polfx.d===i&&Date.now()<G.polfx.until)};
@@ -1472,9 +1474,17 @@ const HINT_KEY='race-hints-v1';let HINTS_DONE={};try{HINTS_DONE=JSON.parse(local
 function hint(k,text){const h=$('#hint');if(HINTS_DONE[k]||G.sim||!PREF.tips){h.hidden=true;return}h.innerHTML=`<span>${text}</span><button onclick="hintDone('${k}')">Got it</button>`;h.hidden=false;h.dataset.k=k}
 function hintDone(k){HINTS_DONE[k]=1;try{localStorage.setItem(HINT_KEY,JSON.stringify(HINTS_DONE))}catch(e){}const h=$('#hint');if(h.dataset.k===k)h.hidden=true}
 function hideHint(){const h=$('#hint');if(h)h.hidden=true}
+// R19: no long prompt banners. A target choice shows one short word (the action), or, when it places votes/attack, only that icon on the cursor.
+let TGTTOK=false;
+function promptWord(t){const s=String(t.title||'').replace(/<[^>]*>/g,'').toLowerCase();
+  const m=[[/purge/,'Purge'],[/\bkill|put .*discard|discard/,/kill/.test(s)||/unit/.test(s)?'Kill':'Discard'],[/swap/,'Swap'],[/control/,'Control'],[/silence/,'Silence'],[/play/,'Play'],[/move|another district/,'Move'],[/grow/,'Grow'],[/return|to (its|their|your) (owner's )?hand/,'Return'],[/entrench/,'Entrench'],[/classif/,'Classify'],[/vote/,'Vote'],[/attack/,'Attack']].find(([re])=>re.test(s));
+  return m?m[1]:({district:'District',player:'Player',corp:'Corporation'}[t.kind]||'Target')}
 function renderBanner(){
   const b=$('#tbanner');const t=G.target;drawTgtArrow();
+  if(!t||!tgtMine()||!t.tok||G.sim){if(TGTTOK){popCurClear();TGTTOK=false}}
+  else if(!POPCUR||!TGTTOK){popCursor(t.tok.k,t.tok.n);TGTTOK=true}
   if(!t){b.hidden=true;return}
+  if(t.tok&&tgtMine()){b.hidden=true;return}
   b.classList.remove('compact');b.classList.remove('polpick');
   if(t.bare&&tgtMine()){
     if(t.kw&&t.src!=null){b.hidden=false;dockPos();b.classList.add('compact');b.innerHTML=`<b class="kw">${esc(t.kw)}</b>${t.cancel?`<button onclick="pickTarget(null)" title="Esc">${t.optional?esc(t.noneLabel||'None'):'Cancel'}</button>`:''}`;return}
@@ -1483,6 +1493,7 @@ function renderBanner(){
   if(t.polPick&&tgtMine()){b.classList.add('compact','polpick');const one=t.ok.size===1?G.districts[[...t.ok][0]].name:null;b.innerHTML=`<div class="pph"><b>${one?`Click ${esc(one)} to enact this policy`:'Choose a District for this policy'}</b></div>${policyHTML(t.polPick)}<button class="pdisc" onclick="pickTarget(null)" title="Discard the policy (${t.ok.size+1})">Discard it</button>`;return}
   b.classList.remove('polpick');
   if(!tgtMine()){b.innerHTML=`<span>🎯 ${t.title} <span class="muted">Waiting for the player to choose…</span></span>`;return}
+  if(!/commit Classified/i.test(String(t.title||''))){b.classList.add('compact');b.innerHTML=`<b class="kw">${esc(t.kw||promptWord(t))}</b>${t.cancel?`<button onclick="pickTarget(null)" title="Esc">${t.optional?esc(t.noneLabel||'None'):'Cancel'}</button>`:''}`;return}   // the Classified commit prompt keeps its text until the Classified rework
   const how={card:'Click a highlighted card or pile (Discard, Purged, Classified, Deck).',district:'Click a highlighted District.',player:'Click a highlighted player.',corp:'Click a highlighted corporation.'}[t.kind]||'';
   b.innerHTML=`<span>🎯 ${t.title} <span class="muted">${how} <span class="kbd">Tab cycles, Enter picks</span></span></span>${t.list?`<button onclick="tgtList()" title="Pick from a list instead">List</button>`:''}${t.cancel?`<button onclick="pickTarget(null)" title="Esc">${t.optional?esc(t.noneLabel||'None'):'Cancel'}</button>`:''}`;
 }

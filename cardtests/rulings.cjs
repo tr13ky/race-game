@@ -78,6 +78,7 @@ R['R15 1v1 give only own']=[
 // ---- R19 +1 Attack placement uses the token-on-cursor style (bare prompt with the keyword), not the long banner ----
 R['R19 placeAtk cursor style']=[
   t('placeAtk asks with bare:true and kw "+1 Attack" (human, real UI mode)',{d0:[V('v')]},[['aprobe','o',"G.sim=false;const old=window.chooseCard;let o=null;window.chooseCard=async(t,f,x)=>{o=x;return A.tags.v};try{await placeAtk(me,1,'corp')}finally{window.chooseCard=old;G.sim=true;if(typeof popTagClear==='function')popTagClear()}return o&&{bare:!!o.bare,kw:o.kw}"]],{probe:{o:{bare:true,kw:'+1 Attack'}},card:{v:{atkMod:1}}},NS),
+  t('only a step that gives votes or attack gets the cursor token (amount kept); removing/negative does not',{d0:[V('v')]},[['probe','o',"JSON.stringify([tokOf({a:'modify',stat:'votes',n:2}),tokOf({a:'modify',stat:'atk',n:-1}),tokOf({a:'modify',stat:'votes',remove:true,n:1}),tokOf({a:'modify',stat:'atk',n:1})])"]],{probe:{o:'[{"k":"up","n":2},null,null,{"k":"down","n":1}]'}},NS),
 ];
 
 // ---- R16 zoneAct legality: it must be able to do something; the once-per-turn use is spent only when it goes ahead ----

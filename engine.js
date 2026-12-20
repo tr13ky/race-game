@@ -635,7 +635,9 @@ async function runSteps(x,steps){
   }
 }
 // Run one step: keywords and old action names are expanded into primitive steps first.
-async function runPrims(x,s){for(const rs of resolveStep(s)){if(G.over)return;if(rs.if&&!cond(rs.if,x))continue;const P=PRIM[rs.a];if(P){x.prim=rs;const pv=window.CURSRC,pk=window.CURKW;window.CURSRC=x.card&&x.card.kind!=='policy'&&x.card.uid!=null?x.card.uid:null;window.CURKW=kwOf(rs);try{await P.run(x,rs)}finally{window.CURSRC=pv;window.CURKW=pk}}}}
+// R19: a step that GIVES votes or attack to a chosen card is placed with that icon on the cursor (no banner text at all).
+function tokOf(pr){if(!pr||pr.a!=='modify'||pr.remove)return null;const n=typeof pr.n==='number'?pr.n:1;if(!(n>0))return null;if(pr.stat==='votes')return {k:'up',n};if(pr.stat==='atk')return {k:'down',n};return null}
+async function runPrims(x,s){for(const rs of resolveStep(s)){if(G.over)return;if(rs.if&&!cond(rs.if,x))continue;const P=PRIM[rs.a];if(P){x.prim=rs;const pv=window.CURSRC,pk=window.CURKW,pt=window.CURTOK;window.CURSRC=x.card&&x.card.kind!=='policy'&&x.card.uid!=null?x.card.uid:null;window.CURKW=kwOf(rs);window.CURTOK=tokOf(rs);try{await P.run(x,rs)}finally{window.CURSRC=pv;window.CURKW=pk;window.CURTOK=pt}}}}
 // R1/R2: ONE affordability check for costs {money:n,pop:n}, used by the activation rules (actPayable), the UI (actEntries, actionable, hasActsLeft), the bots and runAbility.
 // PAYING popularity needs enough of it: the result must stay >= -10 (paying down to exactly -10 is fine). LOSING popularity (an effect, a negative printed
 // popularity) is never blocked; addPop clamps at -10. So only costs (ab.pay, "you may pay" steps) go through here.
