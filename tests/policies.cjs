@@ -6,7 +6,7 @@
 // controller at this turn's election (G.ctlTurn); votes in a no-pickup District stay on cards). The observations of the two builds are also compared by compare mode:
 //   node policies.cjs <dirA> --compare <dirB>   (prints every observation that differs)
 const fs=require('fs'),path=require('path'),os=require('os');
-const {chromium}=require('/opt/node22/lib/node_modules/playwright');
+const {chromium}=require('../cardtests/pw.cjs');
 const args=process.argv.slice(2);
 const dir=path.resolve(args.find(a=>!a.startsWith('--')&&args[args.indexOf(a)-1]!=='--json'&&args[args.indexOf(a)-1]!=='--compare'));
 const arg=k=>{const i=args.indexOf(k);return i>=0?args[i+1]:null};
@@ -289,7 +289,7 @@ function expect(n,O){ // returns list of failure strings
 // ---------------------------------------------------------------- run
 (async()=>{
   const tmp=fs.mkdtempSync(path.join(os.tmpdir(),'poltests-'));
-  const build=d=>{const t=fs.mkdtempSync(path.join(os.tmpdir(),'poltests-'));for(const f of ['engine.js','ai.js','net.js','rl.js'])if(fs.existsSync(path.join(d,f)))fs.copyFileSync(path.join(d,f),path.join(t,f));fs.cpSync(path.join(d,'data'),path.join(t,'data'),{recursive:true});fs.copyFileSync(path.join(d,'index.html'),path.join(t,'race-prototype.html'));for(const x of ['cards','icons','rl'])if(fs.existsSync(path.join(d,x)))fs.symlinkSync(path.join(d,x),path.join(t,x));return t};
+  const build=d=>{const t=fs.mkdtempSync(path.join(os.tmpdir(),'poltests-'));for(const f of ['engine.js','ai.js','net.js','rl.js'])if(fs.existsSync(path.join(d,f)))fs.copyFileSync(path.join(d,f),path.join(t,f));fs.cpSync(path.join(d,'data'),path.join(t,'data'),{recursive:true});fs.copyFileSync(path.join(d,'index.html'),path.join(t,'race-prototype.html'));for(const x of ['cards','icons','rl'])if(fs.existsSync(path.join(d,x)))fs.symlinkSync(path.join(d,x),path.join(t,x),'junction');return t};
   const runDir=async d=>{
     const t=build(d);const browser=await chromium.launch({executablePath:fs.existsSync('/usr/bin/google-chrome')?'/usr/bin/google-chrome':undefined,args:['--no-sandbox','--allow-file-access-from-files']});
     const errs=[];let page;

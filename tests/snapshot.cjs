@@ -1,6 +1,6 @@
 // Seeded AI-vs-AI snapshot. POOLX="Card A,Card B" forces those cards to status manual (keeps the shop pool of an older build when cards were automated since). Usage: RACE_DIR=<dir> node snapshot.cjs <out.json> [games=20] [firstSeed=1]
 // Math.random is replaced by a seeded PRNG (re-seeded per game); the full game log is captured.
-const {chromium}=require('/opt/node22/lib/node_modules/playwright');
+const {chromium}=require('../cardtests/pw.cjs');
 const fs=require('fs');
 const DIR=process.env.RACE_DIR;const out=process.argv[2];const N=+(process.argv[3]||20),S0=+(process.argv[4]||1);
 (async()=>{

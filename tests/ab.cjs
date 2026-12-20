@@ -2,7 +2,7 @@
 // Usage: node ab.cjs <newDir> <oldDir> [games=400] [level=hard]
 // The old ai.js is loaded inside a function scope (its game hooks stripped) and the AI entry points are
 // dispatched per seat (p.ai.useOld). Seats alternate every game. Prints win% of the NEW AI.
-const {chromium}=require('/opt/node22/lib/node_modules/playwright');const fs=require('fs');
+const {chromium}=require('../cardtests/pw.cjs');const fs=require('fs');
 const [NEWD,OLDD]=[process.argv[2],process.argv[3]];const N=+(process.argv[4]||400),LV=process.argv[5]||'hard';
 (async()=>{
   let old=fs.readFileSync(OLDD+'/ai.js','utf8');

@@ -2,7 +2,7 @@
 // Per-card behaviour tests for RACE.  Usage: node run.cjs <codeDir> [--out results.json] [--only "Card A,Card B"] [--verbose]
 // <codeDir> holds index.html engine.js ai.js net.js rl.js data/ (cards/ icons/ are symlinked).  Does not modify <codeDir>.
 const fs=require('fs'),path=require('path'),os=require('os');
-const {chromium}=require('/opt/node22/lib/node_modules/playwright');
+const {chromium}=require('./pw.cjs');
 const {install}=require('./adapter.cjs');
 const args=process.argv.slice(2);
 const codeDir=path.resolve(args.find(a=>!a.startsWith('--')&&args[args.indexOf(a)-1]!=='--out'&&args[args.indexOf(a)-1]!=='--only')||'');
@@ -17,7 +17,7 @@ const tmp=fs.mkdtempSync(path.join(os.tmpdir(),'cardtests-'));
 for(const f of ['engine.js','ai.js','net.js','rl.js'])if(fs.existsSync(path.join(codeDir,f)))fs.copyFileSync(path.join(codeDir,f),path.join(tmp,f));
 fs.cpSync(path.join(codeDir,'data'),path.join(tmp,'data'),{recursive:true});
 fs.copyFileSync(path.join(codeDir,'index.html'),path.join(tmp,'race-prototype.html'));
-for(const d of ['cards','icons','rl'])if(fs.existsSync(path.join(codeDir,d)))fs.symlinkSync(path.join(codeDir,d),path.join(tmp,d));
+for(const d of ['cards','icons','rl'])if(fs.existsSync(path.join(codeDir,d)))fs.symlinkSync(path.join(codeDir,d),path.join(tmp,d),'junction');
 
 // ---- expectation checking (done in node on JSON snapshots) ----
 const num=(v)=>typeof v==='number';

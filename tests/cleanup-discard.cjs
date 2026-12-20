@@ -2,13 +2,13 @@
 // Clean-up discard ruling (designer, 2026-12-17): a card discarded FROM HAND at clean up fires its "when discarded" triggers
 // (and Coyote's copy of them); a card leaving PLAY into the discard at clean up does not. Usage: node cleanup-discard.cjs <repoDir>
 const fs=require('fs'),path=require('path'),os=require('os');
-const {chromium}=require('/opt/node22/lib/node_modules/playwright');
+const {chromium}=require('../cardtests/pw.cjs');
 const dir=path.resolve(process.argv[2]||'.');
 const tmp=fs.mkdtempSync(path.join(os.tmpdir(),'cleandisc-'));
 for(const f of ['engine.js','ai.js','net.js','rl.js'])if(fs.existsSync(path.join(dir,f)))fs.copyFileSync(path.join(dir,f),path.join(tmp,f));
 fs.cpSync(path.join(dir,'data'),path.join(tmp,'data'),{recursive:true});
 fs.copyFileSync(path.join(dir,'index.html'),path.join(tmp,'race-prototype.html'));
-for(const d of ['cards','icons','rl'])if(fs.existsSync(path.join(dir,d)))fs.symlinkSync(path.join(dir,d),path.join(tmp,d));
+for(const d of ['cards','icons','rl'])if(fs.existsSync(path.join(dir,d)))fs.symlinkSync(path.join(dir,d),path.join(tmp,d),'junction');
 (async()=>{
   const b=await chromium.launch();const page=await b.newPage();const errs=[];page.on('pageerror',e=>errs.push(String(e)));
   await page.goto('file://'+path.join(tmp,'race-prototype.html'));
