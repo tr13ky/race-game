@@ -298,16 +298,21 @@ export class Table {
     dr.layer.addChild(v)
     this.dirty = true                                        // any rejected drop simply eases back to where it came from (~150ms)
     if (!c || v.destroyed || G.ui.mode !== 'lay') return
-    const me = G.players[G.seat], x = e.global.x, y = e.global.y
-    const sel = uid => { if (G.ui.sel !== uid) R.laySelect(uid) }
+    const x = e.global.x, y = e.global.y
     const from = dr.src
     if (from !== 'hand' && y >= m.handTop - 40 * m.s) { R.layUndo(c.uid); return }
     const tgt = this.laneAt(x, y)
     if (tgt == null) return
-    if (typeof tgt === 'string') { this.dropCls(c, from, dr.srcLane, +tgt.slice(3)); return }
+    this.dropOn(c, from, dr.srcLane, tgt)
+  }
+  // The single move function behind both drag-and-drop and the 1-4 hotkeys. from: 'hand' | 'lane' | 'cls'; tgt: district index or 'cls'+k.
+  dropOn(c, from, srcLane, tgt) {
+    const R = this.R, G = R.G, me = G.players[G.seat]
+    const sel = uid => { if (G.ui.sel !== uid) R.laySelect(uid) }
+    if (typeof tgt === 'string') { this.dropCls(c, from, srcLane, +tgt.slice(3)); return }
     // a lane
     if (from === 'hand') { if (!R.canPlayHere(me, tgt)) { this.toast('The policy there blocks playing another card.'); return } sel(c.uid); R.layTo(tgt); return }
-    if (from === 'lane' && tgt === dr.srcLane) return
+    if (from === 'lane' && tgt === srcLane) return
     if (!R.canPlayHere(me, tgt)) { this.toast('The policy there blocks playing another card.'); return }
     R.layUndo(c.uid); sel(c.uid); R.layTo(tgt)
   }
@@ -330,27 +335,37 @@ export class Table {
       sel(c.uid); R.layTo('classified')
     }
   }
-  // Hotkeys while laying: 1/2/3 = district, 4 or C = Classified. Acts on the hovered hand card, else the selected one.
+  // Hotkeys while laying: 1/2/3 = district, 4 or C = Classified. Acts on the hovered card (a hand card, or one of your own cards laid this
+  // phase in a district / Classified slot), else on the selected hand card. Every move goes through dropOn/dropCls, the same code as a drag.
   onKey(e) {
     if (e.ctrlKey || e.metaKey || e.altKey || e.repeat) return
     const tg = e.target; if (tg && (/^(INPUT|TEXTAREA|SELECT)$/.test(tg.tagName) || tg.isContentEditable)) return
     const key = String(e.key).toLowerCase(); let dest
     if (key === '1' || key === '2' || key === '3') dest = +key - 1; else if (key === '4' || key === 'c') dest = 'cls'; else return
+    const open = id => { const el = document.getElementById(id); return !!el && !el.hidden }
+    if (open('modal') || open('pview')) return
     const R = this.R, G = R.G, ctx = this.ctx
-    if (!G || G.sim || !ctx || !ctx.lay || G.busy || G.target || G.ui.mode !== 'lay') return
+    if (!G || G.sim || !ctx || !ctx.lay || G.busy || G.target || G.ui.mode !== 'lay' || this.dragging) return
     const me = ctx.me
-    const hv = [...this.views.values()].find(v => v.hovered && v.spec && v.spec.mode === 'hand' && v.parent === this.layers.hand && v.card)
-    const c = hv ? hv.card : me.hand.find(x => x.uid === G.ui.sel)
-    if (!c || !me.hand.includes(c)) return
+    const hv = [...this.views.values()].find(v => v.hovered && v.card && v.card.owner === me.idx && v.spec && !v.destroyed && (v.parent === this.layers.hand || v.parent === this.layers.cards))
+    let c = hv ? hv.card : me.hand.find(x => x.uid === G.ui.sel)
+    if (!c) return
+    let from = 'hand', srcLane = -1
+    if (!me.hand.includes(c)) {
+      if (c.owner !== me.idx) return
+      srcLane = G.districts.findIndex(dd => dd.cards.includes(c))
+      from = srcLane >= 0 ? 'lane' : me.classified.includes(c) ? 'cls' : null
+      if (!from) return
+      e.preventDefault()
+      if (!c.fresh) { this.toast("That card was set in an earlier turn and can't be moved."); return }
+    }
     e.preventDefault()
     if (dest === 'cls') {
       const fresh = [0, 1].find(i => me.classified[i] && me.classified[i].fresh), free = [0, 1].find(i => !me.classified[i])
       const k = (G.ui.classifiedPlayed || free == null) ? (fresh != null ? fresh : 0) : free
-      this.dropCls(c, 'hand', -1, k); return
+      this.dropOn(c, from, srcLane, 'cls' + k); return
     }
-    if (!R.canPlayHere(me, dest)) { this.toast('The policy there blocks playing another card.'); return }
-    if (G.ui.sel !== c.uid) R.laySelect(c.uid)
-    R.layTo(dest)
+    this.dropOn(c, from, srcLane, dest)
   }
   // Projected popularity (same formula as the original popPv): all face-down cards laid this phase + the hovered / dragged / selected hand card.
   updatePreview() {
