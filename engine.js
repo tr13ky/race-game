@@ -534,7 +534,10 @@ async function pickT(x,t,what,extra,opts={}){
     if(r&&r.shopIdx!=null){G.shop.splice(G.shop.indexOf(r.id),1);delete r.shopIdx;(G.limbo=G.limbo||[]).push(r);log(`${def(r).name} is taken from the shop.`)}
   }
   if(r&&t.distinct)(x.chosenD=x.chosenD||[]).push(r);
-  if(r){if(opts.noArrow){}else if(opts.search)showTarget(x,r.uid);else await onTargeted(x,r)}return r;
+  if(r){if(opts.noArrow){}else if(opts.search)showTarget(x,r.uid);else{
+    // R6: if the targeted card was moved by a "when targeted" effect (Fentanyl purges it), the target is gone: the effect does nothing to it (a purged card stays purged).
+    const z0=zoneKey(r),d0=districtOf(r),g0=r.zgen||0;await onTargeted(x,r);
+    if(zoneKey(r)!==z0||districtOf(r)!==d0||(r.zgen||0)!==g0){log(`${def(r).name} left before the effect could happen, so the effect on it is canceled.`);return null}}}return r;
 }
 // Everything that happens when a card is chosen as a target: arrow, targeting costs, "when targeted" triggers.
 async function onTargeted(x,r){

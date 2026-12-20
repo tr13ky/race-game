@@ -4,7 +4,7 @@ const {chromium}=require('../cardtests/pw.cjs');
 const fs=require('fs');
 const DIR=process.env.RACE_DIR;const out=process.argv[2];const N=+(process.argv[3]||20),S0=+(process.argv[4]||1);
 (async()=>{
-  const browser=await chromium.launch({executablePath:'/usr/bin/google-chrome',args:['--no-sandbox','--allow-file-access-from-files']});
+  const browser=await chromium.launch({args:['--no-sandbox','--allow-file-access-from-files']});
   const page=await browser.newPage();const errors=[];
   page.on('pageerror',e=>errors.push('pageerror: '+(e.message||'').slice(0,200)));
   page.on('console',m=>{if(m.type()==='error'&&!/Failed to load resource|favicon/.test(m.text()))errors.push('console: '+m.text().slice(0,200))});

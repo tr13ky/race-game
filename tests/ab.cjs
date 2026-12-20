@@ -8,7 +8,7 @@ const [NEWD,OLDD]=[process.argv[2],process.argv[3]];const N=+(process.argv[4]||4
   let old=fs.readFileSync(OLDD+'/ai.js','utf8');
   const a=old.indexOf('/* ---------- hooks into the game'),b=old.indexOf('/* ---------- choices');
   old=old.slice(0,a)+old.slice(b)+'\n;return {aiChoose,aiPickCard,aiPickDistrict,aiWantsActivate,aiStep,makeAI};';
-  const browser=await chromium.launch({executablePath:'/usr/bin/google-chrome',args:['--no-sandbox','--allow-file-access-from-files']});
+  const browser=await chromium.launch({args:['--no-sandbox','--allow-file-access-from-files']});
   const page=await browser.newPage();const errors=[];
   page.on('pageerror',e=>errors.push((e.message||'').slice(0,200)));
   await page.goto('file://'+NEWD+'/race-prototype.html');

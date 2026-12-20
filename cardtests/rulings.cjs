@@ -87,4 +87,32 @@ R['R16 zoneAct legality']=[
   t('Ghosts in the purge pile, no card has a vote: cannot activate, stays purged, not used up',{me:{purged:['Ghosts']},d0:[{c:'Rally',tag:'r'}]},[['zact','S'],['probe','z','(A.tags.S.zaRound||0)']],{loc:{S:'me.purged'},probe:{z:0}},{subject:'Ghosts'}),
   t('Ghosts: cancelling the target changes nothing and keeps the once-per-turn use',{me:{purged:['Ghosts'],deck:['Voter']},d0:[OV('o',{votes:1})]},[['zact','S'],['probe','z','(A.tags.S.zaRound||0)']],{loc:{S:'me.purged',o:'d0'},probe:{z:0}},{subject:'Ghosts',picks:['none']}),
 ];
+
+// ---- R20 ICE: Activate: move target unit (a Citizen is killed instead). Phase End: if you are the President, classify this card ----
+const ICEx={subject:'ICE'};
+R['R20 ICE']=[
+  t('Phase End as President: classified',{president:'me',d0:['ICE']},[['pe']],{loc:{S:'me.classified'}},ICEx),
+  t('Phase End, not President: stays',{president:'opp',d0:['ICE']},[['pe']],{loc:{S:'d0'}},ICEx),
+  t('Phase End as President, Classified already 2/2: still classified (current behavior, no 2-card cap on effects; reported as ambiguous)',{president:'me',me:{classified:['Voter','Voter']},d0:['ICE']},[['pe']],{loc:{S:'me.classified'}},ICEx),
+  t('Phase End as President, silenced: stays',{president:'me',d0:[{c:'ICE',sil:true}]},[['pe']],{loc:{S:'d0'}},ICEx),
+  t('two ICE as President: both classified',{president:'me',d0:['ICE','ICE']},[['pe']],{check:[['both',a=>a.cards.ICE.loc==='me.classified'&&a.cards['ICE#2'].loc==='me.classified']]},ICEx),
+  t('opponent President, my stolen ICE under opp control: opp is President -> classified (to its owner)',{president:'opp',d0:[{c:'ICE',o:'opp'}]},[['pe']],{check:[['left play',a=>!/^d/.test(a.cards.ICE.loc)]]},{subject:false}),
+  t('Activate then Phase End as President: moves a non-Citizen then is classified',{president:'me',d0:['ICE',{c:'Rally',tag:'r'},OV('o')]},[ACT(),['pe']],{loc:{S:'me.classified'}},{...ICEx,picks:['o','d1']}),
+  t('Activate with no other unit in play: nothing to target, ICE stays in play',{d0:['ICE']},[ACT()],{loc:{S:'d0'}},ICEx),
+  t('Activate on a Citizen that cannot leave play: it stays',{d0:['ICE',{c:'Unhoused',o:'opp',tag:'p'}]},[ACT()],{loc:{p:'d0'}},{...ICEx,picks:['p']}),
+  t('Activate on a Citizen: kills it (discard)',{d0:['ICE',OV('o')]},[ACT()],{loc:{o:'opp.discard'}},{...ICEx,picks:['o']}),
+  t('Activate on a non-Citizen unit: moves it to another District',{d0:['ICE',{c:'Rally',o:'opp',tag:'r'}]},[ACT()],{loc:{r:['d1','d2']}},{...ICEx,picks:['r','d1']}),
+  t('Activate on an Entrenched Citizen: killed anyway',{d0:['ICE',{c:'Protestor',o:'opp',tag:'p',entX:1}]},[ACT()],{loc:{p:'opp.discard'}},{...ICEx,picks:['p']}),
+  t('Activate on an all-types unit (counts as a Citizen): killed or put in discard, never moved',{d0:['ICE',{c:'Ghostly Grifter',o:'opp',tag:'g'}]},[ACT()],{loc:{g:'opp.discard'}},{...ICEx,picks:['g']}),
+  t('Classified by its own Phase End after an Activate: the used-Activate mark is cleared (can activate again if revealed later)',{president:'me',d0:['ICE',OV('o')]},[ACT(),['pe'],['probe','u','A.tags.S.activated']],{loc:{S:'me.classified'},probe:{u:false}},{...ICEx,picks:['o']}),
+];
+
+// ---- R17 Weed: a Progressive survives the Clean up that Weed's turn ends with, then leaves one turn later (Entrench 1). Paperclip District C purges from the discard. ----
+R['R17 Weed Entrench 1 across Clean up']=[
+  t('Progressive played after Weed stays through one Clean up, leaves at the next',{me:{hand:[{c:'Voter',fac:['Progressive']}]},d0:['Weed']},[['play','Voter',1],['cleanup'],['probe','a','G.districts[1].cards.some(c=>c.uid===A.tags.Voter.uid)'],['cleanup'],['probe','b','G.districts[1].cards.some(c=>c.uid===A.tags.Voter.uid)']],{probe:{a:true,b:false},loc:{Voter:'me.discard'}},{subject:false}),
+  t('Progressive already in play when Weed arrives is granted Entrench 1 too',{me:{hand:['Weed']},d1:[{c:'Voter',fac:['Progressive'],tag:'p'}]},[['play','Weed',0]],{card:{p:{entX:'=1'}}},{subject:false}),
+];
+R['R17 Paperclip District C']=[
+  t('Paperclip in District C: purges the chosen card from the discard, shown as a pile pick',{me:{hand:['Operative Paperclip'],discard:['Voter','Rally']}},[['play','S',2]],{loc:{Rally:'me.purged'},d:{'me.discard':-1,'me.purged':1}},{subject:'Operative Paperclip',picks:['Rally']}),
+];
 return R};
