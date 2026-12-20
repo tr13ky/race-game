@@ -89,10 +89,7 @@ export class Hud {
       const nm = mkText(d.name, fz, 0xf3e8cc); nm.anchor.set(0, 0.5); nm.position.set(x0 + 20 * s, cy1); nm.style.stroke = { color: 0, width: 0 }
       const hit = new Container(); hit.eventMode = 'static'; const hw = 20 * s + nm.width + 24 * s; hit.hitArea = { contains: (px, py) => px >= x0 && px <= x0 + hw && py >= cy1 - 12 * s && py <= cy1 + 12 * s }
       hit.on('pointerover', () => t.showTip(wp ? `${wp.name} controls ${d.name}` : `No one controls ${d.name}`, dot)); hit.on('pointerout', () => t.hideTip())
-      const lb = mkText('ABC'[i] || String(i + 1), Math.round(11 * s), 0x1b1206, '800'); lb.style.stroke = { color: 0, width: 0 }; lb.anchor.set(0.5)
-      const bx0 = x0 + 20 * s + nm.width + 6 * s, bw0 = 17 * s; lb.position.set(bx0 + bw0 / 2, cy1)
-      const lbg = new Graphics().roundRect(bx0, cy1 - 8 * s, bw0, 16 * s, 5 * s).fill(0xcdb27a).stroke({ color: 0x5a4222, width: 1 })
-      L.addChild(dot, nm, hit, lbg, lb); so.dot = dot; so.name = nm; so.badge = lbg
+      L.addChild(dot, nm, hit); so.dot = dot; so.name = nm
       // attack totals (left column, second row)
       let px = x0 + 2 * s
       const al = mkText('Attack', Math.round(11 * s), 0xb8a888, '600'); al.style.stroke = { color: 0, width: 0 }; al.anchor.set(0, 0.5); al.position.set(px, cy2); L.addChild(al); px += al.width + 6 * s; so.attack.push(al)
@@ -104,7 +101,7 @@ export class Hud {
         hh.on('pointerover', () => t.showTip(`${poss(pl.name)} Attack here: ${v}`, hh)); hh.on('pointerout', () => t.hideTip())
         L.addChild(hh); so.attack.push(hh); px += pw + 3 * s
       })
-      const leftEnd = Math.max(x0 + 20 * s + nm.width + 6 * s + 17 * s, px)
+      const leftEnd = Math.max(x0 + 20 * s + nm.width + 6 * s, px)
       const p = d.policy
       const boxW = 32 * s, boxH = 24 * s, boxG = 4 * s + 2, boxesW = 3 * boxW + 2 * boxG
       const rightX = x0 + lw - 2 * s - boxesW                        // right column: the 3 corporation boxes

@@ -335,7 +335,7 @@ export class Table {
     if (e.ctrlKey || e.metaKey || e.altKey || e.repeat) return
     const tg = e.target; if (tg && (/^(INPUT|TEXTAREA|SELECT)$/.test(tg.tagName) || tg.isContentEditable)) return
     const key = String(e.key).toLowerCase(); let dest
-    if (key === '1' || key === '2' || key === '3') dest = +key - 1; else if (key === 'a' || key === 'b') dest = key === 'a' ? 0 : 1; else if (key === '4' || key === 'c') dest = 'cls'; else return
+    if (key === '1' || key === '2' || key === '3') dest = +key - 1; else if (key === '4' || key === 'c') dest = 'cls'; else return
     const R = this.R, G = R.G, ctx = this.ctx
     if (!G || G.sim || !ctx || !ctx.lay || G.busy || G.target || G.ui.mode !== 'lay') return
     const me = ctx.me
