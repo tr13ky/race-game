@@ -257,6 +257,10 @@
   .card .ba{left:-3px;bottom:-3px;background:var(--atk);color:#fff}
   .card .bv{right:-3px;bottom:-3px;background:#f0e6c8;color:#000}
   .card .bt{left:0;right:0;top:40%;text-align:center;border-radius:0;background:#000b;color:#ffd76a;font-size:10px;border:0}
+  /* Silenced: art desaturated + dimmed (overlay under the badges, so Atk/Votes stay bright) and a rotated SILENCED ribbon */
+  .card.sil::before{content:"";position:absolute;inset:0;border-radius:5px;background:#120f1655;-webkit-backdrop-filter:grayscale(1) brightness(.75);backdrop-filter:grayscale(1) brightness(.75);pointer-events:none}
+  .card .bs{left:50%;top:44%;transform:translate(-50%,-50%) rotate(-10deg);white-space:nowrap;background:#14101af2;color:var(--gold);border:1px solid var(--gold);border-radius:4px;padding:0 4px;font-size:9px;line-height:14px;letter-spacing:.06em;z-index:2;pointer-events:none;box-shadow:0 1px 4px #000c}
+  .mid .slot .card .bs{display:none}
   .card .own{position:absolute;top:-3px;right:-3px;width:12px;height:12px;border-radius:50%;border:2px solid #000}
   .drawer{position:fixed;top:46px;right:0;bottom:0;width:min(460px,92vw);background:#18131e;border-left:1px solid var(--line);z-index:5;transform:translateX(100%);transition:transform .2s;display:flex;flex-direction:column;box-shadow:-10px 0 30px #0008}
   .drawer.open{transform:none}
@@ -1380,13 +1384,15 @@ function cardEl(c,size,{click=true,cls=''}={}){
   const d=def(c);const b=[];
   if(inPlay(c)&&c.faceUp&&isUnit(c))b.push(`<span class="bd ba" title="Attack">${atkOf(c)}</span>`);
   if(inPlay(c)&&votesOn(c))b.push(`<span class="bd bv" title="Votes">${ic('vote')}${votesOn(c)}</span>`);
-  const st=[c.activated&&'used',c.silenced&&'silenced',staysEntrenched(c)&&(c.entX>0&&!c.silenced?`entrenched ${c.entX}`:'entrenched')].filter(Boolean);
+  const st=[c.activated&&'used',staysEntrenched(c)&&(c.entX>0&&!c.silenced?`entrenched ${c.entX}`:'entrenched')].filter(Boolean);
   if(inPlay(c)&&c.faceUp&&c.entX>0&&!c.silenced)b.push(`<span class="bd be" title="Entrench counter: stays in play through ${c.entX} more clean up${c.entX>1?'s':''}">⏳${c.entX}</span>`);
+  const sil=!!(inPlay(c)&&c.faceUp&&c.silenced);
+  if(sil)b.push(`<span class="bd bs" title="Silenced: its text and Activate are off until end of turn">&#128263; SILENCED</span>`);
   if(st.length&&inPlay(c))b.push(`<span class="bd bt">${st.join(' · ')}</span>`);
   const oc=T?`onclick="tgtCard(${c.uid})"`:click?`onclick="cardClick(${c.uid})"`:'';
   if(!T&&viewerMayAct(curP())){const es=actEntries(c);if(es.some(e=>!e.used)){if(es.length>1)b.push(`<div class="hacts show">${es.map((e,n)=>`<button class="hact${e.used?' used':''}" ${e.used?'disabled':''} title="${esc(e.text)}${e.by?' (granted by '+esc(e.by)+')':''}" onclick="event.stopPropagation();quickAct(${c.uid},${typeof e.key==='string'?`'${e.key}'`:e.key})">${n+1}: ${esc(actShort(e.text))}${e.by?` <i class="gby">granted by ${esc(e.by)}</i>`:''}</button>`).join('')}</div>`);else b.push(`<button class="hact show" onclick="event.stopPropagation();quickAct(${c.uid},${typeof es[0].key==='string'?`'${es[0].key}'`:'null'})">Activate${es[0].by?` <i class="gby">granted by ${esc(es[0].by)}</i>`:''}</button>`)}}
   const rs=G&&G.stack&&G.stack.some(e=>e.src===c.uid);const rt=G&&G.stack&&G.stack.some(e=>e.tg.includes(c.uid));
-  return `<div data-uid="${c.uid}" class="card ${size} ${click||T?'click':''} ${T?'tgt':''} ${!T&&actionable(c)?'can':''} ${rs?'resolving':''} ${rt?'targeted':''} ${!c.faceUp&&inPlay(c)?'fd':''} ${cls}" data-img="${d.img}" style="background-image:url('${d.img}');border-color:${inPlay(c)?own:'#000'}" ${oc}>${inPlay(c)?`<span class="own" style="background:${own}"></span>`:''}${b.join('')}</div>`;
+  return `<div data-uid="${c.uid}" class="card ${size} ${click||T?'click':''} ${T?'tgt':''} ${!T&&actionable(c)?'can':''} ${rs?'resolving':''} ${rt?'targeted':''} ${!c.faceUp&&inPlay(c)?'fd':''} ${sil?'sil':''} ${cls}" data-img="${d.img}" style="background-image:url('${d.img}');border-color:${inPlay(c)?own:'#000'}" ${oc}>${inPlay(c)?`<span class="own" style="background:${own}"></span>`:''}${b.join('')}</div>`;
 }
 // One-time how-to pop-ups: shown until you first do the thing (saved in this browser).
 const HINT_KEY='race-hints-v1';let HINTS_DONE={};try{HINTS_DONE=JSON.parse(localStorage.getItem(HINT_KEY)||'{}')}catch(e){}
