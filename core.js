@@ -846,14 +846,25 @@ function inspect(c){
   o.push({label:'Close',value:null});
   choose(esc(d.name),o,{html,pos:'center'}).then(v=>{if(v)busy(()=>applyTool(c,v)).then(()=>{if(!['act','commit','moveto'].includes(v)&&!String(v).startsWith('act:')&&!String(v).startsWith('grant:')&&!String(v).startsWith('zact:')&&findCard(c.uid))inspect(c)})});
 }
-async function playClassified(p,c){
-  const d=await chooseDistrict(`${esc(p.name)}: commit Classified ${esc(def(c).name)} to which district?`,i=>canPlayHere(p,i));if(d==null)return;
+/* Classified controls (setting PREF.clsCtl): 'A' = classic (a modal asks, then "commit Classified X to which district?"); 'B' = arm-and-act on the table
+   (Pixi UI only: window.__pixiRender). B response window = G.resp {seat,src,ids:[uids of the Classified cards that may answer],armed:uid|null,res}.
+   Click a Classified card = arm / un-arm (respArm). A click on a highlighted District, or dropping the card on one (respPlay), plays it there at once, no prompt.
+   Space/Enter or the Pass button = pass priority (respPass); Esc un-arms; P turns auto-pass on and passes this window. Bots, hot-seat and online guests keep the classic flow. */
+const clsMode=()=>PREF.clsCtl==='A'?'A':'B';
+function respUI(q){return clsMode()==='B'&&typeof window!=='undefined'&&!!window.__pixiRender&&G&&!G.sim&&q&&!q.ai&&homeSeat()===q.idx&&!(typeof isRemote==='function'&&isRemote(q))}
+function respMine(){return !!(G&&G.resp&&!G.netGuest)}
+function respPrompt(q,src,cs){return new Promise(res=>{G.resp={seat:q.idx,src:String(src).replace(/<[^>]*>/g,''),ids:cs.map(c=>c.uid),armed:null,res};hideZoom();render()})}
+function respArm(uid){const r=G&&G.resp;if(!r||G.netGuest||!r.ids.includes(uid))return false;r.armed=r.armed===uid?null:uid;render();return true}
+function respPlay(d,uid){const r=G&&G.resp;if(!r||G.netGuest)return false;const id=uid!=null?uid:r.armed;if(id==null||!r.ids.includes(id))return false;const q=G.players[r.seat],c=findCard(id);if(!c||!q.classified.includes(c)||!canPlayHere(q,d))return false;G.resp=null;render();r.res({c,d});return true}
+function respPass(){const r=G&&G.resp;if(!r||G.netGuest)return false;G.resp=null;render();r.res(null);return true}
+async function playClassified(p,c,dPre){
+  const d=dPre!=null?dPre:await chooseDistrict(`${esc(p.name)}: commit Classified ${esc(def(c).name)} to which district?`,i=>canPlayHere(p,i));if(d==null)return;
   p.classified.splice(p.classified.indexOf(c),1);c.faceUp=true;c.fresh=false;c.played=G.round;G.districts[d].cards.push(c);
   {const op=oppPat(p.idx);if(op){op.clsRev++;if(isUnit(c)&&(typeof def(c).atk==='number'?def(c).atk:0)>0)op.clsRevAtk++;if(typeof disrupts==='function'&&disrupts(c))op.clsRevDisrupt++;if(G.phase==='Phase end'||(typeof clsLate==='function'&&clsLate()))op.clsRevLate++}}
   if(popCostWaived(d)&&def(c).pop<0)log(`No popularity cost: Classified cards are free in ${G.districts[d].name}.`);else addPop(p,def(c).pop);onPlayed(c,d);
   log(`${p.name} reveals Classified ${def(c).name} into ${G.districts[d].name}.`);fireEvent('classifiedPlayed',{card:c,by:p.idx});
   await flushPending();
-  if(!c.silenced&&def(c).act&&(await askActivateOnPlay(c,p))){c.activated=true;c.acts=(c.acts||0)+1;await def(c).act({p,card:c,d})}
+  if(!c.silenced&&def(c).act&&(await askActivateOnPlay(c,p,dPre!=null))){c.activated=true;c.acts=(c.acts||0)+1;await def(c).act({p,card:c,d})}
   else await responseWindow(def(c).name);
 }
 async function applyTool(c,v){
@@ -1060,7 +1071,7 @@ function apToast(t){let e=document.getElementById('apToast');if(!e){e=document.c
 function apPassOpen(){const m=document.getElementById('modal');if(!m||m.hidden)return;const h=m.querySelector('h3');if(!h||!/with a Classified card\?/.test(h.textContent))return;const b=[...m.querySelectorAll('.opts button')].find(x=>/^\s*Pass\s*$/.test(x.textContent)&&!x.disabled);if(b)b.click()}
 function toggleAutoPass(seat){if(!G||G.sim)return;if(seat==null||typeof seat!=='number')seat=localSeat();const p=seat!=null?G.players[seat]:null;if(!p||p.ai)return;
   const on=!clsAutoPass(p);AUTOPASS[seat]=on;if(homeSeat()===seat){try{localStorage.setItem(AP_KEY,on?'1':'0')}catch(e){}}
-  apToast('Auto-pass Classified: '+(on?'ON':'OFF'));render();if(on)apPassOpen()}
+  apToast('Auto-pass Classified: '+(on?'ON':'OFF'));render();if(on){apPassOpen();respPass()}}
 function homeSeat(){if(!G||!G.players)return null;const h=G.players.filter(p=>!p.ai);return h.length===1?h[0].idx:null}
 // Anything this player can still do in their Activate step (cards, granted abilities, policies, other-zone abilities, corporations).
 function hasActsLeft(p){
@@ -1405,7 +1416,7 @@ document.addEventListener('dragend',()=>{dragBigHide();DRAG=null;popPvRefresh();
 
 /* ---------- UI preferences (saved in this browser only) ---------- */
 const PREF_KEY='race-ui-v1';
-const PREF=Object.assign({hover:true,warn:true,log:true,chatter:true,sfx:true,tips:true,bgm:true,bgmTrack:'auto',vol:40},(()=>{try{return JSON.parse(localStorage.getItem(PREF_KEY)||'{}')}catch(e){return {}}})());
+const PREF=Object.assign({hover:true,warn:true,log:true,chatter:true,sfx:true,tips:true,bgm:true,bgmTrack:'auto',vol:40,clsCtl:'B'},(()=>{try{return JSON.parse(localStorage.getItem(PREF_KEY)||'{}')}catch(e){return {}}})());
 /* Background music: synthesized loops (public domain / CC0), fixed low volume, only after a user gesture, never during headless sims.
    PREF.bgmTrack = 'auto' rotates to the next track when one ends; a track file name loops that one. Only the playing track is fetched. */
 const BGM_TRACKS=[
@@ -1562,6 +1573,7 @@ function openHelp(){openOvl('help',`<h3>Keyboard shortcuts</h3><table>
   <tr><td>Click a corporation</td><td>Activate it. Right-click for abilities granted by cards.</td></tr>
   <tr><td>Gold outline</td><td>You can act on this card right now</td></tr></table>`)}
 function openSettings(){openOvl('settings',`<h3>Settings</h3><p class="muted">Saved in this browser.</p>
+  <label class="ck">Classified controls <select aria-label="Classified controls" onchange="setPref('clsCtl',this.value)"><option value="A" ${clsMode()==='A'?'selected':''}>A (classic: prompts)</option><option value="B" ${clsMode()==='B'?'selected':''}>B (new: click to arm, then a District)</option></select></label>
   <label class="ck"><input type="checkbox" ${PREF.hover?'checked':''} onchange="setPref('hover',this.checked)"> Hover previews (cards, corporations, opponents)</label>
   <label class="ck"><input type="checkbox" ${PREF.warn?'checked':''} onchange="setPref('warn',this.checked)"> Warn about unused activations when ending the Activate step</label>
   <label class="ck"><input type="checkbox" ${PREF.log?'checked':''} onchange="setPref('log',this.checked)"> Show the game log</label>
@@ -1583,6 +1595,7 @@ function escClose(){
   if(typeof pviewOpen==='function'&&pviewOpen()){hidePview();return}
   if(!$('#ovl').hidden){closeOvl();return}
   if(!$('#editor').hidden)return;
+  if(respMine()&&G.resp.armed!=null){respArm(G.resp.armed);return}   // B: Esc un-arms the armed Classified card
   const m=$('#modal');
   if(!m.hidden){const b=[...m.querySelectorAll('.opts button')].find(b=>/^(close|cancel|keep activating)$/i.test(b.textContent.trim()));if(b)b.click();return}
   if(!G||G.sim||$('#game').hidden)return;
@@ -1606,6 +1619,7 @@ document.addEventListener('keydown',e=>{
   if(k==='l'&&PREF.log){toggleDrawer('logDrawer');return}
   if(k==='s'){toggleDrawer('shopDrawer');return}
   if(k==='p'&&!e.repeat){e.preventDefault();toggleAutoPass();return}
+  if(respMine()&&(e.key===' '||e.key==='Enter')){e.preventDefault();if(!e.repeat)respPass();return}   // B: pass priority (never also the main button)
   if(k==='d'&&G.ui&&G.ui.mode==='buy'&&!G.busy&&!G.target&&!modalOpen&&tgtAllowed()){e.preventDefault();doneBuying();return}
   if(G.target&&tgtMine()){   // picking a target on the table
     if(G.target.polPick&&/^[1-9]$/.test(e.key)){const ds=[...G.target.ok],n=+e.key;if(n<=ds.length){e.preventDefault();pickTarget(ds[n-1])}else if(n===ds.length+1){e.preventDefault();pickTarget(null)}return}
