@@ -1,4 +1,4 @@
-import { Assets, Container, Graphics, Sprite, Text, Texture, Rectangle, ColorMatrixFilter } from 'pixi.js'
+import { Assets, Container, Graphics, Sprite, Text, Texture, Rectangle, ColorMatrixFilter, FillGradient } from 'pixi.js'
 import { tex, crop } from './assets.js'
 
 const ts = (size, fill, weight = '700') => ({ fontFamily: 'system-ui, Segoe UI, sans-serif', fontSize: size, fill, fontWeight: weight, stroke: { color: 0x000000, width: Math.max(2, size / 4), join: 'round' } })
@@ -19,6 +19,62 @@ function artCrop(url, t, aspect) {
   return c
 }
 
+// ---- Type strip (TEMPORARY, default off): in-play tiles show their card type(s) at the bottom of the art in the printed card's type colours.
+// Switch: window.RACE_TYPESTRIP = 1..5 (or ?ts=N in the page URL); 0 / unset = off (live look unchanged). See typeStrip() below.
+export const TYPE_COL = { Citizen: 0x70574b, Conspiracy: 0x9830b5, Fascist: 0x93222c, Corporate: 0x545454, Progressive: 0x5a5881, Foreigner: 0x2f6419, State: 0x111111, Child: 0xd04aa0, Parasite: 0x3a6b6b, Cabal: 0x3a6b6b }
+const RAINBOW = [0xc0392b, 0xe08a1e, 0xd8c431, 0x3d9a3a, 0x2f7fc1, 0x7d3cb5]
+const tsVariant = () => { let v = +(typeof window !== 'undefined' && window.RACE_TYPESTRIP); if (!v) { try { v = +new URLSearchParams(location.search).get('ts') } catch (e) {} } return v >= 1 && v <= 5 ? v : 0 }
+const hexs = c => '#' + c.toString(16).padStart(6, '0')
+const lighten = (c, f) => { const r = c >> 16 & 255, g = c >> 8 & 255, b = c & 255, m = v => Math.round(v + (255 - v) * f); return m(r) << 16 | m(g) << 8 | m(b) }
+const darken = (c, f) => { const r = c >> 16 & 255, g = c >> 8 & 255, b = c & 255, m = v => Math.round(v * (1 - f)); return m(r) << 16 | m(g) << 8 | m(b) }
+// colour stops for a type list: one type = flat, several = horizontal blend, Child (all types) = rainbow
+const typeCols = ts => ts.includes('Child') ? RAINBOW : ts.map(t => TYPE_COL[t] ?? 0x555555)
+const hGrad = (cols, from = 0, to = 1) => cols.length === 1 ? cols[0] : new FillGradient({ type: 'linear', start: { x: 0, y: 0 }, end: { x: 1, y: 0 }, colorStops: cols.map((c, i) => ({ offset: from + (to - from) * i / (cols.length - 1), color: hexs(c) })), textureSpace: 'local' })
+export const stripH = (v, k) => v === 1 || v === 3 ? 15 * k : v === 2 ? 17 * k : v === 5 ? 15 * k : v === 4 ? 4 * k : 0     // height reserved at the bottom (the Activate pill sits above it)
+
+function typeStrip(v, types, w, h, k, rad) {
+  const c = new Container(), g = new Graphics(), cols = typeCols(types), c0 = cols[0], label = types.join(' ')
+  c.addChild(g)
+  const txt = (size, fill, cx, cy, maxW, stroke = 0x000000) => {
+    const t = mkText(label, Math.max(8, Math.round(size)), fill, '800'); t.style.stroke = { color: stroke, width: Math.max(2, size / 5), join: 'round' }
+    t.anchor.set(0.5); if (t.width > maxW) t.scale.set(maxW / t.width); t.position.set(cx, cy); c.addChild(t); return t
+  }
+  if (v === 1) {                                         // solid band + thin type-colour border round the whole card
+    const bh = 15 * k
+    g.rect(0, h - bh, w, bh).fill(hGrad(cols)); g.rect(0, h - bh, w, Math.max(1, 1 * k)).fill({ color: 0x000000, alpha: 0.45 })
+    g.roundRect(2 * k, 2 * k, w - 4 * k, h - 4 * k, rad).stroke({ color: c0, width: 4 * k })
+    if (cols.length > 1) g.roundRect(2 * k, 2 * k, w - 4 * k, h - 4 * k, rad).stroke({ width: 4 * k, fill: hGrad(cols) })
+    txt(10 * k, 0xffffff, w / 2, h - bh / 2 - 0.5 * k, w - 8 * k)
+  } else if (v === 2) {                                  // copied from the printed banner: dark chevron ends, colour fading in, hairlines, white lettering
+    const bh = 17 * k, y = h - bh - 1 * k, dk = 0x0b0b0c
+    g.rect(0, y, w, bh).fill(hGrad(cols))
+    g.rect(0, y, w, bh).fill(new FillGradient({ type: 'linear', start: { x: 0, y: 0 }, end: { x: 1, y: 0 }, textureSpace: 'local', colorStops: [{ offset: 0, color: 'rgba(8,8,10,0.97)' }, { offset: 0.1, color: 'rgba(8,8,10,0)' }, { offset: 0.9, color: 'rgba(8,8,10,0)' }, { offset: 1, color: 'rgba(8,8,10,0.97)' }] }))
+    g.rect(0, y, w, 1.2 * k).fill(dk); g.rect(0, y + bh - 1.2 * k, w, 1.2 * k).fill(dk)
+    g.rect(0, y + bh + 1 * k - 0.01, w, 1 * k + 1).fill(dk)
+    g.moveTo(0, y + 1.2 * k).lineTo(w, y + 1.2 * k).moveTo(0, y + bh - 1.2 * k).lineTo(w, y + bh - 1.2 * k).stroke({ color: lighten(c0, 0.35), width: Math.max(0.6, 0.6 * k), alpha: 0.5 })
+    txt(10.5 * k, 0xffffff, w / 2, y + bh / 2, w - 22 * k)
+  } else if (v === 3) {                                  // thin frame around the art, thickening into a label at the bottom
+    const t = 3.6 * k, bh = 15 * k, ir = Math.max(1, rad - t * 0.6)
+    g.roundRect(0, 0, w, h, rad).fill(hGrad(cols))
+    g.roundRect(t, t, w - 2 * t, h - t - bh, ir).cut()
+    g.roundRect(t, t, w - 2 * t, h - t - bh, ir).stroke({ color: 0x000000, width: 1, alpha: 0.5 })
+    txt(10 * k, 0xffffff, w / 2, h - bh / 2 - 0.2 * k, w - 8 * k)
+  } else if (v === 4) {                                  // dark pill label floating over the art, outlined in the type colour; coloured edge along the bottom
+    const eh = 4 * k
+    g.rect(0, h - eh, w, eh).fill(hGrad(cols))
+    const probe = mkText(label, Math.max(8, Math.round(9.5 * k)), 0xffffff, '800'), tw = Math.min(probe.width, w - 14 * k); probe.destroy()
+    const ph = 13.5 * k, pw = tw + 12 * k, px = (w - pw) / 2, py = h - eh - ph - 3.5 * k
+    g.roundRect(px, py, pw, ph, ph / 2).fill({ color: 0x14100b, alpha: 0.9 }).stroke({ width: Math.max(1.4, 1.6 * k), fill: hGrad(cols) })
+    txt(9.5 * k, 0xffffff, w / 2, py + ph / 2, tw, 0x14100b)
+  } else {                                               // gradient fade from the art into the type colour
+    const fh = 30 * k, rgb = c0, r = rgb >> 16 & 255, gg = rgb >> 8 & 255, b = rgb & 255
+    g.rect(0, h - fh, w, fh).fill(new FillGradient({ type: 'linear', start: { x: 0, y: 0 }, end: { x: 0, y: 1 }, textureSpace: 'local', colorStops: [{ offset: 0, color: `rgba(${r},${gg},${b},0)` }, { offset: 0.55, color: `rgba(${r},${gg},${b},0.85)` }, { offset: 1, color: `rgba(${r},${gg},${b},1)` }] }))
+    if (cols.length > 1) g.rect(0, h - 15 * k, w, 15 * k).fill(new FillGradient({ type: 'linear', start: { x: 0, y: 0 }, end: { x: 1, y: 0 }, textureSpace: 'local', colorStops: cols.map((cc, i) => ({ offset: i / (cols.length - 1), color: hexs(cc) })) }))
+    txt(10 * k, 0xffffff, w / 2, h - 7.5 * k, w - 8 * k)
+  }
+  return c
+}
+
 const dashed = (g, x, y, w, h, dash, gap) => {
   const seg = (x1, y1, x2, y2) => {
     const len = Math.hypot(x2 - x1, y2 - y1), ux = (x2 - x1) / len, uy = (y2 - y1) / len
@@ -34,7 +90,9 @@ export class CardView extends Container {
     this.uid = uid; this.eventMode = 'static'; this.cursor = 'pointer'
     this.body = new Container(); this.addChild(this.body)
     this.art = new Sprite(Texture.EMPTY); this.maskG = new Graphics(); this.dim = new Graphics(); this.frame = new Graphics(); this.states = new Graphics(); this.fx = new Graphics(); this.over = new Container()
-    this.body.addChild(this.art, this.dim, this.frame, this.states, this.fx, this.maskG, this.over)
+    this.strip = new Container(); this.stripMask = new Graphics()
+    this.body.addChild(this.art, this.dim, this.strip, this.frame, this.states, this.fx, this.maskG, this.stripMask, this.over)
+    this.strip.mask = this.stripMask
     this.art.mask = this.maskG
     this.tx = 0; this.ty = 0; this.trot = 0; this.tscale = 1; this.hovered = false; this.spec = null; this.sig = ''; this.hoverTarget = null
     this.ex = null // eased state
@@ -55,7 +113,7 @@ export class CardView extends Container {
   update(sp) {
     this.spec = sp
     const actSig = (sp.acts || []).map(a => a.key + ':' + (a.used ? 1 : 0)).join(',')
-    const sig = [sp.mode, sp.w, sp.url, sp.hidden, sp.fd, sp.atk, sp.atkTone, sp.votes, sp.entr, sp.entN, sp.sil, sp.rt, actSig, sp.tgt, sp.sel, sp.res, sp.color, sp.fresh, sp.resp, sp.actMulti, sp.showStats].join('|')
+    const sig = [sp.mode, sp.w, sp.url, sp.hidden, sp.fd, sp.atk, sp.atkTone, sp.votes, sp.entr, sp.entN, sp.sil, sp.rt, actSig, sp.tgt, sp.sel, sp.res, sp.color, sp.fresh, sp.resp, sp.actMulti, sp.showStats, sp.types && sp.types.join(' '), tsVariant()].join('|')
     if (sig === this.sig) return
     this.sig = sig
     const w = sp.w, hand = sp.mode === 'hand'
@@ -84,6 +142,10 @@ export class CardView extends Container {
     }
     this.maskG.clear().roundRect(0, 0, w, h, rad).fill(0xffffff)
     this.art.filters = null
+    for (const c of this.strip.removeChildren()) c.destroy({ children: true })
+    const tsv = !hand && sp.mode !== 'small' && !sp.hidden && sp.types && sp.types.length ? tsVariant() : 0
+    this.tsv = tsv; this.stripH = tsv ? stripH(tsv, k) : 0
+    if (tsv) { this.stripMask.clear().roundRect(0, 0, w, h, rad).fill(0xffffff); this.strip.addChild(typeStrip(tsv, sp.types, w, h, k, rad)) }
     if (sp.sil && !hand && sp.mode !== 'small') {            // silenced: art desaturated and dimmed (the ribbon is drawn with the overlays)
       const f = new ColorMatrixFilter(); f.desaturate(); f.brightness(0.62, true); this.art.filters = [f]
     }
@@ -141,7 +203,7 @@ export class CardView extends Container {
     if (sp.atk != null) { lay.atk = circle(cy, 0xc02a2a, sp.atk, 0xffffff); vy = cy + 2 * ar + 2 * k }
     if (sp.votes) lay.vote = circle(vy, 0x8a5a26, sp.votes, 0xfff3d6)
     if (n) {
-      const ph = 30 * k, multi = !!sp.actMulti, pw1 = !multi ? 96 * k : 28 * k, gap = 4 * k, tot = n * pw1 + (n - 1) * gap, bottom = h + 3 * k, x0 = (w - tot) / 2
+      const ph = 30 * k, multi = !!sp.actMulti, pw1 = !multi ? 96 * k : 28 * k, gap = 4 * k, tot = n * pw1 + (n - 1) * gap, bottom = h + 3 * k - (this.stripH || 0), x0 = (w - tot) / 2
       acts.forEach((a, i) => {
         const r = R(x0 + i * (pw1 + gap), bottom - ph, pw1, ph); lay.acts.push(r)
         const hh = Math.max(ph, 36), hit = R(r.x - 2, Math.min(bottom + 6 * k - hh, r.y - (hh - ph) / 2), pw1 + 4, hh)

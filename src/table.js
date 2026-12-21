@@ -174,7 +174,7 @@ export class Table {
     const hidden = ((inHand && !R.canSee(c, G.viewer)) || (inP && !c.faceUp && !R.canSee(c, G.viewer))) && !(G.campaign && typeof campSee === 'function' && campSee(c))
     const d = hidden ? null : R.def(c)
     const T = !!R.tgtOkCard(c) && ctx.tgt
-    const sp = { mode: mode === 'small' ? 'small' : mode, w, hidden, url: d ? d.img : 'cards/card-back.webp', color: hex(owner.color), tgt: !!T,
+    const sp = { mode: mode === 'small' ? 'small' : mode, w, hidden, url: d ? d.img : 'cards/card-back.webp', types: d ? d.factions : null, color: hex(owner.color), tgt: !!T,
       sel: !!o.sel, res: !o.stackView && !!(G.stack && G.stack.some(e => e.src === c.uid)), rt: !o.stackView && !!(G.stack && G.stack.some(e => e.tg && e.tg.includes(c.uid))), resp: ctx.resp && ctx.resp.ids.includes(c.uid) ? (ctx.resp.armed === c.uid ? 'armed' : 'ok') : null, fd: inP && !c.faceUp, showStats: mode !== 'hand' && inP && c.faceUp && !hidden, hover: mode === 'hand' ? null : { scale: 1.06, y: o.hoverDy != null ? o.hoverDy : -3 }, fresh: !!(c.fresh && c.owner === ctx.me.idx && ctx.lay && (inP || owner.classified.includes(c))) }
     if (inP && mode !== 'small' && !hidden) {            // card states are border effects; "used" has no visual (the Activate control just disappears)
       sp.sil = !!c.silenced
