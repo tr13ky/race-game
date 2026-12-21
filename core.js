@@ -517,6 +517,10 @@ async function chooseDistrictCard(c,t,f=()=>true,ai=null){
   if(G.sim||aiDec||!$('#game')||$('#game').hidden)return chooseDistrict(t,f,ai);
   const ok=G.districts.map((_,i)=>i).filter(f);
   if(!ok.length){log('No District is allowed here.');return null}
+  if(typeof window!=='undefined'&&typeof window.__pixiRender==='function'){// Pixi table: no pop-up; the UI shows the card and highlights the legal Districts (ui/src/zoneplay.js)
+    const src=window.CURSRC!=null?window.CURSRC:null;
+    return new Promise(res=>{G.target={kind:'district',title:t,ok:new Set(ok),cancel:false,res,src,bare:src!=null,kw:src!=null?(window.CURKW||null):null,zp:{id:c.id,name:def(c).name,img:C(c.id).img}};hideZoom();render()});
+  }
   return choose(t,ok.map(i=>({label:ok.length===1?`Play it in ${esc(G.districts[i].name)}`:`Play in ${esc(G.districts[i].name)}`,value:i,primary:ok.length===1})),{html:bigImg(c.id),ai:{kind:'human'}});
 }
 async function kill(p,filter=()=>true){
