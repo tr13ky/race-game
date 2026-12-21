@@ -5,6 +5,7 @@ import { Application } from 'pixi.js'
 import { Table } from './table.js'
 import { showSetup } from './setup.js'
 import { installVotePanel } from './votepanel.js'
+import { installSettings } from './settings.js'
 import { installFixups } from './fixups.js'
 import { installManip, syncManip } from './manip.js'
 import { installZonePlay, syncZonePlay } from './zoneplay.js'
@@ -25,6 +26,7 @@ async function boot() {
   await loadScript('legacy/bridge.js')
   const RACE = window.RACE
   installFixups()
+  installSettings(RACE)
   // 3) Pixi
   const app = new Application()
   await app.init({ resizeTo: window, antialias: true, autoDensity: true, resolution: window.devicePixelRatio || 1, background: '#0b0907' })
