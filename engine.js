@@ -493,8 +493,9 @@ const TZONES={play:'In play',hand:'Hand',top:'Top of deck',deck:'Anywhere in dec
 function zonesOf(t){if(!t||typeof t!=='object')return ['play'];if(t.zones&&t.zones.length)return t.zones;const z=[];if(t.inPlay!==false)z.push('play');if(t.anyZone)z.push('classified','hand','deck','discard','purge');if(t.discard)z.push('discard');return z.length?z:['play']}
 // A step whose first primitive chooses a card can have its target chosen before the response window (Classified responses).
 // R15 (narrowed): in a 1v1 game only the Attack/votes from POPULARITY (+3/-3 bonus) and from CORPORATIONS must go on your own cards (placeAtk/placeVotes and the popularity prompts in core.js). Card abilities work as printed and may target opponents.
-function preTargetable(s){if(s.if||s.may||s.noPre||s.each)return false;const rs=resolveStep(s)[0];if(!rs||rs.noPre||rs.each||rs.eachOwner)return false;const P=PRIM[rs.a];const t=rs.tgt;
-  return !!(P&&P.pre&&P.pre(rs)&&t&&typeof t==='object'&&t.owner!=='lastOwner'&&!t.notLast&&zonesOf(t).every(z=>z==='play'))}
+const condKnown=k=>!k||!/did|last|prev|val|var:|chosen|this\.(?!votes|atk)/.test(JSON.stringify(k));
+function preTargetable(s){if((s.if&&!condKnown(s.if))||s.noPre||s.each)return false;const rs=resolveStep(s)[0];if(!rs||rs.noPre||rs.each||rs.eachOwner)return false;const P=PRIM[rs.a];const t=rs.tgt;
+  return !!(P&&P.pre&&P.pre(rs)&&t&&typeof t==='object'&&t.owner!=='lastOwner'&&!t.notLast&&zonesOf(t).every(z=>z==='play'||z==='discard'||z==='purge'))}
 // ---- Targets chosen BEFORE the Classified response window. Cards in play are pre-chosen into x.pre (see pickT); the other choices (a District, a player, a corporation, the mode of "choose one")
 // go into x.preQ (step -> ordered list of {k,v}) and are taken back by the matching choice site while that step resolves (window.CURPRE = that step's list, set in runPrims):
 // k 'd' = District index (chooseDistrict), 'p' = player index (whoList 'choose'), 'corp' = {D,k} or null (pickCorp), 'm' = option index (chooseOne). A choice that is no longer valid when it resolves fizzles
@@ -531,8 +532,12 @@ async function preOther(x,s,rs){
 // Pre-choose every target of a list of steps (the ability's steps, or the steps of the chosen "choose one" option). Returns false if the ability was cancelled.
 async function preSteps(x,steps){
   for(const s of steps||[]){const rs=resolveStep(s)[0];x.prim=rs;
+    if(s.if||s.may){ // optional / conditional step: decide "use it or skip" and pick its targets now, when nothing hidden depends on how the earlier steps turn out
+      if(!rs||rs.if||s.noPre||(s.if&&!cond(s.if,x))||!preTargetable(s))continue;
+      if(s.may){const pc=stepPayCost(x,s);if(pc&&!canPay(x.p,pc))continue;
+        const yes=await (x.polD!=null?polYesno(x,s):yesno(`${cn(x)}: ${esc(stepText(s))}?`));if(G.over)return false;(x.preMay=x.preMay||new Map()).set(s,!!yes);if(!yes)continue}}
     if(rs&&rs.a==='moveZone'&&rs.eachOwner&&!s.if&&!s.may){const L=[];const sa=G.actor;for(const q of order(x.p.idx)){const t=await pickT(x,rs.tgt,eachWhat(rs,q),c=>c.owner===q.idx);if(t){L.push({c:t,z:zoneKey(t),d:districtOf(t)});x.stk.tg.push(t.uid);render()}if(G.over)return false}G.actor=sa;x.preEach.set(rs,L)}
-    else if(preTargetable(s)){const t=await pickT(x,rs.tgt,'is targeted',rs.a==='setStatus'&&rs.status==='silenced'&&x.p.ai?silenceable:(rs.a==='modify'&&rs.stat==='votes'&&rs.remove?c=>votesOn(c)>0:null));x.pre.set(s,t?{c:t,z:zoneKey(t),d:districtOf(t)}:null);if(t){x.stk.tg.push(t.uid);render()}else if(x.zres&&x.p&&!x.p.ai){x.zres.cancelled=true;log(`${cn(x)}: no target chosen, so the Activate is cancelled.`);return false}if(G.over)return false;
+    else if(preTargetable(s)){const t=await pickT(x,rs.tgt,'is targeted',rs.a==='setStatus'&&rs.status==='silenced'&&x.p.ai?silenceable:(rs.a==='modify'&&rs.stat==='votes'&&rs.remove?c=>votesOn(c)>0:null));x.pre.set(s,t?{c:t,z:zoneKey(t),d:districtOf(t)}:null);if(t){x.stk.tg.push(arrowKey(t));render()}else if(x.zres&&x.p&&!x.p.ai){x.zres.cancelled=true;log(`${cn(x)}: no target chosen, so the Activate is cancelled.`);return false}if(G.over)return false;
       if(t&&rs.a==='moveZone'&&rs.to==='district'&&!rs.multi){const from=districtOf(t);const d=await chooseDistrict(`${cn(x)}: move ${esc(def(t).name)} to which District?`,i=>i!==from);if(d!=null)prePush(x,s,'d',d,'d'+d);if(G.over)return false}}
     else if(!(await preOther(x,s,rs)))return false}
   return true}
@@ -685,7 +690,8 @@ async function killOrPurge(x,t,zone){
   const kill=inPlay(t)&&isUnit(t)&&!selfHook(t,'notKilled');if(kill){x.lastOwner={c:t,o:t.owner};log(`${cn(x)} kills ${cardLabel(t)}.`)}else log(`${cardLabel(t)} goes to the discard pile (${cn(x)}).`);await toDiscardByEffect(t,kill);
 }
 // Draw a red arrow from the ability's card to whatever it targets (cards in any zone, or players as 'p<idx>').
-function showTarget(x,key){if(!G||G.sim||!x||!x.card)return;if(!x.stk){x.stk={src:x.card.uid,tg:[],tmp:true};(G.stack=G.stack||[]).push(x.stk);setTimeout(()=>{if(G&&G.stack&&x.stk&&x.stk.tmp&&!x.__run){const i=G.stack.indexOf(x.stk);if(i>=0){G.stack.splice(i,1);render()}}},1500)}if(!x.stk.tg.includes(key))x.stk.tg.push(key);render()}
+function arrowKey(c){if(!c||!G)return c&&c.uid;const z=zoneKey(c);return z==='discard'||z==='purge'?'z'+c.owner+','+z:c.uid}
+function showTarget(x,key){if(!G||G.sim||!x||!x.card)return;if(typeof key==='number'){const c=findCard(key);if(c)key=arrowKey(c)}if(!x.stk){x.stk={src:x.card.uid,tg:[],tmp:true};(G.stack=G.stack||[]).push(x.stk);setTimeout(()=>{if(G&&G.stack&&x.stk&&x.stk.tmp&&!x.__run){const i=G.stack.indexOf(x.stk);if(i>=0){G.stack.splice(i,1);render()}}},1500)}if(!x.stk.tg.includes(key))x.stk.tg.push(key);render()}
 // Give people time to see the arrow when an AI picks a target.
 function aiTargetPause(){const a=G&&G.actor!=null&&G.players[G.actor];return !G.sim&&a&&a.ai?new Promise(r=>setTimeout(r,700)):null}
 // A card worth silencing: not already silenced, and it has abilities or Entrenched to lose (AI targeting).
@@ -701,7 +707,7 @@ async function runSteps(x,steps){
     if(G.over)return;
     if(s.if&&!cond(s.if,x)){continue}
     if(s.may){const pc=stepPayCost(x,s);if(pc&&!canPay(x.p,pc)){log(`${x.p.name} can't pay ${payText(pc)} (${cn(x)}).`);x.did=false;continue}}
-    if(s.may&&!(await (x.polD!=null?polYesno(x,s):yesno(`${cn(x)}: ${esc(stepText(s))}?`)))){x.did=false;continue}
+    if(s.may&&!(x.preMay&&x.preMay.has(s)?x.preMay.get(s):await (x.polD!=null?polYesno(x,s):yesno(`${cn(x)}: ${esc(stepText(s))}?`)))){x.did=false;continue}
     x.curStep=s;await runPrims(x,s);x.curStep=null;render();
   }
 }
