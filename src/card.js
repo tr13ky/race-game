@@ -36,15 +36,15 @@ function cardName(sp) {
   return nameByImg.get(sp.url) || ''
 }
 
-function typeStrip(types, w, h, k, label) {
+function typeStrip(types, w, h, k, label, ins) {
   const c = new Container(), g = new Graphics(), cols = typeCols(types)
   c.addChild(g)
   const fh = 30 * k, rgb = cols[0], r = rgb >> 16 & 255, gg = rgb >> 8 & 255, b = rgb & 255
-  g.rect(0, h - fh, w, fh).fill(new FillGradient({ type: 'linear', start: { x: 0, y: 0 }, end: { x: 0, y: 1 }, textureSpace: 'local', colorStops: [{ offset: 0, color: `rgba(${r},${gg},${b},0)` }, { offset: 0.55, color: `rgba(${r},${gg},${b},0.85)` }, { offset: 1, color: `rgba(${r},${gg},${b},1)` }] }))
-  if (cols.length > 1) g.rect(0, h - STRIP_H * k, w, STRIP_H * k).fill(new FillGradient({ type: 'linear', start: { x: 0, y: 0 }, end: { x: 1, y: 0 }, textureSpace: 'local', colorStops: cols.map((cc, i) => ({ offset: i / (cols.length - 1), color: hexs(cc) })) }))
+  g.rect(ins, h - ins - fh, w - 2 * ins, fh).fill(new FillGradient({ type: 'linear', start: { x: 0, y: 0 }, end: { x: 0, y: 1 }, textureSpace: 'local', colorStops: [{ offset: 0, color: `rgba(${r},${gg},${b},0)` }, { offset: 0.55, color: `rgba(${r},${gg},${b},0.85)` }, { offset: 1, color: `rgba(${r},${gg},${b},1)` }] }))
+  if (cols.length > 1) g.rect(ins, h - ins - STRIP_H * k, w - 2 * ins, STRIP_H * k).fill(new FillGradient({ type: 'linear', start: { x: 0, y: 0 }, end: { x: 1, y: 0 }, textureSpace: 'local', colorStops: cols.map((cc, i) => ({ offset: i / (cols.length - 1), color: hexs(cc) })) }))
   if (label) {
     const size = 10 * k, t = mkText(label, Math.max(8, Math.round(size)), 0xffffff, '800'); t.style.stroke = { color: 0x000000, width: Math.max(2, size / 5), join: 'round' }
-    t.anchor.set(0.5); if (t.width > w - 8 * k) t.scale.set((w - 8 * k) / t.width); t.position.set(w / 2, h - 7.5 * k); c.addChild(t)
+    t.anchor.set(0.5); if (t.width > w - 2 * ins - 8 * k) t.scale.set((w - 2 * ins - 8 * k) / t.width); t.position.set(w / 2, h - ins - 7.5 * k); c.addChild(t)
   }
   return c
 }
@@ -65,7 +65,7 @@ export class CardView extends Container {
     this.body = new Container(); this.addChild(this.body)
     this.art = new Sprite(Texture.EMPTY); this.maskG = new Graphics(); this.dim = new Graphics(); this.frame = new Graphics(); this.states = new Graphics(); this.fx = new Graphics(); this.over = new Container()
     this.strip = new Container(); this.stripMask = new Graphics()
-    this.body.addChild(this.art, this.dim, this.strip, this.frame, this.states, this.fx, this.maskG, this.stripMask, this.over)
+    this.body.addChild(this.art, this.dim, this.frame, this.states, this.strip, this.fx, this.maskG, this.stripMask, this.over)
     this.strip.mask = this.stripMask
     this.art.mask = this.maskG
     this.tx = 0; this.ty = 0; this.trot = 0; this.tscale = 1; this.hovered = false; this.spec = null; this.sig = ''; this.hoverTarget = null
@@ -119,7 +119,10 @@ export class CardView extends Container {
     for (const c of this.strip.removeChildren()) c.destroy({ children: true })
     const hasStrip = !hand && sp.mode !== 'small' && !sp.hidden && sp.types && sp.types.length
     this.stripH = hasStrip ? STRIP_H * k : 0
-    if (hasStrip) { this.stripMask.clear().roundRect(0, 0, w, h, rad).fill(0xffffff); this.strip.addChild(typeStrip(sp.types, w, h, k, cardName(sp))) }
+    if (hasStrip) {   // sits above the state frames; inset past the entrenched iron frame (or the owner-colour edge line) so it is never covered or clipped
+      const ins = (sp.entr ? 7 * k : 0) || 1.6
+      this.stripMask.clear().roundRect(ins, ins, w - 2 * ins, h - 2 * ins, Math.max(1, rad - ins)).fill(0xffffff); this.strip.addChild(typeStrip(sp.types, w, h, k, cardName(sp), ins))
+    }
     if (sp.sil && !hand && sp.mode !== 'small') {            // silenced: art desaturated and dimmed (the ribbon is drawn with the overlays)
       const f = new ColorMatrixFilter(); f.desaturate(); f.brightness(0.62, true); this.art.filters = [f]
     }
