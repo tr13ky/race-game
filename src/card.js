@@ -19,7 +19,7 @@ function artCrop(url, t, aspect) {
   return c
 }
 
-// ---- Type strip: in-play tiles fade from the art into the card type colour(s) at the bottom, with the type name.
+// ---- Type strip: in-play tiles fade from the art into the card type colour(s) at the bottom,.
 export const TYPE_COL = { Citizen: 0x70574b, Conspiracy: 0x9830b5, Fascist: 0x93222c, Corporate: 0x545454, Progressive: 0x5a5881, Foreigner: 0x2f6419, State: 0x111111, Child: 0xd04aa0, Parasite: 0x3a6b6b, Cabal: 0x3a6b6b }
 const RAINBOW = [0xc0392b, 0xe08a1e, 0xd8c431, 0x3d9a3a, 0x2f7fc1, 0x7d3cb5]
 const hexs = c => '#' + c.toString(16).padStart(6, '0')
@@ -28,14 +28,24 @@ const typeCols = ts => ts.includes('Child') ? RAINBOW : ts.map(t => TYPE_COL[t] 
 const hGrad = (cols, from = 0, to = 1) => cols.length === 1 ? cols[0] : new FillGradient({ type: 'linear', start: { x: 0, y: 0 }, end: { x: 1, y: 0 }, colorStops: cols.map((c, i) => ({ offset: from + (to - from) * i / (cols.length - 1), color: hexs(c) })), textureSpace: 'local' })
 const STRIP_H = 15     // height reserved at the bottom, in k units (the Activate pill sits above it)
 
-function typeStrip(types, w, h, k) {
-  const c = new Container(), g = new Graphics(), cols = typeCols(types), label = types.join(' ')
+// card name for the strip: spec.name if the table supplies it, else looked up from the art url in CARDS
+let nameByImg = null
+function cardName(sp) {
+  if (sp.name) return sp.name
+  try { if (!nameByImg) { nameByImg = new Map(); for (const d of Object.values((0, eval)('CARDS'))) if (d.img && !nameByImg.has(d.img)) nameByImg.set(d.img, d.name) } } catch (e) { return '' }
+  return nameByImg.get(sp.url) || ''
+}
+
+function typeStrip(types, w, h, k, label) {
+  const c = new Container(), g = new Graphics(), cols = typeCols(types)
   c.addChild(g)
   const fh = 30 * k, rgb = cols[0], r = rgb >> 16 & 255, gg = rgb >> 8 & 255, b = rgb & 255
   g.rect(0, h - fh, w, fh).fill(new FillGradient({ type: 'linear', start: { x: 0, y: 0 }, end: { x: 0, y: 1 }, textureSpace: 'local', colorStops: [{ offset: 0, color: `rgba(${r},${gg},${b},0)` }, { offset: 0.55, color: `rgba(${r},${gg},${b},0.85)` }, { offset: 1, color: `rgba(${r},${gg},${b},1)` }] }))
   if (cols.length > 1) g.rect(0, h - STRIP_H * k, w, STRIP_H * k).fill(new FillGradient({ type: 'linear', start: { x: 0, y: 0 }, end: { x: 1, y: 0 }, textureSpace: 'local', colorStops: cols.map((cc, i) => ({ offset: i / (cols.length - 1), color: hexs(cc) })) }))
-  const size = 10 * k, t = mkText(label, Math.max(8, Math.round(size)), 0xffffff, '800'); t.style.stroke = { color: 0x000000, width: Math.max(2, size / 5), join: 'round' }
-  t.anchor.set(0.5); if (t.width > w - 8 * k) t.scale.set((w - 8 * k) / t.width); t.position.set(w / 2, h - 7.5 * k); c.addChild(t)
+  if (label) {
+    const size = 10 * k, t = mkText(label, Math.max(8, Math.round(size)), 0xffffff, '800'); t.style.stroke = { color: 0x000000, width: Math.max(2, size / 5), join: 'round' }
+    t.anchor.set(0.5); if (t.width > w - 8 * k) t.scale.set((w - 8 * k) / t.width); t.position.set(w / 2, h - 7.5 * k); c.addChild(t)
+  }
   return c
 }
 
@@ -109,7 +119,7 @@ export class CardView extends Container {
     for (const c of this.strip.removeChildren()) c.destroy({ children: true })
     const hasStrip = !hand && sp.mode !== 'small' && !sp.hidden && sp.types && sp.types.length
     this.stripH = hasStrip ? STRIP_H * k : 0
-    if (hasStrip) { this.stripMask.clear().roundRect(0, 0, w, h, rad).fill(0xffffff); this.strip.addChild(typeStrip(sp.types, w, h, k)) }
+    if (hasStrip) { this.stripMask.clear().roundRect(0, 0, w, h, rad).fill(0xffffff); this.strip.addChild(typeStrip(sp.types, w, h, k, cardName(sp))) }
     if (sp.sil && !hand && sp.mode !== 'small') {            // silenced: art desaturated and dimmed (the ribbon is drawn with the overlays)
       const f = new ColorMatrixFilter(); f.desaturate(); f.brightness(0.62, true); this.art.filters = [f]
     }
