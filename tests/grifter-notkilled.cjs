@@ -35,6 +35,15 @@ for(const d of ['cards','icons','rl'])if(fs.existsSync(path.join(dir,d)))fs.syml
     const u=await run('Protestor',how);
     t(`Control Protestor (${how}): killed event + replacement + lastOwner`,u.killedEv===1&&u.repl===1&&u.lastOwner&&u.inDiscard,u);
   }
+  {// ruling 2026-12-21: purged Grifter goes to its owner's discard (its purge trigger still fires, not a kill)
+    const r=await page.evaluate(async()=>{window.loop=async function(){};newGame(['Me','Opp'],false,{sim:true,pool:'all',ai:[]});G.over=false;G.pending=[];G.popQ=[];G.log=[];G.phase='Buy';
+      const c=mk(Object.keys(CARDS).find(k=>CARDS[k].name==='Ghostly Grifter'),0);c.faceUp=true;G.districts[0].cards=[c];purge(c);
+      const pr=mk(Object.keys(CARDS).find(k=>CARDS[k].name==='Protestor'),0);pr.faceUp=true;G.districts[1].cards=[pr];purge(pr);
+      return {gDisc:G.players[0].discard.includes(c),gPurged:G.players[0].purged.includes(c),pDisc:G.players[0].discard.includes(pr),pPurged:G.players[0].purged.includes(pr),trig:G.pending.filter(e=>e.c===c).length}});
+    t('Grifter purged: ends in discard, not purge pile',r.gDisc&&!r.gPurged,r);
+    t('Grifter purged: both its purge and discard triggers queued',r.trig===2,r);
+    t('Control Protestor purged: stays purged',r.pPurged&&!r.pDisc,r);
+  }
   if(errs.length){console.log('PAGE ERRORS',errs.slice(0,3));fail++}
   console.log(`\n${pass} passed, ${fail} failed`);await b.close();process.exit(fail?1:0);
 })();

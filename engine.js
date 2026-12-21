@@ -350,6 +350,25 @@ PRIM.destroyCorp={cat:'zone',label:'Destroy target corporation (removed from pla
 PRIM.stealCorp={cat:'control',label:"Take control of target corporation (an opponent's)",params:[['where','whereCorpT','Where']],ai:{w:2.5,harm:1,tags:['corp','control']},run:async(x,s)=>{
     x.did=false;const o=await pickCorp(x,{where:s.where,owner:'opp'},'steal');if(!o)return;const was=G.players[o.k.owner].name;o.k.owner=x.p.idx;log(`${cn(x)}: ${x.p.name} takes control of ${was}'s corporation in ${o.D.name}.`);x.did=true}};
 PRIM.moveCorp={cat:'zone',label:'Move target corporation to another District',params:[['where','whereCorpT','Where'],['owner','ownerCorp','Whose']],ai:{w:1,tags:['corp']},run:async(x,s)=>{x.did=false;const o=await pickCorp(x,s,'move');if(o)x.did=await moveCorpTo(x,o)}};
+// Adderall: "move target unit or corporation you control" - one click on the unit or the corporation, no which-kind prompt.
+// ucPick: choose the unit (card) or corporation ({D,k,di}) to move; returns null when there is none / nothing chosen.
+async function ucPick(x){
+  const tg={kind:'unit',where:'any',owner:'me'};const f=tgtFilter(x,tg);const units=allInPlay().filter(f),corps=corpList(x,{owner:'me'});
+  const asBot=G.sim||(typeof isAI==='function'&&isAI(x.p));
+  if(!units.length&&!corps.length){log(`${cn(x)}: no unit or corporation to move.`);return null}
+  if(!corps.length||(units.length&&asBot)){const t=await pickT(x,tg,'moves');return t||null}
+  if(!units.length)return await pickCorp(x,{owner:'me'},'move');
+  const v=await choose(`${cn(x)}: click the unit or corporation to move`,[...units.map(c=>({label:`${esc(def(c).name)} <span class="muted">(${esc(G.districts[districtOf(c)].name)})</span>`,value:c})),...corps.map(o=>({label:esc(corpLbl(o)),value:o}))],{auto:false,pick:{cards:units,corps:corps.map(o=>[o.di,o.D.corps.indexOf(o.k)]),corpVals:corps,...(x.card&&x.card.kind!=='policy'&&x.card.uid!=null?{src:x.card.uid}:{})}});
+  if(!v)return null;
+  if(v.D){await corpTargeted(x,v);return v.D.corps.includes(v.k)?v:null}
+  const z0=districtOf(v);await onTargeted(x,v);return inPlay(v)&&districtOf(v)===z0?v:null}
+PRIM.moveUnitOrCorp={cat:'zone',label:'Move target unit or corporation you control to another District (the player clicks the one to move)',params:[],ai:{w:1,tags:['move','corp']},run:async(x,s)=>{
+  x.did=false;const pe=preTake('uc');let it;
+  if(pe){it=pe.v;if(!it)return;if(it.D){if(!it.D.corps.includes(it.k)){log(`${corpLbl({D:it.D,k:it.k})} is gone before the effect could happen, so the effect on it is canceled.`);return}it={D:it.D,k:it.k,di:G.districts.indexOf(it.D)}}else if(!inPlay(it)){log(`${def(it).name} left before the effect could happen, so the effect on it is canceled.`);return}}
+  else it=await ucPick(x);
+  if(!it)return;
+  if(it.D){x.did=await moveCorpTo(x,it);return}
+  x.last=it;const from=districtOf(it);const d=await chooseD(`${cn(x)}: move ${esc(def(it).name)} to which District?`,i=>i!==from);if(d==null)return;x.did=true;setD(x,d);removeCard(it);G.districts[d].cards.push(it);log(`${cardLabel(it)} moves (${cn(x)}).`);movedInPlay(it)}};
 /* info */
 PRIM.reveal={cat:'info',label:'Reveal target card (any zone)',params:[P_TGT,['to','revTo','Reveal to'],['until','revUntil','Until']],ai:{w:0.3,tags:['info']},run:async(x,s)=>{const t=await pickT(x,s.tgt,'is revealed');x.did=!!t;if(!t)return;x.last=t;revealCard(t,s.to==='me'?x.p.idx:null,s.until||'zone');log(`${cn(x)} reveals ${def(t).name}${s.to==='me'?' to '+x.p.name:''}.`)}};
 PRIM.choose={cat:'info',label:'Choose something (a card type, a card name, a District, a number, a player) and remember it in a variable ("var:name")',params:[['what','chooseWhat','Choose'],['from','nameFrom','Suggest names from'],['as','text1','Remember as'],['scope','varScope','Kept on'],['not','factionNot','Not allowed']],ai:{w:0,tags:['info']},text:s=>`choose ${({faction:'a card type'+(s.not?' other than '+s.not:''),cardName:'a card name',district:'a District',number:'a number',player:'a player'})[s.what||'cardName']} (called "${s.as||({district:'district',cardName:'named',faction:'type'}[s.what||'cardName']||s.what)}"${s.scope==='card'?', kept while this card is in play':''})`,run:async(x,s)=>{
@@ -476,17 +495,6 @@ function zonesOf(t){if(!t||typeof t!=='object')return ['play'];if(t.zones&&t.zon
 // R15 (narrowed): in a 1v1 game only the Attack/votes from POPULARITY (+3/-3 bonus) and from CORPORATIONS must go on your own cards (placeAtk/placeVotes and the popularity prompts in core.js). Card abilities work as printed and may target opponents.
 function preTargetable(s){if(s.if||s.may||s.noPre||s.each)return false;const rs=resolveStep(s)[0];if(!rs||rs.noPre||rs.each||rs.eachOwner)return false;const P=PRIM[rs.a];const t=rs.tgt;
   return !!(P&&P.pre&&P.pre(rs)&&t&&typeof t==='object'&&t.owner!=='lastOwner'&&!t.notLast&&zonesOf(t).every(z=>z==='play'))}
-let _respBusy=0;
-async function responseWindow(src){
-  if(!G||G.over||_respBusy>=4)return;
-  const seat0=G.seat,view0=G.viewer,act0=G.actor;_respBusy++;
-  try{
-    let again=true;
-    while(again&&!G.over){again=false;
-      for(const q of order(act0!=null?act0:G.president)){
-        const cs=q.classified.slice();if(!cs.length||!G.districts.some((_,i)=>canPlayHere(q,i)))continue;
-        if(typeof clsAutoPass==='function'&&clsAutoPass(q))continue; // human toggled Auto-pass Classified (hotkey P)
-        G.actor=q.idx;
 // ---- Targets chosen BEFORE the Classified response window. Cards in play are pre-chosen into x.pre (see pickT); the other choices (a District, a player, a corporation, the mode of "choose one")
 // go into x.preQ (step -> ordered list of {k,v}) and are taken back by the matching choice site while that step resolves (window.CURPRE = that step's list, set in runPrims):
 // k 'd' = District index (chooseDistrict), 'p' = player index (whoList 'choose'), 'corp' = {D,k} or null (pickCorp), 'm' = option index (chooseOne). A choice that is no longer valid when it resolves fizzles
@@ -507,6 +515,12 @@ async function preOther(x,s,rs){
     prePush(x,s,'corp',o?{D:o.D,k:o.k}:null,o?corpKey(o):null);
     if(o&&a==='moveCorp'){const okD=corpDestOK(o);if(G.districts.some((_,i)=>okD(i))){const d=await chooseDistrict(`${cn(x)}: move ${esc(corpLbl(o))} to which District?`,okD,{kind:'district',harm:0,auto:true});if(d!=null)prePush(x,s,'d',d,'d'+d)}}
     return !G.over}
+  if(a==='moveUnitOrCorp'){const it=await ucPick(x);if(G.over)return false;
+    if(!it){prePush(x,s,'uc',null);return true}
+    prePush(x,s,'uc',it.D?{D:it.D,k:it.k}:it,it.D?corpKey({...it,di:G.districts.indexOf(it.D)}):null);
+    if(it.D){const o={...it,di:G.districts.indexOf(it.D)};const okD=corpDestOK(o);if(G.districts.some((_,i)=>okD(i))){const d=await chooseDistrict(`${cn(x)}: move ${esc(corpLbl(o))} to which District?`,okD,{kind:'district',harm:0,auto:true});if(d!=null)prePush(x,s,'d',d,'d'+d)}}
+    else{const from=districtOf(it);const d=await chooseDistrict(`${cn(x)}: move ${esc(def(it).name)} to which District?`,i=>i!==from);if(d!=null)prePush(x,s,'d',d,'d'+d)}
+    return !G.over}
   const giveMe=a==='gain'&&rs.give&&rs.who==='me'&&(rs.res==='money'||rs.res==='pop');
   const askP=(rs.who==='choose'||(rs.who==='choose1v1'&&G.players.length>2))&&((a==='gain'&&rs.res!=='votes'&&rs.res!=='vp')||a==='createCard'||(a==='moveZone'&&rs.from&&PILE[rs.from+'>'+rs.to])||(a==='setStatus'&&(rs.status==='skipDiscard'||rs.status==='corpChoice')));
   if(askP||giveMe){const L=await whoList(x,giveMe?'choose':rs.who,'is targeted');if(G.over)return false;if(L[0])prePush(x,s,'p',L[0].idx,'p'+L[0].idx);return true}
@@ -522,6 +536,17 @@ async function preSteps(x,steps){
       if(t&&rs.a==='moveZone'&&rs.to==='district'&&!rs.multi){const from=districtOf(t);const d=await chooseDistrict(`${cn(x)}: move ${esc(def(t).name)} to which District?`,i=>i!==from);if(d!=null)prePush(x,s,'d',d,'d'+d);if(G.over)return false}}
     else if(!(await preOther(x,s,rs)))return false}
   return true}
+let _respBusy=0;
+async function responseWindow(src){
+  if(!G||G.over||_respBusy>=4)return;
+  const seat0=G.seat,view0=G.viewer,act0=G.actor;_respBusy++;
+  try{
+    let again=true;
+    while(again&&!G.over){again=false;
+      for(const q of order(act0!=null?act0:G.president)){
+        const cs=q.classified.slice();if(!cs.length||!G.districts.some((_,i)=>canPlayHere(q,i)))continue;
+        if(typeof clsAutoPass==='function'&&clsAutoPass(q))continue; // human toggled Auto-pass Classified (hotkey P)
+        G.actor=q.idx;
         if(typeof respUI==='function'&&respUI(q)){const r=await respPrompt(q,src,cs);if(r&&r.c&&q.classified.includes(r.c)){await playClassified(q,r.c,r.d);again=true;break}continue}   // Classified controls B: arm on the table, no modal
         if(!q.ai&&homeSeat()==null&&G.viewer!==q.idx){const yes=await choose(`${esc(q.name)}: respond to ${esc(src)} with a Classified card?`,[{label:'Yes, show my Classified cards',value:1},{label:'Pass',value:0,primary:true}],{pos:'anchored'});if(!yes)continue}
         const v=await choose(`${esc(q.name)}: respond to ${esc(src)} with a Classified card?`,[...cs.map(c=>({label:'Reveal and play '+esc(def(c).name),value:c})),{label:'Pass',value:null,primary:true}],{pos:'anchored',ai:{kind:'clsReveal'}});
@@ -738,6 +763,7 @@ const MODS={ // MODS.name = {hook, label, params, [scope:false], [hook function]
   // status: Entrench, types, can't, extra Activates
   entrench:{hook:'entrench',label:'Cards are Entrenched',params:[['faceUp','check','Only face-up cards']],text:(a,w)=>`Persistent: ${w} are Entrenched`,ai:{tags:['entrench']}},
   allTypes:{hook:'allTypes',label:'Has all card types',params:[],scope:false,text:()=>'Has all card types',ai:{tags:['faction']}},
+  purgeToDiscard:{hook:'purgeToDiscard',label:'When purged, it is put into its owner\'s discard pile (its purge trigger still fires)',params:[],scope:false,text:()=>'When purged, put this into your discard pile.',ai:{tags:['trigger']}},
   notKilled:{hook:'notKilled',label:'Being put into discard does not count as being killed (no kill triggers, replacements or Killed events)',params:[],scope:false,text:()=>'Being put into discard does not count as being killed.',ai:{tags:['trigger']}},
   gainFaction:{hook:'gainFaction',label:'Cards gain a faction type',params:[['gfac','gfacP','Faction']],text:(a,w)=>`Persistent: ${w} also count as ${a.gfac==='var:type'||a.gfac==='chosen'?'the chosen type':a.gfac||'Fascist'}`,ai:{tags:['faction']}},
   cant:{hook:'cant',label:"Can't (choose below)",params:[['cant','cantSel',"Can't"]],text:a=>CANTS[a.cant||'targetOpp'],ai:{tags:['cant']}},
@@ -1021,6 +1047,7 @@ function stepText(s){
     case 'nameCard':t='name a card';break;
     case 'revealTop':t='reveal the top card of your deck';break;
     case 'reveal':t=`reveal ${tgtText(s.tgt)}${s.to==='me'?' to you':''}${s.until==='turn'?' until end of turn':''}`;break;
+    case 'moveUnitOrCorp':t='move target unit or corporation you control to another District';break;
     case 'moveCorp':t=`move target ${s.owner==='me'?'corporation you control':s.owner==='opp'?"opponent's corporation":s.owner==='president'?"corporation the President controls":'corporation'}${s.where==='here'?' here':''} to another District`;break;
     case 'multiMove':t=`move up to ${nText(s.n)} target cards and/or corporations`;break;
     case 'noTargetUnits':t="until end of turn, units can't be targeted";break;

@@ -169,7 +169,7 @@ C['Gay Frogs']=[
 C['Ghostly Grifter']=[
   t('Has all card types',{d0:['Ghostly Grifter']},[],{check:[['all types',a=>['Progressive','Fascist','Conspiracy','Citizen'].every(f=>a.cards['Ghostly Grifter'].fac.includes(f))]]}),
   t('when put into your deck: Manipulate 1',{me:{hand:['Ghostly Grifter'],deck:['Voter']}},[['moveTo','S','top']],{check:[NP(/Manipulate/,1)]}),
-  t('when purged: target unit gains +1 vote; the card STAYS in the purge pile (R6, reverses the 2026-12-17 edit)',{d0:['Ghostly Grifter',V('v')]},[['purge','S']],{card:{v:{votes:1}},loc:{S:'me.purged'},d:{'me.pop':0}},{picks:['v']}),
+  t('when purged: target unit gains +1 vote; then it is put into the owner discard (ruling 2026-12-21; reverses R6), so its discard trigger gains 2 popularity',{d0:['Ghostly Grifter',V('v')]},[['purge','S']],{card:{v:{votes:1}},loc:{S:'me.discard'},d:{'me.pop':2}},{picks:['v']}),
   t('when put in discard: gain 2 popularity',{me:{hand:['Ghostly Grifter']}},[['discardHand','S']],{d:{'me.pop':2}},{picks:['Voter']})];
 C['Ghosts']=[
   t('if put in the discard: purge it instead',{d0:['Ghosts']},[['discardEffect','S']],{loc:{S:'me.purged'}}),

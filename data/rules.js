@@ -31,7 +31,7 @@ const buyAb=()=>({on:'bought',do:[st('toZone',{tgt:'self',zone:'discard'})]});
 const buyPurge=()=>({on:'bought',do:[st('purge',{tgt:T('card','any','me',{zones:['play','hand','discard']})})]});
 const R={
 '5G Tower':{entX:1,abilities:[act(pick(['Move target card',st('move',{tgt:T('card')})],['Move target corporation',st('moveCorp',{})]),st('money',{n:1,who:'me'}))]},
-'Adderall':{votes:1,abilities:[act(pick(['Move target unit you control',st('move',{tgt:T('unit','any','me')})],['Move target corporation you control',st('moveCorp',{owner:'me'})]))]},
+'Adderall':{votes:1,abilities:[act(st('moveUnitOrCorp',{}))]},
 'Adrenochrome':{abilities:[act(st('purge',{tgt:T('unit','any','me')}),st('atk',{on:'myUnits',n:'lastAtk',if:'did'}))]},
 'AI':{abilities:[act(st('discardHand',{n:1}),st('money',{n:2,who:'me',if:'did'}))]},
 'AI Creative Cosiety':{abilities:[act(corp(),st('playAI',{who:'each'}))]},
@@ -78,7 +78,7 @@ const R={
 'FOX':{abilities:[act(st('atk',{n:1,on:'target',tgt:T('unit','any','any',{faction:'Fascist',notSelf:true,distinct:true}),may:true}),st('atk',{n:1,on:'target',tgt:T('unit','any','any',{faction:'Fascist',notSelf:true,distinct:true}),may:true}))]},
 'Freedom Fighter':{abilities:[act(pick(['Kill target unit the President controls',st('kill',{tgt:T('unit','any','president')})],['Destroy target corporation the President controls',st('destroyCorp',{owner:'president'})]))]},
 'Gay Frogs':{abilities:[act(st('atk',{n:-1,on:'district'}),st('againByPurge',{}))]},
-'Ghostly Grifter':{abilities:[ALLT,{on:'persistent',mod:'notKilled',do:[]},{on:'zone',to:['top','deck'],do:[st('manipulate',{n:1})]},onPur(st('votes',{n:1,on:'target',tgt:T('unit')})),onDis(st('pop',{n:2,who:'me'}))]},
+'Ghostly Grifter':{abilities:[ALLT,{on:'persistent',mod:'notKilled',do:[]},{on:'persistent',mod:'purgeToDiscard',do:[]},{on:'zone',to:['top','deck'],do:[st('manipulate',{n:1})]},onPur(st('votes',{n:1,on:'target',tgt:T('unit')})),onDis(st('pop',{n:2,who:'me'}))]},
 'Ghosts':{abilities:[{on:'zone',to:['discard'],do:[st('purge',{tgt:'self'})]},{on:'zoneAct',zones:['purge'],do:[st('toZone',{tgt:'self',zone:'deck'}),st('toZone',{tgt:T('card','any','any',{hasVotes:true}),zone:'purge'})]}]},
 'GOD':{entrenched:'always',abilities:[buyAb(),pers('cant','self',{cant:'classify'}),act(st('play',{tgt:T('card','any','any',{zones:['purge']}),ctl:'you'}))]},
 'Hawk':{entX:1,abilities:[act(st('removeVote',{n:1,tgt:T('card','here')})),act(st('move',{tgt:'self'}))]},

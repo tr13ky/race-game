@@ -48,7 +48,7 @@ const CARD_TEXT={
 "FOX": "Activate: Up to two other target Fascist units gain +1 {atk}.",
 "Freedom Fighter": "Activate: Kill target unit or {corp} the president controls.",
 "Gay Frogs": "Activate: Reduce the {atk} of all units in target District by 1. You may Purge this card to Activate again.",
-"Ghostly Grifter": "Has all card types.\nWhen put into your deck: Manipulate 1.\nWhen purged: Target unit gains +1 {vote}.\nWhen put in discard: Gain 2 {pop}.",
+"Ghostly Grifter": "Has all card types.\nWhen put into your deck: Manipulate 1.\nWhen purged: Target unit gains +1 {vote}, then put this into your discard pile.\nWhen put in discard: Gain 2 {pop}.",
 "Ghosts": "If put in the discard: Purge it instead.\nActivate (while in the purge pile): Shuffle this card into your deck then purge target card with {vote}.",
 "GOD": "Can't be Classified.\nActivate: Play target card from any purge pile.\nEntrenched",
 "Hawk": "Activate: Remove 1 {vote} from a card here.\nActivate: Move.\nEntrenched 1",

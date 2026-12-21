@@ -279,7 +279,7 @@ async function placeAtk(p,n,why){
     if(t){t.atkMod++;log(`${p.name} places +1 Attack on ${def(t).name}${why?' ('+why+')':''}.`)}else log(`${p.name} has no unit for the Attack.`);
   }
 }
-function purge(c){if(inPlay(c)&&typeof hasCant==='function'&&hasCant(c,'leavePlay')){log(`${def(c).name} can't leave play.`);return}removeCard(c);resetCard(c);G.players[c.owner].purged.push(c);zoneMoved(c,'purge');log(`${def(c).name} is purged.`);fireEvent('purged',{card:c,by:G.actor!=null?G.actor:c.owner});}
+function purge(c){const toDisc=((def(c).rule||{}).abilities||[]).some(a=>a.on==='persistent'&&a.mod==='purgeToDiscard')&&!(inPlay(c)&&c.silenced);if(inPlay(c)&&typeof hasCant==='function'&&hasCant(c,'leavePlay')){log(`${def(c).name} can't leave play.`);return}removeCard(c);resetCard(c);G.players[c.owner].purged.push(c);zoneMoved(c,'purge');log(`${def(c).name} is purged.`);fireEvent('purged',{card:c,by:G.actor!=null?G.actor:c.owner});if(toDisc){log(`${def(c).name} is put into the discard pile.`);discardCard(c)}}
 function discardCard(c){removeCard(c);resetCard(c);G.players[c.owner].discard.push(c);zoneMoved(c,'discard')}
 async function discardFromHand(c){const t=def(c).onDiscard;discardCard(c);if(t)await t(c)}
 async function flushPending(){
@@ -409,7 +409,7 @@ function tgtMine(){const t=G&&G.target;if(!t)return false;if(G.netGuest&&typeof 
 const tgtOkCard=c=>{const t=G&&G.target;return !!(t&&t.kind==='card'&&t.ok.has(c.uid)&&tgtMine())};
 function tgtCard(uid){const c=findCard(uid);if(c&&G.target&&G.target.kind==='card'&&G.target.ok.has(uid))pickTarget(c)}
 function tgtPlayer(i){const t=G.target;if(t&&t.kind==='player'&&t.okP.has(i))pickTarget(G.players[i])}
-function tgtCorp(d,k){const t=G.target;if(t&&t.kind==='corp'&&t.okC[d+','+k]!=null)pickTarget(t.okC[d+','+k])}
+function tgtCorp(d,k){const t=G.target;if(t&&(t.kind==='corp'||(t.kind==='card'&&t.corpVals))&&t.okC[d+','+k]!=null){const i=t.okC[d+','+k];pickTarget(t.corpVals?t.corpVals[i]:i)}}
 // Valid targets that sit in one pile (discard / purged / classified / deck).
 const tgtInPile=(p,z)=>{const t=G.target;return t&&t.kind==='card'&&tgtMine()?p[z].filter(c=>t.ok.has(c.uid)):[]};
 function tgtPile(pi,z){
@@ -430,6 +430,7 @@ function pickPrompt(title,options,pick,o){
     if(pick.yesno){t.kind='yesno';t.cancel=false;t.optional=false;t.hint=pick.hint||''}
     else if(pick.districts){t.kind='district';pick.districts.forEach(i=>t.ok.add(i));t.cancel=false;t.optional=true;t.noneLabel='Discard it';t.polPick=pick.policy;t.title='Choose a District for this policy'}
     else if(pick.players)t.kind='player',pick.players.forEach(q=>t.okP.add(q.idx));
+    else if(pick.corps&&pick.cards){pick.cards.forEach(c=>t.ok.add(c.uid));pick.corps.forEach(([d,k],i)=>t.okC[d+','+k]=i);t.corpVals=pick.corpVals||null}   // units and corporations both clickable (Adderall)
     else if(pick.corps)t.kind='corp',pick.corps.forEach(([d,k],i)=>t.okC[d+','+k]=i);
     else (pick.cards||[]).forEach(c=>t.ok.add(c.uid));
     if(pick.pol!=null){t.dist=pick.pol;t.bare=true;t.kw=pick.kw||null}   // asked by a policy: the prompt lives on that District's policy bar
