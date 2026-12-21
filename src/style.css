@@ -85,7 +85,7 @@ button{font-family:system-ui,Segoe UI,sans-serif}
 /* ---- Manipulate window (manip.js); hides the fallback modal while showing ---- */
 body.manip-on #modal{visibility:hidden}
 #manip-win{position:fixed;inset:0;z-index:48;display:none;flex-direction:column;align-items:center;justify-content:center;background:rgba(6,4,2,.8);font:15px system-ui,Segoe UI,sans-serif;color:#f0e6d2;--mcw:200px;user-select:none;touch-action:none}
-#manip-win .mp-box{text-align:center;max-width:98vw}
+#manip-win .mp-box{text-align:center;max-width:98vw;margin-top:-8vh}
 #manip-win h3{margin:0;color:#e8c46a;font-size:48px;text-shadow:0 2px 12px #000}
 #manip-win .mp-hint{margin:6px 0 22px;color:#cdbb97;font-size:17px}
 #manip-win .mp-body{display:flex;gap:18px;align-items:stretch;justify-content:center}
