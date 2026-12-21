@@ -846,12 +846,10 @@ function inspect(c){
   o.push({label:'Close',value:null});
   choose(esc(d.name),o,{html,pos:'center'}).then(v=>{if(v)busy(()=>applyTool(c,v)).then(()=>{if(!['act','commit','moveto'].includes(v)&&!String(v).startsWith('act:')&&!String(v).startsWith('grant:')&&!String(v).startsWith('zact:')&&findCard(c.uid))inspect(c)})});
 }
-/* Classified controls (setting PREF.clsCtl): 'A' = classic (a modal asks, then "commit Classified X to which district?"); 'B' = arm-and-act on the table
-   (Pixi UI only: window.__pixiRender). B response window = G.resp {seat,src,ids:[uids of the Classified cards that may answer],armed:uid|null,res}.
+/* Classified controls: arm-and-act on the table (Pixi UI, the one human seat vs bots). Response window = G.resp {seat,src,ids:[uids of the Classified cards that may answer],armed:uid|null,res}.
    Click a Classified card = arm / un-arm (respArm). A click on a highlighted District, or dropping the card on one (respPlay), plays it there at once, no prompt.
-   Space/Enter or the Pass button = pass priority (respPass); Esc un-arms; P turns auto-pass on and passes this window. Bots, hot-seat and online guests keep the classic flow. */
-const clsMode=()=>PREF.clsCtl==='A'?'A':'B';
-function respUI(q){return clsMode()==='B'&&typeof window!=='undefined'&&!!window.__pixiRender&&G&&!G.sim&&q&&!q.ai&&homeSeat()===q.idx&&!(typeof isRemote==='function'&&isRemote(q))}
+   Space/Enter or the Pass button = pass priority (respPass); Esc un-arms; P turns auto-pass on and passes this window. Fallback with no table UI (bots, the old table, hot-seat, online seats): engine.js responseWindow asks with a modal and playClassified asks "which district?". */
+function respUI(q){return typeof window!=='undefined'&&!!window.__pixiRender&&G&&!G.sim&&q&&!q.ai&&homeSeat()===q.idx&&!(typeof isRemote==='function'&&isRemote(q))}
 function respMine(){return !!(G&&G.resp&&!G.netGuest)}
 function respPrompt(q,src,cs){return new Promise(res=>{G.resp={seat:q.idx,src:String(src).replace(/<[^>]*>/g,''),ids:cs.map(c=>c.uid),armed:null,res};hideZoom();render()})}
 function respArm(uid){const r=G&&G.resp;if(!r||G.netGuest||!r.ids.includes(uid))return false;r.armed=r.armed===uid?null:uid;render();return true}
@@ -1416,7 +1414,8 @@ document.addEventListener('dragend',()=>{dragBigHide();DRAG=null;popPvRefresh();
 
 /* ---------- UI preferences (saved in this browser only) ---------- */
 const PREF_KEY='race-ui-v1';
-const PREF=Object.assign({hover:true,warn:true,log:true,chatter:true,sfx:true,tips:true,bgm:true,bgmTrack:'auto',vol:40,clsCtl:'B'},(()=>{try{return JSON.parse(localStorage.getItem(PREF_KEY)||'{}')}catch(e){return {}}})());
+const PREF=Object.assign({hover:true,warn:true,log:true,chatter:true,sfx:true,tips:true,bgm:true,bgmTrack:'auto',vol:40},(()=>{try{return JSON.parse(localStorage.getItem(PREF_KEY)||'{}')}catch(e){return {}}})());
+delete PREF.clsCtl;   // old saved Classified A/B setting: ignored (dropped on the next save)
 /* Background music: synthesized loops (public domain / CC0), fixed low volume, only after a user gesture, never during headless sims.
    PREF.bgmTrack = 'auto' rotates to the next track when one ends; a track file name loops that one. Only the playing track is fetched. */
 const BGM_TRACKS=[
@@ -1573,7 +1572,6 @@ function openHelp(){openOvl('help',`<h3>Keyboard shortcuts</h3><table>
   <tr><td>Click a corporation</td><td>Activate it. Right-click for abilities granted by cards.</td></tr>
   <tr><td>Gold outline</td><td>You can act on this card right now</td></tr></table>`)}
 function openSettings(){openOvl('settings',`<h3>Settings</h3><p class="muted">Saved in this browser.</p>
-  <label class="ck">Classified controls <select aria-label="Classified controls" onchange="setPref('clsCtl',this.value)"><option value="A" ${clsMode()==='A'?'selected':''}>A (classic: prompts)</option><option value="B" ${clsMode()==='B'?'selected':''}>B (new: click to arm, then a District)</option></select></label>
   <label class="ck"><input type="checkbox" ${PREF.hover?'checked':''} onchange="setPref('hover',this.checked)"> Hover previews (cards, corporations, opponents)</label>
   <label class="ck"><input type="checkbox" ${PREF.warn?'checked':''} onchange="setPref('warn',this.checked)"> Warn about unused activations when ending the Activate step</label>
   <label class="ck"><input type="checkbox" ${PREF.log?'checked':''} onchange="setPref('log',this.checked)"> Show the game log</label>
