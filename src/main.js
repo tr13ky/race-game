@@ -7,6 +7,7 @@ import { showSetup } from './setup.js'
 import { installVotePanel } from './votepanel.js'
 import { installFixups } from './fixups.js'
 import { installManip, syncManip } from './manip.js'
+import { installZonePlay, syncZonePlay } from './zoneplay.js'
 import { installTestMode } from './testmode.js'
 
 const url = p => new URL(p, document.baseURI).href
@@ -30,9 +31,10 @@ async function boot() {
   document.getElementById('pixi').appendChild(app.canvas)
   installVotePanel(RACE)
   installManip(RACE)
+  installZonePlay(RACE)
   installTestMode()   // test panel + debug menu (hidden until testing mode / Ctrl+Shift+D)
   const table = new Table(app, RACE)
-  window.__pixiRender = () => { table.invalidate(); syncManip() }
+  window.__pixiRender = () => { table.invalidate(); syncManip(); syncZonePlay() }
   window.__table = table
   table.invalidate()
   showSetup(RACE, () => table.invalidate())
