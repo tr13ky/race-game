@@ -74,7 +74,6 @@ export class Table {
         line(10 * s, 0x000000, 0.45 * pulse); line(5.5 * s, 0xff3b30, pulse)
         const head = (col, a, k2) => g.poly([ex + hx * 3 * s * k2, ey + hy * 3 * s * k2, bx - hy * hw * k2, by + hx * hw * k2, bx + hy * hw * k2, by - hx * hw * k2]).fill({ color: col, alpha: a })
         head(0x000000, 0.45 * pulse, 1.35); head(0xff3b30, pulse, 1)
-        g.circle(sx, sy, 6 * s).fill({ color: 0xff3b30, alpha: pulse }).stroke({ color: 0x000000, width: 2, alpha: 0.5 })
       })
     }
   }
