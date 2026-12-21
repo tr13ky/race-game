@@ -180,7 +180,7 @@ export class CardView extends Container {
     if (sp.atk != null) { lay.atk = circle(cy, 0xc02a2a, sp.atk, 0xffffff); vy = cy + 2 * ar + 2 * k }
     if (sp.votes) lay.vote = circle(vy, 0x8a5a26, sp.votes, 0xfff3d6)
     if (n) {
-      const ph = 30 * k, multi = !!sp.actMulti, pw1 = !multi ? 96 * k : 28 * k, gap = 4 * k, tot = n * pw1 + (n - 1) * gap, bottom = h + 3 * k - (this.stripH || 0), x0 = (w - tot) / 2
+      const ph = 30 * k, multi = !!sp.actMulti, pw1 = !multi ? 96 * k : 28 * k, gap = 4 * k, tot = n * pw1 + (n - 1) * gap, bottom = this.stripH ? h - this.stripH - 7 * k : h + 3 * k, x0 = (w - tot) / 2
       acts.forEach((a, i) => {
         const r = R(x0 + i * (pw1 + gap), bottom - ph, pw1, ph); lay.acts.push(r)
         const hh = Math.max(ph, 36), hit = R(r.x - 2, Math.min(bottom + 6 * k - hh, r.y - (hh - ph) / 2), pw1 + 4, hh)
