@@ -345,6 +345,7 @@ export class Hud {
       const pileDefs = [['deck', 'Deck', p.deck], ['discard', 'Disc', p.discard], ['classified', 'Class', p.classified], ['purged', 'Purge', p.purged]]
       pileDefs.forEach(([z, lb, arr], j) => {
         const x0 = pileX0 + j * (pw + pg), y0 = oy - ph / 2 - 6 * s
+        ;(this.pilePos = this.pilePos || {})['z' + p.idx + ',' + (z === 'purged' ? 'purge' : z)] = { x: x0 + pw / 2, y: y0 + ph / 2, r: pw / 2 + 8 * s }
         const c = new Container(); c.eventMode = 'static'; c.cursor = 'pointer'
         c.addChild(new Graphics().roundRect(x0, y0, pw, ph, 4).fill(z === 'deck' || z === 'classified' ? 0x2b3a5a : z === 'purged' ? 0x3a1e1e : 0x35291a).stroke({ color: hex(p.color), width: 1.2 }))
         if (arr.length) {
@@ -378,6 +379,7 @@ export class Hud {
     const slot = (key, label, x, count, onTap, glow) => {
       const c = new Container(); c.eventMode = 'static'; c.cursor = 'pointer'
       const w = 70 * s, h = 98 * s, y = b.y + 38 * s
+      if (key !== 'deck') (this.pilePos = this.pilePos || {})['z' + me.idx + ',' + (key === 'purged' ? 'purge' : key)] = { x: x + w / 2, y: y + h / 2, r: w / 2 + 8 * s }
       c.addChild(new Graphics().roundRect(x + 3, y + 3, w, h, 5).fill(0x000000).roundRect(x, y, w, h, 5).fill(key === 'deck' ? 0x2b3a5a : key === 'purged' ? 0x3a1e1e : 0x3a2c1a).stroke({ color: glow ? 0x3fe6d8 : hex(me.color), width: glow ? 3 : 1.5 }))
       if (count) {
         const sp = new Sprite(Texture.EMPTY); sp.position.set(x, y); c.addChild(sp); const mk = new Graphics().roundRect(x, y, w, h, 5).fill(0xffffff); c.addChild(mk); sp.mask = mk

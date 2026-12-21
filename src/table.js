@@ -48,6 +48,7 @@ export class Table {
     if (typeof k === 'number') return this.cardPoint(k)
     if (k[0] === 'p') { const p = this.hud.portPos && this.hud.portPos[+k.slice(1)]; return p ? { x: p.x, y: p.y, r: p.r } : null }
     if (k[0] === 'c') { const [d, s] = k.slice(1).split(',').map(Number); const so = this.stripObjs && this.stripObjs[d]; return so && so.corps ? this.boundsOf(so.corps[s]) : null }
+    if (k[0] === 'z') return this.hud.pilePos && this.hud.pilePos[k] || null
     if (k[0] === 'd') { const d = +k.slice(1), y = m.stripY + m.stripH / 2; return { x: m.laneC(d, y), y, r: 26 * m.s } }
     return null
   }
