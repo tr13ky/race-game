@@ -196,12 +196,8 @@ export class CardView extends Container {
         this.over.addChild(b)
       })
     }
-    if (sp.sil) {                                           // silenced ribbon: dark band across the whole card, gold lettering
+    if (sp.sil) {                                           // silenced: just the gold SILENCED lettering across the middle
       const rh = Math.max(11, 17 * k), ry = Math.round(h * 0.5 - rh / 2) - 1
-      const rg = new Graphics()
-      rg.rect(0, ry, w, rh).fill({ color: 0x14100b, alpha: 0.93 })
-      rg.moveTo(0, ry).lineTo(w, ry).moveTo(0, ry + rh).lineTo(w, ry + rh).stroke({ color: 0xd9a93a, width: Math.max(1, 1.2 * k), alpha: 0.95 })
-      this.over.addChild(rg)
       const tx = plain(mkText('SILENCED', Math.max(8, Math.round(rh * 0.62)), 0xf0c25a, '800')); tx.anchor.set(0.5)
       if (tx.width > w - 4) tx.scale.set((w - 4) / tx.width)
       tx.position.set(w / 2, ry + rh / 2); this.over.addChild(tx)
