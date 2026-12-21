@@ -1,6 +1,6 @@
 // Manipulate X window (MTG Surveil style) for the Pixi table. Reads the engine's G.manip, answers with window.manipDone({discard, keep}).
-// Two zones: "Top of deck" (ordered, left = top) and "Discard". Click a card to move it across, or drag it (reorder / move).
-let R = null, el = null, key = null, S = null, drag = null
+// Left: tall Discard drop zone. Right: the cards in one row, BOTTOM at the left end, TOP (keep[0], the new top card) at the right. Drag to reorder or into Discard; click toggles.
+let R = null, el = null, key = null, S = null, drag = null, CW = 200
 const esc = s => String(s == null ? '' : s).replace(/[&<>"]/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]))
 
 function mine(m) { const h = R.homeSeat && R.homeSeat(); return h == null || h === m.p }
@@ -8,18 +8,25 @@ function cur() { const G = R && R.G; return G && !G.sim && G.manip && G.manip.ca
 
 function sizeVars(n) {
   const w = window.innerWidth, h = window.innerHeight
-  const cw = Math.max(80, Math.min(230, (h - 230) / 2.9, (w * 0.9 - 40) / Math.max(n, 3) - 18))
+  const cw = Math.max(80, Math.min(260, (h - 300) / 1.45, (w * 0.92 - 190) / Math.max(n, 3) - 18))
+  CW = cw
   el.style.setProperty('--mcw', cw + 'px')
 }
 
-function cardHTML(i, pos, isKeep) {
+function cardHTML(i, style) {
   const c = S.m.cards[i]
-  return `<div class="mp-card" data-i="${i}" title="${esc(c.name)}"><img src="${esc(c.img)}" alt="${esc(c.name)}" draggable="false">${isKeep && pos === 0 ? '<span class="mp-tag">Top</span>' : ''}</div>`
+  return `<div class="mp-card" data-i="${i}" title="${esc(c.name)}"${style ? ` style="${style}"` : ''}><img src="${esc(c.img)}" alt="${esc(c.name)}" draggable="false"></div>`
 }
 function draw() {
   if (!el || !S) return
-  const z = (cls, label, list, isKeep, empty) => `<section class="mp-zone ${cls}" data-zone="${cls}"><h4>${label}<small>${list.length}</small></h4><div class="mp-row">${list.map((i, p) => cardHTML(i, p, isKeep)).join('') || `<span class="mp-empty">${empty}</span>`}</div></section>`
-  el.querySelector('.mp-body').innerHTML = z('keep', 'Top of deck', S.keep, true, 'Nothing stays on top') + z('disc', 'Discard', S.disc, false, 'Nothing discarded')
+  // discard column: cards smaller, overlapped so they always fit in the row height
+  const hc = CW * 0.8 * 1.4, H = CW * 1.4, k = S.disc.length
+  const step = k > 1 ? Math.min(hc + 8, (H - hc) / (k - 1)) : 0
+  const disc = S.disc.map((i, p) => cardHTML(i, p ? `margin-top:${(step - hc).toFixed(1)}px` : '')).join('') || '<span class="mp-empty">Drop here</span>'
+  const keep = S.keep.slice().reverse().map(i => cardHTML(i)).join('') || '<span class="mp-empty">Nothing stays on top</span>'
+  el.querySelector('.mp-body').innerHTML =
+    `<section class="mp-zone disc" data-zone="disc"><h4>Discard<small>${k}</small></h4><div class="mp-dcol">${disc}</div></section>` +
+    `<section class="mp-zone keep" data-zone="keep"><h4 class="mp-ends"><span>Bottom</span><span>Top</span></h4><div class="mp-row">${keep}</div></section>`
 }
 function answer() { return { discard: S.disc.slice(), keep: S.keep.slice() } }
 function done() {
@@ -35,9 +42,9 @@ function open(m) {
   const n = m.cards.length
   S = { m, keep: m.cards.map((_, i) => i), disc: [] }
   el.querySelector('.mp-title').textContent = `Manipulate ${m.n || n}`
-  el.querySelector('.mp-hint').textContent = n > 1 ? 'Drag to reorder. Click a card to discard it.' : 'Click the card to discard it.'
+  el.querySelector('.mp-hint').textContent = n > 1 ? 'Drag cards to reorder. Drag to Discard to put a card in your discard pile.' : 'Drag the card to Discard, or click it, to discard it.'
   sizeVars(n); draw()
-  el.style.display = 'flex'; el.classList.remove('note'); document.body.classList.add('manip-on')
+  el.style.display = 'flex'; el.classList.remove('note', 'peek'); el.querySelector('.mp-view').textContent = 'View table'; document.body.classList.add('manip-on')
 }
 function close() {
   S = null; key = null; drag = null
@@ -45,7 +52,7 @@ function close() {
   document.body.classList.remove('manip-on')
 }
 function note(m) {
-  key = 'note'; S = null
+  key = 'note'; S = null; el.classList.remove('peek')
   el.querySelector('.mp-title').textContent = 'Manipulate'
   el.querySelector('.mp-hint').textContent = ''
   el.querySelector('.mp-body').innerHTML = `<div class="mp-note">${esc(R.G.players[m.p] ? R.G.players[m.p].name : 'A player')} is manipulating their deck.</div>`
@@ -68,11 +75,12 @@ function insertIndex(zoneEl, x, skipI) {
   return idx
 }
 function zoneAt(x, y) {
-  const zs = [...el.querySelectorAll('.mp-zone')]
-  for (const z of zs) { const r = z.getBoundingClientRect(); if (x >= r.left && x <= r.right && y >= r.top && y <= r.bottom) return z }
-  // nearest by vertical distance
   let best = null, bd = 1e9
-  for (const z of zs) { const r = z.getBoundingClientRect(), d = y < r.top ? r.top - y : y > r.bottom ? y - r.bottom : 0; if (d < bd) { bd = d; best = z } }
+  for (const z of el.querySelectorAll('.mp-zone')) {
+    const r = z.getBoundingClientRect()
+    const d = Math.hypot(x < r.left ? r.left - x : x > r.right ? x - r.right : 0, y < r.top ? r.top - y : y > r.bottom ? y - r.bottom : 0)
+    if (d < bd) { bd = d; best = z }
+  }
   return best
 }
 function markInsert(zoneEl, idx, skipI) {
@@ -80,7 +88,7 @@ function markInsert(zoneEl, idx, skipI) {
   el.querySelectorAll('.mp-zone').forEach(z => z.classList.toggle('over', z === zoneEl))
   if (!zoneEl) return
   const cs = [...zoneEl.querySelectorAll('.mp-card')].filter(c => +c.dataset.i !== skipI)
-  if (!cs.length) return
+  if (!cs.length || zoneEl.dataset.zone !== 'keep') return
   if (idx < cs.length) cs[idx].classList.add('mp-ins-l'); else cs[cs.length - 1].classList.add('mp-ins-r')
 }
 function move(i, zone, idx) {
@@ -109,8 +117,10 @@ function onMove(e) {
   }
   drag.ghost.style.transform = `translate(${dx}px,${dy}px) scale(1.06) rotate(${Math.max(-6, Math.min(6, dx / 40))}deg)`
   const z = zoneAt(e.clientX, e.clientY)
-  drag.zone = z; drag.idx = z ? insertIndex(z, e.clientX, drag.i) : 0
-  markInsert(z, drag.idx, drag.i)
+  drag.zone = z
+  const vi = z ? insertIndex(z, e.clientX, drag.i) : 0   // position counted from the left; keep[] is top-first and the top is drawn on the right
+  drag.idx = z ? z.querySelectorAll('.mp-card:not(.lifted)').length - vi : 0
+  markInsert(z, vi, drag.i)
 }
 function onUp(e) {
   if (!drag) return
@@ -125,12 +135,14 @@ function onUp(e) {
 export function installManip(RACE) {
   R = RACE
   el = document.createElement('div'); el.id = 'manip-win'; el.style.display = 'none'
-  el.innerHTML = '<div class="mp-box"><h3 class="mp-title"></h3><p class="mp-hint"></p><div class="mp-body"></div><div class="mp-foot"><button class="mp-done primary">Done</button></div></div>'
+  el.innerHTML = '<button class="mp-view">View table</button><div class="mp-box"><h3 class="mp-title"></h3><p class="mp-hint"></p><div class="mp-body"></div></div><div class="mp-foot"><button class="mp-done primary">Done</button></div>'
   document.body.appendChild(el)
   el.addEventListener('pointerdown', onDown); el.addEventListener('pointermove', onMove)
   el.addEventListener('pointerup', onUp); el.addEventListener('pointercancel', onUp)
   el.querySelector('.mp-done').addEventListener('click', done)
-  window.addEventListener('keydown', e => { if (S && el.style.display !== 'none' && e.key === 'Enter') { e.preventDefault(); e.stopPropagation(); done() } }, true)
+  const vb = el.querySelector('.mp-view')
+  vb.addEventListener('click', () => { const p = el.classList.toggle('peek'); vb.textContent = p ? 'Back to Manipulate' : 'View table' })
+  window.addEventListener('keydown', e => { if (S && el.style.display !== 'none' && e.key === 'Enter' && !el.classList.contains('peek')) { e.preventDefault(); e.stopPropagation(); done() } }, true)
   window.addEventListener('resize', () => { if (S) sizeVars(S.m.cards.length) })
   const m = document.getElementById('modal'); if (m) new MutationObserver(() => syncManip()).observe(m, { childList: true, subtree: true, attributes: true, attributeFilter: ['hidden'] })
   syncManip()
