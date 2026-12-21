@@ -19,59 +19,23 @@ function artCrop(url, t, aspect) {
   return c
 }
 
-// ---- Type strip (TEMPORARY, default off): in-play tiles show their card type(s) at the bottom of the art in the printed card's type colours.
-// Switch: window.RACE_TYPESTRIP = 1..5 (or ?ts=N in the page URL); 0 / unset = off (live look unchanged). See typeStrip() below.
+// ---- Type strip: in-play tiles fade from the art into the card type colour(s) at the bottom, with the type name.
 export const TYPE_COL = { Citizen: 0x70574b, Conspiracy: 0x9830b5, Fascist: 0x93222c, Corporate: 0x545454, Progressive: 0x5a5881, Foreigner: 0x2f6419, State: 0x111111, Child: 0xd04aa0, Parasite: 0x3a6b6b, Cabal: 0x3a6b6b }
 const RAINBOW = [0xc0392b, 0xe08a1e, 0xd8c431, 0x3d9a3a, 0x2f7fc1, 0x7d3cb5]
-const tsVariant = () => { let v = +(typeof window !== 'undefined' && window.RACE_TYPESTRIP); if (!v) { try { v = +new URLSearchParams(location.search).get('ts') } catch (e) {} } return v >= 1 && v <= 5 ? v : 0 }
 const hexs = c => '#' + c.toString(16).padStart(6, '0')
-const lighten = (c, f) => { const r = c >> 16 & 255, g = c >> 8 & 255, b = c & 255, m = v => Math.round(v + (255 - v) * f); return m(r) << 16 | m(g) << 8 | m(b) }
-const darken = (c, f) => { const r = c >> 16 & 255, g = c >> 8 & 255, b = c & 255, m = v => Math.round(v * (1 - f)); return m(r) << 16 | m(g) << 8 | m(b) }
 // colour stops for a type list: one type = flat, several = horizontal blend, Child (all types) = rainbow
 const typeCols = ts => ts.includes('Child') ? RAINBOW : ts.map(t => TYPE_COL[t] ?? 0x555555)
 const hGrad = (cols, from = 0, to = 1) => cols.length === 1 ? cols[0] : new FillGradient({ type: 'linear', start: { x: 0, y: 0 }, end: { x: 1, y: 0 }, colorStops: cols.map((c, i) => ({ offset: from + (to - from) * i / (cols.length - 1), color: hexs(c) })), textureSpace: 'local' })
-export const stripH = (v, k) => v === 1 || v === 3 ? 15 * k : v === 2 ? 17 * k : v === 5 ? 15 * k : v === 4 ? 4 * k : 0     // height reserved at the bottom (the Activate pill sits above it)
+const STRIP_H = 15     // height reserved at the bottom, in k units (the Activate pill sits above it)
 
-function typeStrip(v, types, w, h, k, rad) {
-  const c = new Container(), g = new Graphics(), cols = typeCols(types), c0 = cols[0], label = types.join(' ')
+function typeStrip(types, w, h, k) {
+  const c = new Container(), g = new Graphics(), cols = typeCols(types), label = types.join(' ')
   c.addChild(g)
-  const txt = (size, fill, cx, cy, maxW, stroke = 0x000000) => {
-    const t = mkText(label, Math.max(8, Math.round(size)), fill, '800'); t.style.stroke = { color: stroke, width: Math.max(2, size / 5), join: 'round' }
-    t.anchor.set(0.5); if (t.width > maxW) t.scale.set(maxW / t.width); t.position.set(cx, cy); c.addChild(t); return t
-  }
-  if (v === 1) {                                         // solid band + thin type-colour border round the whole card
-    const bh = 15 * k
-    g.rect(0, h - bh, w, bh).fill(hGrad(cols)); g.rect(0, h - bh, w, Math.max(1, 1 * k)).fill({ color: 0x000000, alpha: 0.45 })
-    g.roundRect(2 * k, 2 * k, w - 4 * k, h - 4 * k, rad).stroke({ color: c0, width: 4 * k })
-    if (cols.length > 1) g.roundRect(2 * k, 2 * k, w - 4 * k, h - 4 * k, rad).stroke({ width: 4 * k, fill: hGrad(cols) })
-    txt(10 * k, 0xffffff, w / 2, h - bh / 2 - 0.5 * k, w - 8 * k)
-  } else if (v === 2) {                                  // copied from the printed banner: dark chevron ends, colour fading in, hairlines, white lettering
-    const bh = 17 * k, y = h - bh - 1 * k, dk = 0x0b0b0c
-    g.rect(0, y, w, bh).fill(hGrad(cols))
-    g.rect(0, y, w, bh).fill(new FillGradient({ type: 'linear', start: { x: 0, y: 0 }, end: { x: 1, y: 0 }, textureSpace: 'local', colorStops: [{ offset: 0, color: 'rgba(8,8,10,0.97)' }, { offset: 0.1, color: 'rgba(8,8,10,0)' }, { offset: 0.9, color: 'rgba(8,8,10,0)' }, { offset: 1, color: 'rgba(8,8,10,0.97)' }] }))
-    g.rect(0, y, w, 1.2 * k).fill(dk); g.rect(0, y + bh - 1.2 * k, w, 1.2 * k).fill(dk)
-    g.rect(0, y + bh + 1 * k - 0.01, w, 1 * k + 1).fill(dk)
-    g.moveTo(0, y + 1.2 * k).lineTo(w, y + 1.2 * k).moveTo(0, y + bh - 1.2 * k).lineTo(w, y + bh - 1.2 * k).stroke({ color: lighten(c0, 0.35), width: Math.max(0.6, 0.6 * k), alpha: 0.5 })
-    txt(10.5 * k, 0xffffff, w / 2, y + bh / 2, w - 22 * k)
-  } else if (v === 3) {                                  // thin frame around the art, thickening into a label at the bottom
-    const t = 3.6 * k, bh = 15 * k, ir = Math.max(1, rad - t * 0.6)
-    g.roundRect(0, 0, w, h, rad).fill(hGrad(cols))
-    g.roundRect(t, t, w - 2 * t, h - t - bh, ir).cut()
-    g.roundRect(t, t, w - 2 * t, h - t - bh, ir).stroke({ color: 0x000000, width: 1, alpha: 0.5 })
-    txt(10 * k, 0xffffff, w / 2, h - bh / 2 - 0.2 * k, w - 8 * k)
-  } else if (v === 4) {                                  // dark pill label floating over the art, outlined in the type colour; coloured edge along the bottom
-    const eh = 4 * k
-    g.rect(0, h - eh, w, eh).fill(hGrad(cols))
-    const probe = mkText(label, Math.max(8, Math.round(9.5 * k)), 0xffffff, '800'), tw = Math.min(probe.width, w - 14 * k); probe.destroy()
-    const ph = 13.5 * k, pw = tw + 12 * k, px = (w - pw) / 2, py = h - eh - ph - 3.5 * k
-    g.roundRect(px, py, pw, ph, ph / 2).fill({ color: 0x14100b, alpha: 0.9 }).stroke({ width: Math.max(1.4, 1.6 * k), fill: hGrad(cols) })
-    txt(9.5 * k, 0xffffff, w / 2, py + ph / 2, tw, 0x14100b)
-  } else {                                               // gradient fade from the art into the type colour
-    const fh = 30 * k, rgb = c0, r = rgb >> 16 & 255, gg = rgb >> 8 & 255, b = rgb & 255
-    g.rect(0, h - fh, w, fh).fill(new FillGradient({ type: 'linear', start: { x: 0, y: 0 }, end: { x: 0, y: 1 }, textureSpace: 'local', colorStops: [{ offset: 0, color: `rgba(${r},${gg},${b},0)` }, { offset: 0.55, color: `rgba(${r},${gg},${b},0.85)` }, { offset: 1, color: `rgba(${r},${gg},${b},1)` }] }))
-    if (cols.length > 1) g.rect(0, h - 15 * k, w, 15 * k).fill(new FillGradient({ type: 'linear', start: { x: 0, y: 0 }, end: { x: 1, y: 0 }, textureSpace: 'local', colorStops: cols.map((cc, i) => ({ offset: i / (cols.length - 1), color: hexs(cc) })) }))
-    txt(10 * k, 0xffffff, w / 2, h - 7.5 * k, w - 8 * k)
-  }
+  const fh = 30 * k, rgb = cols[0], r = rgb >> 16 & 255, gg = rgb >> 8 & 255, b = rgb & 255
+  g.rect(0, h - fh, w, fh).fill(new FillGradient({ type: 'linear', start: { x: 0, y: 0 }, end: { x: 0, y: 1 }, textureSpace: 'local', colorStops: [{ offset: 0, color: `rgba(${r},${gg},${b},0)` }, { offset: 0.55, color: `rgba(${r},${gg},${b},0.85)` }, { offset: 1, color: `rgba(${r},${gg},${b},1)` }] }))
+  if (cols.length > 1) g.rect(0, h - STRIP_H * k, w, STRIP_H * k).fill(new FillGradient({ type: 'linear', start: { x: 0, y: 0 }, end: { x: 1, y: 0 }, textureSpace: 'local', colorStops: cols.map((cc, i) => ({ offset: i / (cols.length - 1), color: hexs(cc) })) }))
+  const size = 10 * k, t = mkText(label, Math.max(8, Math.round(size)), 0xffffff, '800'); t.style.stroke = { color: 0x000000, width: Math.max(2, size / 5), join: 'round' }
+  t.anchor.set(0.5); if (t.width > w - 8 * k) t.scale.set((w - 8 * k) / t.width); t.position.set(w / 2, h - 7.5 * k); c.addChild(t)
   return c
 }
 
@@ -113,7 +77,7 @@ export class CardView extends Container {
   update(sp) {
     this.spec = sp
     const actSig = (sp.acts || []).map(a => a.key + ':' + (a.used ? 1 : 0)).join(',')
-    const sig = [sp.mode, sp.w, sp.url, sp.hidden, sp.fd, sp.atk, sp.atkTone, sp.votes, sp.entr, sp.entN, sp.sil, sp.rt, actSig, sp.tgt, sp.sel, sp.res, sp.color, sp.fresh, sp.resp, sp.actMulti, sp.showStats, sp.types && sp.types.join(' '), tsVariant()].join('|')
+    const sig = [sp.mode, sp.w, sp.url, sp.hidden, sp.fd, sp.atk, sp.atkTone, sp.votes, sp.entr, sp.entN, sp.sil, sp.rt, actSig, sp.tgt, sp.sel, sp.res, sp.color, sp.fresh, sp.resp, sp.actMulti, sp.showStats, sp.types && sp.types.join(' ')].join('|')
     if (sig === this.sig) return
     this.sig = sig
     const w = sp.w, hand = sp.mode === 'hand'
@@ -143,9 +107,9 @@ export class CardView extends Container {
     this.maskG.clear().roundRect(0, 0, w, h, rad).fill(0xffffff)
     this.art.filters = null
     for (const c of this.strip.removeChildren()) c.destroy({ children: true })
-    const tsv = !hand && sp.mode !== 'small' && !sp.hidden && sp.types && sp.types.length ? tsVariant() : 0
-    this.tsv = tsv; this.stripH = tsv ? stripH(tsv, k) : 0
-    if (tsv) { this.stripMask.clear().roundRect(0, 0, w, h, rad).fill(0xffffff); this.strip.addChild(typeStrip(tsv, sp.types, w, h, k, rad)) }
+    const hasStrip = !hand && sp.mode !== 'small' && !sp.hidden && sp.types && sp.types.length
+    this.stripH = hasStrip ? STRIP_H * k : 0
+    if (hasStrip) { this.stripMask.clear().roundRect(0, 0, w, h, rad).fill(0xffffff); this.strip.addChild(typeStrip(sp.types, w, h, k)) }
     if (sp.sil && !hand && sp.mode !== 'small') {            // silenced: art desaturated and dimmed (the ribbon is drawn with the overlays)
       const f = new ColorMatrixFilter(); f.desaturate(); f.brightness(0.62, true); this.art.filters = [f]
     }
@@ -219,19 +183,16 @@ export class CardView extends Container {
         this.over.addChild(b)
       })
     }
-    if (sp.sil) {                                           // silenced ribbon: dark band, gold lettering, muted speaker-off icon; right of the stat badges so they stay clear
-      const rh = Math.max(11, 17 * k), x0 = Math.min(w * 0.3, 29 * k), ry = Math.round(h * 0.5 - rh / 2) - 1, nt = rh * 0.4
+    if (sp.sil) {                                           // silenced ribbon: dark band across the whole card, gold lettering
+      const rh = Math.max(11, 17 * k), ry = Math.round(h * 0.5 - rh / 2) - 1
       const rg = new Graphics()
-      rg.poly([x0 + nt, ry, w, ry, w, ry + rh, x0 + nt, ry + rh, x0, ry + rh / 2]).fill({ color: 0x14100b, alpha: 0.93 })
-      rg.moveTo(x0 + nt, ry).lineTo(w, ry).moveTo(x0 + nt, ry + rh).lineTo(w, ry + rh).stroke({ color: 0xd9a93a, width: Math.max(1, 1.2 * k), alpha: 0.95 })
-      const ix = x0 + nt + rh * 0.55, iy = ry + rh / 2, u = rh * 0.26                // speaker with a slash, all in a muted grey-gold
-      rg.poly([ix - u * 1.1, iy - u * 0.5, ix - u * 0.2, iy - u * 0.5, ix + u * 0.7, iy - u * 1.2, ix + u * 0.7, iy + u * 1.2, ix - u * 0.2, iy + u * 0.5, ix - u * 1.1, iy + u * 0.5]).fill(0x8f8266)
-      rg.moveTo(ix - u * 1.3, iy + u * 1.4).lineTo(ix + u * 1.3, iy - u * 1.4).stroke({ color: 0xbfae86, width: Math.max(1.1, 1.3 * k) })
+      rg.rect(0, ry, w, rh).fill({ color: 0x14100b, alpha: 0.93 })
+      rg.moveTo(0, ry).lineTo(w, ry).moveTo(0, ry + rh).lineTo(w, ry + rh).stroke({ color: 0xd9a93a, width: Math.max(1, 1.2 * k), alpha: 0.95 })
       this.over.addChild(rg)
-      const tx = plain(mkText('SILENCED', Math.max(8, Math.round(rh * 0.62)), 0xf0c25a, '800')); tx.anchor.set(0, 0.5)
-      const tx0 = ix + u * 1.8, room = w - 2 - tx0; if (tx.width > room) tx.scale.set(room / tx.width)
-      tx.position.set(tx0, iy); this.over.addChild(tx)
-      lay.sil = R(x0, ry, w - x0, rh)
+      const tx = plain(mkText('SILENCED', Math.max(8, Math.round(rh * 0.62)), 0xf0c25a, '800')); tx.anchor.set(0.5)
+      if (tx.width > w - 4) tx.scale.set((w - 4) / tx.width)
+      tx.position.set(w / 2, ry + rh / 2); this.over.addChild(tx)
+      lay.sil = R(0, ry, w, rh)
     }
     if (sp.entN > 0) {                                      // entrench counter plate on the frame, top centre
       const cr = 5.5 * k, cyy = Math.min(ins, 7 * k) / 2 + 1 * k
