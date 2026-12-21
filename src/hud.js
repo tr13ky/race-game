@@ -299,7 +299,7 @@ export class Hud {
 
   portrait(m, ctx, p, cx, cy, r, layer, votes) {
     const t = this.t, R = t.R, G = ctx.G, s = m.s
-    const PT = ctx.tgt && ctx.tgt.kind === 'player' && ctx.tgt.okP.has(p.idx)
+    const PT = ctx.tgt && ctx.tgt.kind === 'player' && ctx.tgt.okP.has(p.idx);(this.portPos = this.portPos || {})[p.idx] = { x: cx, y: cy, r }
     const turn = ctx.u.mode !== 'idle' && ctx.u.p === p.idx
     const c = new Container(); c.eventMode = 'static'; c.cursor = PT ? 'pointer' : 'default'
     if (turn) c.addChild(new Graphics().circle(cx, cy, r + 8 * s).fill({ color: 0xffc95a, alpha: 0.22 }))

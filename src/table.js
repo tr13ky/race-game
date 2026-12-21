@@ -14,9 +14,9 @@ export class Table {
     this.views = new Map(); this.dirty = true; this.dragging = null; this.down = null; this.hoverTimer = null
     const st = app.stage; st.eventMode = 'static'; st.hitArea = app.screen
     this.bg = new Sprite(); this.layers = {}
-    for (const n of ['bg', 'lanes', 'cards', 'hud', 'hand', 'stack', 'drag', 'preview', 'tip', 'toast', 'over']) { const c = new Container(); c.label = n; this.layers[n] = c; st.addChild(c) }
+    for (const n of ['bg', 'lanes', 'cards', 'hud', 'hand', 'stack', 'arrows', 'drag', 'preview', 'tip', 'toast', 'over']) { const c = new Container(); c.label = n; this.layers[n] = c; st.addChild(c) }
     this.layers.bg.addChild(this.bg); this.layers.hand.sortableChildren = true; this.layers.cards.sortableChildren = true
-    this.layers.preview.eventMode = 'none'; this.layers.tip.eventMode = 'none'; this.layers.toast.eventMode = 'none'; this.layers.bg.eventMode = 'none'; this.layers.drag.eventMode = 'none'; this.layers.preview.interactiveChildren = false; this.layers.tip.interactiveChildren = false; this.layers.bg.interactiveChildren = false
+    this.layers.arrows.eventMode = 'none'; this.arrowG = new Graphics(); this.layers.arrows.addChild(this.arrowG); this.layers.preview.eventMode = 'none'; this.layers.tip.eventMode = 'none'; this.layers.toast.eventMode = 'none'; this.layers.bg.eventMode = 'none'; this.layers.drag.eventMode = 'none'; this.layers.preview.interactiveChildren = false; this.layers.tip.interactiveChildren = false; this.layers.bg.interactiveChildren = false
     this.hud = new Hud(this)
     this.size = { w: 0, h: 0 }
     window.addEventListener('keydown', e => this.onKey(e))
@@ -28,11 +28,55 @@ export class Table {
       const dt = Math.min(0.05, t.deltaMS / 1000)
       for (const v of this.views.values()) if (!v.dragging) v.tick(dt)
       this.hud.tickPreview(dt)
+      this.drawArrows()
       const pt = this.pointer
       for (const v of this.views.values()) if (v.hovered && !v.dragging && !(pt && v.getBounds().containsPoint(pt.x, pt.y))) { v.hovered = false; this.hoverEnd(); this.hideTip(); this.updatePreview() }
     })
   }
   invalidate() { this.dirty = true }
+
+  // ---------- targeting arrows: from the card whose ability is waiting for Classified responses to each thing it targets (G.stack[].src / .tg) ----------
+  // tg keys: card uid (number), 'p<seat>' player portrait, 'c<district>,<slot>' corporation box, 'd<district>' District.
+  boundsOf(o) { if (!o || o.destroyed) return null; const b = o.getBounds(); return b.width > 0 ? { x: b.x + b.width / 2, y: b.y + b.height / 2, r: Math.min(b.width, b.height) / 2 } : null }
+  cardPoint(uid) {
+    let best = null
+    for (const v of this.views.values()) if (v.card && v.card.uid === uid && !v.destroyed) { if (!best || (String(best.uid).startsWith('s') && !String(v.uid).startsWith('s'))) best = v }
+    return best ? this.boundsOf(best) : null
+  }
+  targetPoint(k) {
+    const m = this.m; if (!m) return null
+    if (typeof k === 'number') return this.cardPoint(k)
+    if (k[0] === 'p') { const p = this.hud.portPos && this.hud.portPos[+k.slice(1)]; return p ? { x: p.x, y: p.y, r: p.r } : null }
+    if (k[0] === 'c') { const [d, s] = k.slice(1).split(',').map(Number); const so = this.stripObjs && this.stripObjs[d]; return so && so.corps ? this.boundsOf(so.corps[s]) : null }
+    if (k[0] === 'd') { const d = +k.slice(1), y = m.stripY + m.stripH / 2; return { x: m.laneC(d, y), y, r: 26 * m.s } }
+    return null
+  }
+  drawArrows() {
+    const g = this.arrowG, G = this.R.G, s = this.m ? this.m.s : 1
+    const st = G && !G.sim && G.stack ? G.stack.filter(e => e.tg && e.tg.length) : []
+    if (!st.length) { if (this.arrowsOn) { g.clear(); this.arrowsOn = false } return }
+    g.clear(); this.arrowsOn = true
+    const pulse = 0.78 + 0.22 * Math.sin(performance.now() / 260)
+    for (const e of st) {
+      const f = this.cardPoint(e.src); if (!f) continue
+      e.tg.forEach(k => {
+        const to = this.targetPoint(k); if (!to) return
+        const dx = to.x - f.x, dy = to.y - f.y, len = Math.hypot(dx, dy); if (len < 8) return
+        const ux = dx / len, uy = dy / len
+        const sx = f.x + ux * Math.min(f.r * 0.5, 30 * s), sy = f.y + uy * Math.min(f.r * 0.5, 30 * s)    // start just inside the source card
+        const stop = Math.min(to.r * 0.9, 56 * s) + 6 * s
+        const ex = to.x - ux * stop, ey = to.y - uy * stop
+        const bend = Math.min(90 * s, len * 0.22), cx = (sx + ex) / 2 - uy * bend, cy = (sy + ey) / 2 + ux * bend
+        const tx = ex - cx, ty = ey - cy, tl = Math.hypot(tx, ty) || 1, hx = tx / tl, hy = ty / tl      // tangent at the tip
+        const hl = 24 * s, hw = 13 * s, bx = ex - hx * hl, by = ey - hy * hl
+        const line = (w, col, a) => g.moveTo(sx, sy).quadraticCurveTo(cx, cy, bx, by).stroke({ width: w, color: col, alpha: a, cap: 'round' })
+        line(10 * s, 0x000000, 0.45 * pulse); line(5.5 * s, 0xff3b30, pulse)
+        const head = (col, a, k2) => g.poly([ex + hx * 3 * s * k2, ey + hy * 3 * s * k2, bx - hy * hw * k2, by + hx * hw * k2, bx + hy * hw * k2, by - hx * hw * k2]).fill({ color: col, alpha: a })
+        head(0x000000, 0.45 * pulse, 1.35); head(0xff3b30, pulse, 1)
+        g.circle(sx, sy, 6 * s).fill({ color: 0xff3b30, alpha: pulse }).stroke({ color: 0x000000, width: 2, alpha: 0.5 })
+      })
+    }
+  }
 
   // ---------- metrics (design space 1920x1080, scaled by s) ----------
   metrics() {
