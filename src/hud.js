@@ -208,7 +208,7 @@ export class Hud {
       for (let k = 0; k < 3; k++) {
         const bx = rightX + k * (boxW + boxG), by = bCY - boxH / 2
         const corp = d.corps[k], locked = k >= cap
-        const CT = corp && ctx.tgt && ctx.tgt.kind === 'corp' && ctx.tgt.okC[i + ',' + k] != null, ready = corp && R.corpReady(i, k)
+        const CT = corp && ctx.tgt && (ctx.tgt.kind === 'corp' || (ctx.tgt.kind === 'card' && ctx.tgt.corpVals)) && ctx.tgt.okC[i + ',' + k] != null, ready = corp && R.corpReady(i, k)
         const box = new Container(); box.eventMode = 'static'; box.cursor = corp ? 'pointer' : 'default'
         const g = new Graphics()
         g.roundRect(bx - 1.5, by - 1.5, boxW + 3, boxH + 3, 6 * s).fill(locked ? 0x2a2218 : 0xb98b3c)
