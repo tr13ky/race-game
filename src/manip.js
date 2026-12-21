@@ -11,6 +11,8 @@ function sizeVars(n) {
   const cw = Math.max(80, Math.min(260, (h - 300) / 1.45, (w * 0.92 - 190) / Math.max(n, 3) - 18))
   CW = cw
   el.style.setProperty('--mcw', cw + 'px')
+  el.style.setProperty('--mn', Math.max(1, n))
+  el.style.setProperty('--mdh', (cw * 1.4 + (n > 1 ? 36 : 0)) + 'px')   // fixed Discard height: one card plus room to overlap the rest
 }
 
 function cardHTML(i, style) {
@@ -20,8 +22,8 @@ function cardHTML(i, style) {
 function draw() {
   if (!el || !S) return
   // discard column: cards smaller, overlapped so they always fit in the row height
-  const hc = CW * 0.8 * 1.4, H = CW * 1.4, k = S.disc.length
-  const step = k > 1 ? Math.min(hc + 8, (H - hc) / (k - 1)) : 0
+  const hc = CW * 1.4, H = hc + (S.m.cards.length > 1 ? 36 : 0), k = S.disc.length
+  const step = k > 1 ? Math.min(hc * 0.5, (H - hc) / (k - 1)) : 0
   const disc = S.disc.map((i, p) => cardHTML(i, p ? `margin-top:${(step - hc).toFixed(1)}px` : '')).join('') || '<span class="mp-empty">Drop here</span>'
   const keep = S.keep.slice().reverse().map(i => cardHTML(i)).join('') || '<span class="mp-empty">Nothing stays on top</span>'
   el.querySelector('.mp-body').innerHTML =
