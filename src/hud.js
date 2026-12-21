@@ -351,7 +351,7 @@ export class Hud {
           const sp = new Sprite(Texture.EMPTY); sp.position.set(x0, y0); c.addChild(sp)
           const mk = new Graphics().roundRect(x0, y0, pw, ph, 4).fill(0xffffff); c.addChild(mk); sp.mask = mk
           const top = arr[arr.length - 1]
-          const url = (z === 'deck' || z === 'classified') ? 'cards/card-back.webp' : R.def(top).img
+          const url = ((z === 'deck' || z === 'classified') && !R.canSee(top, G.viewer)) ? 'cards/card-back.webp' : R.def(top).img
           const a2 = tx => { if (!sp.destroyed) { sp.texture = tx; sp.width = pw; sp.height = ph } }; const tt = tex(url, a2); if (tt) a2(tt)
         }
         const lt = mkText(`${lb} ${arr.length}${z === 'classified' ? '/2' : ''}`, Math.round(13 * s), 0xf3e8cc, '700'); lt.anchor.set(0.5, 0); lt.position.set(x0 + pw / 2, y0 + ph + 2 * s); c.addChild(lt)
@@ -365,7 +365,7 @@ export class Hud {
         const bx = bx0 + i * stp, by = oy - bh / 2
         const sp = new Sprite(Texture.EMPTY); sp.position.set(bx, by); L.addChild(sp)
         const mk = new Graphics().roundRect(bx, by, bw, bh, 3).fill(0xffffff); L.addChild(mk); sp.mask = mk
-        const a = tx => { if (!sp.destroyed) { sp.texture = tx; sp.width = bw; sp.height = bh } }; const tt = tex('cards/card-back.webp', a); if (tt) a(tt)
+        const a = tx => { if (!sp.destroyed) { sp.texture = tx; sp.width = bw; sp.height = bh } }; const hc2 = p.hand[i], tt = tex(hc2 && R.canSee(hc2, G.viewer) ? R.def(hc2).img : 'cards/card-back.webp', a); if (tt) a(tt)
         L.addChild(new Graphics().roundRect(bx, by, bw, bh, 3).stroke({ color: hex(p.color), width: 1 }))
       }
       if (hc) { const ht = mkText(`Hand ${hc}`, Math.round(13 * s), 0xf3e8cc, '700'); ht.anchor.set(1, 0.5); ht.position.set(bx0 - 6 * s, oy); L.addChild(ht) }

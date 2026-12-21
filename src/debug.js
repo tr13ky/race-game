@@ -33,7 +33,7 @@ const num = id => { const v = +panel.querySelector('#' + id).value; return Numbe
 // the (hidden) cards of one player plus every card in play, as <option>s
 function cardOptions() {
   const g = G(), D = W.RACE.def, out = []
-  const label = (c, where) => `${esc(D(c).name)} (${esc(g.players[c.owner].name)}: ${where})`
+  const label = (c, where) => `${esc(c.faceUp || W.RACE.canSee(c, W.RACE.homeSeat()) ? D(c).name : 'Face-down card')} (${esc(g.players[c.owner].name)}: ${where})`
   g.districts.forEach(d => d.cards.forEach(c => out.push([c.uid, label(c, d.name + (c.faceUp ? '' : ', face down'))])))
   const p = g.players[seat]
   ;[['hand', 'hand'], ['classified', 'Classified'], ['discard', 'discard'], ['purged', 'purge'], ['deck', 'deck']].forEach(([z, n]) => p[z].forEach(c => out.push([c.uid, label(c, n)])))
