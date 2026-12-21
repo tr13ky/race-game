@@ -43,7 +43,7 @@ const pick = () => { const v = panel.querySelector('#dbg-card').value; return v 
 
 function draw() {
   const g = G(); if (!g) return
-  const p = g.players[seat], R = W.RACE, mode = R.clsMode(), ap = R.clsAutoPass(p)
+  const p = g.players[seat], R = W.RACE, ap = R.clsAutoPass(p)
   const keepSel = panel.querySelector('#dbg-card') ? panel.querySelector('#dbg-card').value : ''
   const deckList = g.dbgSee ? g.players.filter(o => o.idx !== (R.homeSeat() ?? 0)).map(o => `<details><summary>${esc(o.name)}: hand ${o.hand.length}, deck ${o.deck.length}</summary><div class="dbg-lines"><b>Hand:</b> ${o.hand.map(c => esc(R.def(c).name)).join(', ') || '-'}<br><b>Deck, top first:</b> ${[...o.deck].reverse().map(c => esc(R.def(c).name)).join(', ') || '-'}</div></details>`).join('') : ''
   panel.innerHTML = `<header><b>Debug menu</b><span class="sp"></span><button data-a="close">x</button></header>
@@ -68,7 +68,7 @@ function draw() {
     <h4>Game</h4>
     <div class="tm-zones">
       <button data-a="next">Next phase</button><button data-a="ap">Auto-pass Classified: ${ap ? 'ON' : 'off'}</button>
-      <button data-a="clsctl">Classified controls: ${mode}</button><button data-a="tools">Old Tools menu</button><button data-a="editor">Card editor</button>
+      <button data-a="tools">Old Tools menu</button><button data-a="editor">Card editor</button>
     </div>
     <label class="dbg-ck"><input type="checkbox" id="dbg-see" ${g.dbgSee ? 'checked' : ''}> Show opponents' hands, Classified, face-down cards and decks</label>
     ${deckList}
@@ -83,7 +83,6 @@ async function onClick(e) {
   const p = P(), c = pick()
   if (a === 'close') return toggleDebug(false)
   if (a === 'ap') { R.toggleAutoPass(seat); dlog(`auto-pass toggled for ${p.name}.`); return draw() }
-  if (a === 'clsctl') { const m = R.clsMode() === 'B' ? 'A' : 'B'; R.setPref('clsCtl', m); dlog(`Classified controls ${m}.`); return draw() }
   if (a === 'editor') { if (W.openEditor) W.openEditor(); return }
   if (g.busy && a !== 'next') return msg('Finish the current prompt first.')
   if (a === 'next') {

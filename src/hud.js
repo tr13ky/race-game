@@ -31,7 +31,7 @@ export class Hud {
     const sig = JSON.stringify([m.W, m.H, this.force, G.round, G.phase, G.president, G.over, R.clsAutoPass ? R.clsAutoPass(me) : 0, G.districts.map((d, i) => R.corpCap ? R.corpCap(i) : 3), u.mode, u.sel, u.p, ctx.myTurn, ctx.lay, canClass, G.busy, tg,
       G.players.map(p => [p.vp, p.money, p.pop, p.popStart, p.upHit, p.downHit, p.hand.length, p.deck.length, p.discard.length, p.classified.length, p.purged.length, p.avatar, votesOn(p), R.avatarStateFor ? R.avatarStateFor(p) : 0]),
       G.districts.map((d, i) => [d.policy && d.policy.text, d.policy && d.policy.f, R.controller(i), G.players.map(p => R.power(i, p.idx)), d.corps.map((k, ki) => [k.owner, k.used, R.corpReady(i, ki)])]),
-      ctx.lay && u.sel && G.districts.map((d, i) => R.canPlayHere(me, i)), zq, modalOpen, ctx.resp && [ctx.resp.src, ctx.resp.armed, G.districts.map((d, i) => R.canPlayHere(me, i))], R.clsMode()])
+      ctx.lay && u.sel && G.districts.map((d, i) => R.canPlayHere(me, i)), zq, modalOpen, ctx.resp && [ctx.resp.src, ctx.resp.armed, G.districts.map((d, i) => R.canPlayHere(me, i))]])
     if (sig === this.sig) return
     this.sig = sig; this.force = false
     this.clear(); this.sig = sig
@@ -405,12 +405,6 @@ export class Hud {
       pc.on('pointertap', e => { e.stopPropagation(); this.pileActivate(z) })
       pc.on('pointerover', () => { g.alpha = 0.88; t.showTip(`Activate from your ${z === 'purged' ? 'purge' : 'discard'} pile`, pc) }); pc.on('pointerout', () => { g.alpha = 1; t.hideTip() })
       L.addChild(pc)
-    }
-    {
-      const B = R.clsMode() === 'B', r0 = t.classRects[0]
-      const cm = this.btn(`Classified: ${B ? 'B (new)' : 'A (classic)'}`, r0.w, 26 * s, { fill: 0x2a1c14, text: 0xe9d7a6, size: Math.round(12 * s), onTap: () => { R.setPref('clsCtl', B ? 'A' : 'B'); t.invalidate() } })
-      cm.position.set(r0.x, r0.y - 66 * s); L.addChild(cm)
-      cm.on('pointerover', () => t.showTip(B ? 'B: click a Classified card to arm it, then click or drop it on a District. Space passes. Click to switch to A.' : 'A: Classified cards are played from a prompt. Click to switch to B.', cm)); cm.on('pointerout', () => t.hideTip())
     }
     if (R.clsAutoPass && !me.ai) {
       const on = R.clsAutoPass(me), r0 = t.classRects[0]
