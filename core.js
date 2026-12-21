@@ -232,7 +232,7 @@ function controller(d){
 function order(start){const n=G.players.length;return Array.from({length:n},(_,i)=>G.players[(start+i)%n])}
 // the local player is named "You": "You wins" -> "You win"
 const YOU_V={wins:'win',loses:'lose',plays:'play',gains:'gain',takes:'take',draws:'draw',pays:'pay',buys:'buy',discards:'discard',keeps:'keep',reveals:'reveal',activates:'activate',uses:'use',puts:'put',kills:'kill',passes:'pass',becomes:'become',controls:'control',places:'place',shuffles:'shuffle',swaps:'swap',wagers:'wager',gets:'get',moves:'move',returns:'return',concedes:'concede',has:'have',is:'are',steals:'steal',loots:'loot',bribes:'bribe',spends:'spend',sells:'sell',votes:'vote',elects:'elect'};
-function youv(s){return typeof s==='string'?s.replace(/\bYou (\w+)\b/g,(m,v)=>YOU_V[v]?'You '+YOU_V[v]:m):s}
+function youv(s){return typeof s==='string'?s.replace(/\bYou (\w+)\b([^.;]*?) and (\w+)\b/g,(m,v,mid,v2)=>'You '+(YOU_V[v]||v)+mid+' and '+(YOU_V[v2]||v2)).replace(/\bYou (\w+)\b/g,(m,v)=>YOU_V[v]?'You '+YOU_V[v]:m):s}
 function log(m){if(!G.sim)m=youv(m);G.log.unshift(m);if(G.sim){if(G.log.length>400)G.log.length=200;return}sfxLog(m);renderLog()}
 function cardLabel(c){const p=G.players[c.owner];const d=districtOf(c);
   if(!c.faceUp&&d>=0)return `${p.name}'s face-down card in ${G.districts[d].name}`;
@@ -1153,8 +1153,8 @@ function openPile(pi,z){
     if(!faceUp)return `<div class="card h back ${ok?'tgt click':''}" ${ok?`onclick="tgtCard(${c.uid})"`:''} title="Face-down card ${n}"></div>`;
     return `<div class="card h ${ok?'tgt click':''}" data-uid="${c.uid}" data-img="${def(c).img}" style="background-image:url('${def(c).img}')" onclick="${ok?`tgtCard(${c.uid})`:legacy?`pileCardClick(${c.uid})`:`this.classList.toggle('big2')`}" title="${esc(def(c).name)}"></div>`};
   let cs,title,note='',faceUp=c=>true;
-  if(z==='deck'){cs=[...p.deck];if(mine||(t&&cs.some(c=>canSee(c,G.viewer))))cs.sort((a,b)=>def(a).name.localeCompare(def(b).name));else if(!t)cs=[];
-    title=`${esc(p.name)}'s deck (${p.deck.length})`;note=mine?'Remaining cards, sorted by name. This is not the draw order. When the deck runs out, the discard pile is shuffled into it.':`${p.deck.length} face-down card(s). Cards are drawn from the top; bought cards go on top.`;faceUp=c=>canSee(c,G.viewer)||mine}
+  if(z==='deck'){cs=[...p.deck];if(mine||(t&&cs.some(c=>canSee(c,G.viewer))))cs.sort((a,b)=>def(a).name.localeCompare(def(b).name));else if(!t)cs=cs.filter(c=>canSee(c,G.viewer)).reverse();
+    title=`${esc(p.name)}'s deck (${p.deck.length})`;note=mine?'Remaining cards, sorted by name. This is not the draw order. When the deck runs out, the discard pile is shuffled into it.':cs.length&&!t?`${cs.length} of ${p.deck.length} card(s) you can see, top of the deck first.`:`${p.deck.length} face-down card(s). Cards are drawn from the top; bought cards go on top.`;faceUp=c=>canSee(c,G.viewer)||mine}
   else if(z==='classified'){cs=[...p.classified];title=`${esc(p.name)}'s Classified zone (${cs.length})`;faceUp=c=>canSee(c,G.viewer);note=cs.length?(cs.every(c=>!faceUp(c))?`Face-down. Only ${esc(p.name)} can look at them.`:''):'Empty.'}
   else{cs=[...p[z]].reverse();title=`${esc(p.name)}'s ${PILE_NAME[z]} (${cs.length})`;note=(z==='discard'?'Most recent first. ':'')+(legacy?'Click a card to move it to another zone.':'Click a card to enlarge it.')}
   if(t){const all=cs.length,v=cs.filter(c=>t.ok.has(c.uid));cs=v;note=`<b>${v.length}</b> valid target${v.length===1?'':'s'}${all>v.length?` of ${all}`:''}. Click one to choose it.`}
