@@ -170,10 +170,16 @@ def add_to_panel(cand_name, cand_iter, weights_path, cfg):
         panel = json.load(fh)
     if any(m["name"] == cand_name for m in panel["members"]):
         return panel
-    pw_dir = os.path.join(REPO, "rl", "eval", "panel_weights")
-    os.makedirs(pw_dir, exist_ok=True)
-    rel_w = f"rl/eval/panel_weights/{cand_name}.json"
-    shutil.copy2(weights_path, os.path.join(REPO, rel_w))
+    if os.path.isabs(cfg["eval"]["panel_path"]):  # run-specific panel (e.g. cf1): keep its frozen nets next to it, referenced by absolute path
+        pw_dir = os.path.join(os.path.dirname(panel_path), "panel_weights")
+        rel_w = os.path.join(pw_dir, f"{cand_name}.json")
+        os.makedirs(pw_dir, exist_ok=True)
+        shutil.copy2(weights_path, rel_w)
+    else:
+        pw_dir = os.path.join(REPO, "rl", "eval", "panel_weights")
+        os.makedirs(pw_dir, exist_ok=True)
+        rel_w = f"rl/eval/panel_weights/{cand_name}.json"
+        shutil.copy2(weights_path, os.path.join(REPO, rel_w))
     panel["members"].append({
         "name": cand_name,
         "kind": "net",
@@ -198,6 +204,9 @@ def add_to_panel(cand_name, cand_iter, weights_path, cfg):
 
 def check_and_ship_obama(card, weights_json_dict, cfg):
     """Ship new weights to data/rl-weights.js (OBAMA) ONLY if rating CI is strictly above shipped OBAMA's rating CI."""
+    if not (cfg.get("ship") or {}).get("enabled", True):
+        print("[ship] disabled by config (ship.enabled=false): data/rl-weights.js untouched", flush=True)
+        return False, "ship disabled"
     ship_meta_path = os.path.join(REPO, "rl", "eval", "shipped.json")
     c_lo, c_hi = float(card["rating_ci"][0]), float(card["rating_ci"][1])
     if os.path.exists(ship_meta_path):

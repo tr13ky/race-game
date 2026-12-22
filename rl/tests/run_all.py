@@ -1,5 +1,5 @@
 #!/usr/bin/env python
-"""Phase 6 master test runner: executes all 6 v2 verification checks sequentially."""
+"""Phase 6 master test runner: executes all v2 verification checks sequentially."""
 import os
 import subprocess
 import sys
@@ -30,6 +30,7 @@ def main():
         ("4. split disjointness & buffer", [py, os.path.join(TESTS_DIR, "test_split_disjoint.py")]),
         ("5. SPRT simulation (2000 trials)", [py, os.path.join(RL_DIR, "eval", "sprt.py"), "--sim", "2000"]),
         ("6. config defaults == v2.json", [py, os.path.join(TESTS_DIR, "test_config_defaults.py")]),
+        ("7. legacy OBAMA bit-identical logits (ID-embedding path)", ["node", os.path.join(TESTS_DIR, "legacy_logits.cjs")]),
     ]
     for name, cmd in suite:
         run_step(name, cmd)

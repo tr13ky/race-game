@@ -538,11 +538,11 @@ function aiBuy(p){
 }
 
 /* ---------- self-play ---------- */
-function simGame(ais,pool='auto'){
+function simGame(ais,pool='auto',vp){
   return new Promise(res=>{
     const names=ais.map((_,i)=>'AI '+(i+1));
     let done=false,ht=null;
-    newGame(names,false,{ai:ais,pool,sim:true,onOver:best=>{if(done)return;done=true;if(ht)clearTimeout(ht);const g=G;setTimeout(()=>res({winner:best?best.idx:null,players:g.players,inPlay:g.districts.flatMap(d=>d.cards)}),0)}});
+    newGame(names,false,{ai:ais,pool,vp,sim:true,onOver:best=>{if(done)return;done=true;if(ht)clearTimeout(ht);const g=G;setTimeout(()=>res({winner:best?best.idx:null,players:g.players,inPlay:g.districts.flatMap(d=>d.cards)}),0)}});
     const g0=G;ht=setTimeout(()=>{if(done)return;done=true;g0.over=true;simGame.hangs=(simGame.hangs||0)+1;res({winner:null,players:g0.players,hung:true})},15000);
   });
 }

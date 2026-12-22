@@ -21,14 +21,30 @@ def main():
         cards = ro.cards()
         assert len(cards) > 100, cards[:5]
         print("cards:", len(cards))
+        feats, fcards, ver = ro.card_feats()
+        assert fcards == cards and feats.shape == (len(cards) + 1, feats.shape[1]) and ver == 1
+        assert float(feats[0].abs().max()) == 0.0 and torch.isfinite(feats).all()
+        print("card feature table:", tuple(feats.shape), "nonzero rows:", int((feats.abs().sum(1) > 0).sum()))
+        for kind in ("legacy", "feat", "cf2"):
+            print("=== net kind:", kind, "===")
+            check(ro, cards, feats if kind != "legacy" else None, board=kind == "cf2")
+        print("PARITY OK (legacy + cf1 card-feature + cf2 board nets)")
+    finally:
+        ro.close()
+
+
+def check(ro, cards, feats, board=False):
+    if True:
         torch.manual_seed(0)
-        net = RaceNet(len(cards))
+        net = RaceNet(len(cards), card_feats=feats, board=board)
         with torch.no_grad():  # make EVERY head & newly added S[48..]/A[43..] column non-zero
             for p in net.parameters():
-                p.normal_(0, 0.15)
+                p.normal_(0, 0.05 if board and p.dim() == 2 and p.shape[1] >= 128 else 0.15)
             assert net.l1.weight[:, 48:S_DIM].abs().max() > 0
             assert net.l1.weight[:, S_DIM + 43:S_DIM + A_DIM].abs().max() > 0
             assert net.v1.weight[:, 48:S_DIM].abs().max() > 0
+            if board:
+                assert net.l1.weight[:, S_DIM + A_DIM + 16:].abs().max() > 0 and net.v1.weight[:, S_DIM:].abs().max() > 0
             v_main, vp_aux = net.value_and_aux(torch.randn(4, S_DIM))
             assert v_main.shape == (4,) and vp_aux.shape == (4,)
         with tempfile.TemporaryDirectory(prefix="race-rl-test-") as tmp:
@@ -85,8 +101,15 @@ def main():
 
             # test 2: python logprobs under the exported weights vs LP recorded in the page (temp 1)
             t = D.to_torch(d)
+            assert ("BN" in d) == board
+            B = (t["BI"], t["BF"], t["BM"]) if board else None
+            bn = np.concatenate([[0], np.cumsum(d["BN"])]) if board else None
+            if board:
+                print("board tokens per decision: mean %.1f max %d" % (d["BN"].mean(), d["BN"].max()))
+                assert d["BN"].min() > 0
+                assert s_rep["samples"] > 0 and "BN" in np.load(s_buf).files
             with torch.no_grad():
-                z = net.logits(t["S"], t["O"], t["I"], t["DEC"])
+                z = net.logits(t["S"], t["O"], t["I"], t["DEC"], B=B)
                 logp, _ = segment_log_softmax(z, t["DEC"], t["N"])
                 chosen = logp[t["OF"][:-1] + t["K"]]
             diff = (chosen - t["LP"]).abs().max().item()
@@ -97,27 +120,26 @@ def main():
             ids = np.linspace(0, d["N"] - 1, 12).astype(int)
             diffs, vdiffs = [], []
             with torch.no_grad():
-                vp = net.value(t["S"][ids]).numpy()
+                vp = net.value(t["S"][ids], B=(t["BI"][ids], t["BF"][ids], t["BM"][ids]) if board else None).numpy()
             for idx_pos, i in enumerate(ids):
                 a, b = int(d["OF"][i]), int(d["OF"][i + 1])
-                res_p = ro.call(cmd="logits", weights=wpath, s=d["S"][i].tolist(), opts=[[int(d["I"][j]), d["O"][j].tolist()] for j in range(a, b)])
+                kw = {"board": {"rows": d["BI"][bn[i]:bn[i + 1]].tolist(), "f": d["BF"][bn[i]:bn[i + 1]].flatten().tolist()}} if board else {}
+                res_p = ro.call(cmd="logits", weights=wpath, s=d["S"][i].tolist(), opts=[[int(d["I"][j]), d["O"][j].tolist()] for j in range(a, b)], **kw)
                 mine = z[a:b].numpy()
                 diffs.append(float(np.abs(np.array(res_p["logits"]) - mine).max()))
                 if res_p.get("value") is not None:
                     vdiffs.append(abs(float(res_p["value"]) - float(vp[idx_pos])))
             print("max abs logit diff vs rlLogits (page): %.2e" % max(diffs))
-            assert max(diffs) < 1e-4
+            assert max(diffs) < (1e-5 if feats is not None and not board else 1e-4), max(diffs)
             if vdiffs:
                 print("max abs value diff vs rlValue (page): %.2e" % max(vdiffs))
                 assert max(vdiffs) < 1e-4
             # import roundtrip
-            net2 = net_from_json(json.load(open(wpath)))
+            net2 = net_from_json(json.load(open(wpath)), card_feats=feats)
             with torch.no_grad():
-                z2 = net2.logits(t["S"], t["O"], t["I"], t["DEC"])
+                z2 = net2.logits(t["S"], t["O"], t["I"], t["DEC"], B=B)
             assert (z2 - z).abs().max() < 1e-5
             print("test2 OK")
-    finally:
-        ro.close()
 
 
 if __name__ == "__main__":

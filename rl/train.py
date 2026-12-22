@@ -18,7 +18,7 @@ HERE = os.path.dirname(os.path.abspath(__file__))
 REPO = os.path.dirname(HERE)
 sys.path.insert(0, HERE)
 import data as D
-from model import RaceNet, save_json, load_json, segment_log_softmax, segment_entropy, upgrade_state_dict, expand_s_weight, S_DIM
+from model import RaceNet, save_json, load_json, segment_log_softmax, segment_entropy, upgrade_state_dict, upgrade_optim_state, expand_s_weight, S_DIM, A_DIM
 from config_v2 import load_v2_config
 from rollout_client import Rollout
 from search_buffer import append_to_buffer, load_buffer, split_indices, compute_sample_weights, PHASE_NAMES
@@ -360,6 +360,7 @@ def parse(argv=None):
     ap.add_argument("--cycle", type=int, default=0, help="current cycle index for Schema v2 metadata")
     ap.add_argument("--net-iter", type=int, default=0, help="generating net iteration for Schema v2 metadata")
     ap.add_argument("--resume", action="store_true")
+    ap.add_argument("--feat-net", action="store_true", help="fresh run: use the card-feature encoder instead of ID embeddings")
     ap.add_argument("--no-publish", action="store_true", help="do not write data/rl-weights.js")
     ap.add_argument("--external-gate", action="store_true", help="skip internal train.py eval/promotion when managed by external SPRT gate")
     ap.add_argument("--league", action="store_true", default=False, help="enable Phase 7 PFSP training-opponent league")
@@ -488,6 +489,11 @@ def _compute_shaped_advantages(t, v_old, scale=0.15, gamma=1.0, lam=0.95):
     return adv
 
 
+def board_batch(t, b):
+    """cf2 board tokens of decisions b, or None."""
+    return (t["BI"][b], t["BF"][b], t["BM"][b]) if "BI" in t else None
+
+
 def ppo_update(net, opt, t, args, gen):
     dev = t["S"].device
     N = t["N"]
@@ -497,7 +503,7 @@ def ppo_update(net, opt, t, args, gen):
     vp_tgt = (t["VPM"] / 12.0).clamp(-1.0, 1.0) if has_vpm else None
     has_sq = "SQ" in t and args.distill_w > 0
     with torch.no_grad():
-        v_old = net.value(t["S"])
+        v_old = torch.cat([net.value(t["S"][i:i + 4096], B=board_batch(t, slice(i, i + 4096))) for i in range(0, N, 4096)])
         if getattr(args, "value_shaping", False) and "GID" in t:
             adv = _compute_shaped_advantages(t, v_old, scale=getattr(args, "shaping_scale", 0.15), gamma=getattr(args, "shaping_gamma", 1.0), lam=getattr(args, "shaping_lam", 0.95))
         else:
@@ -510,13 +516,14 @@ def ppo_update(net, opt, t, args, gen):
         for i in range(0, N, args.minibatch):
             b = perm[i:i + args.minibatch]
             n, local, oi, start = minibatch_view(t, b)
-            z = net.logits(t["S"][b], t["O"][oi], t["I"][oi], local)
+            enc = net.encode(t["S"][b], board_batch(t, b))  # shared by policy and value
+            z = net.logits(t["S"][b], t["O"][oi], t["I"][oi], local, enc=enc)
             logp_all, _ = segment_log_softmax(z, local, n)
             logp = logp_all[start + t["K"][b]]
             ratio = (logp - t["LP"][b]).exp()
             a = adv[b]
             pl = -torch.min(ratio * a, ratio.clamp(1 - args.clip, 1 + args.clip) * a).mean()
-            v, vp_pred = net.value_and_aux(t["S"][b])
+            v, vp_pred = net.value_and_aux(t["S"][b], enc=enc)
             vl = ((v - r_tgt[b]) ** 2).mean()
             aux_vl = ((vp_pred - vp_tgt[b]) ** 2).mean() if has_vpm else torch.zeros((), device=dev)
             ent = segment_entropy(logp_all, local, n).mean()
@@ -586,7 +593,10 @@ def _pack_tensors_from_buf(buf, dev, T_dist=1.0, T_lay=0.0):
     if b_s.shape[1] < S_DIM:
         b_s = np.pad(b_s, ((0, 0), (0, S_DIM - b_s.shape[1])), mode="constant")
     S = torch.from_numpy(b_s).to(dev)
-    O = torch.from_numpy(buf["O"]).to(dev)
+    b_o = buf["O"]
+    if b_o.shape[2] < A_DIM:
+        b_o = np.pad(b_o, ((0, 0), (0, 0), (0, A_DIM - b_o.shape[2])), mode="constant")
+    O = torch.from_numpy(b_o).to(dev)
     I = torch.from_numpy(buf["I"]).long().to(dev)
     MASK = torch.from_numpy(buf["legal_mask"]).to(dev)
     VC = torch.from_numpy(buf["visit_counts"]).float().to(dev)
@@ -602,7 +612,30 @@ def _pack_tensors_from_buf(buf, dev, T_dist=1.0, T_lay=0.0):
     else:
         vc_pow = vc_masked
     PI = vc_pow / vc_pow.sum(dim=1, keepdim=True).clamp(min=1e-8)
-    return {"S": S, "O": O, "I": I, "MASK": MASK, "VC": VC, "Z": Z, "PH": PH, "PI": PI}
+    out = {"S": S, "O": O, "I": I, "MASK": MASK, "VC": VC, "Z": Z, "PH": PH, "PI": PI}
+    if "BN" in buf:
+        out["BI"] = torch.from_numpy(buf["BI"]).to(dev)
+        out["BF"] = torch.from_numpy(buf["BF"]).to(dev)
+        out["BM"] = torch.from_numpy(np.arange(buf["BI"].shape[1])[None, :] < buf["BN"][:, None]).to(dev)
+    return out
+
+
+def make_net(cards, dev, sd=None, feats=None, board=False):
+    """Legacy ID-embedding net, or a card-feature net when the checkpoint state dict carries `card_feats` (or feats given)."""
+    if feats is None and sd is not None and "card_feats" in sd:
+        feats = sd["card_feats"]
+    return RaceNet(len(cards), card_feats=feats, board=board or (sd is not None and "board.tok.weight" in sd)).to(dev)
+
+
+def _json_card_feats(wj):
+    if "cardEnc" not in wj:
+        return None
+    r = Rollout(workers=1, chunk=1)
+    try:
+        t, ids, _ = r.card_feats(wj["cards"])
+        return t
+    finally:
+        r.close()
 
 
 def run_distill(args, dev):
@@ -621,13 +654,16 @@ def run_distill(args, dev):
     if init_path.endswith(".json"):
         wj = load_json(init_path)
         cards = wj["cards"]
-        net = RaceNet(len(cards)).to(dev)
+        net = make_net(cards, dev, feats=_json_card_feats(wj), board="board" in wj)
         net.load_policy_json(wj)
         if "V1" in wj and "vb1" in wj and "v2" in wj and "vb2" in wj:
             with torch.no_grad():
                 old_s = wj["dims"]["S"]
-                v1_old = torch.tensor(wj["V1"], dtype=net.v1.weight.dtype).view(net.v1.out_features, old_s)
-                net.v1.weight.copy_(expand_s_weight(v1_old, old_s, net.dims["S"]))
+                if net.use_board:
+                    net.v1.weight.copy_(torch.tensor(wj["V1"], dtype=net.v1.weight.dtype).view_as(net.v1.weight))
+                else:
+                    v1_old = torch.tensor(wj["V1"], dtype=net.v1.weight.dtype).view(net.v1.out_features, old_s)
+                    net.v1.weight.copy_(expand_s_weight(v1_old, old_s, net.dims["S"]))
                 net.v1.bias.copy_(torch.tensor(wj["vb1"], dtype=net.v1.bias.dtype).view_as(net.v1.bias))
                 net.v2.weight.copy_(torch.tensor(wj["v2"], dtype=net.v2.weight.dtype).view_as(net.v2.weight))
                 net.v2.bias.copy_(torch.tensor(wj["vb2"], dtype=net.v2.bias.dtype).view_as(net.v2.bias))
@@ -637,7 +673,7 @@ def run_distill(args, dev):
     else:
         ck = torch.load(init_path, map_location="cpu", weights_only=False)
         cards = ck["cards"]
-        net = RaceNet(len(cards)).to(dev)
+        net = make_net(cards, dev, sd=ck["model"])
         sd_up = upgrade_state_dict(ck["model"])
         upgraded_d = set(sd_up.keys()) != set(ck["model"].keys()) or any(sd_up[k].shape != ck["model"][k].shape for k in ck["model"])
         net.load_state_dict(sd_up)
@@ -713,14 +749,15 @@ def run_distill(args, dev):
                 m_b = ds["MASK"][b]
                 O_b, I_b = ds["O"][b], ds["I"][b]
                 row_ix, opt_ix = torch.nonzero(m_b, as_tuple=True)
-                z_leg = net.logits(ds["S"][b], O_b[row_ix, opt_ix], I_b[row_ix, opt_ix], row_ix)
+                enc = net.encode(ds["S"][b], board_batch(ds, b))
+                z_leg = net.logits(ds["S"][b], O_b[row_ix, opt_ix], I_b[row_ix, opt_ix], row_ix, enc=enc)
                 logits_pad = torch.full((bs, ds["O"].shape[1]), -1e9, device=dev, dtype=z_leg.dtype)
                 logits_pad[row_ix, opt_ix] = z_leg
                 logp_pad = torch.log_softmax(logits_pad, dim=1)
                 pi_b = ds["PI"][b]
                 ce_vec = -(pi_b * torch.where(m_b, logp_pad, torch.zeros_like(logp_pad))).sum(dim=1)
                 kl_vec = torch.where(m_b & (pi_b > 1e-12), pi_b * (torch.log(pi_b.clamp(min=1e-12)) - logp_pad), torch.zeros_like(pi_b)).sum(dim=1)
-                v_b = net.value(ds["S"][b])
+                v_b = net.value(ds["S"][b], enc=enc)
                 pred_top = logits_pad.argmax(dim=1)
                 tgt_top = torch.where(m_b, ds["VC"][b], torch.full_like(ds["VC"][b], -1.0)).argmax(dim=1)
                 eq_b = (pred_top == tgt_top).float()
@@ -791,14 +828,15 @@ def run_distill(args, dev):
             m_b = MASK[b]
             O_b, I_b = O[b], I[b]
             row_ix, opt_ix = torch.nonzero(m_b, as_tuple=True)
-            z_leg = net.logits(S[b], O_b[row_ix, opt_ix], I_b[row_ix, opt_ix], row_ix)
+            enc = net.encode(S[b], board_batch(td, b))
+            z_leg = net.logits(S[b], O_b[row_ix, opt_ix], I_b[row_ix, opt_ix], row_ix, enc=enc)
             logits_pad = torch.full((bs, O.shape[1]), -1e9, device=dev, dtype=z_leg.dtype)
             logits_pad[row_ix, opt_ix] = z_leg
             logp_pad = torch.log_softmax(logits_pad, dim=1)
             pl_vec = -(PI[b] * torch.where(m_b, logp_pad, torch.zeros_like(logp_pad))).sum(dim=1)
             nw = torch.where(Q_GAP[b] >= 0.0, torch.clamp(Q_GAP[b] / (Q_STD[b] + 0.05), 0.25, 1.0), torch.ones_like(pl_vec))
             pl = (pl_vec * nw).sum() / nw.sum().clamp(min=1e-6)
-            v, vp_pred = net.value_and_aux(S[b])
+            v, vp_pred = net.value_and_aux(S[b], enc=enc)
             vl = ((v - Z[b]) ** 2).mean()
             aux_l = torch.zeros((), device=dev)
             if args.aux_vp_weight > 0 and VP_M[b].any():
@@ -998,15 +1036,16 @@ def main():
         if args.resume and os.path.exists(latest):
             ck = torch.load(latest, map_location="cpu", weights_only=False)
             cards = ck["cards"]
-            net = RaceNet(len(cards)).to(dev)
+            net = make_net(cards, dev, sd=ck["model"])
             sd_up = upgrade_state_dict(ck["model"])
             upgraded = set(sd_up.keys()) != set(ck["model"].keys()) or any(sd_up[k].shape != ck["model"][k].shape for k in ck["model"])
             net.load_state_dict(sd_up)
             opt = torch.optim.Adam(net.parameters(), lr=args.lr)
-            opt_src = ck.get("opt_ppo") or ck.get("opt")
-            if not upgraded and opt_src is not None:
+            opt_src, n_pad = upgrade_optim_state(ck.get("opt_ppo") or ck.get("opt"))
+            same_params = set(sd_up.keys()) == set(ck["model"].keys())
+            if (not upgraded or (same_params and n_pad and ck["model"]["v1.weight"].shape[1] == S_DIM)) and opt_src is not None:
                 opt.load_state_dict(opt_src)
-            opt_distill = ck.get("opt_distill")
+            opt_distill = upgrade_optim_state(ck.get("opt_distill"))[0]
             it0, games_total, best_eval, snaps = ck["iter"], ck["games"], ck["best_eval"], ck["snaps"]
             best_panel = ck.get("best_panel", 0.0)
             phase, champ_iter = ck.get("phase"), ck.get("champion_iter")
@@ -1017,7 +1056,7 @@ def main():
             print(f"resumed from iter {it0}", flush=True)
         else:
             cards = ro.cards()
-            net = RaceNet(len(cards)).to(dev)
+            net = make_net(cards, dev, feats=(ro.card_feats()[0] if getattr(args, "feat_net", False) else None))
             opt = torch.optim.Adam(net.parameters(), lr=args.lr)
             it0, games_total, best_eval, best_panel, snaps = 0, 0, -1.0, 0.0, []
             phase, champ_iter = "hard", None
@@ -1039,7 +1078,7 @@ def main():
                 if "holdHandMoney" not in g:
                     g["holdHandMoney"] = round(random.uniform(*GENE_BOUNDS["holdHandMoney"]), 4)
         else:
-            gene_state = init_gene_state(args.gene_pool, cards)
+            gene_state = init_gene_state(args.gene_pool, None if net.use_feats else cards)  # feature nets: no ID-keyed one-trick card
         gene_state["lastBatchCardWin"] = {}
         if args.extra_rate > 0:
             save_json(gene_state, genes_path)
@@ -1047,8 +1086,10 @@ def main():
         def meta(it, ev=None):
             m = {"iter": it, "games": games_total, "evalVsHard": ev, "date": datetime.date.today().isoformat()}
             if gene_state.get("best"):
-                m["bestGene"] = gene_state["best"]
+                m["bestGene"] = {k: v for k, v in gene_state["best"].items() if not (net.use_feats and k == "oneTrick")}
             priors = build_wpa_priors(gene_state)
+            if net.use_feats:
+                priors = {"cards": {}, "pairs": {}}  # ID-keyed priors are not shipped with feature nets
             if priors["cards"] or priors["pairs"]:
                 m["wpaPriors"] = priors
             return m
@@ -1202,7 +1243,7 @@ def main():
                         cur_g = gs_acc.get(gk, [0, 0, 0.0, 0])
                         gs_acc[gk] = [cur_g[0] + gv[0], cur_g[1] + gv[1], cur_g[2] + gv[2], cur_g[3] + gv[3]]
                     if it % args.gene_gen_every == 0:
-                        msg = evolve_genes(gene_state, args.gene_pool, cards)
+                        msg = evolve_genes(gene_state, args.gene_pool, None if net.use_feats else cards)
                         print(msg, flush=True)
                 if cur_extra_rate > 0 or st.get("cardWpa"):
                     save_json(gene_state, genes_path)

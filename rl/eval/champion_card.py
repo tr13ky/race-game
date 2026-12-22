@@ -21,6 +21,9 @@ from bt import rate_from_pairs
 from rating_curve import render_curve
 
 
+PERSONA_NAMES = ("aggressive", "economic", "political", "opportunistic", "combo")  # keys of RL_PERSONAS in rl.js
+
+
 def bootstrap_wr_ci(pair_scores, n_boot=1000, seed=123):
     arr = np.asarray(pair_scores, dtype=np.float64)
     if len(arr) == 0:
@@ -166,7 +169,48 @@ def run_champion_card(weights_path, cand_name, cand_iter, run_dir, pairs_per_opp
                     })
     con.close()
 
+    # 12-VP check: candidate vs TRUMP (scripted hard), VP fixed at 12, same settings/seeds as panel (first 200 pairs of eval-A)
+    trump12 = None
+    try:
+        ro12 = Rollout(workers=n_workers, chunk=8)
+        try:
+            ro12.vp_range = [12, 12]
+            r12 = ro12.eval_pairs(weights=weights_path, seeds=json.load(open(seed_path, encoding='utf-8'))[:200], level="hard", temp=settings["temp"],
+                                  use_best_gene=settings["use_best_gene"], search=settings["search"])
+        finally:
+            ro12.close()
+        s12 = [p["pair_score"] for p in r12["pairs"]]
+        m12, lo12, hi12 = bootstrap_wr_ci(s12)
+        trump12 = {"pairs": len(s12), "win_rate": m12, "ci_low": lo12, "ci_high": hi12}
+    except Exception as exc:
+        print("[champion_card] TRUMP@12 check failed: %r" % (exc,), flush=True)
+
+    # Extra report only (not recorded in the DB, so not in the BT rating): candidate vs the standing champion net playing each persona, VP 12.
+    personas = {}
+    if ecfg.get("persona_pairs", 100):
+        try:
+            champ_w = os.path.join(run_dir, "champion.json")
+            opp_w = champ_w if os.path.exists(champ_w) else weights_path
+            with open(seed_path, encoding="utf-8") as fh:
+                p_seeds = json.load(fh)[: int(ecfg.get("persona_pairs", 100))]
+            rop = Rollout(workers=n_workers, chunk=8)
+            try:
+                rop.vp_range = [12, 12]
+                for pname in PERSONA_NAMES:
+                    rp = rop.eval_pairs(weights=weights_path, seeds=p_seeds, opp_weights=opp_w, temp=settings["temp"], opp_temp=settings["temp"],
+                                        use_best_gene=settings["use_best_gene"], opp_use_best_gene=settings["use_best_gene"],
+                                        search=settings["search"], opp_search=False, opp_persona=pname)
+                    m_p, lo_p, hi_p = bootstrap_wr_ci([p["pair_score"] for p in rp["pairs"]])
+                    personas[pname] = {"pairs": len(rp["pairs"]), "win_rate": m_p, "ci_low": lo_p, "ci_high": hi_p}
+            finally:
+                rop.close()
+            print("[champion_card] vs personas: " + " ".join("%s %.1f%%" % (k, 100 * v["win_rate"]) for k, v in personas.items()), flush=True)
+        except Exception as exc:
+            print("[champion_card] persona check failed: %r" % (exc,), flush=True)
+
     card = {
+        "vs_personas": personas,
+        "trump_vp12": trump12,
         "eval_id": eval_id,
         "candidate": cand_name,
         "iter": cand_iter,

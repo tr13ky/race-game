@@ -28,7 +28,8 @@ const TARGET_SAMPLES = +(process.argv.find(a => a.startsWith('--n='))?.split('='
 (async () => {
   const repo = path.resolve(__dirname, '..', '..');
   const seeds = JSON.parse(fs.readFileSync(path.join(repo, 'rl', 'eval', 'seeds', 'eval-A.json'), 'utf8'));
-  const b0Json = fs.readFileSync(path.join(repo, 'rl', 'eval', 'panel_weights', 'B0-champ-02454.json'), 'utf8');
+  const wArg = process.argv.find(a => a.startsWith('--weights='))?.slice(10); // optional net to test (e.g. a cf2 board net)
+  const b0Json = fs.readFileSync(wArg || path.join(repo, 'rl', 'eval', 'panel_weights', 'B0-champ-02454.json'), 'utf8');
 
   const browser = await chromium.launch({
     headless: true,
@@ -41,6 +42,8 @@ const TARGET_SAMPLES = +(process.argv.find(a => a.startsWith('--n='))?.split('='
     page.on('pageerror', e => pageErrors.push(e.message));
     await page.goto(require('../../pagebuild.cjs').pageUrl(repo), { waitUntil: 'load' });
     await page.evaluate(wj => { RL.train = rlLoad(JSON.parse(wj)); }, b0Json);
+    const synPath = path.join(repo, 'rl', 'data', 'synergy.json');
+    if (fs.existsSync(synPath)) await page.evaluate(t => rlSetSynergy(t), JSON.parse(fs.readFileSync(synPath, 'utf8')));
 
     const out = await page.evaluate(async ({ seedList, targetN, withSearch }) => {
       const obsUnseenList = (q, obsIdx) => {
@@ -60,13 +63,34 @@ const TARGET_SAMPLES = +(process.argv.find(a => a.startsWith('--n='))?.split('='
         return out;
       };
 
-      let checked = 0, netLeaks = 0, searchLeaks = 0, maxLogitDiff = 0;
+      let boardChecked = 0, boardLeaks = 0, boardFaceDown = 0;
+      // cf2 board tokens must not change when hidden opponent cards (hand/deck/classified/face-down district) are exchanged
+      const boardCheck = (p, q, slots) => {
+        const down = [];
+        for (const D of G.districts) for (let i = 0; i < D.cards.length; i++) { const c = D.cards[i]; if (c.owner !== p.idx && !c.faceUp && !canSee(c, p.idx)) down.push({ arr: D.cards, idx: i }); }
+        const all = slots.concat(down);
+        const snap = () => { const b = rlBoard(p); return JSON.stringify([b.n, b.I, Array.from(b.F)]); };
+        for (let i = 0; i < all.length; i++) {
+          const x = all[i], cx = x.arr[x.idx];
+          const y = all.slice(i + 1).find(o => o.arr[o.idx].id !== cx.id);
+          if (!y) continue;
+          const cy = y.arr[y.idx], before = snap(), ix = cx.id, iy = cy.id;
+          cx.id = iy; cy.id = ix;
+          const after = snap();
+          cx.id = ix; cy.id = iy;
+          boardChecked++; if (down.includes(x) || down.includes(y)) boardFaceDown++;
+          if (before !== after) boardLeaks++;
+          break;
+        }
+      };
+      let synNonzero = 0, checked = 0, netLeaks = 0, searchLeaks = 0, maxLogitDiff = 0;
       const sampleLogs = [];
       const _origRlPick = rlPick;
       const hookPick = function(p, type, opts) {
         if (checked < targetN && p && opts && opts.length > 1 && !(typeof _ismInSearch !== 'undefined' && _ismInSearch)) {
           const q = G.players.find(x => x !== p);
           const slots = q ? obsUnseenList(q, p.idx) : [];
+          if (q) boardCheck(p, q, slots);
           // Prefer swapping two slots from different zones (or different card IDs) so the swap is non-trivial.
           let a = null, b = null;
           for (let i = 0; i < slots.length && !b; i++) {
@@ -91,6 +115,11 @@ const TARGET_SAMPLES = +(process.argv.find(a => a.startsWith('--n='))?.split('='
               const s = rlState(p);
               const z = rlLogits(net, s, opts);
               if (gene && typeof _rlGeneAdjust === 'function') _rlGeneAdjust(p, type, opts, z, gene, s, net);
+              // every persona's biased logits must be hidden-information free too
+              for (const name of Object.keys(RL_PERSONAS)) { const zp = z.slice(); _rlPersonaAdjust(p, type, opts, zp, name); for (let i = 0; i < opts.length; i++) z.push(zp[i]); }
+              // option features are built once, so rebuild the synergy part here to compare it across the swap
+              if (_rlDSnap) _rlDSnap.owned = null;
+              for (const op of opts) { const syn = []; rlSynF(syn, op.id, op.c, p); if (syn.some(x => x)) synNonzero++; z.push(...syn); }
               return z;
             };
             const z1 = evalLogits();
@@ -149,11 +178,15 @@ const TARGET_SAMPLES = +(process.argv.find(a => a.startsWith('--n='))?.split('='
       } finally {
         rlPick = _origRlPick;
       }
-      return { checked, netLeaks, searchLeaks, maxLogitDiff, sampleLogs };
+      return { boardChecked, boardLeaks, boardFaceDown, synNonzero, checked, netLeaks, searchLeaks, maxLogitDiff, sampleLogs };
     }, { seedList: seeds, targetN: TARGET_SAMPLES, withSearch: WITH_SEARCH });
 
     if (pageErrors.length) throw new Error('Page errors: ' + pageErrors.join('; '));
     console.log(`Leak test: sampled=${out.checked}/${TARGET_SAMPLES} | net_leaks=${out.netLeaks} (maxLogitDiff=${out.maxLogitDiff.toExponential(2)})${WITH_SEARCH ? ` | search_leaks=${out.searchLeaks}` : ''}`);
+    console.log(`Board tokens: ${out.boardChecked} hidden-card exchanges (${out.boardFaceDown} with a face-down district card), ${out.boardLeaks} leaks`);
+    if (!out.boardChecked || out.boardLeaks) { console.error('NO-LEAK TEST FAILED (board tokens)'); process.exit(1); }
+    console.log(`Synergy option features rebuilt across swaps: ${out.synNonzero} nonzero`);
+    if (fs.existsSync(synPath) && !out.synNonzero) { console.error('NO-LEAK TEST FAILED: synergy.json present but synergy features never nonzero'); process.exit(1); }
     if (out.checked < TARGET_SAMPLES || out.netLeaks > 0) {
       console.error('NO-LEAK TEST FAILED (net-only)');
       process.exit(1);

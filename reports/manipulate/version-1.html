@@ -1,0 +1,18 @@
+<!doctype html><meta charset=utf8><style>
+*{box-sizing:border-box}body{margin:0;width:1600px;height:900px;position:relative;overflow:hidden;font:15px system-ui,Segoe UI,sans-serif;color:#f0e6d2;background:url(table-bg.png) 0 0/1600px 900px}
+.dim{position:absolute;inset:0;background:rgba(6,4,2,.8)}
+h1{position:absolute;top:22px;left:0;right:0;text-align:center;margin:0;color:#e8c46a;font-size:48px;text-shadow:0 2px 12px #000}
+.hint{position:absolute;top:84px;left:0;right:0;text-align:center;color:#cdbb97;font-size:17px}
+.view,.done,.btn{font-family:inherit;cursor:pointer}
+.view{position:absolute;top:18px;right:22px;background:#2b1d10;color:#f6dd9a;border:1px solid #8a6a32;border-radius:8px;padding:9px 18px;font-size:15px;font-weight:600}
+.done{position:absolute;bottom:26px;left:50%;transform:translateX(-50%);background:#d9a93a;color:#1b1206;border:1px solid #f6dd9a;border-radius:10px;font-weight:700;font-size:22px;padding:11px 70px;box-shadow:0 4px 18px #000a}
+.c{position:absolute;width:var(--w,200px);aspect-ratio:5/7;border-radius:10px;box-shadow:0 6px 20px #000c}.c img{width:100%;height:100%;border-radius:10px;display:block;object-fit:cover}
+.src{box-shadow:0 10px 40px #000e,0 0 0 2px #8a6a32}
+.lab{position:absolute;color:#e8c46a;font-weight:700;letter-spacing:2px;text-transform:uppercase;font-size:15px}
+.zone{position:absolute;border:1px dashed #6b5230;border-radius:12px;background:rgba(18,12,7,.55)}.zone.d{border-color:#a24a3a}
+.tag{position:absolute;left:50%;top:-11px;transform:translateX(-50%);background:#d9a93a;color:#1b1206;font-weight:700;font-size:12px;padding:1px 10px;border-radius:9px}
+.num{position:absolute;left:8px;bottom:8px;background:#1b1206dd;border:1px solid #d9a93a;color:#f6dd9a;font-weight:700;width:28px;height:28px;border-radius:50%;display:flex;align-items:center;justify-content:center}
+.grey img{filter:grayscale(.6) brightness(.8)}
+.btns{position:absolute;display:flex;gap:5px}.btns span{background:#2b1d10;border:1px solid #8a6a32;border-radius:6px;padding:5px 11px;font-size:14px}.btns .x{border-color:#a24a3a;color:#f2b3a3}.btns .k{border-color:#d9a93a;color:#f6dd9a}.btns .o{opacity:.3}
+</style><div class=dim></div><button class=view>View table</button><button class=done>Done</button>
+<h1>Manipulate 3</h1><div class=hint>Drag cards to reorder. Drag to Discard to put a card in your discard pile.</div><div class=zone style="left:90px;top:150px;width:900px;height:410px"></div><div class=lab style="left:110px;top:162px">Bottom</div><div class=lab style="left:920px;top:162px">Top</div><div class="c " style="left:150px;top:195px;--w:260px"><img src="../../cards/hoa.webp"></div><div class="c " style="left:400px;top:195px;--w:260px"><img src="../../cards/dark-money.webp"></div><div class="c " style="left:650px;top:195px;--w:260px"><img src="../../cards/rally.webp"><span class=tag>Top</span></div><div class=zone style="left:90px;top:590px;width:900px;height:215px;border-style:dashed"></div><div class=lab style="left:110px;top:600px;color:#e07a5f">Discard</div><div class=lab style="left:380px;top:690px;color:#7d6d52;font-style:italic;text-transform:none;letter-spacing:0;font-weight:400">Drop cards here to discard</div><div class="c src" style="left:1130px;top:190px;--w:300px"><img src="../../cards/ai-polycule.webp"></div>

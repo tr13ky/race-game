@@ -7,8 +7,9 @@ import numpy as np
 
 SCHEMA_VERSION = 2
 S_DIM = 71
-A_DIM = 49
+A_DIM = 53
 MAX_OPT = 64
+BOARD_TF, BOARD_MAXT = 20, 48
 PHASE_NAMES = {0: "lay", 1: "buy", 2: "target", 3: "district", 4: "activate", 5: "choose", 6: "vote"}
 
 
@@ -117,7 +118,7 @@ def samples_to_arrays(samples, max_opt=MAX_OPT, s_dim=S_DIM, a_dim=A_DIM):
         q_gap[idx] = -1.0 if qg is None else float(qg)
         vp_margin[idx] = float(d.get("vpm", d.get("vp_margin", 0.0)))
 
-    return {
+    out = {
         "schema_version": np.array([SCHEMA_VERSION], dtype=np.int32),
         "S": S,
         "O": O,
@@ -137,6 +138,25 @@ def samples_to_arrays(samples, max_opt=MAX_OPT, s_dim=S_DIM, a_dim=A_DIM):
         "q_gap": q_gap,
         "vp_margin": vp_margin,
     }
+    if any("bi" in d for d in samples):  # cf2 board tokens
+        BN = np.zeros((n,), dtype=np.int16)
+        BI = np.zeros((n, BOARD_MAXT), dtype=np.int16)
+        BF = np.zeros((n, BOARD_MAXT, BOARD_TF), dtype=np.float16)
+        for idx, d in enumerate(samples):
+            k = min(BOARD_MAXT, len(d.get("bi") or []))
+            if k:
+                BN[idx] = k
+                BI[idx, :k] = d["bi"][:k]
+                BF[idx, :k] = np.asarray(d["bf"], dtype=np.float32).reshape(-1, BOARD_TF)[:k]
+        out.update(BN=BN, BI=BI, BF=BF)
+    return out
+
+
+def _zero_board(arr):
+    n = len(arr["z"])
+    arr["BN"] = np.zeros((n,), dtype=np.int16)
+    arr["BI"] = np.zeros((n, BOARD_MAXT), dtype=np.int16)
+    arr["BF"] = np.zeros((n, BOARD_MAXT, BOARD_TF), dtype=np.float16)
 
 
 def _reconstruct_v1_game_ids(arr):
@@ -264,7 +284,10 @@ def load_buffer(path):
         return samples_to_arrays(samples)
     with np.load(path, allow_pickle=False) as d:
         arr = {k: d[k] for k in d.files}
-    return upgrade_arrays_to_v2(arr)
+    arr = upgrade_arrays_to_v2(arr)
+    if arr["O"].shape[2] < A_DIM:  # older option width: new (appended) features are zero
+        arr["O"] = np.pad(arr["O"], ((0, 0), (0, 0), (0, A_DIM - arr["O"].shape[2])), mode="constant")
+    return arr
 
 
 def migrate_v1_to_v2(path, backup=True):
@@ -312,6 +335,8 @@ def append_to_buffer(path, samples, max_samples=None, deduplicate=True, evict_by
                 os.replace(path, bak)
             merged = new_arr
         else:
+            if ("BN" in old_arr) != ("BN" in new_arr):
+                _zero_board(old_arr if "BN" not in old_arr else new_arr)
             merged = {"schema_version": np.array([SCHEMA_VERSION], dtype=np.int32)}
             for k in new_arr:
                 if k == "schema_version":

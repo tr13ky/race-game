@@ -261,7 +261,7 @@ PRIM.swap={cat:'zone',label:'Swap a card in play with the top card of its contro
   removeCard(n);removeCard(t);resetCard(t);p.deck.push(t);n.faceUp=true;d.cards.push(n);addPop(p,def(n).pop);onPlayed(n,di);
   log(`${p.name} swaps ${def(t).name} for ${def(n).name} in ${d.name}.`);x.last=n;x.did=true;render();await flushPending();await activateNow(n,p);await flushPending()}};
 PRIM.play={cat:'zone',label:'Play a card: put it in a District and activate it (choose the zones it comes from)',params:[P_TGT,P_N,['each','check','Once for each player, from their own cards'],['where','wherePlay','Into'],['ctl','ctl','Under whose control'],['needCorp','check','Only into a District with a corporation'],['force','check','Must play every card it can (no stopping early)']],ai:{w:0.4,tags:['play']},run:async(x,s)=>{
-    x.did=false;const t0=s.tgt||'self';const n=num(x,s.n??1)||1;const players=s.each?order(x.p.idx):[null];
+    x.did=false;const t0=s.tgt||'self';const n=num(x,s.n??1)||1;const players=s.each?order(x.p.idx):[null];const src=n>=99&&x.card&&inPlay(x.card)?x.card:null,srcGen=src&&(src.zgen||0);
     for(const q of players){for(let i=0;i<n;i++){
       if(typeof t0==='object'&&zonesOf(t0).includes('top'))(q?[q]:G.players).forEach(pp=>topCard(pp));
       const lo=typeof t0==='object'&&t0.owner==='lastOwner'&&x.last?lastCtl(x):null;const sa=G.actor;if(lo!=null)G.actor=lo;
@@ -274,7 +274,7 @@ PRIM.play={cat:'zone',label:'Play a card: put it in a District and activate it (
       const d=s.where==='here'&&x.d>=0&&okD(x.d)?x.d:await (isTop?chooseDistrictCard(t,`${cn(x)}: top card of ${t.owner===x.p.idx?'your':esc(G.players[t.owner].name)+"'s"} deck is <b>${esc(def(t).name)}</b>. Play it in which District?`,okD):chooseDistrict(`${esc(def(t).name)}: play it in which District?`,okD));
       removeCard(t);resetCard(t);t.faceUp=true;G.districts[d].cards.push(t);if(ctlP!==o)takeControl(t,ctlP,'leaves');addPop(ctlP,def(t).pop);onPlayed(t,d);
       G.actor=sa;log(`${def(t).name} (${o.name}'s) is played into ${G.districts[d].name}${ctlP!==o?' under '+ctlP.name+"'s control":''} (${cn(x)}).`);x.last=t;x.did=true;await activateNow(t,ctlP);
-      if(t0==='self'||t0==='last')break;}}
+      if(t0==='self'||t0==='last'||(src&&(!inPlay(src)||(src.zgen||0)!==srcGen)))break;}}
   }};
 /* resource: gain (negative = lose). Steal = gain + give:'me' (the other player loses it). */
 PRIM.gain={cat:'resource',label:'Gain a resource ($, popularity, VP, votes; negative = lose)',params:[['res','res','Resource'],P_N,P_WHO],ai:{w:s=>s.res==='votes'?2:s.res==='money'?0.8:s.res==='pop'?(s.who&&s.who!=='me'&&!s.give&&!(+s.n<0)?-0.125:0.25):0.4,
@@ -398,17 +398,20 @@ PRIM.forEach={cat:'flow',label:'For each District (or each player): do these ste
 PRIM.inDistrict={cat:'flow',label:'Do these steps in that District (chosen in an earlier step; "here" = there)',params:[],ai:{w:0,tags:['flow']},run:async(x,s)=>{if(getD(x)==null){log(`${cn(x)}: no District was chosen.`);x.did=false;return}const d0=x.d;x.d=getD(x);await runSteps(x,s.do||[]);x.d=d0}};
 PRIM.byDistrict={cat:'flow',label:'Depends on the District (A / B / C)',params:[['A','steps','District A'],['B','steps','District B'],['C','steps','District C']],ai:{w:0,tags:['flow'],branch:'avg'},run:async(x,s)=>{const k='ABC'[x.d];if(k&&s[k]){log(`${cn(x)}: ${G.districts[x.d].name} is District ${k}.`);await runSteps(x,s[k])}}};
 PRIM.repeat={cat:'flow',label:'You may pay (purge this card) to repeat the ability',params:[],ai:{w:0,tags:['flow'],make:['purge']},run:async(x,s)=>{if(!inPlay(x.card)||x.again>5)return;if(await yesno(`Purge ${esc(def(x.card).name)} to Activate again?`)){purge(x.card);x.again=(x.again||0)+1;await runSteps(x,x.ab.do)}}};
+// A card being copied or reused (and the card doing it) can't be copied or reused again until that resolves, or the two recurse forever.
+const isResolving=c=>!!(G.__resolving&&c&&G.__resolving.includes(c.uid));
+async function whileResolving(cards,fn){const L=G.__resolving||(G.__resolving=[]);const n=L.length;for(const c of cards)if(c&&c.uid!=null)L.push(c.uid);try{return await fn()}finally{L.length=n;if(!n&&G.__resolving===L)delete G.__resolving}}
 PRIM.activate={cat:'flow',label:"Activate target card's Activate (or Phase End) ability",params:[P_TGT,['reuse','check','Even if it was already activated this turn'],['copy','check','Copy it: you control the effect and the card stays unused'],['byOwner','check',"The card's controller copies it (they pay, choose and gain)"],['all','check','Copy all its abilities of that kind, not just one']],ai:{w:1,tags:['flow']},run:async(x,s)=>{
   if(s.which==='phaseEnd'){
-    const t=await pickT(x,s.tgt,'triggers its Phase End',c=>inPlay(c)&&!c.silenced&&def(c).rule.abilities.some(a=>a.on==='phaseEnd')&&(s.reuse||s.copy||c.peRound!==G.round));x.did=!!t;if(!t)return;x.last=t;
-    if(s.copy){const cp=s.byOwner?G.players[t.owner]:x.p;log(`${cn(x)}: ${cp.name} copies the Phase End of ${cardLabel(t)}.`);const d=s.byOwner?districtOf(t):x.d>=0?x.d:districtOf(t);for(const ab of def(t).rule.abilities.filter(a=>a.on==='phaseEnd'))await runAbility(t,ab,cp,d);return}
-    log(`${cn(x)} triggers the Phase End of ${cardLabel(t)}${s.reuse?' (even if already triggered)':''}.`);await runTrigger(t,'phaseEnd');return}
+    const t=await pickT(x,s.tgt,'triggers its Phase End',c=>inPlay(c)&&!((s.reuse||s.copy)&&isResolving(c))&&!c.silenced&&def(c).rule.abilities.some(a=>a.on==='phaseEnd')&&(s.reuse||s.copy||c.peRound!==G.round));x.did=!!t;if(!t)return;if((s.reuse||s.copy)&&isResolving(t)){x.did=false;return}x.last=t;
+    if(s.copy){const cp=s.byOwner?G.players[t.owner]:x.p;log(`${cn(x)}: ${cp.name} copies the Phase End of ${cardLabel(t)}.`);const d=s.byOwner?districtOf(t):x.d>=0?x.d:districtOf(t);await whileResolving([x.card,t],async()=>{for(const ab of def(t).rule.abilities.filter(a=>a.on==='phaseEnd'))await runAbility(t,ab,cp,d)});return}
+    log(`${cn(x)} triggers the Phase End of ${cardLabel(t)}${s.reuse?' (even if already triggered)':''}.`);if(s.reuse)await whileResolving([x.card,t],()=>runTrigger(t,'phaseEnd'));else await runTrigger(t,'phaseEnd');return}
   const cpOf=c=>s.copy&&!s.byOwner?x.p:G.players[c.owner];
-  const t=await pickT(x,s.tgt,'is activated',c=>inPlay(c)&&!!def(c).act&&(s.reuse||s.all||!c.activated)&&(s.all||actPayable(c,cpOf(c))));x.did=!!t;if(!t)return;x.last=t;if(!inPlay(t)||!def(t).act||(!s.reuse&&!s.all&&t.activated)){x.did=false;return}
-  if(s.copy&&s.all){const cp=cpOf(t);log(`${cn(x)}: ${cp.name} copies all the Activates of ${cardLabel(t)}.`);for(const ab of def(t).acts)await runAbility(t,ab,cp,districtOf(t));return}
-  if(s.copy){const cp=cpOf(t);log(`${cn(x)}: ${cp.name} copies the Activate of ${cardLabel(t)}.`);await def(t).act({p:cp,card:t,d:districtOf(t)});return}
+  const t=await pickT(x,s.tgt,'is activated',c=>inPlay(c)&&!((s.reuse||s.copy)&&isResolving(c))&&!!def(c).act&&(s.reuse||s.all||!c.activated)&&(s.all||actPayable(c,cpOf(c))));x.did=!!t;if(!t)return;x.last=t;if(!inPlay(t)||!def(t).act||(!s.reuse&&!s.all&&t.activated)||((s.reuse||s.copy)&&isResolving(t))){x.did=false;return}
+  if(s.copy&&s.all){const cp=cpOf(t);log(`${cn(x)}: ${cp.name} copies all the Activates of ${cardLabel(t)}.`);await whileResolving([x.card,t],async()=>{for(const ab of def(t).acts)await runAbility(t,ab,cp,districtOf(t))});return}
+  if(s.copy){const cp=cpOf(t);log(`${cn(x)}: ${cp.name} copies the Activate of ${cardLabel(t)}.`);await whileResolving([x.card,t],()=>def(t).act({p:cp,card:t,d:districtOf(t)}));return}
   const o=G.players[t.owner];t.activated=true;t.acts=(t.acts||0)+1;log(`${cn(x)} activates ${cardLabel(t)}${s.reuse?' (even if used)':''}.`);fireEvent('activated',{card:t,by:x.p.idx});
-  await def(t).act({p:o,card:t,d:districtOf(t)})}};
+  if(s.reuse)await whileResolving([x.card,t],()=>def(t).act({p:o,card:t,d:districtOf(t)}));else await def(t).act({p:o,card:t,d:districtOf(t)})}};
 /* game: deck order, President, shop */
 PRIM.manipulate={cat:'game',label:'Manipulate',params:[P_N],ai:{w:0.5,tags:['deck']},run:async(x,s)=>{await manipulate(x.p,num(x,s.n));x.did=true}};
 PRIM.becomePresident={cat:'game',label:'You become President',params:[],ai:{w:1,tags:['president']},run:async(x,s)=>{G.president=x.p.idx;log(`${x.p.name} becomes President (${cn(x)}).`);fireEvent('becamePresident',{d:-1,owner:x.p.idx,by:x.p.idx});x.did=true}};
@@ -726,6 +729,7 @@ function actPayable(c,p,pk){const acts=(def(c)&&def(c).acts)||[];if(!acts.length
 function stepPayCost(x,s){const r=resolveStep(s)[0];if(!r||r.a!=='gain'||r.res!=='pop'||(r.who&&r.who!=='me')||r.give)return null;const n=num(x,r.n);return n<0?{pop:-n}:null}
 async function runAbility(c,ab,p,d,extra){
   const x={p:p||G.players[c.owner],card:c,d:d==null?districtOf(c):d,ab,did:true,__run:true,vars:{},polD:ab.polD!=null?ab.polD:(c.kind==='policy'?c.district:null),...(extra||{})};const prevActor=G.actor;G.actor=x.p.idx;G.abDepth=(G.abDepth||0)+1;const curPre0=window.CURPRE;window.CURPRE=null;try{
+  if(G.abDepth>60){log(`${cn(x)}: ability chain too deep, skipped.`);return}
   if(ab.if&&!cond(ab.if,x)){log(`${cn(x)}: condition not met (${condLabel(ab.if)}).`);return}
   if(ab.pay){if(!canPay(x.p,ab.pay)){log(`${x.p.name} can't pay ${payText(ab.pay)}.`);return}if(ab.pay.money){x.p.money-=ab.pay.money;log(`${x.p.name} pays $${ab.pay.money}.`)}if(ab.pay.pop){addPop(x.p,-ab.pay.pop);log(`${x.p.name} pays ${ab.pay.pop} popularity.`)}}
   if((ab.on==='activate'||ab.on==='phaseEnd')&&c.kind!=='policy'&&!ab.quiet){ // (policies and quiet abilities are not card abilities: no stack, no Classified responses)

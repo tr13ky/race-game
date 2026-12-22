@@ -9,7 +9,9 @@ import torch
 FIELDS = [("S", np.float32), ("O", np.float32), ("I", np.int32), ("OF", np.int32), ("K", np.int32),
           ("LP", np.float32), ("R", np.float32), ("T", np.int32), ("GID", np.int32), ("SQ", np.float32),
           ("GID64", np.uint64), ("CYCLE", np.uint32), ("NETITER", np.uint32), ("SIMS", np.uint16),
-          ("ROOTQ", np.float32), ("QSTD", np.float32), ("VPM", np.float32)]
+          ("ROOTQ", np.float32), ("QSTD", np.float32), ("VPM", np.float32),
+          ("BN", np.int32), ("BI", np.int32), ("BF", np.float32)]  # BN/BI/BF: cf2 board tokens (count per decision, card row, features)
+BOARD_TF, BOARD_MAXT = 20, 48
 
 
 def load_shard(prefix):
@@ -38,6 +40,9 @@ def load_shard(prefix):
         raise ValueError(f"trailing/short bytes in {prefix}: consumed {off} vs {len(buf)}")
     out["S"] = out["S"].reshape(N, SD)
     out["O"] = out["O"].reshape(M, AD)
+    if "BN" in out:
+        out["BF"] = out["BF"].reshape(-1, BOARD_TF)
+        assert len(out["BN"]) == N and int(out["BN"].sum()) == len(out["BI"]) == len(out["BF"])
     assert len(out["OF"]) == N + 1 and out["OF"][-1] == M and len(out["K"]) == N and len(out["I"]) == M
     out.update(N=N, M=M, stats=hdr["stats"], schema_version=hdr.get("schema_version", 1))
     return out
@@ -68,6 +73,9 @@ def merge(shards):
     for opt_k in ("SQ", "GID64", "CYCLE", "NETITER", "SIMS", "ROOTQ", "QSTD", "VPM"):
         if all(opt_k in s for s in shards):
             d[opt_k] = np.concatenate([s[opt_k] for s in shards])
+    if all("BN" in s for s in shards):
+        for k in ("BN", "BI", "BF"):
+            d[k] = np.concatenate([s[k] for s in shards])
     ofs, base, gbase, gids = [np.zeros(1, np.int32)], 0, 0, []
     for s in shards:
         ofs.append(s["OF"][1:] + base)
@@ -109,6 +117,14 @@ def to_torch(d, device="cpu"):
         t["GID64"] = np.ascontiguousarray(d["GID64"])
     for k in ("I", "OF", "K", "T", "GID"):
         t[k] = torch.from_numpy(np.ascontiguousarray(d[k])).to(device).long()
+    if "BN" in d:  # pad board tokens to [N, BOARD_MAXT] (tokens first)
+        n_tok = d["BN"].astype(np.int64)
+        mask = np.arange(BOARD_MAXT)[None, :] < n_tok[:, None]
+        bi = np.zeros((d["N"], BOARD_MAXT), np.int64)
+        bf = np.zeros((d["N"], BOARD_MAXT, BOARD_TF), np.float32)
+        bi[mask] = d["BI"]
+        bf[mask] = d["BF"]
+        t["BI"], t["BF"], t["BM"] = torch.from_numpy(bi).to(device), torch.from_numpy(bf).to(device), torch.from_numpy(mask).to(device)
     t["CNT"] = t["OF"][1:] - t["OF"][:-1]
     t["DEC"] = torch.repeat_interleave(torch.arange(d["N"], device=device), t["CNT"])
     t["N"], t["M"], t["stats"] = d["N"], d["M"], d["stats"]

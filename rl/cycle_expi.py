@@ -225,6 +225,8 @@ def run_search_batch(weights_json, games, args, run_dir, out_buf, max_samples=No
         cycle=int(cycle_idx),
         netIter=int(net_iter),
     )
+    if s_cfg.get("adaptive"):
+        kw["searchAdaptive"] = s_cfg["adaptive"]
     if psb:
         kw["searchPhaseSimBudgets"] = psb
     if pb:
@@ -294,6 +296,18 @@ def main():
     args = parse_args(base_cfg)
     if args.config:
         base_cfg = load_v2_config(args.config)
+    _vr = cfg_vp = base_cfg.get("vp_range", [12, 12])
+    os.environ["RACE_VP_RANGE"] = "%d,%d" % (int(_vr[0]), int(_vr[1])) + ((",%g" % float(base_cfg["vp_p_low"])) if base_cfg.get("vp_p_low") else "")  # inherited by train.py / eval subprocesses and every Rollout client
+    _fcc = base_cfg.get("free_card") or {}
+    if float(_fcc.get("rate", 0) or 0) > 0:
+        os.environ["RACE_FREE_CARD"] = json.dumps(_fcc)  # read by rollout_client.Rollout.rollout (training rollouts only)
+    else:
+        os.environ.pop("RACE_FREE_CARD", None)
+    _pec = base_cfg.get("personas") or {}
+    if float(_pec.get("rate", 0) or 0) > 0:
+        os.environ["RACE_PERSONAS"] = json.dumps(_pec)  # read by rollout_client.Rollout.rollout (PPO and search data-gen rollouts only)
+    else:
+        os.environ.pop("RACE_PERSONAS", None)
     cfg = apply_overrides(base_cfg, {
         "eval.db_path": args.eval_db,
         "ppo.iters_per_cycle": args.iters_per_cycle,
@@ -437,9 +451,10 @@ def main():
     last_ph_s = r_dist.get("last_ph_s", "")
 
     # Phase 2.1: Select one candidate using 100 pairs on select.json (never reused by gate)
+    pfx = str(cfg.get("name_prefix", ""))  # keeps this run's candidates apart from another run's names in a shared results DB
     candidates = [
-        {"name": f"iter-{it_end}-ppo", "kind": "ppo", "weights": w_ppo, "ckpt": ppo_pt},
-        {"name": f"iter-{it_end}-distill", "kind": "distill", "weights": dist_js, "ckpt": dist_pt},
+        {"name": f"{pfx}iter-{it_end}-ppo", "kind": "ppo", "weights": w_ppo, "ckpt": ppo_pt},
+        {"name": f"{pfx}iter-{it_end}-distill", "kind": "distill", "weights": dist_js, "ckpt": dist_pt},
     ]
     chosen, select_stats = select_candidate(candidates, anchor_prev, run, cfg=cfg, workers=args.workers)
 

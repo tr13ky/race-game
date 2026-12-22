@@ -1,6 +1,9 @@
 {
   "version": 2,
   "players": 2,
+  "vp_range": [12, 12],
+  "free_card": {"rate": 0},
+  "personas": {"rate": 0},
   "run_root": "E:\\race-rl\\runs",
   "baseline_b0": {
     "name": "B0",

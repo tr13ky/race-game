@@ -31,6 +31,10 @@ const RL_SEARCH = {
   phaseBudgets: null,
   simBudget: null,
   phaseSimBudgets: null,
+  // Adaptive budget (opt-in; null = exact legacy behaviour). {p_hi, min_frac, qgap_stop, qgap_min_frac}:
+  //  p_hi: if max net prior >= p_hi the sim budget is scaled by min_frac (never below k sims).
+  //  qgap_stop: after a halving round (once sims >= qgap_min_frac*cap) stop if best-minus-second completed-Q among survivors >= qgap_stop (absolute win-prob units).
+  adaptive: null,
   wallCapMult: 3.0,
   phaseWallCaps: null,
   sampleTemp: 0.0,
@@ -1034,7 +1038,14 @@ function _runGumbelISMCTS(phase, p, opts, priors, net) {
     }
   }
 
-  const totalSimCap = simTarget > 0 ? simTarget : Math.max(32, Math.min(512, (RL_SEARCH.itersPerDet || 32) * nDet));
+  let totalSimCap = simTarget > 0 ? simTarget : Math.max(32, Math.min(512, (RL_SEARCH.itersPerDet || 32) * nDet));
+  const adp = RL_SEARCH.adaptive;
+  if (adp && simTarget > 0 && adp.p_hi > 0) {
+    let mp = 0; for (let i = 0; i < n; i++) if (rawPriors[i] > mp) mp = rawPriors[i];
+    if (mp >= adp.p_hi) totalSimCap = Math.max(Math.min(n, 2), Math.ceil(simTarget * (adp.min_frac > 0 ? adp.min_frac : 0.25)));
+  }
+  const qgapStop = (adp && adp.qgap_stop > 0) ? adp.qgap_stop : 0;
+  const qgapMinSims = qgapStop > 0 ? Math.ceil(totalSimCap * (adp.qgap_min_frac >= 0 ? adp.qgap_min_frac : 0.4)) : 0;
   const k = Math.min(RL_SEARCH.gumbelK || 16, n, totalSimCap);
   const orderTop = Array.from({ length: n }, (_, i) => i).sort((a, b) => (gumbel[b] + logits[b]) - (gumbel[a] + logits[a]));
   let cur = orderTop.slice(0, k);
@@ -1081,6 +1092,14 @@ function _runGumbelISMCTS(phase, p, opts, priors, net) {
       }
     }
     if (cur.length <= 1 || remPhases <= 1 || stopEarly) break;
+    if (qgapStop > 0 && sims >= qgapMinSims) {
+      let q1 = -1e18, q2 = -1e18;
+      for (let ci = 0; ci < cur.length; ci++) {
+        const q = qDetAvg(cur[ci]);
+        if (q > q1) { q2 = q1; q1 = q; } else if (q > q2) q2 = q;
+      }
+      if (q1 - q2 >= qgapStop) break;
+    }
     let maxN = 1;
     for (let i = 0; i < n; i++) if (visits[i] > maxN) maxN = visits[i];
     cur.sort((a, b) => {
