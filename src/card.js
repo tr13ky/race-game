@@ -77,6 +77,7 @@ export class CardView extends Container {
     if (first || this.ex == null) { this.x = x; this.y = y; this.rotation = rot; this.scale.set(scale); this.ex = true }
   }
   tick(dt) {
+    if (this.destroyed || !this.scale) return
     const k = 1 - Math.exp(-dt * 16)
     let x = this.tx, y = this.ty, r = this.trot, s = this.tscale
     const h = this.spec && this.spec.hover

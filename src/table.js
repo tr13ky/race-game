@@ -26,11 +26,11 @@ export class Table {
     app.ticker.add(t => {
       if (this.dirty) { this.dirty = false; try { this.render() } catch (e) { console.error('render failed', e) } }
       const dt = Math.min(0.05, t.deltaMS / 1000)
-      for (const v of this.views.values()) if (!v.dragging) v.tick(dt)
+      for (const [k, v] of this.views) { if (v.destroyed) { this.views.delete(k); continue } if (!v.dragging) v.tick(dt) }   // a view destroyed elsewhere (a layer cleared mid-frame) has no position/scale left: never tick it
       this.hud.tickPreview(dt)
       this.drawArrows()
       const pt = this.pointer
-      for (const v of this.views.values()) if (v.hovered && !v.dragging && !(pt && v.getBounds().containsPoint(pt.x, pt.y))) { v.hovered = false; this.hoverEnd(); this.hideTip(); this.updatePreview() }
+      for (const v of this.views.values()) if (v.hovered && !v.dragging && !v.destroyed && !(pt && v.getBounds().containsPoint(pt.x, pt.y))) { v.hovered = false; this.hoverEnd(); this.hideTip(); this.updatePreview() }
     })
   }
   invalidate() { this.dirty = true }
