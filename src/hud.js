@@ -6,6 +6,18 @@ import { commitVote } from './votepanel.js'
 const hex = c => parseInt(String(c).replace('#', ''), 16)
 const poss = n => (n === 'You' ? 'Your' : n + "'s")
 const clean = t => String(t || '').replace(/\{(\w+)\}/g, '$1')
+// New game = a fresh page. Online, leaving goes to the plain start page (no ?join), so a friend cannot start a new game over the host's.
+function leaveGame(online) { if (online) location.href = location.href.split(/[?#]/)[0] + (/[?&]net=local\b/.test(location.search) ? '?net=local' : ''); else location.reload() }
+// Online: the phase button says whose move everyone is waiting for.
+function waitLabel(R, G, u, me) {
+  const nm = i => (G.players[i] ? G.players[i].name : 'a player')
+  if (G.resp && G.resp.seat !== me.idx) return `Waiting for ${nm(G.resp.seat)} to respond\u2026`
+  if (G.manip && G.manip.p !== me.idx) return `Waiting for ${nm(G.manip.p)}\u2026`
+  if (G.target && !R.tgtMine()) { const a = G.actor != null ? G.actor : u.p; if (a != null && a !== me.idx) return `Waiting for ${nm(a)}\u2026` }
+  if (u.mode !== 'idle' && u.p != null && u.p !== me.idx) return `Waiting for ${nm(u.p)}\u2026`
+  if (G.actor != null && G.actor !== me.idx) return `Waiting for ${nm(G.actor)}\u2026`
+  return null
+}
 
 // Everything that is not a card view: lanes, strips, portraits, resource chips, piles, phase button. Rebuilt only when its signature changes.
 export class Hud {
@@ -31,7 +43,7 @@ export class Hud {
     const sig = JSON.stringify([m.W, m.H, this.force, G.round, G.phase, G.president, G.over, R.clsAutoPass ? R.clsAutoPass(me) : 0, G.districts.map((d, i) => R.corpCap ? R.corpCap(i) : 3), u.mode, u.sel, u.p, ctx.myTurn, ctx.lay, canClass, G.busy, tg,
       G.players.map(p => [p.vp, p.money, p.pop, p.popStart, p.upHit, p.downHit, p.hand.length, p.deck.length, p.discard.length, p.classified.length, p.purged.length, p.avatar, votesOn(p), R.avatarStateFor ? R.avatarStateFor(p) : 0]),
       G.districts.map((d, i) => [d.policy && d.policy.text, d.policy && d.policy.f, R.controller(i), G.players.map(p => R.power(i, p.idx)), d.corps.map((k, ki) => [k.owner, k.used, R.corpReady(i, ki)])]),
-      ctx.lay && u.sel && G.districts.map((d, i) => R.canPlayHere(me, i)), zq, modalOpen, ctx.resp && [ctx.resp.src, ctx.resp.armed, G.districts.map((d, i) => R.canPlayHere(me, i))]])
+      [G.resp && G.resp.seat, G.manip && G.manip.p, G.actor, G.target && G.target.kind, R.net && R.net.role], ctx.lay && u.sel && G.districts.map((d, i) => R.canPlayHere(me, i)), zq, modalOpen, ctx.resp && [ctx.resp.src, ctx.resp.armed, G.districts.map((d, i) => R.canPlayHere(me, i))]])
     if (sig === this.sig) return
     this.sig = sig; this.force = false
     this.clear(); this.sig = sig
@@ -433,7 +445,8 @@ export class Hud {
     const t = this.t, R = t.R, G = ctx.G, u = ctx.u, s = m.s, L = t.layers.hud
     const sb = this.btn(`Shop (${G.shop.length})`, 104 * s, 30 * s, { fill: 0x3a2c1a, text: 0xf3e8cc, size: Math.round(14 * s), onTap: () => R.toggleDrawer('shopDrawer') }); sb.position.set(12 * s, 10 * s)
     const lb = this.btn('Log', 60 * s, 30 * s, { fill: 0x3a2c1a, text: 0xf3e8cc, size: Math.round(14 * s), onTap: () => R.toggleDrawer('logDrawer') }); lb.position.set(124 * s, 10 * s)
-    const nb = this.btn('New game', 90 * s, 30 * s, { fill: 0x2a1c14, text: 0xd8c8a8, size: Math.round(13 * s), onTap: () => location.reload() }); nb.position.set(192 * s, 10 * s)
+    const online = !!(R.net && R.net.role)   // online game: nobody can start a new game over the others; "Leave" goes back to the start page
+    const nb = this.btn(online ? 'Leave' : 'New game', 90 * s, 30 * s, { fill: 0x2a1c14, text: 0xd8c8a8, size: Math.round(13 * s), onTap: () => leaveGame(online) }); nb.position.set(192 * s, 10 * s)
     const gb = this.btn('Settings', 84 * s, 30 * s, { fill: 0x2a1c14, text: 0xd8c8a8, size: Math.round(13 * s), onTap: () => R.openSettings() }); gb.position.set(290 * s, 10 * s)
     L.addChild(sb, lb, nb, gb)
     const bw = 270 * s, bh = 62 * s, bx = m.W - bw - 6 * s, by = m.H - bh - 6 * s
@@ -446,7 +459,7 @@ export class Hud {
       else if (mode === 'buy') { label = 'Done buying'; onTap = () => R.doneBuying() }
     }
     if (ctx.resp) { label = 'Pass (Space)'; onTap = () => R.respPass(); on = true }
-    if (!label) { label = G.over ? 'Game over' : G.busy ? 'Resolving\u2026' : (G.phase || '') + '\u2026'; on = false }
+    if (!label) { label = G.over ? 'Game over' : (R.net && R.net.role && waitLabel(R, G, u, ctx.me)) || (G.busy ? 'Resolving\u2026' : (G.phase || '') + '\u2026'); on = false }
     L.addChild(Object.assign(this.btn(label, bw, bh, { disabled: !on, onTap, size: Math.round(24 * s) }), { x: bx, y: by }))
     const pr = G.players[G.president]
     const info = mkText(ctx.resp ? `Respond to ${ctx.resp.src}? Click a Classified card, then a District` : `Turn ${G.round}  \u00B7  ${G.phase || ''}  \u00B7  \u2605 ${pr ? pr.name : ''}`, Math.round(18 * s), 0xe9d7a6, '700')
@@ -461,6 +474,7 @@ export class Hud {
     L.addChild(new Graphics().rect(0, 0, m.W, m.H).fill({ color: 0x000000, alpha: 0.6 }))
     const w = typeof G.winner === 'number' ? G.players[G.winner] : G.winner
     const tx = mkText(w && w.name ? `${w.name} wins!` : 'Game over', Math.round(44 * s), 0xffe39a); tx.anchor.set(0.5); tx.position.set(m.W / 2, m.H / 2 - 20 * s); L.addChild(tx)
-    const b = this.btn('New game', 180 * s, 46 * s, { onTap: () => location.reload() }); b.position.set(m.W / 2 - 90 * s, m.H / 2 + 24 * s); L.addChild(b)
+    const online = !!(this.t.R.net && this.t.R.net.role)
+    const b = this.btn(online ? 'Back to start' : 'New game', 180 * s, 46 * s, { onTap: () => leaveGame(online) }); b.position.set(m.W / 2 - 90 * s, m.H / 2 + 24 * s); L.addChild(b)
   }
 }

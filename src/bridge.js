@@ -18,6 +18,7 @@
   names.forEach(function (n) { if (R[n] === undefined) { try { R[n] = eval(n) } catch (e) {} } })
   Object.defineProperty(R, 'G', { get: function () { return G } })
   R.legacyRender = legacyRenderFn
+  R.net = window.NETSTATE || { role: null }   // online state (net.js); role is null for a normal game
   R.refreshLegacy = function () { // the parts of the old render() that still matter (hidden DOM: prompts, shop drawer, log, vote panel)
     if (!G || G.sim) return
     if (!G.target && pviewOpen() && document.querySelector('#pview').dataset.tgt) hidePview()
@@ -31,5 +32,6 @@
     setTimeout(autoPassCheck, 0)
     R.refreshLegacy()
     if (window.__pixiRender) window.__pixiRender()
+    if (window.netAfterRender) window.netAfterRender()   // online host: send the new state to the guests (net.js)
   }
 })()

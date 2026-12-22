@@ -1,6 +1,6 @@
 // Manipulate X window (MTG Surveil style) for the Pixi table. Reads the engine's G.manip, answers with window.manipDone({discard, keep}).
 // Left: tall Discard drop zone. Right: the cards in one row, BOTTOM at the left end, TOP (keep[0], the new top card) at the right. Drag to reorder or into Discard; click toggles.
-let R = null, el = null, key = null, S = null, drag = null, CW = 200
+let R = null, el = null, key = null, S = null, drag = null, CW = 200, sentKey = null
 const esc = s => String(s == null ? '' : s).replace(/[&<>"]/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]))
 
 function mine(m) { const h = R.homeSeat && R.homeSeat(); return h == null || h === m.p }
@@ -34,6 +34,9 @@ function answer() { return { discard: S.disc.slice(), keep: S.keep.slice() } }
 function done() {
   if (!S) return
   const a = answer()
+  if (R.net && R.net.role === 'guest') {   // online guest: the host runs the engine; send it the answer (net.js) and wait for the next snapshot
+    sentKey = key; window.netManipSend(a); close(); return
+  }
   if (typeof window.manipDone === 'function') window.manipDone(a)
   // the engine clears G.manip; the observer / render hook then hides the window
   setTimeout(syncManip, 0)
@@ -64,9 +67,10 @@ function note(m) {
 export function syncManip() {
   if (!el || !R) return
   const m = cur()
-  if (!m) { if (key) close(); return }
+  if (!m) { sentKey = null; if (key) close(); return }
   if (!mine(m)) { if (key !== 'note') note(m); return }
   const k = m.cards.map(c => c.uid).join(',') + '|' + m.p
+  if (k === sentKey) return        // answered; waiting for the host to apply it
   if (k !== key) open(m)
 }
 

@@ -1,4 +1,5 @@
 import { setupExtras } from './testmode.js'
+import { onlineButtons } from './online.js'
 // Start-game screen (DOM overlay, dark/brass themed). Calls RACE.newGame; the Pixi table takes over on the first render().
 export function showSetup(RACE, onStart) {
   const el = document.getElementById('ui-setup')
@@ -18,6 +19,7 @@ export function showSetup(RACE, onStart) {
   el.querySelector('#ui-np').onchange = draw; draw()
   el.hidden = false
   const ex = setupExtras(el, RACE)   // card pool, testing mode, card editor button (testmode.js)
+  onlineButtons(el.querySelector('.box'), RACE, { back: () => showSetup(RACE, onStart), onStart })   // Play online / Join with a code (online.js)
   el.querySelector('#ui-start').onclick = () => {
     const n = +el.querySelector('#ui-np').value
     const kinds = Array.from({ length: n }, (_, i) => i === 0 ? '' : el.querySelector('#ui-lv' + i).value)

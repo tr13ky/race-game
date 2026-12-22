@@ -4,6 +4,7 @@ import './style.css'
 import { Application } from 'pixi.js'
 import { Table } from './table.js'
 import { showSetup } from './setup.js'
+import { joinScreen, onlineSupported, ONLINE_URL } from './online.js'
 import { installVotePanel } from './votepanel.js'
 import { installSettings } from './settings.js'
 import { installFixups } from './fixups.js'
@@ -39,7 +40,17 @@ async function boot() {
   window.__pixiRender = () => { table.invalidate(); syncManip(); syncZonePlay() }
   window.__table = table
   table.invalidate()
-  showSetup(RACE, () => table.invalidate())
+  const onStart = () => table.invalidate()
+  const joinParam = new URLSearchParams(location.search).get('join')
+  if (joinParam == null) showSetup(RACE, onStart)
+  else {   // a friend's link (?join=CODE): straight to the "Join <code>" screen
+    const code = window.netCleanCode(joinParam), ctx = { back: () => showSetup(RACE, onStart), onStart }
+    if (!onlineSupported()) {
+      const el = document.getElementById('ui-setup'); el.hidden = false
+      el.innerHTML = `<div class="box ol-box"><h1>RACE</h1><div class="sub">Join ${code}</div><div class="ol-msg ol-plain">Online play does not work inside this page. Open the game on the website to join.</div><a class="ol-btn" href="${ONLINE_URL}?join=${encodeURIComponent(code)}" target="_blank" rel="noopener">Open the game on the website</a></div>`
+    } else if (window.netValidCode(code)) joinScreen(RACE, ctx, code)
+    else joinScreen(RACE, ctx, '', 'That link does not have a valid game code. Type the code your friend sent.')
+  }
   window.__ready = true
 }
 boot().catch(e => { console.error(e); document.body.insertAdjacentHTML('beforeend', `<pre style="position:fixed;top:0;color:#f88;z-index:99">${e.stack}</pre>`) })

@@ -14,6 +14,7 @@ export function syncOpen() {
   document.body.classList.toggle('tm-open', !!document.querySelector('#tm-panel:not([hidden]), #dbg-panel:not([hidden])'))
 }
 export function toggleDebug(on) {
+  if (W.NETSTATE && W.NETSTATE.role) return   // no debug tools in an online game (they would change the game for everyone)
   const g = G(); if (!g || g.sim || (document.getElementById('ui-setup') && !document.getElementById('ui-setup').hidden)) return
   const open = on == null ? panel.hidden : on
   panel.hidden = !open; syncOpen(); if (open) draw()
