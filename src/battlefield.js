@@ -1,8 +1,9 @@
 // The city battlefield under the table: a pre-rendered base image plus one overlay per District and policy faction.
 // Images live in public/battlefield; battlefield.json holds each overlay's rectangle in base-image pixels.
-// The cards come first, so the images are not shown as they are: the city around the floors is dimmed and greyed a little, the floors are
-// darkened and flattened, and the faction looks are faint. Both layers are baked into textures only when an image or a policy changes.
-import { Container, Sprite, Texture, Graphics, RenderTexture, ColorMatrixFilter } from 'pixi.js'
+// The cards come first, so the images are not shown as they are: the whole picture is darkened and flattened by one even amount (anything
+// that overhangs a floor edge, like a tree, must not change shade there), the faction looks are faint, and soft gradients darken the screen
+// edges. The picture is baked into a texture only when an image or a policy changes.
+import { Container, Sprite, Texture, RenderTexture, ColorMatrixFilter } from 'pixi.js'
 import { tex } from './assets.js'
 import data from './battlefield.json'
 
@@ -15,9 +16,9 @@ const url = f => 'battlefield/' + f
 export const CALM = {
   // strength of each District policy look over the plain floor; dark or thin marks need more to stay readable
   faction: { progressive: 0.55, fascist: 0.5, conspiracy: 0.65, foreigner: 0.45, corporate: 0.4 },
-  floor: { bright: 0.7, contrast: 0.78, sat: 0 },
-  city: { bright: 0.52, contrast: 0.85, sat: -0.2 },
-  vignette: { corner: 0.5, bottom: 0.38, right: 0.35 },                       // extra darkness: corners, behind the hand, behind Classified
+  picture: { bright: 0.68, contrast: 0.79, sat: -0.06 },                       // one treatment for floors and city alike
+  // extra darkness, fading smoothly in from the screen edges: corners, both sides, top, behind the hand, behind Classified
+  vignette: { corner: 0.45, side: 0.38, top: 0.25, bottom: 0.4, right: 0.25 },
 }
 const PIVOT = 0.3                                                            // grey level that contrast pulls towards (the floors' middle tone)
 
@@ -28,23 +29,18 @@ function grade(t) {
   return col
 }
 
-// Darkness over the city only (it sits under the floors), in screen proportions: corners, the hand along the bottom, Classified on the right.
+// Darkness over the picture, in screen proportions. Every gradient is wide and eased, so none of them reads as a line.
 function vignetteTexture() {
   const W = 480, H = 270, v = CALM.vignette, cv = document.createElement('canvas'); cv.width = W; cv.height = H
   const c = cv.getContext('2d'), a = x => `rgba(8,6,5,${x})`
   const paint = (g, stops) => { stops.forEach(([p, x]) => g.addColorStop(p, a(x))); c.fillStyle = g; c.fillRect(0, 0, W, H) }
-  paint(c.createRadialGradient(W / 2, H * 0.45, H * 0.35, W / 2, H * 0.45, W * 0.6), [[0, 0], [1, v.corner]])
-  paint(c.createLinearGradient(0, H * 0.7, 0, H), [[0, 0], [0.6, v.bottom], [1, v.bottom]])
-  paint(c.createLinearGradient(W * 0.84, 0, W, 0), [[0, 0], [0.6, v.right], [1, v.right]])
+  const edge = (x0, y0, x1, y1, x) => paint(c.createLinearGradient(x0, y0, x1, y1), [[0, x], [0.25, x * 0.85], [0.5, x * 0.5], [0.75, x * 0.15], [1, 0]])
+  paint(c.createRadialGradient(W / 2, H * 0.45, H * 0.45, W / 2, H * 0.45, W * 0.6), [[0, 0], [0.5, v.corner * 0.35], [1, v.corner]])
+  edge(0, 0, W * 0.17, 0, v.side); edge(W, 0, W * 0.83, 0, v.side); edge(0, 0, 0, H * 0.14, v.top)
+  paint(c.createLinearGradient(0, H * 0.72, 0, H), [[0, 0], [0.25, v.bottom * 0.35], [0.5, v.bottom * 0.85], [0.65, v.bottom], [1, v.bottom]])
+  paint(c.createLinearGradient(W * 0.82, 0, W, 0), [[0, 0], [0.35, v.right * 0.4], [0.7, v.right], [1, v.right]])
   return Texture.from(cv)
 }
-
-// The part of the base image the three floors cover, with room for their edges.
-const BOX = (() => {
-  const pts = Object.values(data.districts).flatMap(d => d.quad), xs = pts.map(p => p[0]), ys = pts.map(p => p[1])
-  const x = Math.floor(Math.min(...xs)), y = Math.floor(Math.min(...ys))
-  return { x, y, w: Math.ceil(Math.max(...xs)) - x, h: Math.ceil(Math.max(...ys)) - y }
-})()
 
 // How the design frame maps to the screen: the same centred, top-anchored placement as the board (scale s), grown to reach the
 // bottom of tall windows, and narrowed if needed so all three District floors stay on screen (never stretched more than 1.2:1).
@@ -69,33 +65,25 @@ export class Battlefield {
   constructor(renderer, onLoad) {
     this.renderer = renderer; this.onLoad = onLoad
     this.view = new Container(); this.view.eventMode = 'none'
-    this.city = new Sprite(Texture.EMPTY); this.floors = new Sprite(Texture.EMPTY)
+    this.picture = new Sprite(Texture.EMPTY)
     this.vignette = new Sprite(vignetteTexture())
     this.fade = new Sprite(fadeTexture())                            // softens the image's bottom edge on very tall windows
-    this.view.addChild(this.city, this.vignette, this.floors, this.fade)
+    this.view.addChild(this.picture, this.vignette, this.fade)
     this.sig = null
   }
   get ready() { return this.sig !== null }
   place(sp, f, x, y, w, h) { sp.position.set(f.x(x - OX), f.y(y - OY)); sp.width = w * f.kx; sp.height = h * f.ky }
-  // Bake the dimmed city (once) and the calmed floors with their faint faction looks (again when a policy changes).
+  // Bake the calmed picture with its faint faction looks (again when a policy changes).
   compose(baseTex, looks) {
     const sig = looks.map(o => o ? o.file : '-').join('|')
     if (sig === this.sig) return
+    if (this.sig === null) this.picture.texture = RenderTexture.create({ width: base.w, height: base.h })
     const sprite = (t, x, y, w, h, alpha = 1) => { const s = new Sprite(t); s.position.set(x, y); s.width = w; s.height = h; s.alpha = alpha; return s }
-    const bake = (target, scene) => { this.renderer.render({ container: scene, target, clear: true }); scene.destroy({ children: true }) }
-    if (this.sig === null) {
-      const c = CALM.city, scene = new Container(), art = new Container()
-      art.addChild(sprite(baseTex, 0, 0, base.w, base.h)); art.filters = grade(c); scene.addChild(art)
-      this.city.texture = RenderTexture.create({ width: base.w, height: base.h })
-      bake(this.city.texture, scene)
-      this.floors.texture = RenderTexture.create({ width: BOX.w, height: BOX.h })
-    }
-    const scene = new Container(), art = new Container(), mask = new Graphics()
-    art.addChild(sprite(baseTex, -BOX.x, -BOX.y, base.w, base.h))
-    looks.forEach(o => { if (o) art.addChild(sprite(o.t, o.x - BOX.x, o.y - BOX.y, o.w, o.h, CALM.faction[o.faction])) })
-    for (const d of Object.values(data.districts)) mask.poly(d.quad.flatMap(([x, y]) => [x - BOX.x, y - BOX.y])).fill(0xffffff)
-    art.filters = grade(CALM.floor); art.mask = mask; scene.addChild(art, mask)
-    bake(this.floors.texture, scene)
+    const scene = new Container(), art = new Container()
+    art.addChild(sprite(baseTex, 0, 0, base.w, base.h))
+    looks.forEach(o => { if (o) art.addChild(sprite(o.t, o.x, o.y, o.w, o.h, CALM.faction[o.faction])) })
+    art.filters = grade(CALM.picture); scene.addChild(art)
+    this.renderer.render({ container: scene, target: this.picture.texture, clear: true }); scene.destroy({ children: true })
     this.sig = sig
   }
   // districts: G.districts, or null outside a game (plain floors).
@@ -108,8 +96,7 @@ export class Battlefield {
       const t = o && tex(url(o.file), this.onLoad)
       return t ? { ...o, t, faction } : null
     }))
-    this.place(this.city, f, 0, 0, base.w, base.h)
-    this.place(this.floors, f, BOX.x, BOX.y, BOX.w, BOX.h)
+    this.place(this.picture, f, 0, 0, base.w, base.h)
     this.vignette.width = W; this.vignette.height = H
     const end = f.y(base.h - OY), h = 160 * f.ky
     this.fade.visible = end < H - 1
