@@ -148,3 +148,4 @@ body.manip-on #modal{visibility:hidden}
 #ui-setup .ol-seat select{flex:1}
 /* inline resource icons (richtext.js) */
 img.ric{width:1.15em;height:1.15em;vertical-align:-.22em;margin:0 .08em}
+#ui-loading { position: fixed; inset: 0; display: grid; place-items: center; color: #e6c36a; background: #0b0907; font: 700 20px 'Segoe UI', sans-serif; letter-spacing: 1px; z-index: 50 }

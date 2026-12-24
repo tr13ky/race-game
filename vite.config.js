@@ -70,6 +70,7 @@ function legacyPlugin() {
 
 export default defineConfig({
   base: './',
+  define: { __BUILD__: JSON.stringify(Date.now().toString(36)) },   // see src/loader.js
   plugins: [legacyPlugin()],
   server: { fs: { allow: ['..'] }, host: '127.0.0.1' },
   build: { chunkSizeWarningLimit: 1500 },

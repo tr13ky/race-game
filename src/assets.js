@@ -6,7 +6,7 @@ const loaded = new Map(), pending = new Map(), crops = new Map(), avatars = new 
 export function tex(url, cb) {
   const t = loaded.get(url)
   if (t) return t
-  if (!pending.has(url)) pending.set(url, Assets.load(url).then(t => { loaded.set(url, t); return t }).catch(() => null))
+  if (!pending.has(url)) pending.set(url, Assets.load(url).catch(() => new Promise(r => setTimeout(r, 1500)).then(() => Assets.load(url + '?retry=1'))).then(t => { loaded.set(url, t); return t }).catch(() => null))
   if (cb) pending.get(url).then(t => t && cb(t))
   return null
 }

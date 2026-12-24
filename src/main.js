@@ -11,15 +11,13 @@ import { installFixups } from './fixups.js'
 import { installManip, syncManip } from './manip.js'
 import { installZonePlay, syncZonePlay } from './zoneplay.js'
 import { installTestMode } from './testmode.js'
+import { loadJson, loadScript, showLoading, showBootError } from './loader.js'
 import { installRichDom } from './richtext.js'
 
-const url = p => new URL(p, document.baseURI).href
-const text = async p => { const r = await fetch(url(p)); if (!r.ok) throw new Error(p + ' ' + r.status); return r.text() }
-const loadScript = src => new Promise((res, rej) => { const s = document.createElement('script'); s.src = url(src); s.onload = res; s.onerror = () => rej(new Error('failed ' + src)); document.body.append(s) })
-
 async function boot() {
+  const loaded = showLoading()
   // 1) legacy markup first, so every getElementById in the old code resolves
-  const manifest = await fetch(url('legacy/manifest.json')).then(r => r.json())
+  const manifest = await loadJson('legacy/manifest.json')
   const st = document.createElement('style'); st.id = 'legacy-css'; st.textContent = legacyCss; document.head.prepend(st)
   document.getElementById('legacy-root').innerHTML = legacyMarkup
   // 2) game scripts as classic scripts, in the original order, then the bridge
@@ -43,6 +41,7 @@ async function boot() {
   window.__table = table
   table.invalidate()
   const onStart = () => table.invalidate()
+  loaded()
   const joinParam = new URLSearchParams(location.search).get('join')
   if (joinParam == null) showSetup(RACE, onStart)
   else {   // a friend's link (?join=CODE): straight to the "Join <code>" screen
@@ -55,4 +54,4 @@ async function boot() {
   }
   window.__ready = true
 }
-boot().catch(e => { console.error(e); document.body.insertAdjacentHTML('beforeend', `<pre style="position:fixed;top:0;color:#f88;z-index:99">${e.stack}</pre>`) })
+boot().catch(e => { console.error(e); showBootError(e) })
