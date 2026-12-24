@@ -1,0 +1,16 @@
+// The bots you can pick, weakest first. elo = measured on the training scale (TRUMP fixed at 1000), 2026-12-23, rounded to 10.
+// OBAMA is the net in ui/bot/rl-weights.js: update its elo whenever that file changes.
+export const BOTS = [
+  { level: 'easy', name: 'BIDEN', elo: 770, note: 'Easy' },
+  { level: 'overthrow', name: 'DESANTIS', elo: 920, note: 'Overthrow' },
+  { level: 'medium', name: 'BERNIE', elo: 950, note: 'Medium' },
+  { level: 'hard', name: 'TRUMP', elo: 1000, note: 'Hard' },
+  { level: 'rl', name: 'OBAMA', elo: 1230, note: 'Strongest' },
+]
+export const LEVELS = BOTS.map(b => [b.level, `${b.name} ${b.elo} (${b.note})`])
+// "TRUMP 1000"; a second copy of the same bot in one game is "TRUMP 1000 #2"
+export function botName(level, seen = {}) {
+  const b = BOTS.find(x => x.level === level), n = b ? `${b.name} ${b.elo}` : String(level).toUpperCase()
+  seen[n] = (seen[n] || 0) + 1
+  return seen[n] > 1 ? `${n} #${seen[n]}` : n
+}

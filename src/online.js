@@ -8,7 +8,7 @@ const esc = s => String(s == null ? '' : s).replace(/[&<>"']/g, c => ({ '&': '&a
 const NET = () => window.NETSTATE
 const fn = n => window[n]
 const isLocal = () => /[?&]net=local\b/.test(location.search)
-const LEVELS = [['easy', 'Easy'], ['medium', 'Medium'], ['hard', 'Hard'], ['overthrow', 'Overthrow']]
+import { LEVELS, botName } from './bots.js'
 
 export function onlineSupported() {
   const h = location.hostname
@@ -83,7 +83,7 @@ function lobby(RACE, ctx, code) {
   const q = s => b.querySelector(s)
   const friends = () => (N.members || []).map(m => ({ name: m.name, state: m.state }))
   let sig = ''
-  const info = () => ({ players: S.players, vp: S.vp, pool: S.pool, seats: S.lv.map((l, i) => (i > 0 && l && l !== 'open') ? { kind: 'bot', level: l, name: (RACE.BOT_NAMES[l] || l) } : { kind: 'open' }) })
+  const info = () => ({ players: S.players, vp: S.vp, pool: S.pool, seats: S.lv.map((l, i) => (i > 0 && l && l !== 'open') ? { kind: 'bot', level: l, name: botName(l) } : { kind: 'open' }) })
   const publish = () => fn('netPublishLobby')(info())
   const drawSeats = () => {
     const F = friends(), n = S.players
@@ -97,7 +97,7 @@ function lobby(RACE, ctx, code) {
         if (i === 0) return `<div class="row ol-seat"><label>${dot} Seat 1</label><span>${esc(N.name)} (you)</span></div>`
         const f = F[i - 1]
         if (f) return `<div class="row ol-seat"><label>${dot} Seat ${i + 1}</label><span class="ol-friend">${esc(f.name)} <i class="ol-st ${f.state === 'connected' ? 'ok' : 'wait'}">${f.state === 'connected' ? 'joined' : 'reconnecting...'}</i></span></div>`
-        return `<div class="row ol-seat"><label>${dot} Seat ${i + 1}</label><select data-seat="${i}"><option value="open" ${S.lv[i] === 'open' ? 'selected' : ''}>Open (a friend joins)</option>${LEVELS.map(([v, l]) => `<option value="${v}" ${S.lv[i] === v ? 'selected' : ''}>Bot: ${l}</option>`).join('')}</select></div>`
+        return `<div class="row ol-seat"><label>${dot} Seat ${i + 1}</label><select data-seat="${i}"><option value="open" ${S.lv[i] === 'open' ? 'selected' : ''}>Open (a friend joins)</option>${LEVELS.map(([v, l]) => `<option value="${v}" ${S.lv[i] === v ? 'selected' : ''}>${l}</option>`).join('')}</select></div>`
       }).join('')
       b.querySelectorAll('[data-seat]').forEach(sel => { sel.onchange = () => { S.lv[+sel.dataset.seat] = sel.value; drawSeats(); publish() } })
     }
@@ -129,8 +129,7 @@ function lobby(RACE, ctx, code) {
       if (i === 0) { kinds.push(''); names.push(N.name); continue }
       if (F[i - 1]) { kinds.push(''); names.push(F[i - 1].name); continue }
       const k = S.lv[i] === 'open' ? 'medium' : S.lv[i]; kinds.push(k)
-      const bn = RACE.BOT_NAMES[k] || k.toUpperCase(); seen[bn] = (seen[bn] || 0) + 1
-      names.push(seen[bn] > 1 ? `${bn} ${seen[bn]}` : bn)
+      names.push(botName(k, seen))
     }
     const ai = kinds.map(k => k ? RACE.makeAI(k) : null)
     const avatars = kinds.map((k, i) => RACE.defaultAvatarFor ? RACE.defaultAvatarFor(k, i) : 'obama')
@@ -179,7 +178,7 @@ function guestFlow(RACE, ctx, code, name) {
   const drawLobby = m => {
     const seats = (m && m.seats) || []
     const b = wait('Waiting for the host to start', `<b>${esc(m && m.hostName || N.hostName || 'The host')}</b> will start the game when everyone is here.`,
-      `<div class="ol-seatlist">${seats.map((s, i) => `<div class="row ol-seat"><label><b style="background:${RACE.PCOLORS[i]}"></b> Seat ${i + 1}</label><span>${s.kind === 'host' ? esc(s.name) + ' (host)' : s.kind === 'friend' ? esc(s.name) + (s.name === N.name ? ' (you)' : '') : s.kind === 'bot' ? 'Bot' : '<i>Open</i>'}</span></div>`).join('')}</div>`)
+      `<div class="ol-seatlist">${seats.map((s, i) => `<div class="row ol-seat"><label><b style="background:${RACE.PCOLORS[i]}"></b> Seat ${i + 1}</label><span>${s.kind === 'host' ? esc(s.name) + ' (host)' : s.kind === 'friend' ? esc(s.name) + (s.name === N.name ? ' (you)' : '') : s.kind === 'bot' ? esc(s.name || 'Bot') : '<i>Open</i>'}</span></div>`).join('')}</div>`)
     b.querySelector('#ol-leave').onclick = () => { try { sessionStorage.removeItem('race.netJoined') } catch (e) { /* ignore */ } location.href = location.href.split(/[?#]/)[0] + (isLocal() ? '?net=local' : '') }
   }
   const failScreen = s => {

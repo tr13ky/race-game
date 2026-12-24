@@ -20,6 +20,8 @@ function legacyFile(url) {
     case 'manifest.json': return [JSON.stringify({ scripts: m.scripts }), 'application/json']
     case 'bridge.js': return [fs.readFileSync(path.join(HERE, 'src', 'bridge.js'), 'utf8'), 'text/javascript']
   }
+  // the champion bot ships with the UI (ui/bot), so the training run's own data/rl-weights.js is never touched
+  if (url === 'data/rl-weights.js' && fs.existsSync(path.join(HERE, 'bot', 'rl-weights.js'))) return [fs.readFileSync(path.join(HERE, 'bot', 'rl-weights.js'), 'utf8'), 'text/javascript']
   if (m.scripts.includes(url)) return [fs.readFileSync(path.join(ROOT, url), 'utf8'), 'text/javascript']
   return null
 }
@@ -60,7 +62,7 @@ function legacyPlugin() {
       const ld = path.join(outDir, 'legacy'); fs.mkdirSync(ld, { recursive: true })
       const p = MANIFEST()
       for (const n of ['core.js', 'manifest.json', 'bridge.js']) fs.writeFileSync(path.join(ld, n), legacyFile(n)[0])
-      for (const s of p.scripts) { fs.mkdirSync(path.dirname(path.join(ld, s)), { recursive: true }); fs.copyFileSync(path.join(ROOT, s), path.join(ld, s)) }
+      for (const s of p.scripts) { fs.mkdirSync(path.dirname(path.join(ld, s)), { recursive: true }); fs.writeFileSync(path.join(ld, s), legacyFile(s)[0]) }
       for (const d of STATIC_DIRS) if (fs.existsSync(path.join(ROOT, d))) fs.cpSync(path.join(ROOT, d), path.join(outDir, d), { recursive: true })
     },
   }

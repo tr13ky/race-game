@@ -1,6 +1,7 @@
 // Classic script, loaded LAST (after core.js + the external game scripts) so it shares their global lexical scope.
 // 1) renders go through Pixi, 2) exposes what the ES-module UI needs as window.RACE.
 (function () {
+  try { if (typeof RL_SYNERGY !== 'undefined' && typeof rlSetSynergy === 'function') rlSetSynergy(RL_SYNERGY) } catch (e) { console.error('synergy', e) }
   var legacyRenderFn = render
   window.legacyRender = legacyRenderFn
   var names = ['newGame', 'makeAI', 'laySelect', 'layTo', 'layUndo', 'endStep', 'quickAct', 'actEntries', 'corpClick', 'corpReady', 'doneActivating',

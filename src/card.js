@@ -104,7 +104,7 @@ export class CardView extends Container {
     this.url = url
     const aurl = hand || sp.hidden ? null : artUrl(url)
     if (aurl && !artMissing.has(aurl)) {
-      const applyA = t => { if (this.url !== url) return; this.art.texture = artCrop(aurl, t, w / h); this.art.width = w; this.art.height = h }
+      const applyA = t => { if (this.url !== url || this.destroyed || this.art.destroyed) return; this.art.texture = artCrop(aurl, t, w / h); this.art.width = w; this.art.height = h }
       const ta = tex(aurl, applyA)
       if (ta) applyA(ta)
       else {
@@ -112,7 +112,7 @@ export class CardView extends Container {
         Assets.load(aurl).catch(() => { artMissing.add(aurl); if (this.url === url && this.spec) { this.sig = ''; this.update(this.spec) } })
       }
     } else {
-      const apply = t => { if (this.url !== url) return; this.art.texture = hand ? t : crop(url, t); this.art.width = w; this.art.height = h }
+      const apply = t => { if (this.url !== url || this.destroyed || this.art.destroyed) return; this.art.texture = hand ? t : crop(url, t); this.art.width = w; this.art.height = h }
       const t = tex(url, apply); if (t) apply(t); else this.art.texture = Texture.EMPTY
     }
     this.maskG.clear().roundRect(0, 0, w, h, rad).fill(0xffffff)
