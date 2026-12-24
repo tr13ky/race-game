@@ -11,6 +11,7 @@ function leaveGame(online) { if (online) location.href = location.href.split(/[?
 // Online: the phase button says whose move everyone is waiting for.
 function waitLabel(R, G, u, me) {
   const nm = i => (G.players[i] ? G.players[i].name : 'a player')
+  if (G.voteWait && G.voteWait.length && !G.voteWait.includes(me.idx)) return `Waiting for ${G.voteWait.map(nm).join(', ')} to vote\u2026`   // everyone votes at once
   if (G.resp && G.resp.seat !== me.idx) return `Waiting for ${nm(G.resp.seat)} to respond\u2026`
   if (G.manip && G.manip.p !== me.idx) return `Waiting for ${nm(G.manip.p)}\u2026`
   if (G.target && !R.tgtMine()) { const a = G.actor != null ? G.actor : u.p; if (a != null && a !== me.idx) return `Waiting for ${nm(a)}\u2026` }
@@ -43,7 +44,7 @@ export class Hud {
     const sig = JSON.stringify([m.W, m.H, this.force, G.round, G.phase, G.president, G.over, R.clsAutoPass ? R.clsAutoPass(me) : 0, G.districts.map((d, i) => R.corpCap ? R.corpCap(i) : 3), u.mode, u.sel, u.p, ctx.myTurn, ctx.lay, canClass, G.busy, tg,
       G.players.map(p => [p.vp, p.money, p.pop, p.popStart, p.upHit, p.downHit, p.hand.length, p.deck.length, p.discard.length, p.classified.length, p.purged.length, p.avatar, votesOn(p), R.avatarStateFor ? R.avatarStateFor(p) : 0]),
       G.districts.map((d, i) => [d.policy && d.policy.text, d.policy && d.policy.f, R.controller(i), G.players.map(p => R.power(i, p.idx)), d.corps.map((k, ki) => [k.owner, k.used, R.corpReady(i, ki)])]),
-      [G.resp && G.resp.seat, G.manip && G.manip.p, G.actor, G.target && G.target.kind, R.net && R.net.role], ctx.lay && u.sel && G.districts.map((d, i) => R.canPlayHere(me, i)), zq, modalOpen, ctx.resp && [ctx.resp.src, ctx.resp.armed, G.districts.map((d, i) => R.canPlayHere(me, i))]])
+      [G.resp && G.resp.seat, G.manip && G.manip.p, G.actor, G.voteWait, G.target && G.target.kind, R.net && R.net.role], ctx.lay && u.sel && G.districts.map((d, i) => R.canPlayHere(me, i)), zq, modalOpen, ctx.resp && [ctx.resp.src, ctx.resp.armed, G.districts.map((d, i) => R.canPlayHere(me, i))]])
     if (sig === this.sig) return
     this.sig = sig; this.force = false
     this.clear(); this.sig = sig
@@ -463,7 +464,7 @@ export class Hud {
     }
     if (ctx.resp) { label = 'Pass (Space)'; onTap = () => R.respPass(); on = true }
     if (!label) { label = G.over ? 'Game over' : (R.net && R.net.role && waitLabel(R, G, u, ctx.me)) || (G.busy ? 'Resolving\u2026' : (G.phase || '') + '\u2026'); on = false }
-    L.addChild(Object.assign(this.btn(label, bw, bh, { disabled: !on, onTap, size: Math.round(24 * s) }), { x: bx, y: by }))
+    L.addChild(Object.assign(this.btn(label, bw, bh, { disabled: !on, onTap, size: Math.round(24 * s * Math.min(1, 19 / label.length)) }), { x: bx, y: by }))
     const pr = G.players[G.president]
     const info = mkText(ctx.resp ? `Respond to ${ctx.resp.src}? Click a Classified card, then a District` : `Turn ${G.round}  \u00B7  ${G.phase || ''}  \u00B7  \u2605 ${pr ? pr.name : ''}`, Math.round(18 * s), 0xe9d7a6, '700')
     info.anchor.set(1, 1); info.position.set(m.W - 12 * s, by - 8 * s); L.addChild(info)
