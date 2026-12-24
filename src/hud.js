@@ -2,7 +2,7 @@ import { Container, Graphics, Sprite, Texture, Rectangle } from 'pixi.js'
 import { mkText } from './card.js'
 import { tex, avatarTex } from './assets.js'
 import { commitVote } from './votepanel.js'
-import { richText, iconSprite } from './richtext.js'
+import { richText } from './richtext.js'
 
 const hex = c => parseInt(String(c).replace('#', ''), 16)
 const poss = n => (n === 'You' ? 'Your' : n + "'s")
@@ -138,7 +138,7 @@ export class Hud {
       L.addChild(dot, nm, hit); so.dot = dot; so.name = nm
       // attack totals (left column, second row)
       let px = x0 + 2 * s
-      const asz = Math.round(16 * s), al = iconSprite('atk', asz); al.position.set(px, cy2 - asz / 2); L.addChild(al); px += asz + 6 * s; so.attack.push(al)
+      const al = mkText('Attack', Math.round(11 * s), 0xb8a888, '600'); al.style.stroke = { color: 0, width: 0 }; al.anchor.set(0, 0.5); al.position.set(px, cy2); L.addChild(al); px += al.width + 6 * s; so.attack.push(al)
       G.players.forEach(pl => {
         const v = R.power(i, pl.idx), pw = (18 + String(v).length * 8) * s, ph = 20 * s
         const g = new Graphics().roundRect(px, cy2 - ph / 2, pw, ph, ph / 2).fill(hex(pl.color)).stroke({ color: w === pl.idx ? 0xffffff : 0x000000, width: w === pl.idx ? 2 : 1 })
@@ -291,8 +291,7 @@ export class Hud {
       const r = 7 * s, ix = pos(v), tc = new Container(), gg = new Graphics()
       glow(gg, ix, y, col, r)
       gg.circle(ix, y, r).fill(fill).stroke({ color: 0xffffff, width: 1.5 }); tc.addChild(gg)
-      if (label === 'Atk') { const sz = Math.round(16 * s), a = iconSprite('atk', sz); a.position.set(ix - sz / 2, y - 12 * s - sz + 2 * s); tc.addChild(a) }
-      else { const lb = mkText(label, Math.round(12 * s), 0xffffff, '800'); lb.anchor.set(0.5, 1); lb.position.set(ix, y - 12 * s); lb.style.stroke = { color: 0x1c4d8a, width: 3 }; tc.addChild(lb) }
+      const lb = mkText(label, Math.round(12 * s), 0xffffff, '800'); lb.anchor.set(0.5, 1); lb.position.set(ix, y - 12 * s); lb.style.stroke = { color: col === 0xff4a4a ? 0x7a1c1c : 0x1c4d8a, width: 3 }; tc.addChild(lb)
       if (hit) { tc.alpha = 0.6; const ck = new Graphics().circle(ix + r * 0.9, y - r * 0.9, 5 * s).fill(0x2f9e55).stroke({ color: 0xffffff, width: 1 }); const ct = mkText('\u2713', Math.round(8 * s), 0xffffff, '800'); ct.style.stroke = { color: 0, width: 0 }; ct.anchor.set(0.5); ct.position.set(ix + r * 0.9, y - r * 0.9); tc.addChild(ck, ct) }
       c.addChild(tc)
     }
