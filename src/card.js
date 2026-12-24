@@ -72,7 +72,6 @@ function shadowTexture() {
 function dropShadow(w, h, k) {
   const pad = SHADOW.blur * k, f = pad / 24, s = new NineSliceSprite({ texture: shadowTexture(), leftWidth: 40, rightWidth: 40, topHeight: 40, bottomHeight: 40 })
   s.width = (w + 2 * pad) / f; s.height = (h + 2 * pad) / f; s.scale.set(f); s.position.set(-pad, -pad + SHADOW.dy * k); s.alpha = SHADOW.alpha
-  s.boundsArea = new Rectangle(0, 0, 0, 0)      // the shadow must not grow the card's bounds (hover and arrows use them)
   return s
 }
 
@@ -81,7 +80,7 @@ export class CardView extends Container {
   constructor(uid) {
     super()
     this.uid = uid; this.eventMode = 'static'; this.cursor = 'pointer'
-    this.shadow = new Container(); this.shadow.eventMode = 'none'; this.body = new Container(); this.addChild(this.shadow, this.body)
+    this.shadow = new Container(); this.shadow.eventMode = 'none'; this.shadow.boundsArea = new Rectangle(); this.body = new Container(); this.addChild(this.shadow, this.body)
     this.art = new Sprite(Texture.EMPTY); this.maskG = new Graphics(); this.dim = new Graphics(); this.frame = new Graphics(); this.states = new Graphics(); this.fx = new Graphics(); this.over = new Container()
     this.strip = new Container(); this.stripMask = new Graphics()
     this.body.addChild(this.art, this.dim, this.frame, this.states, this.strip, this.fx, this.maskG, this.stripMask, this.over)
@@ -118,6 +117,7 @@ export class CardView extends Container {
     this.hitArea = { contains: (x, y) => x >= 0 && x <= w && y >= 0 && y <= h + spill }
     const rad = Math.max(3, w * (hand ? 0.05 : 0.08))
     const k = w / 150
+    this.shadow.boundsArea.x = w / 2; this.shadow.boundsArea.y = h / 2   // empty: the shadow must not grow the card's bounds (hover and arrows use them)
     for (const c of this.shadow.removeChildren()) c.destroy()
     if (look('battlefield')) this.shadow.addChild(dropShadow(w, h, k))
     // art
