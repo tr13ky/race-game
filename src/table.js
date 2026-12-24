@@ -18,7 +18,7 @@ export class Table {
     const st = app.stage; st.eventMode = 'static'; st.hitArea = app.screen
     this.bg = new Sprite(); this.layers = {}
     for (const n of ['bg', 'lanes', 'cards', 'hud', 'hand', 'stack', 'arrows', 'drag', 'preview', 'tip', 'toast', 'over']) { const c = new Container(); c.label = n; this.layers[n] = c; st.addChild(c) }
-    this.battlefield = new Battlefield(() => this.invalidate()); this.layers.bg.addChild(this.bg, this.battlefield.view); this.layers.hand.sortableChildren = true; this.layers.cards.sortableChildren = true
+    this.battlefield = new Battlefield(app.renderer, () => this.invalidate()); this.layers.bg.addChild(this.bg, this.battlefield.view); this.layers.hand.sortableChildren = true; this.layers.cards.sortableChildren = true
     this.layers.arrows.eventMode = 'none'; this.arrowG = new Graphics(); this.layers.arrows.addChild(this.arrowG); this.layers.preview.eventMode = 'none'; this.layers.tip.eventMode = 'none'; this.layers.toast.eventMode = 'none'; this.layers.bg.eventMode = 'none'; this.layers.drag.eventMode = 'none'; this.layers.preview.interactiveChildren = false; this.layers.tip.interactiveChildren = false; this.layers.bg.interactiveChildren = false
     this.hud = new Hud(this)
     onLook(() => { this.hud.sig = ''; this.invalidate() })      // redraw live when a visual switch is flipped
@@ -128,7 +128,7 @@ export class Table {
       this.hud.force = true
     }
     this.battlefield.view.visible = m.city
-    if (m.city) this.battlefield.update(m.fit, m.H, G && G.players ? G.districts : null)
+    if (m.city) this.battlefield.update(m.fit, m.W, m.H, G && G.players ? G.districts : null)
     this.bg.visible = !m.city || !this.battlefield.ready              // the drawn tabletop: the old look, and the stand-in until the image has loaded
     window.__dock = Math.round(m.dock)
     document.documentElement.style.setProperty('--dock', window.__dock + 'px')

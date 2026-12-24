@@ -1,5 +1,6 @@
-import { Assets, Container, Graphics, Sprite, Text, Texture, Rectangle, ColorMatrixFilter, FillGradient } from 'pixi.js'
+import { Assets, Container, Graphics, NineSliceSprite, Sprite, Text, Texture, Rectangle, ColorMatrixFilter, FillGradient } from 'pixi.js'
 import { tex, crop } from './assets.js'
+import { look } from './look.js'
 
 const ts = (size, fill, weight = '700') => ({ fontFamily: 'system-ui, Segoe UI, sans-serif', fontSize: size, fill, fontWeight: weight, stroke: { color: 0x000000, width: Math.max(2, size / 4), join: 'round' } })
 export const mkText = (str, size, fill = 0xffffff, weight = '700') => { const t = new Text({ text: String(str), style: ts(size, fill, weight), resolution: Math.max(2, window.devicePixelRatio || 1) }); return t }
@@ -57,12 +58,30 @@ const dashed = (g, x, y, w, h, dash, gap) => {
   seg(x, y, x + w, y); seg(x + w, y, x + w, y + h); seg(x + w, y + h, x, y + h); seg(x, y + h, x, y)
 }
 
+// ---- soft drop shadow under each card (city battlefield only): one blurred rounded rectangle, stretched as a nine-slice. ----
+const SHADOW = { alpha: 0.7, blur: 12, dy: 5 }   // screen px at a 150px-wide card
+let shadowTex = null
+function shadowTexture() {
+  if (shadowTex) return shadowTex
+  const P = 24, C = 56, cv = document.createElement('canvas'); cv.width = cv.height = C + 2 * P
+  const c = cv.getContext('2d'), off = 1000
+  c.shadowColor = '#000'; c.shadowBlur = P * 0.8; c.shadowOffsetX = off          // only the shadow lands on the canvas
+  c.beginPath(); c.roundRect(P - off, P, C, C, 8); c.fill()
+  return (shadowTex = Texture.from(cv))
+}
+function dropShadow(w, h, k) {
+  const pad = SHADOW.blur * k, f = pad / 24, s = new NineSliceSprite({ texture: shadowTexture(), leftWidth: 40, rightWidth: 40, topHeight: 40, bottomHeight: 40 })
+  s.width = (w + 2 * pad) / f; s.height = (h + 2 * pad) / f; s.scale.set(f); s.position.set(-pad, -pad + SHADOW.dy * k); s.alpha = SHADOW.alpha
+  s.boundsArea = new Rectangle(0, 0, 0, 0)      // the shadow must not grow the card's bounds (hover and arrows use them)
+  return s
+}
+
 // One reusable display object per card uid. Modes: 'hand' (full card), 'tile' (collapsed art crop), 'small' (back row tile).
 export class CardView extends Container {
   constructor(uid) {
     super()
     this.uid = uid; this.eventMode = 'static'; this.cursor = 'pointer'
-    this.body = new Container(); this.addChild(this.body)
+    this.shadow = new Container(); this.shadow.eventMode = 'none'; this.body = new Container(); this.addChild(this.shadow, this.body)
     this.art = new Sprite(Texture.EMPTY); this.maskG = new Graphics(); this.dim = new Graphics(); this.frame = new Graphics(); this.states = new Graphics(); this.fx = new Graphics(); this.over = new Container()
     this.strip = new Container(); this.stripMask = new Graphics()
     this.body.addChild(this.art, this.dim, this.frame, this.states, this.strip, this.fx, this.maskG, this.stripMask, this.over)
@@ -88,7 +107,7 @@ export class CardView extends Container {
   update(sp) {
     this.spec = sp
     const actSig = (sp.acts || []).map(a => a.key + ':' + (a.used ? 1 : 0)).join(',')
-    const sig = [sp.mode, sp.w, sp.url, sp.hidden, sp.fd, sp.atk, sp.atkTone, sp.votes, sp.entr, sp.entN, sp.sil, sp.rt, actSig, sp.tgt, sp.sel, sp.res, sp.color, sp.fresh, sp.resp, sp.actMulti, sp.showStats, sp.types && sp.types.join(' ')].join('|')
+    const sig = [sp.mode, sp.w, sp.url, sp.hidden, sp.fd, sp.atk, sp.atkTone, sp.votes, sp.entr, sp.entN, sp.sil, sp.rt, actSig, sp.tgt, sp.sel, sp.res, sp.color, sp.fresh, sp.resp, sp.actMulti, sp.showStats, sp.types && sp.types.join(' '), look('battlefield')].join('|')
     if (sig === this.sig) return
     this.sig = sig
     const w = sp.w, hand = sp.mode === 'hand'
@@ -99,6 +118,8 @@ export class CardView extends Container {
     this.hitArea = { contains: (x, y) => x >= 0 && x <= w && y >= 0 && y <= h + spill }
     const rad = Math.max(3, w * (hand ? 0.05 : 0.08))
     const k = w / 150
+    for (const c of this.shadow.removeChildren()) c.destroy()
+    if (look('battlefield')) this.shadow.addChild(dropShadow(w, h, k))
     // art
     const url = sp.hidden ? 'cards/card-back.webp' : sp.url
     this.url = url
