@@ -462,7 +462,9 @@ export class Table {
     const t = richText(text, { size: 12 * m.s + 1, fill: 0xf3e8cc, weight: '500', wrapWidth: 280 * m.s })
     const g = new Graphics().roundRect(-6, -4, t.rtW + 12, t.rtH + 8, 6).fill({ color: 0x120c07, alpha: 0.95 }).stroke({ color: 0xb98b3c, width: 1 })
     const c = new Container(); c.addChild(g, t)
-    const p = anchor.getGlobalPosition(); c.position.set(Math.min(m.W - t.rtW - 20, Math.max(8, p.x - 20)), Math.max(8, p.y - t.rtH - 18))
+    const b = anchor.getBounds()  // real on-screen box (getGlobalPosition is the container origin, often 0,0 for drawn shapes)
+    let y = b.y - t.rtH - 12; if (y < 8) y = b.y + b.height + 10
+    c.position.set(Math.min(m.W - t.rtW - 20, Math.max(8, b.x + b.width / 2 - t.rtW / 2)), y)
     this.layers.tip.addChild(c)
   }
   showActTip(text, anchor) {
