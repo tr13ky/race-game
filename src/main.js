@@ -13,6 +13,7 @@ import { installZonePlay, syncZonePlay } from './zoneplay.js'
 import { installTestMode } from './testmode.js'
 import { loadJson, loadScript, showLoading, showBootError } from './loader.js'
 import { installRichDom } from './richtext.js'
+import { installTutorial, startTutorial, tutorialWanted } from './tutorial.js'
 
 async function boot() {
   const loaded = showLoading()
@@ -35,6 +36,7 @@ async function boot() {
   installVotePanel(RACE)
   installManip(RACE)
   installZonePlay(RACE)
+  installTutorial(RACE)   // TUTORIAL opponent: its key filter must be registered before the debug menu's
   installTestMode()   // test panel + debug menu (hidden until testing mode / Ctrl+Shift+D)
   const table = new Table(app, RACE)
   window.__pixiRender = () => { table.invalidate(); syncManip(); syncZonePlay() }
@@ -43,7 +45,10 @@ async function boot() {
   const onStart = () => table.invalidate()
   loaded()
   const joinParam = new URLSearchParams(location.search).get('join')
-  if (joinParam == null) showSetup(RACE, onStart)
+  if (joinParam == null) {
+    showSetup(RACE, onStart)
+    if (tutorialWanted()) startTutorial(onStart)   // "Replay tutorial"
+  }
   else {   // a friend's link (?join=CODE): straight to the "Join <code>" screen
     const code = window.netCleanCode(joinParam), ctx = { back: () => showSetup(RACE, onStart), onStart }
     if (!onlineSupported()) {
