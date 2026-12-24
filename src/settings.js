@@ -1,4 +1,5 @@
 // Settings panel drawn over the Pixi table (the legacy #ovl overlay is display:none!important in this UI, so the old openSettings() showed nothing).
+import { LOOKS, look, setLook } from './look.js'
 const CSS = `
 #st-ovl{position:fixed;inset:0;z-index:60;background:rgba(0,0,0,.6);display:grid;place-items:center;font:15px system-ui,sans-serif;color:#f0e6d2}
 #st-ovl .st-box{position:relative;background:#1d150e;border:1px solid #8a6a32;border-radius:14px;padding:18px 22px;width:min(480px,94vw);max-height:90vh;overflow:auto;box-shadow:0 12px 40px #000a}
@@ -40,6 +41,8 @@ export function installSettings(R) {
       <h3>Settings</h3><p class="st-sub">Saved in this browser.</p>
       ${CHECKS.map(([k, t]) => `<label><input type="checkbox" data-k="${k}" ${P[k] ? 'checked' : ''}> ${t}</label>`).join('')}
       <hr>
+      ${LOOKS.map(([k, t]) => `<label><input type="checkbox" data-look="${k}" ${look(k) ? 'checked' : ''}> ${t}</label>`).join('')}
+      <hr>
       <label class="st-row">Music volume <input type="range" min="0" max="100" step="1" value="${P.bgmVol ?? 20}" data-r="bgmVol" aria-label="Music volume"><span class="st-val" data-v="bgmVol">${pct(P.bgmVol ?? 20)}</span></label>
       <label class="st-row">Sound effects volume <input type="range" min="0" max="100" step="1" value="${P.vol ?? 40}" data-r="vol" aria-label="Sound effects volume"><span class="st-val" data-v="vol">${pct(P.vol ?? 40)}</span></label>
       <label class="st-row">Music track <select data-s="bgmTrack" aria-label="Music track"><option value="auto" ${sel === 'auto' ? 'selected' : ''}>Auto (rotate)</option>${tracks().map(t => `<option value="${R.esc(t.file)}" ${sel === t.file ? 'selected' : ''}>${R.esc(t.name)}</option>`).join('')}</select></label>
@@ -48,7 +51,8 @@ export function installSettings(R) {
     ovl.addEventListener('mousedown', e => { if (e.target === ovl) close() })
     ovl.querySelector('.st-x').onclick = close
     ovl.querySelector('.st-done').onclick = close
-    ovl.querySelectorAll('input[type=checkbox]').forEach(el => el.onchange = () => R.setPref(el.dataset.k, el.checked))
+    ovl.querySelectorAll('input[data-k]').forEach(el => el.onchange = () => R.setPref(el.dataset.k, el.checked))
+    ovl.querySelectorAll('input[data-look]').forEach(el => el.onchange = () => setLook(el.dataset.look, el.checked))
     ovl.querySelector('select').onchange = e => R.setPref('bgmTrack', e.target.value)
     ovl.querySelectorAll('input[type=range]').forEach(el => {
       el.oninput = () => { R.setPref(el.dataset.r, +el.value); ovl.querySelector(`[data-v="${el.dataset.r}"]`).textContent = pct(el.value) }

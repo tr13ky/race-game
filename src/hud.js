@@ -111,8 +111,9 @@ export class Hud {
     G.districts.forEach((d, i) => {
       const y0 = m.laneTop, y1 = m.laneBottom, sy = m.stripY, sy1 = m.stripY + m.stripH
       const zone = new Graphics()
-      quad(zone, i, y0, y1, 3).fill({ color: 0x000000, alpha: 0.001 })      // invisible: only the click area, the floor art shows the District
-      quad(zone, i, sy, sy1, 3).fill({ color: 0x090604, alpha: 0.82 }).stroke({ color: 0xb98b3c, width: 1, alpha: 0.45 })
+      if (m.city) quad(zone, i, y0, y1, 3).fill({ color: 0x000000, alpha: 0.001 })      // invisible: only the click area, the floor art shows the District
+      else quad(zone, i, y0, y1, 3).fill({ color: 0x000000, alpha: 0.14 }).stroke({ color: 0xd9b46a, width: 1, alpha: 0.22 })
+      quad(zone, i, sy, sy1, 3).fill({ color: 0x090604, alpha: m.city ? 0.82 : 0.65 }).stroke({ color: 0xb98b3c, width: 1, alpha: 0.45 })
       const DT = ctx.tgt && ctx.tgt.kind === 'district' && ctx.tgt.ok.has(i)
       const respHere = !!(ctx.resp && ctx.resp.armed != null && R.canPlayHere(me, i))
       const canHere = (dropOn && R.canPlayHere(me, i)) || respHere
@@ -152,7 +153,11 @@ export class Hud {
       const boxW = 32 * s, boxH = 24 * s, boxG = 4 * s + 2, boxesW = 3 * boxW + 2 * boxG
       const rightX = x0 + lw - 2 * s - boxesW                        // right column: the 3 corporation boxes
       const bCY = sy + sh - 5 * s - boxH / 2
-      const xm = x0 + lw / 2, half = Math.min(xm - leftEnd - 8 * s, rightX - 8 * s - xm), px0 = xm - half, pw0 = 2 * half, py0 = sy + 3 * s, ph0 = sh - 6 * s      // centred in the District, strip-high
+      let px0 = leftEnd + 10 * s, pw0 = rightX - 10 * s - px0, py0 = sy + sh - 4 * s - 36 * s, ph0 = 36 * s      // old table: between the two columns, along the bottom
+      if (m.city) {                                                  // city: centred in the District, strip-high
+        const xm = x0 + lw / 2, half = Math.min(xm - leftEnd - 8 * s, rightX - 8 * s - xm)
+        px0 = xm - half; pw0 = 2 * half; py0 = sy + 3 * s; ph0 = sh - 6 * s
+      }
       const full = p ? String(p.text || '') : 'No policy yet.'   // raw {tokens}: richText draws the icons
       {
         const hasPol = p && !p.none

@@ -3,6 +3,7 @@
 // Opened with Ctrl+Shift+D in any game, or the Debug button of testing mode. Built on the engine's own functions and on the old
 // playerTools / inspector tools (applyTool, moveMenu, playerTools); every action writes to the game log ("Debug: ...").
 import './testmode.css'
+import { LOOKS, look, setLook } from './look.js'
 
 const W = window
 const esc = s => String(s).replace(/[&<>"]/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]))
@@ -59,6 +60,8 @@ function draw() {
       <label>Draw</label><input id="dbg-draw" type="number" min="1" value="1"><button data-a="draw">Draw</button><span></span>
       <label>Manipulate X</label><input id="dbg-man" type="number" min="1" value="3"><button data-a="man">Manipulate</button><span></span>
     </div>
+    <h4>Look (this browser only; also in Settings)</h4>
+    ${LOOKS.map(([k, t]) => `<div class="tm-zones"><span>${t}</span><button data-a="look:${k}" aria-pressed="${look(k)}">${look(k) ? 'On' : 'Off'}</button></div>`).join('')}
     <h4>Cards</h4>
     <select id="dbg-card" class="dbg-wide"><option value="">Pick a card (all cards in play, and this player's other zones)</option>${cardOptions()}</select>
     <div class="tm-zones"><button data-a="kill">Kill</button><button data-a="pur">Purge</button><button data-a="dis">Discard</button><button data-a="moveto">Move to...</button><button data-a="a+">+1 Attack</button><button data-a="v+">+1 vote</button><button data-a="v-">-1 vote</button><button data-a="keep">Entrenched on/off</button><button data-a="ctlL">Take control</button></div>
@@ -83,6 +86,7 @@ async function onClick(e) {
   if (!a) return
   const p = P(), c = pick()
   if (a === 'close') return toggleDebug(false)
+  if (a.startsWith('look:')) { const k = a.slice(5); setLook(k, !look(k)); return draw() }
   if (a === 'ap') { R.toggleAutoPass(seat); dlog(`auto-pass toggled for ${p.name}.`); return draw() }
   if (a === 'editor') { if (W.openEditor) W.openEditor(); return }
   if (g.busy && a !== 'next') return msg('Finish the current prompt first.')

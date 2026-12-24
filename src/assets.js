@@ -1,4 +1,5 @@
 import { Assets, Texture, Rectangle } from 'pixi.js'
+import { portraitUrl } from './look.js'
 
 const loaded = new Map(), pending = new Map(), crops = new Map(), avatars = new Map()
 
@@ -23,8 +24,14 @@ export function crop(url, t) {
   return c
 }
 
-// Avatars are SVG strings from avatars.js; rasterise once per avatar+state.
+// The new portrait if that switch is on and there is one for this player. Otherwise the avatars.js SVG, rasterised once per avatar+state.
 export function avatarTex(RACE, p, cb) {
+  const url = portraitUrl(p)
+  if (url) {
+    const smooth = t => { t.source.autoGenerateMipmaps = true; return t }     // 256px drawn at about 70px
+    const t = tex(url, cb && (t => cb(smooth(t))))
+    return t && smooth(t)
+  }
   const state = RACE.avatarStateFor ? RACE.avatarStateFor(p) : 'idle'
   const key = p.avatar + '|' + state
   const hit = avatars.get(key)
