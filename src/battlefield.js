@@ -1,8 +1,8 @@
 // The city battlefield under the table: a pre-rendered base image plus one overlay per District and policy faction.
 // Images live in public/battlefield; battlefield.json holds each overlay's rectangle in base-image pixels.
-// The cards come first, so the images are not shown as they are: the city around the floors is blurred and dimmed, the floors are
+// The cards come first, so the images are not shown as they are: the city around the floors is dimmed and greyed a little, the floors are
 // darkened and flattened, and the faction looks are faint. Both layers are baked into textures only when an image or a policy changes.
-import { Container, Sprite, Texture, Graphics, RenderTexture, BlurFilter, ColorMatrixFilter } from 'pixi.js'
+import { Container, Sprite, Texture, Graphics, RenderTexture, ColorMatrixFilter } from 'pixi.js'
 import { tex } from './assets.js'
 import data from './battlefield.json'
 
@@ -11,22 +11,21 @@ const NAMES = ['capital', 'heartland', 'coast']
 const FLOOR = [[-7.2, -2.45], [-2.33, 2.33], [2.47, 7.2]]          // each District floor's x range in the render's world units
 const url = f => 'battlefield/' + f
 
-// ---- tuning. blur is in baked-texture pixels; bright and contrast are multipliers (1 = the image as drawn); sat is -1 (grey) to 0 ----
+// ---- tuning. bright and contrast are multipliers (1 = the image as drawn); sat is -1 (grey) to 0 ----
 export const CALM = {
   // strength of each District policy look over the plain floor; dark or thin marks need more to stay readable
   faction: { progressive: 0.55, fascist: 0.5, conspiracy: 0.65, foreigner: 0.45, corporate: 0.4 },
-  floor: { blur: 1.2, bright: 0.7, contrast: 0.78, sat: 0, res: 1 },
-  city: { blur: 4, bright: 0.6, contrast: 0.85, sat: -0.2, res: 0.5 },       // half resolution: it is blurred anyway
+  floor: { bright: 0.7, contrast: 0.78, sat: 0 },
+  city: { bright: 0.52, contrast: 0.85, sat: -0.2 },
   vignette: { corner: 0.5, bottom: 0.38, right: 0.35 },                       // extra darkness: corners, behind the hand, behind Classified
 }
 const PIVOT = 0.3                                                            // grey level that contrast pulls towards (the floors' middle tone)
 
 function grade(t) {
-  const blur = new BlurFilter({ strength: t.blur, quality: 4 })
   const col = new ColorMatrixFilter(), k = t.contrast * t.bright, o = PIVOT * (1 - t.contrast) * t.bright
   const s = 1 + t.sat, r = 0.2126 * (1 - s), g = 0.7152 * (1 - s), b = 0.0722 * (1 - s)
   col.matrix = [k * (r + s), k * g, k * b, 0, o, k * r, k * (g + s), k * b, 0, o, k * r, k * g, k * (b + s), 0, o, 0, 0, 0, 1, 0]
-  return [blur, col]
+  return col
 }
 
 // Darkness over the city only (it sits under the floors), in screen proportions: corners, the hand along the bottom, Classified on the right.
@@ -78,7 +77,7 @@ export class Battlefield {
   }
   get ready() { return this.sig !== null }
   place(sp, f, x, y, w, h) { sp.position.set(f.x(x - OX), f.y(y - OY)); sp.width = w * f.kx; sp.height = h * f.ky }
-  // Bake the blurred city (once) and the calmed floors with their faint faction looks (again when a policy changes).
+  // Bake the dimmed city (once) and the calmed floors with their faint faction looks (again when a policy changes).
   compose(baseTex, looks) {
     const sig = looks.map(o => o ? o.file : '-').join('|')
     if (sig === this.sig) return
@@ -86,18 +85,17 @@ export class Battlefield {
     const bake = (target, scene) => { this.renderer.render({ container: scene, target, clear: true }); scene.destroy({ children: true }) }
     if (this.sig === null) {
       const c = CALM.city, scene = new Container(), art = new Container()
-      art.addChild(sprite(baseTex, 0, 0, base.w * c.res, base.h * c.res)); art.filters = grade(c); scene.addChild(art)
-      this.city.texture = RenderTexture.create({ width: base.w * c.res, height: base.h * c.res })
+      art.addChild(sprite(baseTex, 0, 0, base.w, base.h)); art.filters = grade(c); scene.addChild(art)
+      this.city.texture = RenderTexture.create({ width: base.w, height: base.h })
       bake(this.city.texture, scene)
-      this.floors.texture = RenderTexture.create({ width: BOX.w * CALM.floor.res, height: BOX.h * CALM.floor.res })
+      this.floors.texture = RenderTexture.create({ width: BOX.w, height: BOX.h })
     }
     const scene = new Container(), art = new Container(), mask = new Graphics()
     art.addChild(sprite(baseTex, -BOX.x, -BOX.y, base.w, base.h))
     looks.forEach(o => { if (o) art.addChild(sprite(o.t, o.x - BOX.x, o.y - BOX.y, o.w, o.h, CALM.faction[o.faction])) })
     for (const d of Object.values(data.districts)) mask.poly(d.quad.flatMap(([x, y]) => [x - BOX.x, y - BOX.y])).fill(0xffffff)
-    art.filters = grade(CALM.floor); art.mask = mask; scene.addChild(art, mask); scene.scale.set(CALM.floor.res)
-    const outer = new Container(); outer.addChild(scene)
-    bake(this.floors.texture, outer)
+    art.filters = grade(CALM.floor); art.mask = mask; scene.addChild(art, mask)
+    bake(this.floors.texture, scene)
     this.sig = sig
   }
   // districts: G.districts, or null outside a game (plain floors).
