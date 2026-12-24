@@ -96,7 +96,7 @@ function netReset(){
   clearInterval(NET.hbT);NET.hbT=null;clearTimeout(NET.snapT);NET.snapT=null;clearInterval(NET.gHb);NET.gHb=null;clearTimeout(NET.gRetry);NET.gRetry=null;clearTimeout(NET.gTimeout);NET.gTimeout=null;
   for(const m of NET.members)clearTimeout(m.timer);
   try{if(NET.peer)NET.peer.destroy()}catch(e){}try{if(NET.lt)NET.lt.close()}catch(e){}
-  Object.assign(NET,{role:null,code:null,seat:null,peer:null,lt:null,host:null,members:[],byConn:{},seatTok:{},botSeats:{},asks:{},manip:null,conns:{},lastSent:{},snapN:{},snapGot:null,alias:{},started:false,chunks:{},info:null,gstate:null,lastHost:0,away:[]});
+  Object.assign(NET,{role:null,code:null,seat:null,peer:null,lt:null,host:null,members:[],byConn:{},seatTok:{},botSeats:{},asks:{},manip:null,vote:null,conns:{},lastSent:{},snapN:{},snapGot:null,alias:{},started:false,chunks:{},info:null,gstate:null,lastHost:0,away:[]});
 }
 let _unloadHooked=false;
 function netStartHostUnload(){
@@ -202,6 +202,7 @@ function netResolveSeat(s){
   const p=G.players[s];
   Object.values(NET.asks).filter(a=>a.seat===s).forEach(a=>{delete NET.asks[a.id];a.res(a.fallback)});
   if(NET.manip&&NET.manip.seat===s){const mm=NET.manip;NET.manip=null;window.__chooseText='';mm.res('__manip')}
+  {const vo=netVoteOpen(s);if(vo){const u=vo.ui;vo.res(netVoteClamp(u,{cand:s,amt:u.amt,locs:u.plan,store:u.fist},s))}}   // they were still voting: cast the suggested split
   if(G.resp&&G.resp.seat===s){window.__fromGuest=true;try{respPass()}finally{window.__fromGuest=false}}
   if(G.target&&G.actor===s||G.target&&decider()&&decider().idx===s){
     const t=G.target;window.__fromGuest=true;
@@ -272,9 +273,11 @@ function snapshotFor(seat){
     }
     return q});
   const ui=G.ui;g.ui=ui&&ui.p===seat?ui:(ui?{mode:ui.mode,p:ui.p}:ui);
+  if(NET.vote&&NET.vote.g===G&&(G.voteWait||[]).length){const vo=netVoteOpen(seat);g.ui=vo?{mode:'vote',p:seat,...vo.ui}:{mode:'idle'}}
   const actor=G.actor!=null?G.actor:(ui&&ui.p);
   if(G.target){const t=G.target;
-    if(actor===seat){g.target=Object.assign({},t);if(t.ok instanceof Set)g.target.ok=new Set([...t.ok].map(A));if(t.src!=null&&typeof t.src==='number')g.target.src=A(t.src)}
+    if(actor===seat){g.target=Object.assign({},t);if(t.ok instanceof Set&&t.kind==='card')g.target.ok=new Set([...t.ok].map(A))   // only card targets hold card ids: a District's number must never be swapped for a card alias
+      if(t.src!=null&&typeof t.src==='number')g.target.src=A(t.src)}
     else g.target={kind:'wait',title:t.title,ok:new Set(),okP:new Set(),okC:{},cancel:false,optional:false}}
   if(G.resp){const r=G.resp;g.resp=r.seat===seat?r:{seat:r.seat,src:r.src,ids:[],armed:null}}
   if(G.manip){const m=G.manip;g.manip=m.p===seat?m:{p:m.p,n:m.n,cards:m.cards.map((c,i)=>({i}))}}
@@ -338,12 +341,43 @@ function netHostManip(mem,m){
   const disc=[...new Set((Array.isArray(m.discard)?m.discard:[]).filter(ok))],keep=[...new Set((Array.isArray(m.keep)?m.keep:[]).filter(i=>ok(i)&&!disc.includes(i)))];
   NET.manip=null;window.__chooseText=JSON.stringify({discard:disc,keep});mm.res('__manip');netSnapSoon();
 }
+/* ---------- host: everybody votes at the same time ----------
+   The election asks one player after another (step('vote',p)). Online, the first question to a person opens the vote for every person at once;
+   the election then collects the answers in its own order and shows the result when all are in. Bots decide before or after the people do. */
+function netVoteOpen(seat){const V=NET.vote;return V&&G&&V.g===G&&V.open[seat]||null}
+function netVoteClamp(u,v,seat){
+  v=v&&typeof v==='object'?v:{};const fist=u.fist||0;
+  const amt=Math.max(0,Math.min(fist,intIn(v.amt,0,1e9)?v.amt:0));let rem=fist-amt;const locs=[];
+  if(Array.isArray(v.locs))for(const i of v.locs.slice(0,6))if(intIn(i,0,G.districts.length-1)&&!locs.includes(i)&&(u.locs||[]).includes(i)&&rem>=2){locs.push(i);rem-=2}
+  const store=u.canStore?Math.max(0,Math.min(rem,intIn(v.store,0,1e9)?v.store:0)):0;
+  const cand=G.players.length===2?seat:(intIn(v.cand,0,G.players.length-1)?v.cand:seat);
+  return {cand,amt,locs,store};
+}
+// what one player may do with their votes (the same numbers election() works out for them)
+function netVoteInfo(p){
+  const fist=(G.fist&&G.fist[p.idx])||0,locs=G.districts.map((_,i)=>controller(i)===p.idx?i:-1).filter(i=>i>=0),amt=Math.max(0,fist-2*locs.length);
+  return {fist,cand:p.idx,amt,locs,canStore:G.districts.flatMap(d=>d.cards).some(c=>c.owner===p.idx&&c.faceUp&&staysEntrenched(c)),plan:locs.slice(0,Math.floor((fist-amt)/2)),store:0};
+}
+function netVoteStart(){
+  const V=NET.vote={g:G,round:G.round,open:{},ans:{}},people=G.players.filter(p=>!p.ai);
+  G.voteWait=people.map(p=>p.idx);
+  const close=(p,v)=>{delete V.open[p.idx];if(V.g.voteWait)V.g.voteWait=V.g.voteWait.filter(i=>i!==p.idx);if(V.g===G)render();return v};
+  for(const p of people)if(isRemote(p))V.ans[p.idx]=new Promise(res=>{V.open[p.idx]={ui:netVoteInfo(p),res}}).then(v=>close(p,v));
+  for(const p of people)if(!isRemote(p))V.ans[p.idx]=_netStep('vote',p,netVoteInfo(p)).then(v=>close(p,v));
+  V.all=Promise.all(Object.values(V.ans));netSnapSoon(0);return V;
+}
+
 /* ---------- host: remote actions, checked ---------- */
 const intIn=(v,lo,hi)=>typeof v==='number'&&Number.isInteger(v)&&v>=lo&&v<=hi;
 const netStepOf=(seat,mode)=>!!(G&&G.ui&&G.ui.mode&&G.ui.mode!=='idle'&&G.ui.p===seat&&(!mode||(Array.isArray(mode)?mode.includes(G.ui.mode):G.ui.mode===mode)));
 function netTargetOf(seat){const t=G&&G.target;if(!t)return null;const d=decider();return d&&d.idx===seat?t:null}
 const NET_ACT_TOOL=/^(act|act:\d{1,2}|grant:\d{1,2}|zact:\d{1,2})$/;
+// A guest's screen takes the answered thing away at once. If the host refuses the click, send the real state again so it comes back.
 function netHostAct(mem,m){
+  if(netHostActRun(mem,m)||mem.seat==null||!NET.started)return;
+  NET.lastSent[mem.seat]=null;netSnapSoon();
+}
+function netHostActRun(mem,m){
   const seat=mem.seat;if(seat==null||!G||G.over||G.sim||NET.seatTok[seat]!==mem.tok)return;
   const fn=m.fn,a=Array.isArray(m.args)?m.args.slice(0,4):[];
   const p=G.players[seat];
@@ -355,15 +389,15 @@ function netHostAct(mem,m){
     case 'layTo':{if(!netStepOf(seat,'lay')||G.busy||G.target)return;const t=a[0];if(!(t==='classified'||intIn(t,0,G.districts.length-1)))return;
       const sel=m.sel==null?null:netUnalias(seat,m.sel);if(!intIn(sel,0,1e9)||!p.hand.some(c=>c.uid===sel))return;G.ui.sel=sel;run=()=>layTo(t);break}
     case 'layUndo':{if(!netStepOf(seat,'lay')||G.busy||G.target)return;const u=uidArg(a[0]);if(u==null)return;const c=findCard(u);if(!c||c.owner!==seat)return;run=()=>layUndo(u);break}
-    case 'endStep':{if(!netStepOf(seat)||G.busy||G.target)return;const mode=G.ui.mode;
+    case 'endStep':{const vo=netVoteOpen(seat);
+      // a "Done" that was meant for an earlier step (it crossed with that step ending by itself, or a double click) must not end the next one, or vote 0
+      if(m.step!=null&&m.step!==(vo?'vote':G.ui&&G.ui.mode))return;
+      if((vo||netStepOf(seat,'vote'))&&!(a[0]&&typeof a[0]==='object'))return;
+      if(vo){const v=netVoteClamp(vo.ui,a[0],seat);run=()=>vo.res(v);break}
+      if(!netStepOf(seat)||G.busy||G.target)return;const mode=G.ui.mode;
       if(mode==='lay'||mode==='activate'){run=()=>endStep();break}
       if(mode==='buy'){if(a[0]!=null)return;run=()=>endStep(null);break}
-      if(mode==='vote'){const v=a[0]&&typeof a[0]==='object'?a[0]:{};const u=G.ui,fist=u.fist||0;
-        const amt=Math.max(0,Math.min(fist,intIn(v.amt,0,1e9)?v.amt:0));let rem=fist-amt;const locs=[];
-        if(Array.isArray(v.locs))for(const i of v.locs.slice(0,6))if(intIn(i,0,G.districts.length-1)&&!locs.includes(i)&&(u.locs||[]).includes(i)&&rem>=2){locs.push(i);rem-=2}
-        const store=u.canStore?Math.max(0,Math.min(rem,intIn(v.store,0,1e9)?v.store:0)):0;
-        const cand=G.players.length===2?seat:(intIn(v.cand,0,G.players.length-1)?v.cand:seat);
-        run=()=>endStep({cand,amt,locs,store});break}
+      if(mode==='vote'){const v=netVoteClamp(G.ui,a[0],seat);run=()=>endStep(v);break}
       return}
     case 'doneBuying':{if(!netStepOf(seat,'buy')||G.busy||G.target)return;run=()=>doneBuying();break}
     case 'buyClick':{if(!netStepOf(seat,'buy')||G.busy||G.target)return;if(!intIn(a[0],0,G.shop.length-1))return;run=()=>buyClick(a[0]);break}
@@ -389,7 +423,7 @@ function netHostAct(mem,m){
   }
   if(!run)return;
   window.__fromGuest=true;try{run()}catch(e){console.error('remote act',fn,e)}finally{window.__fromGuest=false}
-  NET.lastSent[seat]=null;netSnapSoon(0);
+  NET.lastSent[seat]=null;netSnapSoon(0);return true;
 }
 const NET_FN={layTo:1,layUndo:1,endStep:1,doneBuying:1,buyClick:1,slotClick:1,shopRefreshStart:1,shopRefreshGo:1,shopRefreshCancel:1,quickAct:1,applyTool:1,corpClick:1,pickTarget:1,tgtCard:1,tgtPlayer:1,tgtCorp:1,respArm:1,respPlay:1,respPass:1,toggleAutoPass:1};
 
@@ -518,6 +552,13 @@ choose=function(title,options,opts){const p=decider();
   return _netChoose(title,options,opts)};
 const _netHandoff=handoff;
 handoff=async function(p,msg){if(isRemote(p)){const h=homeSeat();if(h!=null)G.seat=h;render();return}return _netHandoff(p,msg)};
+const _netStep=step;
+step=function(mode,p,extra){
+  if(NET.role!=='host'||mode!=='vote'||!G||G.sim)return _netStep(mode,p,extra);
+  let V=NET.vote;if(V&&(V.g!==G||V.round!==G.round))V=null;
+  if(p.ai&&!(V&&V.ans[p.idx]))return V?V.all.then(()=>_netStep(mode,p,extra)):_netStep(mode,p,extra);   // a bot's turn must not take the open vote panel off the host's screen
+  if(!V)V=netVoteStart();
+  return V.ans[p.idx]||_netStep(mode,p,extra)};
 const _netKeep=chooseKeep;
 chooseKeep=async function(p){if(!isRemote(p))return _netKeep(p);const out=[];for(const c of p.hand.slice()){const d=await netAsk(p,`Skip discarding: discard <b>${esc(def(c).name)}</b> for $1?`,[{label:'Discard',value:true},{label:'Keep for next turn',value:false,primary:true}],'',false);if(d)out.push(c)}return out};
 const _netHome=homeSeat;
@@ -557,7 +598,7 @@ function netGuestWrap(){
       const msg={t:'act',fn,args:args.map(netEnc)};
       if(fn==='layTo'){if(!G.ui||G.ui.mode!=='lay'||G.ui.sel==null)return;msg.sel=G.ui.sel}
       if(fn==='pickTarget'||fn==='tgtCard'||fn==='tgtPlayer'||fn==='tgtCorp'){if(!G.target)return}
-      if(fn==='endStep'&&G.ui&&G.ui.mode==='idle')return;
+      if(fn==='endStep'){if(!G.ui||G.ui.mode==='idle')return;msg.step=G.ui.mode}
       if(fn==='respArm'||fn==='respPlay'||fn==='respPass'){if(!G.resp)return}
       guestSend(msg);
       // feel instant: take the answered thing off this screen now; the next snapshot is the truth

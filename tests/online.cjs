@@ -106,6 +106,11 @@ const PLAYER = `(() => {
         }
         act(); R.doneActivating(); return
       }
+      if (st.slow && (u.mode === 'vote' || u.mode === 'buy')) {   // think like a person before voting or buying
+        const k = G.round + u.mode + (st.buy[G.round] || 0); if (st.slowKey !== k) { st.slowKey = k; st.slowAt = performance.now() }
+        if (performance.now() - st.slowAt < st.slow) return
+      }
+      if (u.mode === 'vote' && st.noVote) return
       if (u.mode === 'vote') { act(); window.__commit(); return }
       if (u.mode === 'buy') {
         const key = G.round; st.buy[key] = st.buy[key] || 0
@@ -482,7 +487,7 @@ async function testF(browser) {
   const skipTo = async (mode, ms = 120000) => {
     const t0 = Date.now()
     while (Date.now() - t0 < ms) {
-      const st = await host.evaluate(() => ({ m: RACE.G.ui.mode, p: RACE.G.ui.p, busy: !!RACE.G.busy, t: !!RACE.G.target, over: !!RACE.G.over }))
+      const st = await host.evaluate(() => ({ m: (RACE.G.voteWait || []).includes(1) ? 'vote' : RACE.G.ui.mode, p: (RACE.G.voteWait || []).includes(1) ? 1 : RACE.G.ui.p, busy: !!RACE.G.busy, t: !!RACE.G.target, over: !!RACE.G.over }))
       if (st.over) return false
       if (st.p === 1 && st.m === mode && !st.busy && !st.t) return true
       if (st.p === 1 && !st.busy && !st.t) await g.evaluate(m => { if (m === 'lay') RACE.endStep(); else if (m === 'activate') RACE.doneActivating(); else if (m === 'buy') RACE.doneBuying(); else if (m === 'vote') window.__commit() }, st.m)
@@ -634,13 +639,13 @@ async function testF(browser) {
     await shot(g, 'vote-panel-guest')
     await g.evaluate(() => { guestSend({ t: 'act', fn: 'endStep', args: [{ cand: 99, amt: 99999, locs: [0, 1, 2, 2, 7, -1], store: 77 }] }) }); await settle(800)
     const res = await host.evaluate(() => ({ mode: RACE.G.ui.mode, p: RACE.G.ui.p, log: G.log.slice(0, 6) }))
-    check('vote panel: oversized forged vote amounts are clamped to the votes held and accepted once', !(res.mode === 'vote' && res.p === 1) && !res.log.some(l => /NaN|undefined/.test(l)), res)
+    check('vote panel: oversized forged vote amounts are clamped to the votes held and accepted once', !(res.mode === 'vote' && res.p === 1) && await host.evaluate(() => !(RACE.G.voteWait || []).includes(1)) && !res.log.some(l => /NaN|undefined/.test(l)), res)
   } else check('(guest never reached a vote step; vote panel check skipped)', false, 'no vote step')
   await host.evaluate(() => { window.__drv.off = true }); await settle(300)
   // overthrown election: the held votes are spent through prompts; the guest mirrors them in the vote panel
   await g.evaluate(() => { __drv.hold = false })
   for (let k = 0; k < 400; k++) {   // let the guest's own steps run out (it answers prompts, ends steps) until the host plays on
-    const st = await host.evaluate(() => ({ m: RACE.G.ui.mode, p: RACE.G.ui.p, busy: !!RACE.G.busy, t: !!RACE.G.target, a: Object.keys(NET.asks).length }))
+    const st = await host.evaluate(() => ({ m: (RACE.G.voteWait || []).includes(1) ? 'vote' : RACE.G.ui.mode, p: (RACE.G.voteWait || []).includes(1) ? 1 : RACE.G.ui.p, busy: !!RACE.G.busy, t: !!RACE.G.target, a: Object.keys(NET.asks).length }))
     if (!st.busy && !st.t && !st.a && !(st.p === 1 && st.m !== 'idle')) break
     if (st.p === 1 && !st.busy && !st.t && !st.a) await g.evaluate(m => { if (m === 'lay') RACE.endStep(); else if (m === 'activate') RACE.doneActivating(); else if (m === 'buy') RACE.doneBuying(); else if (m === 'vote') window.__commit() }, st.m)
     await sleep(250)
@@ -847,14 +852,96 @@ async function testL(browser) {
 }
 
 // ---------------------------------------------------------------- main
-;(async () => {
+;// M: a person who takes their time. While they vote and buy, the vote panel and the shop must stay open and nothing else may pop up over them.
+const MENUS = `(() => { const N = window.NETSTATE, L = window.__menus = []; let last = ''
+  const vis = e => !!(e && !e.hidden && getComputedStyle(e).display !== 'none')
+  setInterval(() => { const G = RACE.G; if (!G || !G.ui) return; const me = N.seat == null ? 0 : N.seat, u = G.ui
+    const mine = !G.sim && u.p === me && u.mode !== 'idle' ? u.mode : '-', q = s => document.querySelector(s)
+    const x = [mine, 'vp' + +vis(q('#vote-panel')), 'shop' + +q('#shopDrawer').classList.contains('open'), 'modal' + +vis(q('#modal')), 'pview' + +vis(q('#pview')), 'tgt' + +!!(G.target && RACE.tgtMine()), G.phase, 'r' + G.round].join(' ')
+    if (x !== last) { last = x; L.push([Math.round(performance.now()), x]) } }, 20) })()`
+async function testM(browser) {
+  for (const [name, opts, guests] of [['host + guest', { players: 2 }, 1], ['host + guest + OBAMA', { players: 3, bots: { 2: 'rl' } }, 1]]) {
+    console.log('\nM. slow players: ' + name); const e0 = errs.length
+    const ctx = await browser.newContext({ viewport: { width: 1100, height: 760 } })
+    const { page: host, link } = await hostLobby(ctx, urlFor('local'))
+    if (opts.players > 2) await host.selectOption('#ol-np', String(opts.players))
+    const pages = [host, await joinGuest(ctx, link, 'Alice', 'guest')]
+    await startGame(host, { vp: 9, ...opts }); await waitGame(pages)
+    for (const p of pages) await p.evaluate(MENUS)
+    await drive(pages); for (const p of pages) await p.evaluate(() => { __drv.slow = 2500 })
+    const r = await playUntil(host, pages, { done: `(() => !!RACE.G.over || RACE.G.round >= ${opts.bots ? 3 : 4})()`, maxMs: 150000, stallMs: 25000 })
+    check(name + ': rounds pass without a stall', r.ok, r.why)
+    for (const [i, p] of pages.entries()) {
+      const L = await p.evaluate(() => __menus), who = i ? 'guest' : 'host'
+      if (flag('verbose')) L.forEach(x => console.log('   ', who, x[0], x[1]))
+      const bad = L.filter(([, x]) => (/^vote /.test(x) && !/vp1 shop0 modal0/.test(x)) || (/^buy /.test(x) && !/shop1 modal0/.test(x)))
+      const n = k => L.filter(([, x]) => x.startsWith(k)).length
+      check(`${name}, ${who}: got to vote (${n('vote ')}) and buy (${n('buy ')})`, n('vote ') > 0 && n('buy ') > 0)
+      const long = bad.filter(b => { const k = L.indexOf(b); return (L[k + 1] ? L[k + 1][0] : b[0]) - b[0] > 150 })
+      check(`${name}, ${who}: menus stay open while voting and buying`, !long.length, long.slice(0, 6))
+    }
+    await ctx.close(); noErrors('M ' + name, e0)
+  }
+}
+
+// N: everybody votes at once, a half-filled vote panel survives the others voting, votes stay secret, and the friend can place the policy they win.
+async function testN(browser) {
+  console.log('\nN. voting at the same time, and the policy a friend wins'); const e0 = errs.length
+  const ctx = await browser.newContext({ viewport: { width: 1100, height: 760 } })
+  const { page: host, link } = await hostLobby(ctx, urlFor('local')), g = await joinGuest(ctx, link, 'Alice', 'guest'), pages = [host, g]
+  await startGame(host, { players: 2, vp: 30 }); await waitGame(pages)
+  // hand out votes for the next election: kept topped up until it starts (the game empties the bank between rounds)
+  const votes = (h, a) => host.evaluate(([h, a]) => { clearInterval(window.__bank); const r0 = RACE.G.round, e0 = RACE.G.phase === 'Lay' ? r0 - 1 : r0
+    window.__bank = setInterval(() => { const G = RACE.G; if ((G.voteWait || []).length && G.round > e0) clearInterval(window.__bank); if (G.fist) return; G.players.forEach((p, i) => { p.bank = [h, a][i]; p.pop = 0; p.hit10 = false }) }, 5) }, [h, a])
+  const toVote = async () => { await drive(pages); for (const p of pages) await p.evaluate(() => { __drv.off = false; __drv.noVote = true })
+    for (const p of pages) await p.waitForFunction(() => { const u = RACE.G.ui; return u && u.mode === 'vote' && u.p === (NETSTATE.seat || 0) }, null, { timeout: 25000 })
+    for (const p of pages) await p.evaluate(() => { __drv.off = true }) }
+  await votes(5, 9)
+  // the bug: a District's number is also the id of a hidden card of the host
+  await host.evaluate(() => { const G = RACE.G, all = [...G.players.flatMap(p => [...p.hand, ...p.deck, ...p.discard, ...p.classified]), ...G.districts.flatMap(d => d.cards)]
+    all.filter(c => c.uid < 3).forEach((c, i) => { c.uid = 500000 + i }); G.players[0].deck.slice(0, 3).forEach((c, i) => { c.uid = i }) })
+  await toVote(); check('N: host and friend are both voting at the same moment', true)
+  await g.evaluate(() => { for (const step of ['activate', undefined]) guestSend({ t: 'act', fn: 'endStep', args: [], step }) }); await sleep(400)
+  check('N: a late "Done activating" click does not cast an empty vote', await host.evaluate(() => (RACE.G.voteWait || []).includes(1)) && await g.evaluate(() => RACE.G.ui.mode === 'vote'))
+  const vis = p => p.evaluate(() => document.querySelector('#vote-panel').style.display !== 'none')
+  await sleep(500)
+  check('N: both see the vote panel', await vis(host) && await vis(g), [await vis(host), await vis(g), await host.evaluate(() => JSON.stringify([RACE.G.ui, RACE.G.voteWait, RACE.G.phase, RACE.G.busy, RACE.G.seat])), await g.evaluate(() => JSON.stringify([RACE.G.ui, RACE.G.phase, RACE.G.busy, RACE.G.seat]))])
+  await g.evaluate(() => { for (let i = 0; i < 3; i++) document.querySelector('#vote-panel [data-adj="1"]').click() })
+  await sleep(200); await host.evaluate(() => { document.querySelector('#vote-panel [data-adj="1"]').click() }); await sleep(200)
+  const gVoteUi = await host.evaluate(() => { const s = JSON.parse(snapshotFor(1)); return s.ui })
+  await host.evaluate(() => window.__commit()); await sleep(2600)
+  check('N: the friend keeps a half-filled panel after the host votes', await vis(g) && await g.evaluate(() => RACE.G.ui.mode === 'vote' && RACE.G.ui.amt === 3), await g.evaluate(() => JSON.stringify(RACE.G.ui)))
+  check('N: nothing is decided or shown until all have voted', await host.evaluate(() => RACE.G.voteWait.join() === '1' && !RACE.G.log.slice(0, 3).some(l => /Votes for President/.test(l))))
+  check('N: a player only gets their own vote details', gVoteUi.p === 1 && gVoteUi.fist >= 9 && !/"amt":1\b/.test(JSON.stringify(gVoteUi)), JSON.stringify(gVoteUi))
+  await shot(host, 'vote-host-waits'); await shot(g, 'vote-guest')
+  await g.evaluate(() => { for (let i = 0; i < 4; i++) document.querySelector('#vote-panel [data-adj="1"]').click(); window.__commit() })
+  await g.waitForFunction(() => RACE.G.target && RACE.tgtMine() && RACE.G.target.polPick, null, { timeout: 8000 }).catch(() => {})
+  const ok = await g.evaluate(() => RACE.G.target && [...RACE.G.target.ok].join())
+  check('N: the friend won and is offered the real Districts for the policy', /^[012](,[012])*$/.test(String(ok)), String(ok)); await shot(g, 'policy-guest')
+  check('N: votes counted as cast', await host.evaluate(() => RACE.G.log.some(l => /Votes for President: Host 1, Alice 7/.test(l))), await host.evaluate(() => RACE.G.log.slice(0, 6)))
+  // a refused click must not leave the menu closed
+  await g.evaluate(() => { RACE.pickTarget(77) })
+  check('N: a refused click brings the menu back', await g.waitForFunction(() => RACE.G.target && RACE.tgtMine(), null, { timeout: 3000 }).then(() => true, () => false))
+  await g.evaluate(() => RACE.pickTarget(1))
+  check('N: the policy is placed and the shop opens', await host.waitForFunction(() => RACE.G.log.some(l => /Alice enacts .* in /.test(l)), null, { timeout: 5000 }).then(() => true, () => false))
+  // next round: the friend votes first, the host last
+  await votes(4, 4); await toVote()
+  await g.evaluate(() => window.__commit()); await sleep(500)
+  check('N: friend first: the host can still vote', await vis(host) && await host.evaluate(() => RACE.G.ui.mode === 'vote' && RACE.G.voteWait.join() === '0'))
+  // a friend who leaves while voting does not block the others
+  await host.evaluate(() => window.__commit()); await votes(4, 4); await toVote(); await host.evaluate(() => { NET.GRACE_MS = 500; window.__commit() }); await g.close()
+  check('N: a friend who leaves while voting does not freeze the election', await host.waitForFunction(() => !(RACE.G.voteWait || []).length && RACE.G.log.some(l => /disconnected/.test(l)), null, { timeout: 25000 }).then(() => true, () => false))
+  noErrors('N', e0); await ctx.close()
+}
+
+(async () => {
   if (opt('dist', null)) {
     server = await serveDist(path.resolve(opt('dist')), '/race-game/play/')
     BASE = `http://127.0.0.1:${server.address().port}/race-game/play/`
   }
   log('base', BASE)
   const browser = await chromium.launch({ args: ['--autoplay-policy=no-user-gesture-required'] })
-  const all = { A: testA, B: testB, C: testC, D: testD, E: testE, F: testF, G: testG, H: testH, I: testI, J: testJ, K: testK, L: testL }
+  const all = { A: testA, B: testB, C: testC, D: testD, E: testE, F: testF, G: testG, H: testH, I: testI, J: testJ, K: testK, L: testL, M: testM, N: testN }
   const run = wanted.length ? wanted : Object.keys(all).filter(k => !(['G', 'J'].includes(k) && flag('no-peer')))
   for (const k of run) {
     try { await all[k](browser) } catch (e) { failures++; console.log('  FAIL ' + k + ' threw: ' + (e && e.stack || e)) }
