@@ -5,6 +5,18 @@
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>RACE - table</title>
 <meta name="claude:search" content="RACE is a political satire deck-building card game for 2 to 4 players, played against bots on a tilted 3D table. Players lay cards into three districts, fight for control with attack and votes, and win elections to gain victory points. Area control, tactical card game.">
+<script>
+// If the page's own script or stylesheet fails to download, nothing else can run: reload by itself (twice at most), then say so.
+addEventListener('error', function (e) {
+  var t = e.target, n = 0
+  if (!t || !/\/assets\//.test(t.src || t.href || '')) return
+  try { n = +sessionStorage.getItem('race.reload') || 0; sessionStorage.setItem('race.reload', n + 1) } catch (x) { n = 2 }
+  if (n < 2) return void setTimeout(function () { location.reload() }, 1500)
+  try { sessionStorage.removeItem('race.reload') } catch (x) {}
+  document.body.style.cssText = 'background:#0b0907;color:#e6c36a;font:18px sans-serif;padding:40px'
+  document.body.textContent = 'RACE could not be downloaded. Check your internet connection, then reload this page.'
+}, true)
+</script>
 </head>
 <body>
 <div id="pixi"></div>

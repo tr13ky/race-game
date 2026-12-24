@@ -52,6 +52,7 @@ async function boot() {
     } else if (window.netValidCode(code)) joinScreen(RACE, ctx, code)
     else joinScreen(RACE, ctx, '', 'That link does not have a valid game code. Type the code your friend sent.')
   }
+  try { sessionStorage.removeItem('race.reload') } catch (e) { /* ignore */ }
   window.__ready = true
 }
 boot().catch(e => { console.error(e); showBootError(e) })
