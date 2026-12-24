@@ -131,13 +131,14 @@ function script() {
     doneLaying(1, 'Click Done laying. Then both players reveal their cards at the same time.'),
     { turn: 1, title: 'Popularity', body: 'The numbers on your revealed cards raised your popularity from 0 to 2. It carries over between turns and runs from -10 to 10.', ready: () => myStep('activate') && idle(), target: () => [popBar()] },
     { turn: 1, title: 'A tie', body: `Your Voter has 1 ${word('atk', 'Attack')} and so does theirs. Nobody controls the Capital on a tie.`, ready: () => myStep('activate'), target: () => [strip(0)] },
-    { turn: 1, title: 'Activate', body: 'Protestor can give itself +1 Attack. Click its Activate button.', ready: () => myStep('activate') && idle(),
+    { turn: 1, title: 'A threat', body: 'Their HOA controls the Heartland. If they take the Capital too, they could overthrow the election. You will learn how that works in turn 3.', ready: () => myStep('activate') && idle(), target: () => [strip(1), strip(0)] },
+    { turn: 1, title: 'Activate', body: 'Stop them. Protestor can give itself +1 Attack. Click its Activate button.', ready: () => myStep('activate') && idle(),
       done: () => inDistrict('protestor', 0)?.atkMod > 0 && idle(), target: () => [actPill(inDistrict('protestor', 0))], act: 'protestor' },
-    { turn: 1, title: 'You control it', body: '2 against 1: you control the Capital. Controlling a District lets you run for its local election, which you will do soon.', ready: () => idle(), target: () => [strip(0)] },
+    { turn: 1, title: 'You control it', body: `2 ${word('atk', 'Attack')} against 1: you control the Capital, and the threat is gone. A District you control has a local election, used in turn 2.`, ready: () => idle(), target: () => [strip(0)] },
     { turn: 1, title: 'Election time', body: `Your cards give you 2 ${icon('vote')} votes. Whoever puts more votes on President takes the job and gets 2 VP.`, ready: () => G().round === 1 && myStep('vote') && !!dom('#vote-panel'), target: () => [dom('#vote-panel')] },
     vote(1, 'Vote for yourself', 'Press + until the President box shows 2, then click Commit votes.', 2, null),
     { turn: 1, title: 'You won: +2 VP', body: 'As President you also draw a policy, a lasting rule for one District. Click the Capital to enact it there.', ready: () => G().target?.kind === 'district',
-      done: () => G().districts[0].policy.id === 12 && !G().target, target: () => [policyChip(0)], district: 0 },
+      done: () => G().districts[0].policy.id === 28 && !G().target, target: () => [policyChip(0)], district: 0 },
     { turn: 1, title: 'Money', body: `Each card left in your hand was discarded for 1 ${word('money', 'money')}. You had three, so you now have $3.`, ready: () => G().phase === 'Buy', target: () => [chips()] },
     buy(1, 'blonde', 'Buy a card', 'Click Blonde in the shop. She costs 1 money.'),
     buy(1, 'operative', 'Buy another', 'Now buy Operative for 2. Bought cards go on top of your deck, so you draw them next turn. Foreigner cards go to your discard pile.'),
@@ -150,7 +151,7 @@ function script() {
     { turn: 2, title: 'A popularity bonus', body: 'Your popularity rose by 5 this turn. A rise of 3 or more earns a vote. Click Blonde to give it to her.', ready: () => G().target?.kind === 'card',
       done: () => inDistrict('blonde', 1)?.votes > 0 && !G().target, target: () => [cardRect(inDistrict('blonde', 1))], card: 'blonde' },
     { turn: 2, title: 'The other way', body: `A fall of 3 in one turn earns +1 ${word('atk', 'Attack')} (<rt-x>Atk</rt-x> on the bar) instead. If you ever drop to -10, you cannot pick up votes that turn.`, ready: () => myStep('activate') && idle(), target: () => [popBar()] },
-    { turn: 2, title: 'Another tie', body: `Both sides have 3 ${word('atk', 'Attack')} in the Heartland. Watch: the opponent is about to use a card ability.`, ready: () => myStep('activate') && idle(), target: () => [strip(1)] },
+    { turn: 2, title: 'Another tie', body: `Both sides have 3 ${word('atk', 'Attack')} in the Heartland. You need to control it to win its local election. Watch: they are about to use a card ability.`, ready: () => myStep('activate') && idle(), target: () => [strip(1)] },
     { turn: 2, title: 'Reveal your secret', body: 'Their Protestor is about to gain +1 Attack. Click your Classified Operative, then the Heartland.', ready: () => !!G().resp,
       done: () => !!inDistrict('operative', 1), target: () => [G().resp?.armed != null ? lane(1) : myCard('operative')], resp: 1 },
     { turn: 2, title: 'A look ahead', body: 'You are President, so Operative lets you look at the top cards of your deck. Click Done to keep them.', ready: () => !!G().manip && !!dom('#manip-win .mp-done'),
@@ -161,23 +162,27 @@ function script() {
       done: () => G().districts[1].policy.id === 3 && !G().target, target: () => [policyChip(1)], district: 1 },
     { turn: 2, title: 'Your spare vote', body: 'Spare votes can only stay on Entrenched cards. The new policy made Intern Entrenched too. Choose Blonde.', ready: () => modalOpen() && G().phase === 'Election',
       done: () => !modalOpen() && inDistrict('blonde', 1)?.votes > 0, target: () => [ofEl(modalButton(/^Blonde/))], click: el => /^Blonde/.test(el.closest('button')?.textContent.trim() || '') },
-    { turn: 2, title: 'End of the turn', body: 'The opponent became President for +2 VP. Your Entrenched cards stayed in play, and HOA was discarded for 1 money.', ready: () => G().round === 2 && G().phase === 'Buy', target: () => [portrait(1)] },
+    { turn: 2, title: 'End of the turn', body: 'They became President (+2 VP) and won the Coast local election (+1). It is 3 VP each. Entrenched cards stayed, and HOA became 1 money.', ready: () => G().round === 2 && G().phase === 'Buy', target: () => [portrait(1), portrait(0)] },
     buy(2, 'fast-food', 'Buy Fast Food', `Click Fast Food in the shop. It can create a ${word('corp', 'corporation')}, which you can use each turn.`),
 
-    { turn: 3, title: 'The last turn', body: 'You have 3 VP and they have 2. Blonde is still in play with her vote.', ready: () => G().round === 3 && G().phase === 'Lay', target: () => [cardRect(inDistrict('blonde', 1))] },
+    { turn: 3, title: 'The last turn', body: 'You both have 3 VP. Blonde is still in play with her vote. They are President, so they go first.', ready: () => G().round === 3 && G().phase === 'Lay', target: () => [cardRect(inDistrict('blonde', 1))] },
     lay(3, 'Fast Food', 'Put Fast Food into the Capital.', ['fast-food'], 0),
-    lay(3, 'Hold your ground', 'Put Voter and Protestor into the Heartland.', ['voter', 'protestor'], 1),
+    lay(3, 'Go for the Capital', 'Put Protestor and Voter into the Capital too.', ['protestor', 'voter'], 0),
     doneLaying(3, 'Click Done laying.'),
-    { turn: 3, title: 'Start a corporation', body: 'Click Activate on Fast Food. It creates a corporation in the Capital.', ready: () => G().round === 3 && myStep('activate') && idle(),
+    { turn: 3, hold: true, title: 'They are about to win', body: `You each have 3 VP. They have 4 ${icon('vote')} votes to your 3. If it goes to a vote, they become President and reach 5 VP.`, ready: () => G().round === 3 && myStep('activate') && idle(), target: () => [portrait(1)] },
+    { turn: 3, hold: true, title: 'Your way out', body: 'You can win without a vote. Control 2 more Districts than your opponent and you overthrow the election. You hold the Heartland, so take the Capital too.', ready: () => myStep('activate') && idle(), target: () => [strip(1), strip(0)] },
+    { turn: 3, hold: true, title: 'Catch up', body: `The Capital is 1 ${word('atk', 'Attack')} against 2. Click Activate on Protestor for +1.`, ready: () => myStep('activate') && idle(),
+      done: () => inDistrict('protestor', 0)?.atkMod > 0 && idle(), target: () => [actPill(inDistrict('protestor', 0))], act: 'protestor' },
+    { turn: 3, hold: true, title: 'Start a corporation', body: `Now it is 2 ${word('atk', 'Attack')} each. Click Activate on Fast Food to create a corporation in the Capital.`, ready: () => myStep('activate') && idle(),
       done: () => G().districts[0].corps.length > 0 && idle(), target: () => [actPill(inDistrict('fast-food', 0))], act: 'fast-food' },
-    { turn: 3, title: 'Use the corporation', body: 'A corporation gives what the District policy says. Here that is 1 vote. Click the corporation.', ready: () => myStep('activate') && idle(),
+    { turn: 3, hold: true, title: 'Use the corporation', body: `A corporation gives what the District policy says. The Capital's red policy gives +1 ${icon('atk')}, once each turn. Click the corporation.`, ready: () => myStep('activate') && idle(),
       done: () => !!G().districts[0].corps[0]?.used, target: () => [corpBox(0, 0)], corp: true },
-    { turn: 3, title: 'Place the vote', body: 'Click one of your cards, for example Voter, to put the new vote on it.', ready: () => G().target?.kind === 'card',
-      done: () => !G().target && idle(), target: () => [cardRect(inDistrict('voter', 1))], card: '*' },
-    { turn: 3, title: 'Overthrow', body: 'If one player controls 2 more Districts than anyone else, they take President without a vote. Each of you controls one, so no overthrow.', ready: () => myStep('activate') && idle(), target: () => [strip(1), strip(2)] },
-    { turn: 3, title: 'On to the Election', body: 'Click Done activating.', ready: () => myStep('activate') && idle(), done: () => !myStep('activate'), target: () => [phaseBtn()], end: () => true, keys: true },
-    vote(3, 'Win the presidency', 'You have 4 votes and they have 3. Press + until President shows 4, then click Commit votes.', 4, null),
-    { turn: 3, title: 'President again', body: '+2 VP takes you to 5. First, click any District to enact your new policy.', ready: () => G().target?.kind === 'district',
+    { turn: 3, hold: true, title: 'Take the Capital', body: `Click your Voter in the Capital to give it +1 ${icon('atk')}.`, ready: () => G().target?.kind === 'card',
+      done: () => !G().target && idle(), target: () => [cardRect(inDistrict('voter', 0))], hint: () => [cardRect(inDistrict('protestor', 0))], card: ['voter', 'protestor'], district0: true },
+    { turn: 3, hold: true, title: 'You control both', body: 'You control 2 Districts and your opponent controls 0. That is 2 more than they have, so you overthrow the election.', ready: () => myStep('activate') && idle(), target: () => [strip(0), strip(1)] },
+    { turn: 3, hold: true, title: "Their votes don't matter", body: `They have 4 ${icon('vote')} votes to your 3, but an overthrow skips the vote. You become President, gain 2 VP and enact a policy.`, ready: () => myStep('activate') && idle(), target: () => [strip(0), strip(1)] },
+    { turn: 3, hold: true, title: 'Overthrow the election', body: 'Click Done activating.', ready: () => myStep('activate') && idle(), done: () => !myStep('activate'), target: () => [phaseBtn()], end: () => true, keys: true },
+    { turn: 3, title: 'Overthrow!', body: 'No vote is held. You are President and gain +2 VP, for 5 VP. Click a District to enact your new policy.', ready: () => G().target?.kind === 'district',
       done: () => !G().target, target: () => [policyChip(2)], district: '*' },
   ]
 }
@@ -185,12 +190,12 @@ const modalButton = re => [...document.querySelectorAll('#modal .opts button')].
 
 // ---------------- scripted game state ----------------
 const BOT = [null,
-  { hand: ['voter', 'hoa', 'rally', 'dark-money', 'silence'], lay: [['voter', 0]] },
-  { hand: ['voter', 'hoa', 'protestor', 'rally', 'silence'], lay: [['voter', 1], ['hoa', 1], ['protestor', 1]] },
-  { hand: ['voter', 'voter', 'protestor', 'silence', 'rally'], lay: [['voter', 2], ['voter', 2], ['protestor', 2], ['silence', 2]] },
+  { hand: ['voter', 'hoa', 'rally', 'dark-money', 'silence'], lay: [['voter', 0], ['hoa', 1]] },
+  { hand: ['voter', 'voter', 'hoa', 'protestor', 'silence'], lay: [['voter', 1], ['hoa', 1], ['protestor', 1], ['voter', 2]] },
+  { hand: ['voter', 'voter', 'protestor', 'silence', 'rally'], lay: [['voter', 0], ['protestor', 0], ['voter', 1]] },
 ]
 const SHOP = [null, ['blonde', 'operative', 'bull', '5g-tower'], ['fast-food', 'hawk', 'bull', '5g-tower'], null]
-const POLICY = [null, [12], [3, 1], [1]]           // drawn from the end
+const POLICY = [null, [28], [3, 1, 12], [1]]       // drawn from the end
 const DECK_AT_BUY = [null,                         // your deck (bottom first) before buying: bought cards go on top of it
   ['dark-money', 'shadow', 'hoa', 'intern', 'voter'],
   ['shadow', 'dark-money', 'silence', 'rally', 'protestor', 'voter'],
@@ -234,13 +239,13 @@ async function botPlay(mode) {
     }
     o.endStep()
   } else if (mode === 'activate') {
-    if (G().round === 2) {
-      const c = inDistrict('protestor', 1, 1)
+    if (G().round >= 2) {                                   // the opponent uses its Protestor in turns 2 and 3
+      const c = inDistrict('protestor', G().round === 2 ? 1 : 0, 1)
       if (c) { await o.applyTool(c, 'act'); await g('flushPending')(); window.render() }
       if (!(await botGate(700))) return
     }
     o.endStep()
-  } else if (mode === 'vote') o.endStep({ cand: 1, amt: G().ui.fist || 0, locs: [], store: 0 })
+  } else if (mode === 'vote') o.endStep({ cand: 1, amt: 1, locs: [2], store: 0 })          // 1 vote for President, 2 on the Coast local election
   else o.endStep(null)
 }
 
@@ -277,12 +282,13 @@ function installWrappers() {
   wrap('endStep', o => v => {
     if (botActing()) return o(v)
     const s = cur(), mode = G().ui.mode
+    if (mode === 'activate' && !userRecent() && T.steps[T.i]?.hold) return   // turn 3: the step never ends by itself, so no box is skipped
     if (s && s.end && s.end(v)) return o(v)
     if (!s && mode === 'activate') return o(v)                 // the automatic end of the Activate step, when no box is open
     if (mode === 'activate' && !userRecent()) return           // automatic end while a box is open: wait for Next (render() retries)
     return block()
   })
-  wrap('autoPassCheck', o => () => { if (!holding()) o() }, false)
+  wrap('autoPassCheck', o => () => { if (!holding() && !T.steps[T.i]?.hold) o() }, false)
   wrap('doneActivating', () => async () => { const s = cur(); if (s && s.end && s.end() && myStep('activate') && idle()) window.endStep(); else block() })
   wrap('doneBuying', () => () => block())
   const actOk = c => { const s = cur(); return !!(s && s.act && c && c.owner === 0 && c.id === s.act) }
@@ -294,7 +300,7 @@ function installWrappers() {
     const s = cur(), t = G().target
     if (s && t) {
       if (t.kind === 'district' && s.district !== undefined && (s.district === '*' ? v != null : v === s.district)) return o(v)
-      if (t.kind === 'card' && s.card && v && v.owner === 0 && (s.card === '*' || v.id === s.card)) return o(v)
+      if (t.kind === 'card' && s.card && v && v.owner === 0 && [].concat(s.card).includes(v.id) && (!s.district0 || g('districtOf')(v) === 0)) return o(v)
     }
     return block()
   })
@@ -325,7 +331,10 @@ function installWrappers() {
 
   wrap('choose', o => (title, options, opts) => {
     if (G() && G().over) { showEnd(); return new Promise(() => {}) }                  // our own end screen instead of the win prompt
-    if (botActing() && opts?.ai?.kind === 'policy') return Promise.resolve(2)          // the opponent enacts its policy in the Coast
+    // You overthrew and reached the target: end now, before the engine asks about your held votes.
+    if (opts?.ai?.kind === 'voteSpend' && G().overthrew?.p === 0 && me().vp >= G().vpWin) { showEnd(); return new Promise(() => {}) }
+    // The opponent throws away its President policy and enacts its local election policy in the Coast.
+    if (opts?.ai?.kind === 'policy' && title.startsWith(bot().name + ' ')) return Promise.resolve(opts.pick.districts.length > 1 ? -1 : 2)
     return o(title, options, opts)
   }, false)
   wrap('step', o => (mode, p, extra = {}) => {
@@ -500,12 +509,14 @@ function showEnd() {
   T.ended = true; T.visible = false
   const vp = me().vp
   const el = document.createElement('div'); el.id = 'tut-end'
-  el.innerHTML = `<div class="tut-endbox"><h2>You won, ${vp} VP</h2><ul>
+  el.innerHTML = `<div class="tut-endbox"><h2>You overthrew the election and won, ${vp} VP</h2><ul>
     <li>Reach the VP target first. A normal game uses 12.</li>
     <li>Popularity up 3 in a turn earns a vote, down 3 earns +1 Attack.</li>
     <li>Most Attack controls a District. There, 2 votes win a local election for 1 VP.</li>
-    <li>Most votes for President earns 2 VP. Controlling 2 more Districts than anyone overthrows.</li>
+    <li>Most votes for President earns 2 VP.</li>
+    <li>Control 2 more Districts than anyone and you overthrow: President and 2 VP, no vote.</li>
     <li>Unused cards become money. Bought cards usually go on top of your deck.</li>
+    <li>A District's policy decides what its corporations give.</li>
     <li>Entrenched cards stay in play. Classified cards wait in secret until you reveal them.</li></ul>
     <div class="tut-endbtns"><button type="button" class="tut-real">Play a real game</button><button type="button" class="tut-again">Replay tutorial</button></div></div>`
   T.root.replaceChildren(el)
