@@ -2,10 +2,10 @@ import { Container, Graphics, Sprite, Texture, Rectangle } from 'pixi.js'
 import { mkText } from './card.js'
 import { tex, avatarTex } from './assets.js'
 import { commitVote } from './votepanel.js'
+import { richText, iconSprite } from './richtext.js'
 
 const hex = c => parseInt(String(c).replace('#', ''), 16)
 const poss = n => (n === 'You' ? 'Your' : n + "'s")
-const clean = t => String(t || '').replace(/\{(\w+)\}/g, '$1')
 // New game = a fresh page. Online, leaving goes to the plain start page (no ?join), so a friend cannot start a new game over the host's.
 function leaveGame(online) { if (online) location.href = location.href.split(/[?#]/)[0] + (/[?&]net=local\b/.test(location.search) ? '?net=local' : ''); else location.reload() }
 // Online: the phase button says whose move everyone is waiting for.
@@ -137,7 +137,7 @@ export class Hud {
       L.addChild(dot, nm, hit); so.dot = dot; so.name = nm
       // attack totals (left column, second row)
       let px = x0 + 2 * s
-      const al = mkText('Attack', Math.round(11 * s), 0xb8a888, '600'); al.style.stroke = { color: 0, width: 0 }; al.anchor.set(0, 0.5); al.position.set(px, cy2); L.addChild(al); px += al.width + 6 * s; so.attack.push(al)
+      const asz = Math.round(16 * s), al = iconSprite('atk', asz); al.position.set(px, cy2 - asz / 2); L.addChild(al); px += asz + 6 * s; so.attack.push(al)
       G.players.forEach(pl => {
         const v = R.power(i, pl.idx), pw = (18 + String(v).length * 8) * s, ph = 20 * s
         const g = new Graphics().roundRect(px, cy2 - ph / 2, pw, ph, ph / 2).fill(hex(pl.color)).stroke({ color: w === pl.idx ? 0xffffff : 0x000000, width: w === pl.idx ? 2 : 1 })
@@ -152,7 +152,7 @@ export class Hud {
       const rightX = x0 + lw - 2 * s - boxesW                        // right column: the 3 corporation boxes
       const bCY = sy + sh - 5 * s - boxH / 2
       const px0 = leftEnd + 10 * s, pw0 = rightX - 10 * s - px0, ph0 = 36 * s, py0 = sy + sh - 4 * s - 36 * s
-      const full = p ? clean(p.text) : 'No policy yet.'
+      const full = p ? String(p.text || '') : 'No policy yet.'   // raw {tokens}: richText draws the icons
       {
         const hasPol = p && !p.none
         const faction = hasPol && R.PFAC[p.f] ? R.PFAC[p.f].bg : '#f1eee6'
@@ -161,16 +161,17 @@ export class Hud {
         if (hasPol) chip.addChild(new Graphics().roundRect(px0, py0, 8 * s, ph0, 4 * s).fill(hex(faction)))
         const inner = pw0 - (hasPol ? 22 : 12) * s
         let lt = null
+        const po = { fill: 0xf0e6d2, weight: '500', wrapWidth: inner }
         if (hasPol) {
           for (let fs = 13; fs >= 10; fs--) {
-            lt = mkText(full, Math.round(fs * s), 0xf0e6d2, '500'); lt.style.stroke = { color: 0, width: 0 }; lt.style.wordWrap = true; lt.style.wordWrapWidth = inner
-            if (lt.height <= ph0 - 4 * s) break
+            if (lt) lt.destroy({ children: true })
+            lt = richText(full, { ...po, size: Math.round(fs * s) })
+            if (lt.rtH <= ph0 - 4 * s) break
           }
-          let label = full
-          while (lt.height > ph0 - 3 * s && label.length > 8) { label = label.slice(0, -3); lt.text = label + '\u2026' }
-          lt.anchor.set(0, 0.5); lt.position.set(px0 + 14 * s, py0 + ph0 / 2)
+          if (lt.rtH > ph0 - 3 * s) { lt.destroy({ children: true }); lt = richText(full, { ...po, size: Math.round(10 * s), maxHeight: ph0 - 3 * s }) }
+          lt.position.set(px0 + 14 * s, py0 + (ph0 - lt.rtH) / 2)
         } else {
-          lt = mkText(full, Math.round(12 * s), 0x9a8d74, '500'); lt.style.stroke = { color: 0, width: 0 }; lt.anchor.set(0.5); lt.position.set(px0 + pw0 / 2, py0 + ph0 / 2)
+          lt = richText(full, { size: Math.round(12 * s), fill: 0x9a8d74, weight: '500' }); lt.position.set(px0 + (pw0 - lt.rtW) / 2, py0 + (ph0 - lt.rtH) / 2)
         }
         chip.addChild(lt)
         chip.on('pointerover', () => t.showTip(full, chip)); chip.on('pointerout', () => t.hideTip())
@@ -186,9 +187,10 @@ export class Hud {
           if (T.kind === 'yesno') bs.push(['Yes', true, 0xd9a93a, 'Yes (Y)'], ['Skip', false, 0x5a4a38, 'Skip: do nothing (N, Esc)'])
           else if (T.cancel) bs.push(['Skip', null, 0x5a4a38, 'Skip: do nothing (Esc)'])
           const bw = 44 * s, bh = Math.min(24 * s, ph0 - 8 * s), gp = 5 * s, btnsW = bs.length ? bs.length * bw + (bs.length - 1) * gp + 8 * s : 0
-          const ht = mkText(hint, Math.round(11.5 * s), 0xfff0c8, '600'); ht.style.stroke = { color: 0, width: 0 }; ht.style.wordWrap = true; ht.style.wordWrapWidth = Math.max(40, pw0 - btnsW - 20 * s)
-          for (let fs = 11.5; fs >= 9.5 && ht.height > ph0 - 4 * s; fs -= 0.5) ht.style.fontSize = Math.round(fs * s)
-          ht.anchor.set(0, 0.5); ht.position.set(px0 + 9 * s, py0 + ph0 / 2); bar.addChild(ht)
+          const hw = Math.max(40, pw0 - btnsW - 20 * s), hint2 = fs => richText(hint, { size: Math.round(fs * s), fill: 0xfff0c8, weight: '600', wrapWidth: hw })
+          let ht = hint2(11.5)
+          for (let fs = 11; fs >= 9.5 && ht.rtH > ph0 - 4 * s; fs -= 0.5) { ht.destroy({ children: true }); ht = hint2(fs) }
+          ht.position.set(px0 + 9 * s, py0 + (ph0 - ht.rtH) / 2); bar.addChild(ht)
           bs.forEach(([lb, v, fill, tip], k) => {
             const b = this.btn(lb, bw, bh, { fill, text: v === false || v === null ? 0xf3e8cc : 0x1b1206, size: Math.round(13 * s), onTap: e => { e && e.stopPropagation && e.stopPropagation(); R.pickTarget(v) } })
             b.position.set(px0 + pw0 - btnsW + 4 * s + k * (bw + gp), py0 + (ph0 - bh) / 2)
@@ -288,7 +290,8 @@ export class Hud {
       const r = 7 * s, ix = pos(v), tc = new Container(), gg = new Graphics()
       glow(gg, ix, y, col, r)
       gg.circle(ix, y, r).fill(fill).stroke({ color: 0xffffff, width: 1.5 }); tc.addChild(gg)
-      const lb = mkText(label, Math.round(12 * s), 0xffffff, '800'); lb.anchor.set(0.5, 1); lb.position.set(ix, y - 12 * s); lb.style.stroke = { color: col === 0xff4a4a ? 0x7a1c1c : 0x1c4d8a, width: 3 }; tc.addChild(lb)
+      if (label === 'Atk') { const sz = Math.round(16 * s), a = iconSprite('atk', sz); a.position.set(ix - sz / 2, y - 12 * s - sz + 2 * s); tc.addChild(a) }
+      else { const lb = mkText(label, Math.round(12 * s), 0xffffff, '800'); lb.anchor.set(0.5, 1); lb.position.set(ix, y - 12 * s); lb.style.stroke = { color: 0x1c4d8a, width: 3 }; tc.addChild(lb) }
       if (hit) { tc.alpha = 0.6; const ck = new Graphics().circle(ix + r * 0.9, y - r * 0.9, 5 * s).fill(0x2f9e55).stroke({ color: 0xffffff, width: 1 }); const ct = mkText('\u2713', Math.round(8 * s), 0xffffff, '800'); ct.style.stroke = { color: 0, width: 0 }; ct.anchor.set(0.5); ct.position.set(ix + r * 0.9, y - r * 0.9); tc.addChild(ck, ct) }
       c.addChild(tc)
     }

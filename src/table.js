@@ -4,6 +4,7 @@ import { tex, avatarTex } from './assets.js'
 import { makeBackground, geom } from './bg.js'
 import { Hud } from './hud.js'
 import { syncVotePanel } from './votepanel.js'
+import { richText } from './richtext.js'
 
 const hex = c => parseInt(String(c).replace('#', ''), 16)
 
@@ -243,7 +244,7 @@ export class Table {
   cardText(c) {
     const R = this.R, d = R.def(c), t = R.CARD_TEXT && R.CARD_TEXT[d.name]
     const m = t && String(t).match(/Activate:[^\n]*/)
-    return (m ? m[0] : t ? String(t) : d.name).replace(/\{(\w+)\}/g, '$1')
+    return m ? m[0] : t ? String(t) : d.name   // {tokens} stay: showActTip draws them as icons
   }
   bindCard(v) {
     v.actOver = (a, b) => { this.hoverEnd(); this.showActTip(a.text, b) }
@@ -330,8 +331,8 @@ export class Table {
   toast(msg) {
     const m = this.m, L = this.layers.toast
     L.removeChildren().forEach(c => c.destroy({ children: true }))
-    const t = mkText(msg, Math.round(16 * m.s), 0xfff0d8, '600'); t.style.stroke = { color: 0, width: 0 }; t.anchor.set(0.5)
-    const bg = new Graphics().roundRect(-t.width / 2 - 16, -t.height / 2 - 8, t.width + 32, t.height + 16, 10).fill({ color: 0x2a1410, alpha: 0.96 }).stroke({ color: 0xd9a93a, width: 1.5 })
+    const t = richText(msg, { size: Math.round(16 * m.s), fill: 0xfff0d8, weight: '600' }); t.position.set(-t.rtW / 2, -t.rtH / 2)
+    const bg = new Graphics().roundRect(-t.rtW / 2 - 16, -t.rtH / 2 - 8, t.rtW + 32, t.rtH + 16, 10).fill({ color: 0x2a1410, alpha: 0.96 }).stroke({ color: 0xd9a93a, width: 1.5 })
     const c = new Container(); c.addChild(bg, t); c.position.set(m.W / 2, m.portCY - m.portR - 70 * m.s); L.addChild(c)
     clearTimeout(this.toastT); this.toastT = setTimeout(() => L.removeChildren().forEach(x => x.destroy({ children: true })), 2600)
   }
@@ -458,16 +459,16 @@ export class Table {
   }
   showTip(text, anchor) {
     this.hideTip(); const m = this.m
-    const t = mkText(text, 12 * m.s + 1, 0xf3e8cc, '500'); t.style.wordWrap = true; t.style.wordWrapWidth = 280 * m.s; t.style.stroke = { color: 0, width: 0 }
-    const g = new Graphics().roundRect(-6, -4, t.width + 12, t.height + 8, 6).fill({ color: 0x120c07, alpha: 0.95 }).stroke({ color: 0xb98b3c, width: 1 })
+    const t = richText(text, { size: 12 * m.s + 1, fill: 0xf3e8cc, weight: '500', wrapWidth: 280 * m.s })
+    const g = new Graphics().roundRect(-6, -4, t.rtW + 12, t.rtH + 8, 6).fill({ color: 0x120c07, alpha: 0.95 }).stroke({ color: 0xb98b3c, width: 1 })
     const c = new Container(); c.addChild(g, t)
-    const p = anchor.getGlobalPosition(); c.position.set(Math.min(m.W - t.width - 20, Math.max(8, p.x - 20)), Math.max(8, p.y - t.height - 18))
+    const p = anchor.getGlobalPosition(); c.position.set(Math.min(m.W - t.rtW - 20, Math.max(8, p.x - 20)), Math.max(8, p.y - t.rtH - 18))
     this.layers.tip.addChild(c)
   }
   showActTip(text, anchor) {
     this.hideTip(); const m = this.m, L = this.layers.tip
-    const t = mkText(text, Math.max(12, Math.round(13 * m.s)), 0xf3e8cc, '500'); t.style.wordWrap = true; t.style.wordWrapWidth = 244; t.style.stroke = { color: 0, width: 0 }
-    const pw = t.width + 16, ph = t.height + 12
+    const t = richText(text, { size: Math.max(12, Math.round(13 * m.s)), fill: 0xf3e8cc, weight: '500', wrapWidth: 244 })
+    const pw = t.rtW + 16, ph = t.rtH + 12
     const g = new Graphics().roundRect(0, 0, pw, ph, 6).fill({ color: 0x2a1b0e, alpha: 0.97 }).stroke({ color: 0xb98b3c, width: 1.5 })
     t.position.set(8, 6)
     const c = new Container(); c.addChild(g, t)

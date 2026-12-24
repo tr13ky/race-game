@@ -11,6 +11,7 @@ import { installFixups } from './fixups.js'
 import { installManip, syncManip } from './manip.js'
 import { installZonePlay, syncZonePlay } from './zoneplay.js'
 import { installTestMode } from './testmode.js'
+import { installRichDom } from './richtext.js'
 
 const url = p => new URL(p, document.baseURI).href
 const text = async p => { const r = await fetch(url(p)); if (!r.ok) throw new Error(p + ' ' + r.status); return r.text() }
@@ -27,6 +28,7 @@ async function boot() {
   await loadScript('legacy/bridge.js')
   const RACE = window.RACE
   installFixups()
+  installRichDom()
   installSettings(RACE)
   // 3) Pixi
   const app = new Application()

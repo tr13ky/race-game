@@ -146,3 +146,5 @@ body.manip-on #modal{visibility:hidden}
 #ui-setup .ol-seat b{display:inline-block;width:10px;height:10px;border-radius:50%}
 #ui-setup .ol-seat label{display:flex;align-items:center;gap:6px;width:96px;color:#cdbb97}
 #ui-setup .ol-seat select{flex:1}
+/* inline resource icons (richtext.js) */
+img.ric{width:1.15em;height:1.15em;vertical-align:-.22em;margin:0 .08em}
