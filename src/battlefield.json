@@ -1,0 +1,182 @@
+{
+ "base": {
+  "file": "base.webp",
+  "w": 2560,
+  "h": 1440,
+  "frame": {
+   "x": 320,
+   "y": 180,
+   "w": 1920,
+   "h": 1080
+  }
+ },
+ "districts": {
+  "capital": {
+   "quad": [
+    [
+     594.5,
+     224.0
+    ],
+    [
+     1045.5,
+     224.0
+    ],
+    [
+     988.7,
+     1048.0
+    ],
+    [
+     428.7,
+     1048.0
+    ]
+   ]
+  },
+  "heartland": {
+   "quad": [
+    [
+     1056.9,
+     224.0
+    ],
+    [
+     1503.1,
+     224.0
+    ],
+    [
+     1557.1,
+     1048.0
+    ],
+    [
+     1002.9,
+     1048.0
+    ]
+   ]
+  },
+  "coast": {
+   "quad": [
+    [
+     1515.5,
+     224.0
+    ],
+    [
+     1965.5,
+     224.0
+    ],
+    [
+     2131.3,
+     1048.0
+    ],
+    [
+     1572.4,
+     1048.0
+    ]
+   ]
+  }
+ },
+ "overlays": {
+  "capital-conspiracy": {
+   "file": "capital-conspiracy.webp",
+   "x": 426,
+   "y": 222,
+   "w": 622,
+   "h": 829
+  },
+  "heartland-conspiracy": {
+   "file": "heartland-conspiracy.webp",
+   "x": 1000,
+   "y": 222,
+   "w": 560,
+   "h": 829
+  },
+  "coast-conspiracy": {
+   "file": "coast-conspiracy.webp",
+   "x": 1513,
+   "y": 222,
+   "w": 621,
+   "h": 829
+  },
+  "capital-fascist": {
+   "file": "capital-fascist.webp",
+   "x": 426,
+   "y": 222,
+   "w": 622,
+   "h": 829
+  },
+  "heartland-fascist": {
+   "file": "heartland-fascist.webp",
+   "x": 1000,
+   "y": 222,
+   "w": 560,
+   "h": 829
+  },
+  "coast-fascist": {
+   "file": "coast-fascist.webp",
+   "x": 1513,
+   "y": 222,
+   "w": 621,
+   "h": 829
+  },
+  "capital-progressive": {
+   "file": "capital-progressive.webp",
+   "x": 426,
+   "y": 222,
+   "w": 622,
+   "h": 829
+  },
+  "heartland-progressive": {
+   "file": "heartland-progressive.webp",
+   "x": 1000,
+   "y": 222,
+   "w": 560,
+   "h": 829
+  },
+  "coast-progressive": {
+   "file": "coast-progressive.webp",
+   "x": 1513,
+   "y": 222,
+   "w": 621,
+   "h": 829
+  },
+  "capital-foreigner": {
+   "file": "capital-foreigner.webp",
+   "x": 426,
+   "y": 222,
+   "w": 622,
+   "h": 829
+  },
+  "heartland-foreigner": {
+   "file": "heartland-foreigner.webp",
+   "x": 1000,
+   "y": 222,
+   "w": 560,
+   "h": 829
+  },
+  "coast-foreigner": {
+   "file": "coast-foreigner.webp",
+   "x": 1513,
+   "y": 222,
+   "w": 621,
+   "h": 829
+  },
+  "capital-corporate": {
+   "file": "capital-corporate.webp",
+   "x": 426,
+   "y": 222,
+   "w": 622,
+   "h": 829
+  },
+  "heartland-corporate": {
+   "file": "heartland-corporate.webp",
+   "x": 1000,
+   "y": 222,
+   "w": 560,
+   "h": 829
+  },
+  "coast-corporate": {
+   "file": "coast-corporate.webp",
+   "x": 1513,
+   "y": 222,
+   "w": 621,
+   "h": 829
+  }
+ }
+}

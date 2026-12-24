@@ -1,7 +1,8 @@
 import { Container, Graphics, Sprite, Texture, Rectangle } from 'pixi.js'
 import { CardView, mkText } from './card.js'
 import { tex, avatarTex } from './assets.js'
-import { makeBackground, geom } from './bg.js'
+import { makeBackground } from './bg.js'
+import { Battlefield, fit, floorEdge } from './battlefield.js'
 import { Hud } from './hud.js'
 import { syncVotePanel } from './votepanel.js'
 import { richText } from './richtext.js'
@@ -16,7 +17,7 @@ export class Table {
     const st = app.stage; st.eventMode = 'static'; st.hitArea = app.screen
     this.bg = new Sprite(); this.layers = {}
     for (const n of ['bg', 'lanes', 'cards', 'hud', 'hand', 'stack', 'arrows', 'drag', 'preview', 'tip', 'toast', 'over']) { const c = new Container(); c.label = n; this.layers[n] = c; st.addChild(c) }
-    this.layers.bg.addChild(this.bg); this.layers.hand.sortableChildren = true; this.layers.cards.sortableChildren = true
+    this.battlefield = new Battlefield(() => this.invalidate()); this.layers.bg.addChild(this.bg, this.battlefield.view); this.layers.hand.sortableChildren = true; this.layers.cards.sortableChildren = true
     this.layers.arrows.eventMode = 'none'; this.arrowG = new Graphics(); this.layers.arrows.addChild(this.arrowG); this.layers.preview.eventMode = 'none'; this.layers.tip.eventMode = 'none'; this.layers.toast.eventMode = 'none'; this.layers.bg.eventMode = 'none'; this.layers.drag.eventMode = 'none'; this.layers.preview.interactiveChildren = false; this.layers.tip.interactiveChildren = false; this.layers.bg.interactiveChildren = false
     this.hud = new Hud(this)
     this.size = { w: 0, h: 0 }
@@ -85,13 +86,12 @@ export class Table {
     const s = Math.max(0.7, Math.min(W / 1920, H / 1080))
     const m = { W, H, s }
     m.Y = y => y * s; m.YB = y => H - (1080 - y) * s; m.X = x => W / 2 + (x - 960) * s
-    const g = geom(W, H); m.g = g
-    const margin = 44 * s
-    m.Lh = y => g.half(y) - margin                                  // lane half-width at height y (follows the table sides)
-    m.laneL = (i, y) => g.cx - m.Lh(y) + i * 2 * m.Lh(y) / 3
-    m.laneR = (i, y) => m.laneL(i, y) + 2 * m.Lh(y) / 3
+    const f = m.fit = fit(W, H, s)
+    // each lane sits on its District's floor in the background; capped so the outer two stay clear of the Classified slots
+    m.laneL = (i, y) => Math.max(floorEdge(f, i, 0, y) + 10 * s, m.X(160))
+    m.laneR = (i, y) => Math.min(floorEdge(f, i, 1, y) - 10 * s, m.X(1762))
     m.laneC = (i, y) => (m.laneL(i, y) + m.laneR(i, y)) / 2
-    m.laneWd = y => 2 * m.Lh(y) / 3
+    m.laneWd = y => Math.min(m.laneR(0, y) - m.laneL(0, y), m.laneR(1, y) - m.laneL(1, y), m.laneR(2, y) - m.laneL(2, y))
     m.pad = 10 * s; m.gap = 8 * s
     m.tw = 170 * s; m.th = m.tw * 0.7
     m.ow = 110 * s; m.oh = 77 * s; m.bw = 140 * s; m.bh = m.bw * 0.7
@@ -117,6 +117,8 @@ export class Table {
       this.app.stage.hitArea = this.app.screen
       this.hud.force = true
     }
+    this.battlefield.update(m.fit, m.H, G && G.players ? G.districts : null)
+    this.bg.visible = !this.battlefield.ready                         // the drawn tabletop stands in until the image has loaded
     window.__dock = Math.round(m.dock)
     document.documentElement.style.setProperty('--dock', window.__dock + 'px')
     if (!G || G.sim || !G.players) { for (const v of this.views.values()) v.destroy({ children: true }); this.views.clear(); this.hud.clear(); return }
