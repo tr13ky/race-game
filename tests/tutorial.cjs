@@ -40,6 +40,9 @@ const state = pg => pg.evaluate(() => {
     hand: me.hand.map(c => c.id), classified: me.classified.map(c => c.id),
     mine: G.districts.map(d => d.cards.filter(c => c.owner === 0).map(c => ({ id: c.id, votes: votesOn(c) }))),
     policy: G.districts.map(d => d.policy.id), deck: me.deck.map(c => c.id),
+    atk: [0, 1, 2].map(i => [power(i, 0), power(i, 1)]), wo: G.players.map(p => wouldOverthrow(p)), overthrew: G.overthrew ? G.overthrew.p : null,
+    votes: G.fist ? [...G.fist] : [0, 1].map(o => G.districts.flatMap(d => d.cards).filter(c => c.owner === o).reduce((n, c) => n + votesOn(c), 0)),
+    atkMods: G.districts.flatMap(d => d.cards).map(c => c.atkMod), corps: G.districts[0].corps.map(k => k.used),
   }
 })
 
@@ -113,12 +116,21 @@ const TESTS = {
     check(tag + ' switching back restores the choices', s0[0][1] === '3' && s0[1][1] === '9' && s0.every(x => !x[2]), s0)
     await pg.selectOption('#ui-np', '2')
     await startTutorial(pg)
+    // watch for a vote panel in turn 3, and for an overthrow or a bot threat at the elections of turns 1 and 2
+    await pg.evaluate(() => { window.__seen = { panel3: false, over12: false, phases: [] }; setInterval(() => { const G = RACE.G; if (!G) return
+      if (G.round === 3 && (document.querySelector('#vote-panel')?.offsetParent || document.querySelector('#vote-panel')?.getBoundingClientRect().width || G.ui.mode === 'vote')) __seen.panel3 = true
+      if (G.round < 3 && G.phase === 'Election') { if (!__seen.phases.includes(G.round)) __seen.phases.push(G.round); if (G.overthrew || wouldOverthrow(G.players[1])) __seen.over12 = true } }, 30) })
     check(tag + ' opponent is called TUTORIAL', await pg.evaluate(() => RACE.G.players[1].name === 'TUTORIAL' && !document.body.innerText.includes('undefined')))
     const n = { i: 0 }
     const end = await play(pg, {
       drag: size.width === 1600,
       onStep: async s => {
         at[s.round + ':' + s.title] = s
+        Object.assign(s, await pg.evaluate(() => {
+          const m = __table.m, box = el => [el.style.left, el.style.top, el.style.width, el.style.height].map(v => Math.round(parseFloat(v)))
+          const strip = i => { const x = m.laneL(i, m.stripY) + 4; return [x - 5, m.stripY - 5, m.laneR(i, m.stripY) - m.laneL(i, m.stripY) - 8 + 10, m.stripH + 10].map(Math.round) }
+          return { rings: [...document.querySelectorAll('#tut-rings > *')].map(box).sort((a, b) => a[0] - b[0]), strips: [strip(0), strip(1)].sort((a, b) => a[0] - b[0]) }
+        }))
         const bad = await overlaps(pg)
         check(`${tag} panel clear at step ${s.step} "${s.title}"`, !bad.length, bad)
         if (out) await pg.screenshot({ path: path.join(out, `${String(++n.i).padStart(2, '0')}-${slug(s.title)}.png`) })
@@ -127,30 +139,57 @@ const TESTS = {
     const T = (round, title) => at[round + ':' + title] || { vp: [], mine: [[], [], []], ctl: [], hand: [], classified: [], policy: [], deck: [] }
     const has = (s, d, id) => s.mine[d].find(c => c.id === id)
     // turn 1
+    const is = (s, ctl) => JSON.stringify(s.ctl) === JSON.stringify(ctl)
+    const ctlAt = (round, title, ctl) => { const s = T(round, title); check(`${tag} control at turn ${round} "${title}" is ${JSON.stringify(ctl)}`, is(s, ctl), [s.ctl, s.atk]) }
+    // turn 1
     check(tag + ' popularity 0 to 2', T(1, 'Popularity').pop === 2, T(1, 'Popularity').pop)
-    check(tag + ' Capital is tied before Protestor', T(1, 'A tie').ctl[0] === null)
-    check(tag + ' Protestor takes control of the Capital', T(1, 'You control it').ctl[0] === 0)
-    check(tag + ' VP 2-0 and Conspiracy policy in the Capital', String(T(1, 'Money').vp) === '2,0' && T(1, 'Money').policy[0] === 12, T(1, 'Money').vp)
+    ctlAt(1, 'A tie', [null, 1, null]); ctlAt(1, 'A threat', [null, 1, null]); ctlAt(1, 'You control it', [0, 1, null]); ctlAt(1, 'Election time', [0, 1, null])
+    check(tag + ' HOA holds the Heartland 2-0', String(T(1, 'A threat').atk?.[1]) === '0,2', T(1, 'A threat').atk)
+    check(tag + ' no overthrow for anyone at the turn 1 election', String(T(1, 'Election time').wo) === 'false,false', T(1, 'Election time').wo)
+    check(tag + ' VP 2-0 and policy 28 in the Capital', String(T(1, 'Money').vp) === '2,0' && T(1, 'Money').policy[0] === 28, [T(1, 'Money').vp, T(1, 'Money').policy])
     check(tag + ' 3 unused cards became $3', T(1, 'Money').money === 3, T(1, 'Money').money)
     // turn 2
     const e = T(2, 'Entrenched')
     check(tag + ' bought cards were drawn', e.hand.includes('blonde') && e.hand.includes('operative'), e.hand)
     check(tag + ' popularity 2 to 7', T(2, 'The other way').pop === 7, T(2, 'The other way').pop)
     check(tag + ' the bonus vote is on Blonde', has(T(2, 'The other way'), 1, 'blonde')?.votes === 1)
-    check(tag + ' Heartland tied 3-3', T(2, 'Another tie').ctl[1] === null)
+    ctlAt(2, 'Another tie', [null, null, 1])
     const c2 = T(2, 'The Heartland is yours')
-    check(tag + ' revealed Operative takes the Heartland, popularity 5', c2.ctl[1] === 0 && c2.pop === 5 && !!has(c2, 1, 'operative'), [c2.ctl, c2.pop])
+    ctlAt(2, 'The Heartland is yours', [null, 0, 1]); ctlAt(2, 'A local election', [null, 0, 1])
+    check(tag + ' 6 against 4, popularity 5', String(c2.atk?.[1]) === '6,4' && c2.pop === 5 && !!has(c2, 1, 'operative'), [c2.atk, c2.pop])
+    check(tag + ' 3 votes each, no overthrow at the turn 2 election', String(T(2, 'A local election').votes) === '3,3' && String(T(2, 'A local election').wo) === 'false,false', [T(2, 'A local election').votes, T(2, 'A local election').wo])
     const b3 = T(2, 'End of the turn')
-    check(tag + ' VP 3-2', String(b3.vp) === '3,2', b3.vp)
+    check(tag + ' VP 3-3', String(b3.vp) === '3,3', b3.vp)
     check(tag + ' Blonde stayed with her vote, Intern stayed, others left', has(b3, 1, 'blonde')?.votes === 1 && !!has(b3, 1, 'intern') && b3.mine[1].length === 2, b3.mine[1])
     check(tag + ' HOA became $1; the opponent is President', b3.money === 1 && b3.president === 1, [b3.money, b3.president])
+    check(tag + ' "No effect" policy in the Coast, the other one discarded', b3.policy[2] === 1 && b3.policy[0] === 28 && b3.policy[1] === 3, b3.policy)
     // turn 3
     const t3 = T(3, 'The last turn')
-    check(tag + ' Blonde still has her vote in turn 3', has(t3, 1, 'blonde')?.votes === 1 && t3.money === 0, t3.mine[1])
+    check(tag + ' Blonde still has her vote in turn 3', has(t3, 1, 'blonde')?.votes === 1 && t3.money === 0 && t3.mine[1].length === 2, t3.mine[1])
     check(tag + ' Fast Food was drawn', T(3, 'Fast Food').hand.includes('fast-food'), T(3, 'Fast Food').hand)
-    check(tag + ' popularity 6 and no overthrow', T(3, 'Overthrow').pop === 6 && String(T(3, 'Overthrow').ctl) === ',0,1', T(3, 'Overthrow').ctl)
-    check(tag + ' VP 5-2 and the end screen', end.ended && String(end.vp) === '5,2', end.vp)
-    check(tag + ' end screen text and buttons', await pg.evaluate(() => /You won, 5 VP/.test(document.querySelector('#tut-end h2').textContent) && !!document.querySelector('#tut-end .tut-real') && !!document.querySelector('#tut-end .tut-again') && document.querySelector('#modal').hidden))
+    const w = T(3, 'They are about to win')
+    check(tag + ' turn 3 board: VP 3-3, votes 3 to 4, 1-2 Capital, 2-1 Heartland', String(w.vp) === '3,3' && String(w.votes) === '3,4' && String(w.atk?.[0]) === '1,2' && String(w.atk?.[1]) === '2,1' && String(w.atk?.[2]) === '0,0', [w.vp, w.votes, w.atk])
+    check(tag + ' popularity 6', w.pop === 6, w.pop)
+    ctlAt(3, 'They are about to win', [1, 0, null]); ctlAt(3, 'Your way out', [1, 0, null]); ctlAt(3, 'Catch up', [1, 0, null])
+    ctlAt(3, 'Start a corporation', [null, 0, null]); ctlAt(3, 'Use the corporation', [null, 0, null]); ctlAt(3, 'Take the Capital', [null, 0, null])
+    ctlAt(3, 'You control both', [0, 0, null]); ctlAt(3, "Their votes don't matter", [0, 0, null]); ctlAt(3, 'Overthrow the election', [0, 0, null])
+    const k = T(3, 'You control both')
+    check(tag + ' the corporation Attack wins the Capital 3-2, used once', String(k.atk?.[0]) === '3,2' && String(k.corps) === 'true' && String(k.wo) === 'true,false', [k.atk, k.corps, k.wo])
+    for (const title of ['You control both', "Their votes don't matter"]) {
+      const b = T(3, title)
+      check(`${tag} "${title}" rings only the Capital and Heartland strips`, b.rings?.length === 2 && JSON.stringify(b.rings) === JSON.stringify(b.strips) && b.next, [b.rings, b.strips])
+    }
+    check(tag + ' the votes are 3 to 4 when the overthrow is explained', String(T(3, "Their votes don't matter").votes) === '3,4', T(3, "Their votes don't matter").votes)
+    const o = T(3, 'Overthrow!')
+    check(tag + ' you overthrew: no vote, VP 5-3', o.overthrew === 0 && String(o.vp) === '5,3', [o.overthrew, o.vp])
+    const seen = await pg.evaluate(() => __seen)
+    check(tag + ' no vote panel in turn 3', !seen.panel3)
+    check(tag + ' no overthrow or bot threat at the elections of turns 1 and 2', !seen.over12 && String(seen.phases) === '1,2', seen)
+    check(tag + ' VP 5-3 and the end screen', end.ended && String(end.vp) === '5,3', end.vp)
+    await pg.waitForTimeout(1500)
+    check(tag + ' end screen text and buttons', await pg.evaluate(() => /You overthrew the election and won, 5 VP/.test(document.querySelector('#tut-end h2').textContent) && !!document.querySelector('#tut-end .tut-real') && !!document.querySelector('#tut-end .tut-again')))
+    check(tag + ' no prompt under the end screen', await pg.evaluate(() => document.querySelector('#modal').hidden && !document.querySelector('#vote-panel')?.getBoundingClientRect().width && !(document.querySelector('#tbanner')?.getBoundingClientRect().width)))
+    check(tag + ' end box fits the screen', await pg.evaluate(() => { const b = document.querySelector('#tut-end .tut-endbox'), r = b.getBoundingClientRect(); return r.top >= 0 && r.bottom <= innerHeight && b.scrollHeight <= b.clientHeight + 1 }))
     check(tag + ' no click was rejected while following the coach', end.shakes === 0, end.shakes)
     const long = await pg.evaluate(() => __tutorial.texts().filter(t => t.body.replace(/<img[^>]*>/g, ' w ').replace(/<[^>]*>/g, '').split(/\s+/).filter(Boolean).length > 35 || /\u2014/.test(t.body + t.title)).map(t => t.title))
     check(tag + ' coach texts are at most 35 words with no em-dashes', !long.length, long)
@@ -194,6 +233,16 @@ const TESTS = {
     before = await snap(); shakes = (await state(pg)).shakes
     await tryIt('Pass in the Classified window', () => pg.keyboard.press('Space'))
     await tryIt('the Auto-pass key', () => pg.keyboard.press('p'))
+    // turn 3: the corporation's Attack may only go on Voter or Protestor in the Capital
+    await play(pg, { until: s => s.title === 'Take the Capital' })
+    const snapAtk = () => state(pg).then(s => JSON.stringify([s.atkMods, s.atk, s.step, s.phase, s.mode]))
+    for (const id of ['blonde', 'intern']) {
+      const was = await snapAtk(), sh = (await state(pg)).shakes
+      const at = await pg.evaluate(id => { const c = RACE.G.districts[1].cards.find(c => c.id === id && c.owner === 0), b = __table.views.get('c' + c.uid).getBounds(); return [b.x + b.width / 2, b.y + b.height / 2] }, id)
+      await pg.mouse.click(...at); await pg.waitForTimeout(500)
+      check(`blocked: the Attack on ${id} changes nothing`, await snapAtk() === was, [was, await snapAtk()])
+      check(`blocked: the Attack on ${id} shakes the coach`, (await state(pg)).shakes > sh)
+    }
     await pg.context().close()
   },
 
@@ -253,7 +302,7 @@ const TESTS = {
     check('storage: unchanged after a reload mid-tutorial', JSON.stringify(await read()) === JSON.stringify(saved), await read())
     await startTutorial(pg)
     const end = await play(pg)
-    check('storage: tutorial finishes with Auto-pass saved ON and edited cards', end.ended && String(end.vp) === '5,2', end.vp)
+    check('storage: tutorial finishes with Auto-pass saved ON and edited cards', end.ended && String(end.vp) === '5,3', end.vp)
     await pg.click('#tut-end .tut-real'); await pg.waitForFunction('window.__ready && document.querySelector("#ui-start")')
     check('storage: unchanged after the tutorial', JSON.stringify(await read()) === JSON.stringify(saved), await read())
     check('storage: the saved card edits apply again', await pg.evaluate(() => Object.keys(RULE_OVR).length === 2))
