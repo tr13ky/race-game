@@ -91,6 +91,8 @@ function rlState(p){
   s.push(Math.max(-1,Math.min(1,(p.net||0)/3)),p.upHit?1:0,p.downHit?1:0,(p.skipDiscard||(typeof skipDiscardMod==='function'&&skipDiscardMod(p)))?1:0);
   const topD=p.deck&&p.deck.length?p.deck[p.deck.length-1]:null;
   s.push((topD&&(topD.__publicTop!=null||(topD.__knownTop!=null&&(topD.__knownTopBy==null||topD.__knownTopBy===p.idx))))?1:0);
+  rlStratState(s,p);
+  rlIdeaState(s,p);
   s.board=rlBoard(p);
   return s;
 }
@@ -122,7 +124,499 @@ function rlBoard(p){
   for(const id of [...lib.keys()].sort())tok(7,id,lib.get(id));
   return {n,I,F};
 }
-const RL_SD=71,RL_AD=53; // options: 49 base + 4 synergy (A=43/49 weights are zero-padded on load)
+/* ---------- strategic inputs (2026-12-23): policies, opponent/own deck cycle, classified timing, game end ----------
+   Everything here is computed from what the deciding player may legally know: public zones (discard, purge, face-up cards),
+   public sizes, the public ledger of gains (ismcts.js), cards publicly marked as top of a deck, and the player's own cards.
+   State features are appended after S[70], option features after A[52]; old weights are zero-padded on load, so they are
+   inert until a "strat" net (w.strat) is trained. Names of every appended feature: RL_SX_NAMES / RL_AX_NAMES. */
+const RL_S0=71,RL_A0=53;
+const RL_PCOL=['Fascist','Foreigner','Corporate','Conspiracy','Progressive'];
+const RL_PTRIG=['turnStart','phaseEnd','controllerPhaseEnd','electionStart','persistent'];
+const RL_PRES=['money','pop','votes','atk','cards','units'];
+const RL_PREC=['controller','nonController','leastVP','mostVP','everyone'];
+const RL_PMODS=['entrench','shopSlots','enterGain','grantAct','enterAtk','keepVotes','playLimit','freeClassified','gainFaction','extraAct','controlByPop','noChoose','corpCap','stripEntrench'];
+const RL_POFAC=['playLimit','enterAtk','enterGain','entrench','freeClassified','corpCap','extraAct','other']; // option view of the mods
+const RL_NPOL=29; // policy ids 0 (none) .. 28
+const RL_POOL=['atk','votes','pop','money','cost','disrupt'];
+const RL_NX=['atk','votes','pop','money','disrupt','bought','knownFrac','exact'];
+const RL_CS=['unit','atk','cost','pop','votes','hasAct',...RL_FACS.map(f=>'fac'+f),'oneShot','reactive','silence','disrupt','draw','money','entrench'];
+const RL_SX_NAMES=(()=>{const n=[];
+  for(let d=0;d<3;d++){const q=['present',...RL_PCOL.map(x=>'colour'+x),'corpYieldMoney','corpYieldPop','corpYieldAtk','corpYieldVotes',...RL_PTRIG.map(x=>'trig_'+x),...RL_PRES.map(x=>'gives_'+x),...RL_PREC.map(x=>'to_'+x),...RL_PMODS.map(x=>'mod_'+x),'magnitude',...RL_FACS.slice(0,6).map(x=>'cares'+x),'benefitsMe','benefitsOpp','netBenefit','myFacShare','oppFacShare',...Array.from({length:RL_NPOL},(_,i)=>'policyId'+i)];n.push(...q.map(x=>'d'+d+'.'+x))}
+  n.push('vp.diff','vp.ahead','vp.behind','vp.target','vp.myToGo','vp.oppToGo','vp.myRate','vp.oppRate','end.roundsLeft','end.lastRoundLikely','end.iCanFinish','end.oppCanFinish');
+  n.push('opp.bought','opp.purged','opp.library','opp.unseen','opp.discard','opp.shuffleSoon','opp.cardsToShuffle','opp.knownTop');
+  n.push(...RL_POOL.map(x=>'opp.pool_'+x));
+  n.push('opp.hand_n','opp.hand_atk','opp.hand_votes','opp.hand_pop','opp.hand_money','opp.hand_disrupt','opp.hand_exact');
+  n.push(...RL_NX.map(x=>'opp.next_'+x),...RL_FACS.map(x=>'opp.share'+x));
+  n.push('my.shuffleSoon','my.cardsToShuffle','my.knownTop',...RL_POOL.map(x=>'my.pool_'+x),...RL_NX.map(x=>'my.next_'+x));
+  for(let k=0;k<2;k++)n.push(...['present',...RL_CS,'canPlayNow','held'].map(x=>'cls'+k+'.'+x));
+  n.push('opp.clsHeldMax','opp.clsHeldMin');
+  return n})();
+const RL_AX_NAMES=['stratDecision','hardAIPick',...RL_PRES.map(x=>'pol.gives_'+x),'pol.benefitsMe','pol.benefitsOpp','pol.netBenefit',...RL_POFAC.map(x=>'pol.mod_'+x),'pol.myFacShare','pol.oppFacShare',
+  'oldPol.benefitsMe','oldPol.benefitsOpp','oldPol.netBenefit','oldPol.present','polD0','polD1','polD2','polDiscard','polD.myPower','polD.oppPower','polD.ctlMe','polD.ctlOpp','polD.myCorps','polD.oppCorps','vp.diff','vp.ahead',
+  'fac.cares','fac.myShare','fac.oppShare','fac.against','cls.play','cls.pass','cls.held','cls.canPlayNow','end.roundsLeft','end.lastRoundLikely','card.oneShot','card.reactive','card.reactiveXroundsLeft','card.scoresXlastRound'];
+/* idea inputs (2026-12-23, reports/ideas-features-2026-12-23.md), appended after the strategic ones; same zero-padding rule */
+const RL_TAGH=['corp','draw','move','enter','ent','atkBuff','manip','playTop'];
+const RL_EL=['myVotes','oppVotes','margin','presMe','presOpp','myLocal','oppLocal','myOver','oppOver','iWin','oppWins'];
+const RL_IX_NAMES=(()=>{const n=[],D=(pre,l)=>{for(let d=0;d<3;d++)n.push(...l.map(x=>'d'+d+'.'+pre+x))};
+  D('pend.',['n','atk','votes','pop']);n.push('pend.popTotal','pend.popUp3','pend.popDown3');
+  n.push(...['atk','votes','pop','disrupt','draw','money','units','acts','reactive','silence','entrench','maxAtk','maxVotes',...RL_FACS.map(f=>'fac'+f),...RL_TAGH.map(t=>'tag_'+t)].map(x=>'hand.'+x));
+  D('fd.',['n','atk','votes','gap']);
+  for(const v of ['now','proj'])n.push(...RL_EL.map(x=>'elec.'+v+'.'+x));
+  n.push('elec.myOneAway','elec.oppOneAway','elec.myCanOverthrow','elec.oppCanOverthrow');
+  for(let d=0;d<3;d++)for(const s of ['my','opp'])n.push(...['acts','kill','silence','move','entrench','voteCards'].map(x=>'d'+d+'.board.'+s+'.'+x));
+  D('corp.',['my','opp','myReady','oppReady','free']);
+  for(let t=1;t<=3;t++)n.push(...['n','bestAtk','bestVotes','draw','disrupt','corp','act'].map(x=>'shop'+t+'.'+x));
+  n.push('shop.myAffordable','shop.oppAffordable');
+  for(const z of ['hand','cls','down'])n.push(...['reactive','silence','kill'].map(x=>'threat.'+z+'.'+x));
+  n.push(...['layShare0','layShare1','layShare2','layAtkRate','presRatio','clsAtkRate','clsDisruptRate','clsLateRate','layN','voteN','clsN'].map(x=>'tend.'+x));
+  for(const w of ['last','cur'])n.push(...['buys','buyAtk','buyVotes','buyCost','buyDisrupt','buyReactive'].map(x=>w+'.opp.'+x));
+  n.push('last.myKilled','last.mySilenced','cur.myKilled','cur.mySilenced','last.oppKilled','last.oppSilenced','last.oppVoteShare','last.oppVoteLocal','last.oppVoted','last.oppPlayD0','last.oppPlayD1','last.oppPlayD2');
+  return n})();
+const RL_IA_NAMES=['pend.atk','pend.votes','pend.pop','pend.myPower','pend.gap','pend.popUp3','pend.popDown3','fd.n','fd.atk','fd.gap',
+  'elec.margin','elec.presMe','elec.ctlMe','elec.iWin','elec.myGain','vote.canWin','vote.vpAfter',
+  'd.myActs','d.oppActs','d.oppKillSil','d.oppEnt','card.kill','card.move','card.silence','d.myCorps','d.oppCorps','d.freeSlots','d.corpCardFree',
+  'buy.moneyLeft','buy.oppAfford','buy.oppSyn','buy.moreAfford','pass.bestAtk','pass.bestVotes','buy.isSlot','buy.slotD0','buy.slotD1','buy.slotD2',
+  'handSyn.sum','handSyn.max','handSyn.min','distSyn.sum','distSyn.max','distSyn.min','hand.facMate','hand.restAtk','hand.restVotes',
+  'act.silenceRisk','act.reactiveRisk','act.killRisk','lay.killRisk','lay.silenceRisk','tend.layShare','vote.vsExpected','vote.beatsExpected'];
+const RL_SS=RL_S0+RL_SX_NAMES.length,RL_AS=RL_A0+RL_AX_NAMES.length; // widths of the nets with strategic but no idea inputs (cf3)
+const RL_SX=RL_SX_NAMES.length,RL_AX=RL_AX_NAMES.length,RL_IX=RL_IX_NAMES.length,RL_IA=RL_IA_NAMES.length,RL_SD=RL_SS+RL_IX,RL_AD=RL_AS+RL_IA;
+const RL_HARD_COL=RL_A0+1,RL_STRAT_COL=RL_A0,RL_ID_DIM=8,RL_HARD_PRIOR=2.5;
+
+// ---- per-card facts (cached per compiled rule object, so card edits are picked up) ----
+const _rlInfo=new WeakMap();
+function rlCardInfo(id){
+  const d=CARDS[id];if(!d)return null;const key=d.rule||d;let x=_rlInfo.get(key);if(x)return x;
+  const js=JSON.stringify((d.rule&&d.rule.abilities)||[]),tg=_rlCardTags(d)||{},fs=d.factions||[],txt=String(d.auto||'');
+  const care=[],anti=[];
+  for(const f of RL_FACS){
+    const not=new RegExp('"notFaction":"'+f+'"').test(js)||new RegExp('non-'+f,'i').test(txt);
+    if(new RegExp('"g?faction":"'+f+'"').test(js)||(!not&&new RegExp('\\b'+f+'\\b').test(txt)))care.push(f);
+    if(not)anti.push(f)}
+  x={unit:d.atk!=null?1:0,atk:typeof d.atk==='number'?d.atk:0,cost:+d.cost||0,pop:+d.pop||0,votes:(d.rule&&d.rule.votes)||d.votes||0,act:d.act?1:0,facs:fs,care,anti,
+    oneShot:/"a":"purgeSelf"|"a":"purge","tgt":"self"|"tgt":"self","to":"purge"|"to":"purge","tgt":"self"/.test(js)?1:0,
+    silence:/"a":"silence"/.test(js)?1:0,reactive:/"a":"silence"|"event":"(targeted|playerTargeted|activated|classifiedPlayed)"/.test(js)?1:0,
+    disrupt:tg.disrupt?1:0,draw:tg.draw?1:0,money:(tg.moneyGain||tg.extraBuy||tg.corp)?1:0,ent:tg.ent?1:0};
+  x.cs=[x.unit,x.atk/5,x.cost/6,x.pop/5,x.votes/3,x.act,...RL_FACS.map(f=>fs.includes(f)?1:0),x.oneShot,x.reactive,x.silence,x.disrupt,x.draw,x.money,x.ent];
+  _rlInfo.set(key,x);return x;
+}
+
+// ---- policies: parsed from the rule data (data/policies.js) ----
+const _rlPolInfo=new WeakMap();
+function rlPolInfo(P){
+  const def0=P&&!P.none&&typeof POLDEFS!=='undefined'?POLDEFS[P.id]:null;if(!def0)return null;
+  let x=_rlPolInfo.get(def0.rule);if(x)return x;
+  const abs=def0.rule.abilities||[],res=new Set(),rec=new Set(),mods=new Set(),trig=new Set(),care=new Set();let mag=0,harm=false,who=null;
+  const faccare=s=>{const re=/"g?faction":"([A-Za-z]+)"|"gfac":"([A-Za-z]+)"/g;let m;while((m=re.exec(s)))care.add(m[1]||m[2])};
+  faccare(JSON.stringify(abs));
+  const walk=steps=>{for(const s of steps||[]){if(!s)continue;
+    if(s.res)res.add(s.res);
+    if(s.a==='createCard'){res.add('units');harm=true}
+    if(s.a==='moveZone'||s.a==='swap'||s.a==='toZone')res.add('cards');
+    if(s.a==='modify'&&s.stat==='atk')res.add('atk');
+    if(s.a==='gain'&&s.res)mag=Math.max(mag,+s.n||1);
+    if(s.who==='leastVP'||s.who==='mostVP'||s.who==='nonCtl')who=s.who;
+    walk(s.do)}};
+  for(const a of abs){
+    trig.add(a.on);
+    if(a.on==='persistent'){mods.add(a.mod);if(a.mod==='enterAtk')res.add('atk');if(a.mod==='enterGain'&&a.res)res.add(a.res);if(a.mod==='shopSlots')res.add('cards');mag=Math.max(mag,+a.n||0);
+      if(a.who==='leastVP'||a.who==='mostVP')rec.add(a.who);else rec.add(a.mod==='shopSlots'?'controller':'everyone')}
+    else{who=null;walk(a.do);
+      if(a.on==='controllerPhaseEnd')rec.add('controller');else rec.add(who==='nonCtl'?'nonController':who||'everyone')}
+  }
+  const PF=typeof PFAC!=='undefined'?PFAC:{},y=P.yield||(PF[P.f]&&PF[P.f].yield)||null;
+  const vec=[1,...RL_PCOL.map(f=>P.f===f?1:0),...['money','pop','atk','votes'].map(r=>y&&y.res===r?y.n/2:0),...RL_PTRIG.map(t=>trig.has(t)?1:0),
+    ...RL_PRES.map(r=>res.has(r)?1:0),...RL_PREC.map(r=>rec.has(r)?1:0),...RL_PMODS.map(m=>mods.has(m)?1:0),Math.min(1,mag/2),...RL_FACS.slice(0,6).map(f=>care.has(f)?1:0)];
+  x={vec,res:RL_PRES.map(r=>res.has(r)?1:0),rec,mods,care:[...care],val:harm?-1:1,atkFac:(abs.find(a=>a.mod==='enterAtk')||{}).faction||null,gainFac:(abs.find(a=>a.mod==='enterGain')||{}).faction||null,entFac:(abs.find(a=>a.mod==='entrench')||{}).faction||null};
+  _rlPolInfo.set(def0.rule,x);return x;
+}
+const _rlLeadOpp=p=>{let o=null;for(const q of G.players){if(q===p)continue;if(!o||q.vp>o.vp||(q.vp===o.vp&&q.pop>o.pop))o=q}return o};
+// does the policy of District d reach player q right now (current VP / control)?
+function _rlPolReaches(x,d,q){
+  if(!q)return 0;let hit=0;const ctl=_rlDSnap?_rlDSnap[d][2]:controller(d);
+  for(const r of x.rec){
+    if(r==='controller')hit|=ctl===q.idx?1:0;
+    else if(r==='nonController')hit|=ctl!==q.idx?1:0;
+    else if(r==='leastVP')hit|=q.vp===Math.min(...G.players.map(z=>z.vp))?1:0;
+    else if(r==='mostVP')hit|=q.vp===Math.max(...G.players.map(z=>z.vp))?1:0;
+    else hit=1}
+  return hit;
+}
+function _rlPolBenefit(x,d,me,opp){const a=x.val*_rlPolReaches(x,d,me),b=x.val*_rlPolReaches(x,d,opp);return [a,b,(a-b)/2]}
+
+// ---- public card accounting ----
+const _rlStarterCounts=()=>{const m=new Map();for(const id of STARTER)m.set(id,(m.get(id)||0)+1);return m};
+const _rlBump=(m,id,n=1)=>m.set(id,(m.get(id)||0)+n);
+const _rlSum=m=>{let n=0;for(const v of m.values())n+=v;return n};
+const _rlTopKnown=(c,obs)=>c.__publicTop!=null||(obs!=null&&c.__knownTop!=null&&(c.__knownTopBy==null||c.__knownTopBy===obs))||(obs!=null&&!!c.rev&&canSee(c,obs))||(obs==null&&!!(c.rev&&c.rev.all));
+// Cards q owns (starter + public gains - purge pile), and the ones whose whereabouts are not visible to `obs` (null = nobody in particular).
+function rlPublicCards(q,obs=null){
+  const ledger=G.__pubLedger&&G.__pubLedger[q.idx];
+  const lib=ledger?new Map(Object.entries(ledger)):_rlStarterCounts();
+  const gained=Math.max(0,_rlSum(lib)-STARTER.length);
+  for(const c of q.purged)_rlBump(lib,c.id,-1);
+  const U=new Map(lib),vis=c=>_rlBump(U,c.id,-1);
+  const sees=c=>obs!=null&&(c.rev||seesHidden(obs))&&canSee(c,obs);
+  const discard=[],play=[],known=[];let facedown=0,handN=0,clsN=0;const handSeen=[];
+  for(const c of q.discard){vis(c);discard.push(c.id)}
+  for(const c of q.hand){if(sees(c)){vis(c);handSeen.push(c.id)}else handN++}
+  for(const c of q.classified){if(sees(c))vis(c);else clsN++}
+  let top=true;
+  for(let i=q.deck.length-1;i>=0;i--){const c=q.deck[i];if(_rlTopKnown(c,obs)||(i===q.deck.length-1&&sees(c))){vis(c);if(top)known.push(c.id)}else top=false}
+  let deckSeen=0;for(const c of q.deck)if(_rlTopKnown(c,obs))deckSeen++;
+  for(const D of G.districts)for(const c of D.cards)if((c.trueOwner??c.owner)===q.idx){
+    if(c.faceUp||sees(c)){vis(c);play.push(c.id)}else facedown++}
+  for(const [id,n] of U)if(n<=0)U.delete(id);
+  for(const [id,n] of lib)if(n<=0)lib.delete(id);
+  return {lib,gained,purged:q.purged.length,U,discard,play,known,facedown,handN,clsN,handSeen,deckUnk:Math.max(0,q.deck.length-deckSeen)};
+}
+// Cards guaranteed to be in an opponent's hand: recorded at the draw that emptied their (publicly known) deck.
+{
+  if(typeof drawCards==='function'){const _dc=drawCards;drawCards=function(p,n){
+    try{if(G){
+      if(!G.__vpH)G.__vpH={};if(!G.__vpH[G.round])G.__vpH[G.round]=G.players.map(q=>q.vp);
+      {const H=_rlHistory();if(H&&!H.pat[G.round])H.pat[G.round]=G.players.map(q=>{const o=G.oppPat&&G.oppPat[q.idx];return o?{layD:o.layD.slice(),voteFist:o.voteFist,votePres:o.votePres,voteN:o.voteN}:{layD:[0,0,0],voteFist:0,votePres:0,voteN:0}})}
+      if(p.deck.length&&p.deck.length<n&&p.discard.length){const x=rlPublicCards(p,null),other=x.handN+x.clsN+x.facedown,sure={};
+        for(const [id,c] of x.U){const s=c-other;if(s>0)sure[id]=s}
+        for(const id of x.known)sure[id]=(sure[id]||0)+1;
+        p.__sure=sure;p.__sureR=G.round}
+    }}catch(e){if(typeof console!=='undefined')console.error('rl draw tracker',e)}
+    return _dc.apply(this,arguments)};}
+  if(typeof layTo==='function'){const _lt=layTo;layTo=function(target){const r=_lt.apply(this,arguments);
+    if(target==='classified'&&G)for(const q of G.players)for(const c of q.classified)rlClsHeld(c);return r};}
+}
+function rlClsHeld(c){const z=c.zgen||0;if(c.__clsAt==null||c.__clsZ!==z){c.__clsAt=G.round;c.__clsZ=z}return Math.max(0,G.round-c.__clsAt)}
+// sums of [atk,votes,pop,money,cost,disrupt,bought(non-starter)] over a multiset
+function _rlStats(entries){const s=[0,0,0,0,0,0,0];let n=0;
+  for(const [id,k] of entries){const x=rlCardInfo(id);if(!x||k<=0)continue;n+=k;s[0]+=k*x.atk;s[1]+=k*x.votes;s[2]+=k*x.pop;s[3]+=k*x.money;s[4]+=k*x.cost;s[5]+=k*x.disrupt;if(!CARDS[id].starter)s[6]+=k}
+  return {s,n}}
+const _rlCount=ids=>{const m=new Map();for(const id of ids)_rlBump(m,id);return m};
+const _rlMeanAdd=(acc,entries,k)=>{if(k<=0)return 0;const {s,n}=_rlStats(entries);if(!n)return 0;for(let i=0;i<7;i++)acc[i]+=k*s[i]/n;return k};
+/* The deck model of player q as seen by `me` (q===me: own cards, so the deck's composition is exact):
+   hand = the cards q holds now (null for me), next = the next 5-card draw. `certain` lists ids that must be in it. */
+function rlDeckModel(q,me){
+  const own=q===me;let pool,known=[],nonDeck=0,deckUnk,reshuffle=[],hidden=0,x=null,lib;
+  if(own){
+    let k=q.deck.length-1;while(k>=0&&_rlTopKnown(q.deck[k],me.idx)){known.push(q.deck[k].id);k--}
+    pool=_rlCount(q.deck.slice(0,k+1).map(c=>c.id));deckUnk=k+1;
+    reshuffle=[...q.discard,...q.hand].map(c=>c.id);
+    for(const D of G.districts)for(const c of D.cards)if(c.owner===q.idx)reshuffle.push(c.id);
+  }else{
+    x=rlPublicCards(q,me.idx);known=x.known;pool=x.U;deckUnk=x.deckUnk;hidden=x.handN;nonDeck=x.handN+x.clsN+x.facedown;
+    reshuffle=[...x.discard,...x.play];
+  }
+  const out={x,own,pool,deckN:q.deck.length,known,deckUnk};
+  if(!own){ // the hidden hand
+    const sure=new Map();
+    if(q.__sureR===G.round&&q.__sure&&hidden)for(const id in q.__sure){const n=Math.min(q.__sure[id],pool.get(id)||0);if(n>0)sure.set(id,n)}
+    const U=_rlSum(pool);
+    if(U===hidden)for(const [id,n] of pool)sure.set(id,n);
+    let sn=_rlSum(sure);if(sn>hidden)sn=hidden;
+    const acc=[0,0,0,0,0,0,0];_rlMeanAdd(acc,sure,sn);
+    const rest=new Map(pool);for(const [id,n] of sure)_rlBump(rest,id,-n);
+    _rlMeanAdd(acc,rest,hidden-sn);_rlMeanAdd(acc,_rlCount(x.handSeen),x.handSeen.length);
+    const certain=[...x.handSeen];for(const [id,n] of sure)for(let i=0;i<n;i++)certain.push(id);
+    out.hand={n:q.hand.length,exp:acc,certain,exact:certain.length===q.hand.length};
+  }
+  const acc=[0,0,0,0,0,0,0],top=known.slice(0,5),certain=[...top];
+  _rlMeanAdd(acc,_rlCount(top),top.length);
+  const r=Math.min(5-top.length,own?deckUnk:Math.max(0,deckUnk));
+  if(r>0){_rlMeanAdd(acc,pool,r);
+    const g=new Map();let gn=0;
+    if(r>=deckUnk)for(const [id,n] of pool){const s=n-nonDeck;if(s>0){g.set(id,s);gn+=s}}
+    if(gn<=r)for(const [id,n] of g)for(let i=0;i<n;i++)certain.push(id)}
+  let m=5-top.length-Math.max(0,r),exact=certain.length===top.length+Math.max(0,r);
+  if(m>0){
+    const R=_rlCount(reshuffle);if(nonDeck){const acc2=[0,0,0,0,0,0,0];_rlMeanAdd(acc2,pool,nonDeck);
+      const {s,n}=_rlStats(R),tot=n+nonDeck,k=Math.min(m,tot);for(let i=0;i<7;i++)acc[i]+=k*(s[i]+acc2[i])/tot;if(tot)exact=false}
+    else{const n=_rlSum(R);_rlMeanAdd(acc,R,Math.min(m,n));if(n>m)exact=false;else if(exact)for(const [id,k] of R)for(let i=0;i<k;i++)certain.push(id)}
+  }
+  out.next={exp:acc,certain,exact};
+  return out;
+}
+
+// ---- game end ----
+function rlEndInfo(p,opp){
+  const VW=rlVW(),r=G.round||1,H=G.__vpH&&(G.__vpH[Math.max(1,r-3)]||G.__vpH[1]),back=Math.max(1,r-Math.max(1,r-3));
+  const rate=q=>Math.max(0,H&&r>1?(q.vp-H[q.idx])/back:q.vp/Math.max(1,r-1));
+  const mr=rate(p),or_=opp?rate(opp):0,mg=Math.max(0,VW-p.vp),og=opp?Math.max(0,VW-opp.vp):VW;
+  const left=Math.min(20,Math.ceil(Math.min(mg/Math.max(1,mr),og/Math.max(1,or_))));
+  const near=Math.min(mg,og),last=(left<=1||near<=3)?1:0;
+  return {VW,mr,or:or_,mg,og,left,last};
+}
+const _rlFacShares=m=>{const c={};let n=0;for(const [id,k] of m){n+=k;for(const f of (CARDS[id]&&CARDS[id].factions)||[])c[f]=(c[f]||0)+k}for(const f in c)c[f]/=Math.max(1,n);return c};
+// per-decision cache (only trusted while _rlDSnap is set, like the synergy cache)
+function _rlCtx(p){
+  let x=_rlDSnap&&_rlDSnap.ctx;if(x&&x.p===p)return x;
+  const opp=_rlLeadOpp(p);
+  x={p,opp,_m:null,_o:null,_e:null,
+    get my(){return this._m||(this._m=_rlFacShares(_rlCount(rlOwned(p).map(c=>c.id))))},
+    get their(){return this._o||(this._o=opp?_rlFacShares(rlPublicCards(opp,p.idx).lib):{})},
+    get end(){return this._e||(this._e=rlEndInfo(p,opp))}};
+  if(_rlDSnap)_rlDSnap.ctx=x;return x;
+}
+const _rlShare=(sh,facs)=>{let s=0;for(const f of facs)s+=sh[f]||0;return s};
+
+function rlStratState(s,p){
+  const x=_rlCtx(p),opp=x.opp,e=x.end;
+  const pad=n=>{for(let i=0;i<n;i++)s.push(0)};
+  const PV=1+RL_PCOL.length+4+RL_PTRIG.length+RL_PRES.length+RL_PREC.length+RL_PMODS.length+1+6;
+  for(let d=0;d<3;d++){
+    const D=G.districts[d],P=D&&D.policy,pi=D?rlPolInfo(P):null;
+    if(pi){for(let i=0;i<PV;i++)s.push(pi.vec[i]);const b=_rlPolBenefit(pi,d,p,opp);s.push(b[0],b[1],b[2],pi.care.length?_rlShare(x.my,pi.care):0,pi.care.length?_rlShare(x.their,pi.care):0)}
+    else pad(PV+5);
+    const id=pi?P.id:0;for(let i=0;i<RL_NPOL;i++)s.push(i===id?1:0);
+  }
+  const diff=p.vp-(opp?opp.vp:0),VW=e.VW;
+  s.push(diff/VW,diff>0?1:0,diff<0?1:0,VW/20,e.mg/VW,e.og/VW,e.mr/3,e.or/3,e.left/10,e.last,e.mg<=3?1:0,e.og<=3?1:0);
+  const nx=m=>{const a=m.next.exp;s.push(a[0]/10,a[1]/5,a[2]/10,a[3]/5,a[5]/3,a[6]/5,Math.min(1,m.next.certain.length/5),m.next.exact?1:0)};
+  const poolF=m=>{const {s:t,n}=_rlStats(m),k=Math.max(1,n);s.push(t[0]/k/3,t[1]/k/2,t[2]/k/3,t[3]/k,t[4]/k/4,t[5]/k)};
+  if(opp){
+    const m=rlDeckModel(opp,p),c=m.x,lib=_rlSum(c.lib);
+    s.push(c.gained/10,c.purged/5,lib/30,_rlSum(c.U)/20,c.discard.length/20,m.deckN<5?1:0,(m.deckN%5)/5,Math.min(5,m.known.length)/5);
+    poolF(m.pool);
+    const h=m.hand.exp;s.push(m.hand.n/10,h[0]/10,h[1]/5,h[2]/10,h[3]/5,h[5]/3,m.hand.exact?1:0);
+    nx(m);
+    const sh=x.their;for(const f of RL_FACS)s.push(sh[f]||0);
+  }else pad(8+6+7+8+RL_FACS.length);
+  {const m=rlDeckModel(p,p);s.push(m.deckN<5?1:0,(m.deckN%5)/5,Math.min(5,m.known.length)/5);poolF(m.pool);nx(m)}
+  for(let k=0;k<2;k++){const c=p.classified[k];
+    if(!c){pad(1+RL_CS.length+2);continue}
+    const ci=rlCardInfo(c.id);s.push(1,...(ci?ci.cs:new Array(RL_CS.length).fill(0)),G.districts.some((_,i)=>canPlayHere(p,i))?1:0,rlClsHeld(c)/5)}
+  let hi=0,lo=0;if(opp&&opp.classified.length){const h=opp.classified.map(rlClsHeld);hi=Math.max(...h);lo=Math.min(...h)}
+  s.push(hi/5,lo/5);
+}
+
+// appended option features. strat: {hard, playCls, pass, discard} for the policy / Classified-response decisions.
+function rlStratOpt(a,p,{id=null,c=null,d=null,pol=null,strat=null}){
+  const b=a.length;for(let i=0;i<RL_AX;i++)a.push(0);
+  const ci=id?rlCardInfo(id):null,hidden=c&&c.owner!==p.idx&&!c.faceUp;
+  const D=d!=null&&d>=0?G.districts[d]:null,choosing=!!pol;
+  if(!ci&&!D&&!strat)return;
+  const x=_rlCtx(p),opp=x.opp;
+  if(strat){a[b]=1;a[b+1]=strat.hard?1:0}
+  const P=choosing?pol:D&&D.policy,pi=D?rlPolInfo(P):null;
+  if(pi){
+    for(let i=0;i<RL_PRES.length;i++)a[b+2+i]=pi.res[i];
+    const bn=_rlPolBenefit(pi,d,p,opp);a[b+8]=bn[0];a[b+9]=bn[1];a[b+10]=bn[2];
+    const facOk=f=>!f||!!(ci&&ci.facs.includes(f)),m=pi.mods,card=choosing||!!ci;
+    a[b+11]=m.has('playLimit')?1:0;a[b+12]=card&&m.has('enterAtk')&&(choosing||(ci.unit&&facOk(pi.atkFac)))?1:0;
+    a[b+13]=card&&m.has('enterGain')&&(choosing||facOk(pi.gainFac))?1:0;a[b+14]=card&&m.has('entrench')&&(choosing||facOk(pi.entFac))?1:0;
+    a[b+15]=m.has('freeClassified')?1:0;a[b+16]=m.has('corpCap')?1:0;a[b+17]=m.has('extraAct')&&_rlPolReaches(pi,d,p)?1:0;
+    a[b+18]=m.has('stripEntrench')||m.has('keepVotes')||m.has('noChoose')||m.has('controlByPop')||m.has('grantAct')||m.has('gainFaction')?1:0;
+    if(pi.care.length){a[b+19]=_rlShare(x.my,pi.care);a[b+20]=_rlShare(x.their,pi.care)}
+  }
+  if(choosing&&D){
+    const old=rlPolInfo(D.policy);if(old){const bn=_rlPolBenefit(old,d,p,opp);a[b+21]=bn[0];a[b+22]=bn[1];a[b+23]=bn[2];a[b+24]=1}
+    a[b+25+Math.min(2,d)]=1;
+    let op=0;for(const q of G.players)if(q!==p)op=Math.max(op,power(d,q.idx));
+    const ctl=controller(d),mc=D.corps.filter(k=>k.owner===p.idx).length;
+    a[b+29]=power(d,p.idx)/10;a[b+30]=op/10;a[b+31]=ctl===p.idx?1:0;a[b+32]=ctl!=null&&ctl!==p.idx?1:0;a[b+33]=mc/3;a[b+34]=(D.corps.length-mc)/3;
+  }
+  if(strat&&strat.discard)a[b+28]=1;
+  if(choosing||(strat&&strat.discard)){const diff=p.vp-(opp?opp.vp:0);a[b+35]=diff/x.end.VW;a[b+36]=diff>0?1:0}
+  if(ci&&!hidden){
+    const care=choosing?[]:ci.care;
+    if(care.length){a[b+37]=1;a[b+38]=_rlShare(x.my,care);a[b+39]=_rlShare(x.their,care)}
+    if(ci.anti.length)a[b+40]=_rlShare(x.my,ci.anti)-_rlShare(x.their,ci.anti);
+    a[b+47]=ci.oneShot;a[b+48]=ci.reactive;
+    if(ci.reactive||ci.oneShot||ci.votes){const e=x.end;a[b+49]=ci.reactive*e.left/10;a[b+50]=ci.votes&&e.last?1:0}
+  }
+  if(strat&&(strat.playCls||strat.pass)){const e=x.end;a[b+41]=strat.playCls?1:0;a[b+42]=strat.pass?1:0;
+    if(c){a[b+43]=rlClsHeld(c)/5;a[b+44]=1}a[b+45]=e.left/10;a[b+46]=e.last}
+}
+
+/* ---------- idea inputs: pending cards, hand, face-down, election, board, corps, shop, threats, tendencies, history ----------
+   Public information plus the deciding player's own cards only. All functions are read-only. */
+const _rlIdeaInfo=new WeakMap();
+function rlIdeaCard(id){
+  const d=CARDS[id];if(!d)return null;const key=d.rule||d;let x=_rlIdeaInfo.get(key);if(x)return x;
+  const ci=rlCardInfo(id),tg=_rlCardTags(d)||{};
+  // kill/purge effects aimed at others ("kill" is stored as toZone discard by engine.js normSteps) and Attack changes
+  let kill=0,buff=0;const walk=v=>{if(Array.isArray(v))v.forEach(walk);else if(v&&typeof v==='object'){
+    if(/^kill/.test(v.a||'')||(v.a==='toZone'&&(v.zone==='discard'||v.zone==='purge')&&v.tgt&&v.tgt!=='self'&&v.tgt.owner!=='me'))kill=1;
+    if(v.a==='atk')buff=1;Object.values(v).forEach(walk)}};
+  walk((d.rule&&d.rule.abilities)||[]);
+  x={...ci,kill,move:tg.move?1:0,tags:RL_TAGH.map(t=>(t==='atkBuff'?buff:tg[t])?1:0),corpTag:tg.corp?1:0};
+  _rlIdeaInfo.set(key,x);return x;
+}
+// P(at least one of K marked cards among n drawn from N)
+function _rlHyper(N,K,n){if(n<=0||K<=0||N<=0)return 0;let none=1;for(let i=0;i<n&&none>0;i++)none*=Math.max(0,N-K-i)/Math.max(1,N-i);return 1-none}
+function _rlElecOutcome(E,votes,ctl){ // votes: [me,opp]; ctl: per District. -> RL_EL values (raw) plus gains
+  const P=G.players,cnt=P.map(q=>{let n=0;for(const c of ctl)if(c===q.idx)n++;return n});
+  const over=q=>{if(!q)return 0;let o=0;for(const z of P)if(z!==q)o=Math.max(o,cnt[z.idx]);return cnt[q.idx]>=o+2&&E.can[q.idx]?1:0};
+  const me=E.me,opp=E.opp,mo=over(me),oo=over(opp);
+  let pres=0;if(mo)pres=1;else if(oo)pres=-1;else{const m=votes[0]-votes[1]||me.pop-(opp?opp.pop:0);pres=m>0?1:m<0?-1:0}
+  const loc=(q,v)=>q?Math.min(cnt[q.idx],Math.floor(v/2)):0;
+  const ml=loc(me,votes[0]),ol=loc(opp,votes[1]),mg=(pres>0?2:0)+ml,og=(pres<0?2:0)+ol,VW=E.VW;
+  return {cnt,pres,ml,ol,mo,oo,mg,og,iWin:me.vp+mg>=VW?1:0,oWin:opp&&opp.vp+og>=VW?1:0};
+}
+let _rlIdeaC=null;
+function rlIdeaData(p){
+  let tot=0;for(const D of G.districts)tot+=D.cards.length+(D.slot?D.slot.length:0)*101;
+  const stamp=p.hand.length+100*tot+1e5*p.classified.length+1e6*p.money+1e9*(G.round||0)+1e11*G.shop.length;
+  const C0=_rlIdeaC;if(C0&&_rlDSnap&&C0.snap===_rlDSnap&&C0.p===p&&C0.stamp===stamp)return C0;
+  const x={snap:_rlDSnap,p,stamp},opp=_rlLeadOpp(p),nd=G.districts.length;x.opp=opp;
+  const seen=(q,c)=>c.faceUp||(!!(c.rev||(typeof seesHidden==='function'&&seesHidden(p.idx)))&&canSee(c,p.idx));
+  // unseen pools of the opponents
+  const pub=G.players.map(q=>q===p?null:rlPublicCards(q,p.idx));
+  const mean=pub.map(u=>{if(!u)return null;let n=0,a=0,v=0,o=0;for(const [id,k] of u.U){const c=rlCardInfo(id);if(!c)continue;n+=k;a+=k*c.atk;v+=k*c.votes;o+=k*c.pop}return n?[a/n,v/n,o/n]:[0,0,0]});
+  // pending own cards, face-down opponent cards, power, board contents, corps
+  // the decision's District snapshot gives power/control for free in 2 players (not inside search, where it is the root's)
+  const snap=G.players.length===2&&!(typeof _ismInSearch!=='undefined'&&_ismInSearch)?_rlDSnap:null;
+  const votes=new Map(),vOn=c=>{let v=votes.get(c);if(v===undefined){v=votesOn(c);votes.set(c,v)}return v};
+  x.pend=[];x.fd=[];x.board=[];x.corp=[];x.pw=[];x.ctl=[];
+  let pendPop=0;
+  for(let d=0;d<3;d++){
+    const D=G.districts[d],pe={n:0,atk:0,votes:0,pop:0},fd={n:0,atk:0,votes:0,by:G.players.map(()=>0)},bd=[[0,0,0,0,0,0],[0,0,0,0,0,0]];
+    x.pend.push(pe);x.fd.push(fd);x.board.push(bd);
+    if(!D){x.corp.push([0,0,0,0,0]);x.pw.push(G.players.map(()=>0));x.ctl.push(null);continue}
+    for(const c of D.cards){
+      const mine=c.owner===p.idx;
+      if(mine&&!c.faceUp){const ci=rlCardInfo(c.id);if(ci){pe.n++;pe.atk+=ci.atk+(ci.unit?(c.atkMod||0):0);pe.votes+=ci.votes;pe.pop+=ci.pop}}
+      if(!mine&&!c.faceUp){fd.n++;if(seen(G.players[c.owner],c)){const ci=rlCardInfo(c.id);if(ci){fd.atk+=ci.atk;fd.votes+=ci.votes;fd.by[c.owner]+=ci.atk}}else{const m=mean[c.owner];fd.atk+=m[0];fd.votes+=m[1];fd.by[c.owner]+=m[0]}}
+      if(!mine&&!seen(G.players[c.owner],c))continue;
+      const ci=rlIdeaCard(c.id);if(!ci)continue;const s=bd[mine?0:1],off=c.silenced;
+      if(c.faceUp&&!off&&ci.act&&!c.activated)s[0]++;
+      if(!off){s[1]+=ci.kill;s[2]+=ci.silence;s[3]+=ci.move}
+      if(c.faceUp&&typeof staysEntrenched==='function'&&staysEntrenched(c))s[4]++;
+      if(c.faceUp?vOn(c)>0:ci.votes>0)s[5]++;
+    }
+    pendPop+=pe.pop;
+    let mc=0,oc=0,mr=0,or=0;for(const k of D.corps){if(k.owner===p.idx){mc++;if(!k.used)mr++}else{oc++;if(!k.used)or++}}
+    x.corp.push([mc,oc,mr,or,Math.max(0,corpCap(d)-D.corps.length)]);
+    x.pw.push(G.players.map(q=>snap?snap[d][q===p?0:1]:power(d,q.idx)));x.ctl.push(snap?snap[d][2]:controller(d));
+  }
+  x.pendPop=pendPop;
+  // election projection (votes on cards + stored votes; "proj" also counts my pending cards and the expected face-down ones)
+  const E={me:p,opp,VW:rlVW(),can:G.players.map(q=>canOverthrow(q)?1:0)};x.E=E;
+  const stay=G.districts.map((_,d)=>votesStay(d));x.stay=stay;
+  const onCards=q=>{let v=0;for(let d=0;d<nd;d++){if(stay[d])continue;for(const c of G.districts[d].cards)if(c.owner===q.idx&&c.faceUp)v+=vOn(c)}return v};
+  const locked=(q,extra)=>!!(q.hit10||q.pop+extra<=-10);
+  const votesOf=(q,extraPop,extra)=>q?(G.fist?G.fist[q.idx]||0:(locked(q,extraPop)?0:onCards(q)+extra)+(q.bank||0)):0;
+  let myPend=0,opExp=0;for(let d=0;d<3;d++){if(stay[d])continue;myPend+=x.pend[d].votes;opExp+=x.fd[d].votes}
+  x.vNow=[votesOf(p,0,0),votesOf(opp,0,0)];x.vProj=[votesOf(p,pendPop,myPend),votesOf(opp,0,opExp)];
+  x.ctlProj=x.ctl.map((c,d)=>{const m=x.pw[d][p.idx]+x.pend[d].atk;let o=0,oi=null;for(const q of G.players)if(q!==p){const v=(x.pw[d][q.idx]||0)+x.fd[d].by[q.idx];if(v>o){o=v;oi=q.idx}}
+    return m>o?p.idx:o>m?oi:c});
+  x.now=_rlElecOutcome(E,x.vNow,x.ctl);x.proj=_rlElecOutcome(E,x.vProj,x.ctlProj);
+  // hand
+  const h=new Array(13).fill(0),hf=new Array(RL_FACS.length).fill(0),ht=new Array(RL_TAGH.length).fill(0);let hAtk=0,hVotes=0;
+  for(const c of p.hand){const ci=rlIdeaCard(c.id);if(!ci)continue;
+    h[0]+=ci.atk;h[1]+=ci.votes;h[2]+=ci.pop;h[3]+=ci.disrupt;h[4]+=ci.draw;h[5]+=ci.money;h[6]+=ci.unit;h[7]+=ci.act;h[8]+=ci.reactive;h[9]+=ci.silence;h[10]+=ci.ent;
+    h[11]=Math.max(h[11],ci.atk);h[12]=Math.max(h[12],ci.votes);
+    for(let i=0;i<RL_FACS.length;i++)if(ci.facs.includes(RL_FACS[i]))hf[i]++;
+    for(let i=0;i<RL_TAGH.length;i++)ht[i]+=ci.tags[i]}
+  x.hand=h;x.handFac=hf;x.handTag=ht;
+  // shop
+  const tiers=[[0,0,0,0,0,0,0],[0,0,0,0,0,0,0],[0,0,0,0,0,0,0]];let mine=0,theirs=0,bAtk=0,bVotes=0;
+  const om=opp?opp.money||0:0;
+  for(const id of G.shop){const ci=id&&rlIdeaCard(id);if(!ci)continue;const cost=C(id).cost,t=tiers[cost<=1?0:cost===2?1:2];
+    t[0]++;t[1]=Math.max(t[1],ci.atk);t[2]=Math.max(t[2],ci.votes);t[3]=Math.max(t[3],ci.draw);t[4]=Math.max(t[4],ci.disrupt);t[5]=Math.max(t[5],ci.corpTag);t[6]=Math.max(t[6],ci.act);
+    if(cost<=p.money){mine++;bAtk=Math.max(bAtk,ci.atk);bVotes=Math.max(bVotes,ci.votes)}if(opp&&cost<=om)theirs++}
+  x.tiers=tiers;x.shopMine=mine;x.shopTheirs=theirs;x.passAtk=bAtk;x.passVotes=bVotes;x.oppLib=opp?[...pub[opp.idx].lib.keys()]:[];
+  // threats from the leading opponent's unseen cards: [hand, classified, face-down] x [reactive, silence, kill]
+  const th=[[0,0,0],[0,0,0],[0,0,0]];
+  if(opp){const u=pub[opp.idx];let N=0;const K=[0,0,0],sh=[0,0,0];
+    for(const [id,k] of u.U){const ci=rlIdeaCard(id);N+=k;if(!ci)continue;K[0]+=k*ci.reactive;K[1]+=k*ci.silence;K[2]+=k*ci.kill}
+    for(const id of u.handSeen){const ci=rlIdeaCard(id);if(ci){sh[0]|=ci.reactive;sh[1]|=ci.silence;sh[2]|=ci.kill}}
+    [u.handN,u.clsN,u.facedown].forEach((n,z)=>{for(let j=0;j<3;j++)th[z][j]=z===0&&sh[j]?1:_rlHyper(N,K[j],n)});
+  }
+  x.threat=th;
+  // opponent tendencies (ratios of G.oppPat: revealed cards and announced vote totals)
+  const op=(opp&&G.oppPat&&G.oppPat[opp.idx])||null,rat=(a,b,z)=>b>0?a/b:z;
+  x.tend=op?[rat(op.layD[0],op.layTot,0),rat(op.layD[1],op.layTot,0),rat(op.layD[2],op.layTot,0),rat(op.layAtk,op.layTot,0),Math.min(1,rat(op.votePres,op.voteFist,0)),
+    rat(op.clsRevAtk,op.clsRev,0),rat(op.clsRevDisrupt,op.clsRev,0),rat(op.clsRevLate||0,op.clsRev,0),Math.min(1,op.layTot/30),Math.min(1,op.voteN/10),Math.min(1,op.clsRev/5)]:new Array(11).fill(0);
+  x.presRatio=op&&op.voteFist>0?Math.min(1,op.votePres/op.voteFist):0.5;
+  _rlIdeaC=x;return x;
+}
+function rlIdeaState(s,p){
+  const x=rlIdeaData(p),opp=x.opp,oi=opp?opp.idx:-1,E=x.E,VW=E.VW;
+  for(const e of x.pend)s.push(e.n/3,e.atk/5,e.votes/3,e.pop/5);
+  s.push(x.pendPop/5,p.net+x.pendPop>=3?1:0,p.net+x.pendPop<=-3?1:0);
+  const h=x.hand;s.push(h[0]/10,h[1]/5,h[2]/10,h[3]/3,h[4]/3,h[5]/3,h[6]/5,h[7]/3,h[8]/2,h[9]/2,h[10]/3,h[11]/5,h[12]/3);
+  for(const v of x.handFac)s.push(v/5);for(const v of x.handTag)s.push(v/3);
+  for(let d=0;d<3;d++){const f=x.fd[d];let o=0;for(const q of G.players)if(q!==p)o=Math.max(o,(x.pw[d][q.idx]||0)+f.by[q.idx]);
+    s.push(f.n/3,f.atk/10,f.votes/5,f.n?((x.pw[d][p.idx]||0)+x.pend[d].atk-o)/5:0)}
+  for(const [v,o] of [[x.vNow,x.now],[x.vProj,x.proj]])s.push(v[0]/10,v[1]/10,(v[0]-v[1])/5,o.pres>0?1:0,o.pres<0?1:0,o.ml/3,o.ol/3,o.mo,o.oo,o.iWin,o.oWin);
+  const c=x.now.cnt,away=i=>{if(i<0)return 0;let o=0;for(const q of G.players)if(q.idx!==i)o=Math.max(o,c[q.idx]);return E.can[i]&&c[i]-o===1?1:0};
+  s.push(away(p.idx),away(oi),E.can[p.idx],oi>=0?E.can[oi]:0);
+  for(const bd of x.board)for(const b of bd)for(const v of b)s.push(v/3);
+  for(const k of x.corp)for(const v of k)s.push(v/3);
+  for(const t of x.tiers)s.push(t[0]/3,t[1]/5,t[2]/3,t[3],t[4],t[5],t[6]);
+  s.push(x.shopMine/5,x.shopTheirs/5);
+  for(const z of x.threat)s.push(z[0],z[1],z[2]);
+  s.push(...x.tend);
+  // history: previous turn and this turn so far
+  const H=G.__hist,r=G.round||1;
+  const buysOf=rr=>{const a=[0,0,0,0,0,0],e=H&&H.ev[rr]&&oi>=0&&H.ev[rr][oi];if(e)for(const id of e.buys){const ci=rlCardInfo(id);if(!ci)continue;a[0]+=1/3;a[1]+=ci.atk/5;a[2]+=ci.votes/3;a[3]+=ci.cost/10;a[4]+=ci.disrupt/2;a[5]+=ci.reactive}return a};
+  s.push(...buysOf(r-1),...buysOf(r));
+  const ev=(rr,i)=>(H&&H.ev[rr]&&i>=0&&H.ev[rr][i])||{killed:0,silenced:0};
+  s.push(ev(r-1,p.idx).killed/3,ev(r-1,p.idx).silenced/3,ev(r,p.idx).killed/3,ev(r,p.idx).silenced/3,ev(r-1,oi).killed/3,ev(r-1,oi).silenced/3);
+  const a=H&&H.pat[r-1]&&H.pat[r-1][oi],b=H&&H.pat[r]&&H.pat[r][oi];
+  if(a&&b){const fist=b.voteFist-a.voteFist,pres=b.votePres-a.votePres;s.push(fist>0?pres/fist:0,Math.max(0,fist-pres)/10,b.voteN>a.voteN?1:0,(b.layD[0]-a.layD[0])/3,(b.layD[1]-a.layD[1])/3,(b.layD[2]-a.layD[2])/3)}
+  else s.push(0,0,0,0,0,0);
+}
+function _rlSynStats(id,cards,skip){let sum=0,hi=0,lo=0;if(_rlSyn)for(const o of cards){if(o===skip)continue;const v=_rlSyn.pairs[id<o.id?id+'|'+o.id:o.id+'|'+id];if(v){sum+=v;if(v>hi)hi=v;if(v<lo)lo=v}}return [Math.max(-3,Math.min(3,sum)),hi,lo]}
+// appended option features (RL_IA_NAMES). type = decision type.
+function rlIdeaOpt(a,type,p,{id=null,c=null,d=null,add=0,amt=null,none=0,cls=0,no=0,slot=null}={}){
+  const b=a.length;for(let i=0;i<RL_IA;i++)a.push(0);
+  if(type==='vote'){
+    const x=rlIdeaData(p),opp=x.opp,f=(G.fist&&G.fist[p.idx])||amt||0,of=(G.fist&&opp&&G.fist[opp.idx])||0,v=amt||0;
+    let ctl=0;for(const k of x.ctl)if(k===p.idx)ctl++;
+    const vp=p.vp+(v>of?2:0)+Math.min(ctl,Math.floor((f-v)/2)),exp=x.presRatio*of;
+    a[b+15]=vp>=x.E.VW?1:0;a[b+16]=vp/x.E.VW;a[b+53]=(v-exp)/10;a[b+54]=v>exp?1:0;return}
+  if(type==='buy'){
+    const x=rlIdeaData(p),opp=x.opp;
+    if(none){a[b+32]=x.passAtk/5;a[b+33]=x.passVotes/3;return}
+    const ci=id&&rlIdeaCard(id);if(!ci)return;const cost=C(id).cost,left=p.money-cost;
+    a[b+28]=left/10;a[b+29]=opp&&(opp.money||0)>=cost?1:0;
+    a[b+30]=Math.max(-1,Math.min(1,rlSynergySum(id,x.oppLib)/3));
+    let more=0;for(const o of G.shop)if(o!==id&&C(o).cost<=left)more++;a[b+31]=more/5;
+    if(slot){a[b+34]=1;a[b+35+Math.min(2,slot.d)]=1}
+    return}
+  const card=id&&!(c&&c.owner!==p.idx&&!c.faceUp)?rlIdeaCard(id):null,hasD=d!=null&&d>=0&&d<3&&!!G.districts[d];
+  if(!card&&!hasD)return;
+  const x=rlIdeaData(p),lay=type==='lay';
+  if(hasD){
+    const pe=x.pend[d],fd=x.fd[d];let op=0,opE=0;for(const q of G.players)if(q!==p){const v=x.pw[d][q.idx]||0;op=Math.max(op,v);opE=Math.max(opE,v+fd.by[q.idx])}
+    const atk=lay&&card?card.atk:0,my=(x.pw[d][p.idx]||0)+pe.atk+atk,pop=p.net+x.pendPop+(lay&&card?card.pop:0);
+    a[b]=pe.atk/5;a[b+1]=pe.votes/3;a[b+2]=pe.pop/5;a[b+3]=my/10;a[b+4]=(my-op)/5;a[b+5]=pop>=3?1:0;a[b+6]=pop<=-3?1:0;
+    a[b+7]=fd.n/3;a[b+8]=fd.atk/10;a[b+9]=(my-opE)/5;
+    const my_=x.board[d][0],ob=x.board[d][1];a[b+17]=my_[0]/3;a[b+18]=ob[0]/3;a[b+19]=(ob[1]+ob[2])/3;a[b+20]=ob[4]/3;
+    const k=x.corp[d];a[b+24]=k[0]/3;a[b+25]=k[1]/3;a[b+26]=k[4]/3;a[b+27]=card&&card.corpTag&&k[4]>0?1:0;
+    a[b+52]=x.tend[d];
+    if(lay&&card){
+      const votes=x.vProj.slice();if(!x.stay[d]&&!G.fist)votes[0]+=card.votes;
+      const ctl=x.ctlProj.slice();if(my>opE)ctl[d]=p.idx;
+      const o=_rlElecOutcome(x.E,votes,ctl);
+      a[b+10]=(votes[0]-votes[1])/5;a[b+11]=o.pres>0?1:0;a[b+12]=ctl[d]===p.idx?1:0;a[b+13]=o.iWin;a[b+14]=o.mg/4}
+  }
+  if(card){
+    a[b+21]=card.kill;a[b+22]=card.move;a[b+23]=card.silence;
+    const hs=_rlSynStats(id,p.hand,c);a[b+38]=hs[0];a[b+39]=hs[1];a[b+40]=hs[2];
+    if(hasD){const mine=G.districts[d].cards.filter(k=>k.owner===p.idx),ds=_rlSynStats(id,mine,c);a[b+41]=ds[0];a[b+42]=ds[1];a[b+43]=ds[2]}
+    let mate=0,ra=0,rv=0;for(const h of p.hand){if(h===c)continue;const ci=rlCardInfo(h.id);if(!ci)continue;ra+=ci.atk;rv+=ci.votes;if(ci.facs.some(f=>card.facs.includes(f)))mate++}
+    a[b+44]=mate/5;a[b+45]=ra/10;a[b+46]=rv/5;
+    const t=x.threat,any=j=>1-(1-t[0][j])*(1-t[1][j])*(1-t[2][j]);
+    if(type==='activate'&&!no){a[b+47]=any(1);a[b+48]=any(0);a[b+49]=any(2)}
+    if(lay){a[b+50]=any(2)*(card.unit?1:0);a[b+51]=any(1)*(cls?0:1)}
+  }
+}
+// Buy-phase hook data: turn history and tendency snapshots (public events only; frozen inside search)
+function _rlHistory(){
+  if(!G||!G.players||(typeof _ismInSearch!=='undefined'&&_ismInSearch))return null;
+  return G.__hist||(G.__hist={pat:{},ev:{}});
+}
+function _rlHistSeat(i){const H=_rlHistory();if(!H||!G.players[i])return null;const r=G.round||1;return (H.ev[r]||(H.ev[r]=G.players.map(()=>({buys:[],killed:0,silenced:0}))))[i]}
+{
+  if(typeof fireEvent==='function'){const _fe=fireEvent;fireEvent=function(name,ev,by){
+    if((name==='bought'||name==='killed')&&ev){const card=ev.uid!=null?ev:ev.card,who=ev.uid!=null?by:ev.by;
+      if(card){const s=_rlHistSeat(name==='bought'?(who??card.owner):card.owner);if(s){if(name==='bought')s.buys.push(card.id);else if(who!==card.owner)s.killed++}}}
+    return _fe.apply(this,arguments)};}
+  if(typeof election==='function'){const _el=election;election=function(){
+    if(G&&G.districts)for(const D of G.districts)for(const c of D.cards)if(c.silenced){const s=_rlHistSeat(c.owner);if(s)s.silenced++}
+    return _el.apply(this,arguments)};}
+}
+
 const rlNum=v=>typeof v==='number'?v:(v!=null&&v!==''?2:0);
 const _rlCardStatic=new Map();
 function _rlStaticFor(id){
@@ -159,12 +653,16 @@ function rlSynF(a,id,c,p){
   a.push(Math.max(-3,Math.min(3,sum)),hi,lo,_rlSyn.cards[id]||0);
 }
 // flags (6) + decision type (7) + vote context (5) + synergy (4) = 53
-function rlOpt(type,p,{id=null,c=null,d=null,add=0,none=0,cls=0,yes=0,no=0,harm=0,optional=0,amt=null,voteF=null}={}){
+function rlOpt(type,p,{id=null,c=null,d=null,add=0,none=0,cls=0,yes=0,no=0,harm=0,optional=0,amt=null,voteF=null,pol=null,strat=null,slot=null}={}){
+  if(strat){ // policy / Classified-response decisions: identical old columns (only the type), so an untrained net follows the Hard AI's pick
+    const a=new Array(RL_A0).fill(0);a[39+RL_TYPES.indexOf(type)]=1;rlStratOpt(a,p,{id,c,d,pol,strat});rlIdeaOpt(a,type,p,{id,c,d});return {id,a,d,c,amt}}
   const a=[];rlCardF(a,id,c,p);rlDistF(a,d,p,add);a.push(none,cls,yes,no,harm,optional);
   for(let i=0;i<RL_TYPES.length;i++)a.push(RL_TYPES[i]===type?1:0);
   if(voteF){for(let i=0;i<5;i++)a.push(voteF[i]||0)}else{for(let i=0;i<5;i++)a.push(0)}
   rlSynF(a,id,c,p);
-  return {id,a,d,c,amt};
+  rlStratOpt(a,p,{id,c,d});
+  rlIdeaOpt(a,type,p,{id,c,d,add,amt,none,cls,no,slot});
+  return slot?{id,a,d,c,amt,slot}:{id,a,d,c,amt};
 }
 
 /* ---------- card feature vector (replaces per-ID embeddings in "cardEnc" nets) ----------
@@ -232,9 +730,9 @@ function rlCardFeatTable(ids){const t=new Float32Array((ids.length+1)*RL_CF);for
 /* ---------- the network ---------- */
 function rlLoad(w){
   if(!w||!w.dims)return null;const {E,H,H2}=w.dims;const oldS=w.dims.S,oldA=w.dims.A;
-  if((oldS!==RL_SD&&oldS!==48)||(oldA!==RL_AD&&oldA!==49&&oldA!==43))return null;
+  if((oldS!==RL_SD&&oldS!==RL_SS&&oldS!==RL_S0&&oldS!==48)||(oldA!==RL_AD&&oldA!==RL_AS&&oldA!==RL_A0&&oldA!==49&&oldA!==43))return null;
   if(w.board)return _rlLoadBoard(w);
-  const S=RL_SD,A=RL_AD,IN=S+A+E;const n={...w.dims,S,A,cards:w.cards,ix:new Map(w.cards.map((id,i)=>[id,i+1]))};
+  const S=RL_SD,A=RL_AD,IN=S+A+E;const n={...w.dims,S,A,slotBuys:oldS===RL_SD,cards:w.cards,ix:new Map(w.cards.map((id,i)=>[id,i+1]))};
   let W1;
   if(oldS===S&&oldA===A){W1=Float32Array.from(w.W1)}
   else{
@@ -249,6 +747,7 @@ function rlLoad(w){
   if(w.cardEnc){
     const ce=w.cardEnc;if(ce.cf!==RL_CF||ce.version!==RL_CF_VERSION)return null;
     n.cardEnc={Wa:Float32Array.from(ce.Wa),ba:Float32Array.from(ce.ba),Wb:Float32Array.from(ce.Wb),bb:Float32Array.from(ce.bb),hid:ce.ba.length,nullEmb:Float32Array.from(ce.nullEmb||new Array(E).fill(0))};
+    _rlLoadStrat(n,w);
     rlRebuildCardTable(n);
   }else{
     const emb=Float32Array.from(w.emb);
@@ -265,6 +764,13 @@ function rlLoad(w){
   n.bestGene=(w.meta&&w.meta.bestGene&&w.meta.bestGene.apply)?w.meta.bestGene:null;
   n.IN=IN;return n;
 }
+// optional strat extras of a card-feature net: per-card-ID embedding added to the encoder output (unknown ids = row 0 = zero)
+// and the input weights of the card of a policy / Classified-response option (W, H x E)
+function _rlLoadStrat(n,w){
+  const ie=w.idEmb;n.idEmb=null;n.strat=null;n.stratW=null;
+  if(ie&&ie.dim)n.idEmb={dim:ie.dim,ids:ie.ids,row:new Map(ie.ids.map((id,i)=>[id,i+1])),W:Float32Array.from(ie.W),P:Float32Array.from(ie.P)};
+  if(w.strat){n.strat={prior:w.strat.prior};n.stratW=Float32Array.from(w.strat.W)}
+}
 // Note: rl/model.py also defines a training-only auxiliary `vp_head` (vp_margin / 12); JS inference ignores it while keeping exact parity on policy logits & rlValue.
 // (Re)build n.cards / n.ix / n.ep of a cardEnc net from the CURRENT CARDS (call again after editing CARDS at runtime; clearCache drops cached features).
 function rlRebuildCardTable(n,clearCache){
@@ -274,10 +780,16 @@ function rlRebuildCardTable(n,clearCache){
   if(n.board){n.bpt=new Float64Array(nc*n.board.D);n.bpq=new Float64Array(nc*n.board.D)}
   const hv=new Float32Array(hid),ev=new Float32Array(E);
   for(let h=0;h<H;h++){let t=0;for(let e=0;e<E;e++)t+=W1[h*IN+S+A+e]*ce.nullEmb[e];n.ep[h]=t}
+  const sw=n.stratW,ie=n.idEmb;n.ep2=sw?new Float32Array(nc*H):null;
+  const stratRow=(k,v)=>{for(let h=0;h<H;h++){let t=0;for(let e=0;e<E;e++)t+=sw[h*E+e]*v[e];n.ep2[k*H+h]=t}};
+  if(sw)stratRow(0,ce.nullEmb);
   for(let k=1;k<nc;k++){const cf=rlCardFeat(ids[k-1]);
     for(let j=0;j<hid;j++){let t=ce.ba[j];const o=j*RL_CF;for(let i=0;i<RL_CF;i++)t+=ce.Wa[o+i]*cf[i];hv[j]=t>0?t:0}
     for(let e=0;e<E;e++){let t=ce.bb[e];const o=e*hid;for(let j=0;j<hid;j++)t+=ce.Wb[o+j]*hv[j];ev[e]=t}
+    const row=ie?ie.row.get(ids[k-1])||0:0;
+    if(row)for(let e=0;e<E;e++){let t=0;for(let j=0;j<ie.dim;j++)t+=ie.P[e*ie.dim+j]*ie.W[row*ie.dim+j];ev[e]+=t}
     for(let h=0;h<H;h++){let t=0;for(let e=0;e<E;e++)t+=W1[h*IN+S+A+e]*ev[e];n.ep[k*H+h]=t}
+    if(sw)stratRow(k,ev);
     if(n.board)_rlBoardCard(n,k,ev);}
   if(n.board)_rlBoardCard(n,0,ce.nullEmb);
   return n;
@@ -285,26 +797,37 @@ function rlRebuildCardTable(n,clearCache){
 function rlValue(net,s){
   if(!net||!net.V1)return 0;
   if(net.board)return _rlValueB(net,s);
-  const {S,VH,V1,vb1,v2,vb2}=net;let out=vb2;
-  for(let h=0;h<VH;h++){let t=vb1[h];const o=h*S;for(let i=0;i<S;i++)t+=V1[o+i]*s[i];if(t>0)out+=v2[h]*t}
+  const {S,VH,V1,vb1,v2,vb2}=net,nz=_rlNzList(s,S);let out=vb2;
+  for(let h=0;h<VH;h++){let t=vb1[h];const o=h*S;for(let c=0;c<nz.n;c++){const i=nz.ix[c];t+=V1[o+i]*s[i]}if(t>0)out+=v2[h]*t}
   return out;
 }
 const rlWP=(net,s)=>Math.max(0,Math.min(1,0.5*(1+Math.max(-1,Math.min(1,rlValue(net,s))))));
 let _rlBase=null,_rlH1=null,_rlProjS=null;
+const _rlNzBuf={n:0,ix:new Int32Array(1024)}; // indices of the non-zero state features (most of the strategic block is zero)
+function _rlNzList(s,S){let n=0;const ix=_rlNzBuf.ix;for(let i=0;i<S;i++)if(s[i])ix[n++]=i;_rlNzBuf.n=n;return _rlNzBuf}
 /* ---------- cf2 ("board") nets: set encoder over s.board, option->board cross-attention, column-wise sparse trunk ---------- */
 function _rlLoadBoard(w){
   const {S,A,E,H,H2,VH}=w.dims,b=w.board,D=b.D;
-  if(S!==RL_SD||A!==RL_AD||!w.cardEnc||b.version!==RL_BT_VERSION||b.TF!==RL_BTF)return null;
+  if((S!==RL_SD&&S!==RL_SS&&S!==RL_S0)||(A!==RL_AD&&A!==RL_AS&&A!==RL_A0)||!w.cardEnc||b.version!==RL_BT_VERSION||b.TF!==RL_BTF)return null;
   const ce=w.cardEnc;if(ce.cf!==RL_CF||ce.version!==RL_CF_VERSION)return null;
-  const F=a=>Float32Array.from(a),IN=S+A+E+3*D;
-  const n={...w.dims,arch:w.arch,cards:w.cards,ix:null,IN};
-  n.W1=F(w.W1);n.b1=F(w.b1);n.b2=F(w.b2);n.w3=F(w.w3);n.b3=w.b3[0];
+  const F=a=>Float32Array.from(a),IN=RL_SD+RL_AD+E+3*D;
+  // zero-pad old widths: state and option columns are appended inside their own blocks
+  const pad=(src,rows,parts)=>{const o=[];const oc=parts.reduce((t,x)=>t+x[0],0),nc=parts.reduce((t,x)=>t+x[1],0);if(oc===nc)return F(src);const out=new Float32Array(rows*nc);
+    for(let r=0;r<rows;r++){let i=r*oc,j=r*nc;for(const [a0,a1] of parts){for(let k=0;k<a0;k++)out[j+k]=src[i+k];i+=a0;j+=a1}}return out};
+  const n={...w.dims,S:RL_SD,A:RL_AD,slotBuys:S===RL_SD,arch:w.arch,cards:w.cards,ix:null,IN};
+  n.W1=pad(w.W1,H,[[S,RL_SD],[A,RL_AD],[E+3*D,E+3*D]]);n.b1=F(w.b1);n.b2=F(w.b2);n.w3=F(w.w3);n.b3=w.b3[0];
   // transposed copies: inputs that are zero are skipped, one column per non-zero input
   const tr=(src,rows,cols)=>{const o=new Float32Array(rows*cols);for(let r=0;r<rows;r++)for(let c=0;c<cols;c++)o[c*rows+r]=src[r*cols+c];return o};
   n.W1T=tr(n.W1,H,IN);n.W2T=tr(F(w.W2),H2,H);
-  n.V1=F(w.V1);n.V1T=tr(n.V1,VH,S+2*D);n.vb1=F(w.vb1);n.v2=F(w.v2);n.vb2=w.vb2[0];
+  n.V1=pad(w.V1,VH,[[S,RL_SD],[2*D,2*D]]);n.V1T=tr(n.V1,VH,RL_SD+2*D);n.vb1=F(w.vb1);n.v2=F(w.v2);n.vb2=w.vb2[0];
   n.board={D,nh:b.heads,FF:b.FF,maxT:b.maxT};
   for(const k of ['Wt','bt','Wq','Wk','Wv','Wo','F1','f1','F2','f2','Cq','cq','Ck','Cv'])n.board[k]=F(b[k]);
+  n.board.Cq=pad(b.Cq,D,[[A,RL_AD],[E,E]]);
+  // appended input columns whose weights are all still zero are left out of the column-wise sums, so an upgraded net adds
+  // the same terms in the same order as before (bit-identical logits and tie-breaks)
+  const dead=(M,rows,nc,ranges)=>{const x=new Uint8Array(nc);for(const [lo,hi] of ranges)for(let c=lo;c<hi;c++){let z=1;for(let r=0;r<rows&&z;r++)if(M[r*nc+c])z=0;x[c]=z}return x};
+  n.dead1=dead(n.W1,H,IN,[[RL_S0,RL_SD],[RL_SD+RL_A0,RL_SD+RL_AD]]);n.deadV=dead(n.V1,VH,RL_SD+2*D,[[RL_S0,RL_SD]]);
+  _rlLoadStrat(n,w);
   n.cardEnc={Wa:F(ce.Wa),ba:F(ce.ba),Wb:F(ce.Wb),bb:F(ce.bb),hid:ce.ba.length,nullEmb:F(ce.nullEmb)};
   rlRebuildCardTable(n);
   n.wpaPriors=(w.meta&&w.meta.wpaPriors)||null;
@@ -368,9 +891,10 @@ const _rlIx=new Int32Array(1024),_rlXv=new Float64Array(1024);
 function _rlPos(x,n){let cnt=0;for(let i=0;i<n;i++){const v=x[i];if(v>0){_rlIx[cnt]=i;_rlXv[cnt]=v;cnt++}}return cnt}
 // append the non-zero entries of x[0..n) as (column offset+i, value) to the scratch list
 function _rlNz(x,n,offset,cnt){for(let i=0;i<n;i++){const v=x[i];if(v){_rlIx[cnt]=offset+i;_rlXv[cnt]=v;cnt++}}return cnt}
+function _rlLive(cnt,dead){let m=0;for(let c=0;c<cnt;c++){const i=_rlIx[c];if(!dead[i]){_rlIx[m]=i;_rlXv[m]=_rlXv[c];m++}}return m}
 function _rlValueB(net,s){
   const {S,VH,V1T,vb1,v2,vb2}=net,en=_rlEncodeBoard(net,s),acc=Float64Array.from(vb1),p=en.pooled;
-  _rlCols(acc,V1T,VH,_rlIx,_rlXv,_rlNz(p,p.length,S,_rlNz(s,S,0,0)));
+  _rlCols(acc,V1T,VH,_rlIx,_rlXv,_rlLive(_rlNz(p,p.length,S,_rlNz(s,S,0,0)),net.deadV));
   let out=vb2;for(let h=0;h<VH;h++){const t=acc[h];if(t>0)out+=v2[h]*t}
   return out;
 }
@@ -378,20 +902,22 @@ function _rlLogitsB(net,s,opts){
   const {S,A,E,H,H2,W1T,W2T,b1,b2,w3,b3,ep,ix,bpq}=net,b=net.board,D=b.D,nh=b.nh,Cq=b.Cq,qin=A+E;
   const en=_rlEncodeBoard(net,s),T=en.T,po=S+A+E,co=po+2*D;
   const base=Float64Array.from(b1),acc=new Float64Array(H),t2=new Float64Array(H2),q=new Float64Array(D),cr=new Float64Array(D);
-  _rlCols(base,W1T,H,_rlIx,_rlXv,_rlNz(en.pooled,2*D,po,_rlNz(s,S,0,0)));
+  _rlCols(base,W1T,H,_rlIx,_rlXv,_rlLive(_rlNz(en.pooled,2*D,po,_rlNz(s,S,0,0)),net.dead1));
   const out=new Array(opts.length);
   for(let idx=0;idx<opts.length;idx++){const op=opts[idx],a=op.a,k=op.id?(ix.get(op.id)||0):0,ek=k*H;
-    for(let h=0;h<H;h++)acc[h]=base[h]+ep[ek+h];
+    const sr=net.ep2&&a[RL_STRAT_COL]===1,tab=sr?net.ep2:ep;
+    for(let h=0;h<H;h++)acc[h]=base[h]+tab[ek+h];
     let cnt=_rlNz(a,A,S,0);
-    if(T){
+    if(T&&!sr){
       for(let d=0;d<D;d++)q[d]=bpq[k*D+d];
       for(let c=0;c<cnt;c++){const i=_rlIx[c]-S,av=_rlXv[c];for(let d=0;d<D;d++)q[d]+=Cq[d*qin+i]*av}
       _rlAtt(q,0,en.K,en.V,T,D,nh,cr,0);cnt=_rlNz(cr,D,co,cnt);
     }
-    _rlCols(acc,W1T,H,_rlIx,_rlXv,cnt);
+    _rlCols(acc,W1T,H,_rlIx,_rlXv,_rlLive(cnt,net.dead1));
     for(let j=0;j<H2;j++)t2[j]=b2[j];
     _rlCols(t2,W2T,H2,_rlIx,_rlXv,_rlPos(acc,H));
     let z=b3;for(let j=0;j<H2;j++){const t=t2[j];if(t>0)z+=w3[j]*t}
+    if(net.strat&&a[RL_HARD_COL])z+=net.strat.prior*a[RL_HARD_COL];
     out[idx]=z}
   return out;
 }
@@ -399,12 +925,14 @@ function rlLogits(net,s,opts){
   if(net.board)return _rlLogitsB(net,s,opts);
   const {S,A,H,H2,IN,W1,b1,W2,b2,w3,b3,ep,ix}=net;
   if(!_rlBase||_rlBase.length!==H){_rlBase=new Float32Array(H);_rlH1=new Float32Array(H)}
-  const base=_rlBase,h1=_rlH1;
-  for(let h=0;h<H;h++){let t=b1[h];const o=h*IN;for(let i=0;i<S;i++)t+=W1[o+i]*s[i];base[h]=t}
+  const base=_rlBase,h1=_rlH1,nz=_rlNzList(s,S);
+  for(let h=0;h<H;h++){let t=b1[h];const o=h*IN;for(let c=0;c<nz.n;c++){const i=nz.ix[c];t+=W1[o+i]*s[i]}base[h]=t}
   const out=new Array(opts.length);
   for(let idx=0;idx<opts.length;idx++){const op=opts[idx],a=op.a,k=op.id?(ix.get(op.id)||0):0,ek=k*H;
-    for(let h=0;h<H;h++){let t=base[h]+ep[ek+h];const o=h*IN+S;for(let i=0;i<A;i++){const av=a[i];if(av)t+=W1[o+i]*av}h1[h]=t>0?t:0}
+    const tab=net.ep2&&a[RL_STRAT_COL]===1?net.ep2:ep;
+    for(let h=0;h<H;h++){let t=base[h]+tab[ek+h];const o=h*IN+S;for(let i=0;i<A;i++){const av=a[i];if(av)t+=W1[o+i]*av}h1[h]=t>0?t:0}
     let z=b3;for(let j=0;j<H2;j++){let t=b2[j];const o=j*H;for(let h=0;h<H;h++)t+=W2[o+h]*h1[h];if(t>0)z+=w3[j]*t}
+    if(net.strat&&a[RL_HARD_COL])z+=net.strat.prior*a[RL_HARD_COL];
     out[idx]=z}
   return out;
 }
@@ -937,8 +1465,8 @@ function rlPick(p,type,opts){
     }
   }
   const z=rlLogits(net,s,opts);
-  if(ai.gene)_rlGeneAdjust(p,type,opts,z,ai.gene,s,net);
-  if(ai.persona)_rlPersonaAdjust(p,type,opts,z,ai.persona);
+  if(ai.gene&&!opts.strat)_rlGeneAdjust(p,type,opts,z,ai.gene,s,net);
+  if(ai.persona&&!opts.strat)_rlPersonaAdjust(p,type,opts,z,ai.persona);
   const T=(ai.temp??0.3)*(ai.gene&&ai.gene.tempScale?ai.gene.tempScale:1);
   let k=0,m=z[0];for(let i=1;i<z.length;i++)if(z[i]>m){m=z[i];k=i}
   let sq=-2,simsUsed=0,qStd=0;
@@ -990,14 +1518,25 @@ async function rlLay(p){
     if(!G.sim)await new Promise(r=>setTimeout(r,180));
   }
 }
-function rlBuyFrom(p,idxs){
+function rlBuyFrom(p,idxs,slots=[]){
   _rlDSnap=_rlBuildDSnap(p);
-  try{const opts=idxs.map(i=>rlOpt('buy',p,{id:G.shop[i],add:(C(G.shop[i]).cost||0)/Math.max(1,p.money)}));
-    opts.push(rlOpt('buy',p,{none:1}));const k=rlPick(p,'buy',opts);return k<idxs.length?idxs[k]:null}finally{_rlDSnap=null}
+  try{const add=id=>(C(id).cost||0)/Math.max(1,p.money);
+    const opts=idxs.map(i=>rlOpt('buy',p,{id:G.shop[i],add:add(G.shop[i])}));
+    for(const x of slots)opts.push(rlOpt('buy',p,{id:x.id,add:add(x.id),slot:{d:x.d,i:x.i}}));
+    opts.push(rlOpt('buy',p,{none:1}));const k=rlPick(p,'buy',opts);
+    if(k<idxs.length)return idxs[k];const x=slots[k-idxs.length];return x?{d:x.d,i:x.i}:null}finally{_rlDSnap=null}
+}
+// shop cards held by Districts that p may buy right now (same test as core.js buyPhase / slotClick)
+function rlSlotCands(p){
+  const out=[];if(typeof slotRule!=='function')return out;
+  G.districts.forEach((D,d)=>{if(!D.slot||!D.slot.length||!slotRule(d).buy||slotCtl(d)!==p.idx)return;
+    D.slot.forEach((id,i)=>{if(C(id).cost<=p.money&&!(p._nbR===G.round&&(p._noBuy||[]).includes(id)))out.push({d,i,id})})});
+  return out;
 }
 function rlBuy(p){
   const idxs=[];G.shop.forEach((id,i)=>{if(C(id).cost<=p.money&&!(p._nbR===G.round&&(p._noBuy||[]).includes(id)))idxs.push(i)});
-  return idxs.length?rlBuyFrom(p,idxs):null;
+  const net=(p.ai&&p.ai.net)||RL.net,slots=net&&net.slotBuys?rlSlotCands(p):[]; // only nets saved with the idea inputs
+  return idxs.length||slots.length?rlBuyFrom(p,idxs,slots):null;
 }
 // The 620 weights were trained with a harm bit read from the prompt title (not the prompt descriptor): keep that exact rule.
 function rlHarmful(t){return /kill|purge|silence|lose|loses|remov|discard|−|-\d|take control|swap|classif/i.test(t)&&!/gain|gets \+|\+\d/i.test(t.replace(/lose[s]? \d+ popularity/,''))}
@@ -1022,6 +1561,8 @@ function rlVote(p,f){
     for(let a=0;a<=f&&set.size<RL_MAXOPT;a+=step)set.add(a);
     amts=[...set].sort((a,b)=>a-b);
   }
+  _rlDSnap=_rlBuildDSnap(p);
+  try{
   const opts=amts.map(amt=>{
     const rem=f-amt,locs=Math.min(myCtl,Math.floor(rem/2)),bank=rem-2*locs;
     const beats=amt>maxOppFist?1:(amt===maxOppFist&&p.pop>maxOppPop?0.8:0);
@@ -1029,11 +1570,25 @@ function rlVote(p,f){
   });
   const k=rlPick(p,'vote',opts);
   return opts[k].amt;
+  }finally{_rlDSnap=null}
 }
 function rlPickDistrict(p,title,ds,desc){
   _rlDSnap=_rlBuildDSnap(p);
   try{const harm=/kill all|-\d|−/i.test(title)||rlHarmful(title)?1:0;
     return ds[rlPick(p,'district',ds.map(d=>rlOpt('district',p,{d,harm})))]}finally{_rlDSnap=null}
+}
+
+// Policy enactment and Classified responses (only "strat" nets): the net scores the options, with the Hard AI's pick as a prior.
+function rlPickStrat(p,kind,options,hardValue,desc){
+  if(options.length<2)return hardValue;
+  _rlDSnap=_rlBuildDSnap(p);
+  try{
+    const opts=options.map(o=>{const v=o.value,hard=v===hardValue?1:0;
+      if(kind==='policy'){const disc=v==null||v<0;return rlOpt('choose',p,{d:disc?null:v,pol:disc?null:desc.policy,strat:{hard,discard:disc?1:0}})}
+      const c=v&&v.uid?v:null;return rlOpt('choose',p,{id:c?c.id:null,c,strat:{hard,playCls:c?1:0,pass:c?0:1}})});
+    opts.strat=true;
+    return options[rlPick(p,'choose',opts)].value;
+  }finally{_rlDSnap=null}
 }
 
 /* ---------- hooks (wrap the Hard AI; only "AI: RL" seats are affected) ---------- */
@@ -1048,12 +1603,27 @@ function rlPickDistrict(p,title,ds,desc){
   };
   const _pc=aiPickCard;aiPickCard=function(p,title,cards,optional,desc){if(!isRL(p)||!cards.length)return _pc(p,title,cards,optional,desc);return rlPickCard(p,title,cards,optional,desc)};
   const _pd=aiPickDistrict;aiPickDistrict=function(p,title,ds,desc){if(!isRL(p)||!ds.length)return _pd(p,title,ds,desc);return rlPickDistrict(p,title,ds,desc)};
+  // Hang guard: a Classified card can put itself straight back (Redact reveals, activates and classifies itself), and
+  // engine.js responseWindow then offers it again forever. An AI reveals the same card at most RL_REVEAL_CAP times per round.
+  const RL_REVEAL_CAP=2;
+  const capped=v=>v&&v.uid!=null&&v.__revR===G.round&&v.__revN>=RL_REVEAL_CAP;
   const _ch=aiChoose;aiChoose=function(p,title,options,desc){
+    if(desc&&desc.kind==='clsReveal'){
+      const v=pick(p,title,options.filter(o=>!capped(o.value)),desc);
+      if(v&&v.uid!=null){if(v.__revR!==G.round){v.__revR=G.round;v.__revN=0}v.__revN++}
+      return v}
+    return pick(p,title,options,desc)};
+  function pick(p,title,options,desc){
     if(isRL(p)&&desc&&desc.kind==='buy'){const ok=options.filter(o=>!o.disabled&&o.value!=null&&G.shop[o.value]);if(ok.length)return rlBuyFrom(p,ok.map(o=>o.value))}
-    return _ch(p,title,options,desc)};
+    const v=_ch(p,title,options,desc);
+    const kind=desc&&desc.kind;
+    if((kind==='policy'||kind==='clsReveal')&&isRL(p)&&!(typeof _ismInSearch!=='undefined'&&_ismInSearch)){
+      const net=p.ai.net||RL.net;if(net&&net.strat)return rlPickStrat(p,kind,options.filter(o=>!o.disabled),v,desc)}
+    return v}
   if(typeof aiWantsActivate==='function'){const _wa=aiWantsActivate;aiWantsActivate=function(c,p,...r){if(!isRL(p))return _wa(c,p,...r);
     if(c.id==='silence'&&!allInPlay().some(t=>t.owner!==p.idx&&silenceable(t)))return false;
-    const d=inPlay(c)?districtOf(c):null;return rlPick(p,'activate',[rlOpt('activate',p,{id:c.id,c,d,yes:1}),rlOpt('activate',p,{id:c.id,c,d,no:1})])===0}}
+    const d=inPlay(c)?districtOf(c):null,prev=_rlDSnap;_rlDSnap=_rlBuildDSnap(p);
+    try{return rlPick(p,'activate',[rlOpt('activate',p,{id:c.id,c,d,yes:1}),rlOpt('activate',p,{id:c.id,c,d,no:1})])===0}finally{_rlDSnap=prev}}}
   const _mk=makeAI;makeAI=function(level,w){if(typeof level==='string'&&level.startsWith('rl-')&&RL_PERSONAS[level.slice(3)])return rlPersonaAI(level.slice(3));if(level==='rl'){const a=_mk('hard');a.level='rl';a.rl=true;a.temp=0.3;a.gene=(typeof RL_WEIGHTS!=='undefined'&&RL_WEIGHTS&&RL_WEIGHTS.meta&&RL_WEIGHTS.meta.bestGene&&RL_WEIGHTS.meta.bestGene.apply)?RL_WEIGHTS.meta.bestGene:null;if(!RL.net)a.rl=false;return a}return _mk(level,w)};
   if(typeof drawNames==='function'){const _dn=drawNames;drawNames=function(){_dn();if(!RL.net)return;
     document.querySelectorAll('select[id^="who"]').forEach((s,idx)=>{const o=document.createElement('option');o.value='rl';o.textContent='AI: Hardest (Champion)';s.insertBefore(o,s.querySelector('option[value="online"]'));if(idx>0)s.value='rl';if(typeof syncSeatAvatarLock==='function')syncSeatAvatarLock(idx)})};

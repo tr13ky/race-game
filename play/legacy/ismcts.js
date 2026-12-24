@@ -153,6 +153,8 @@ function _cloneCard(c) {
   if (c.trueOwner != null) o.trueOwner = c.trueOwner;
   if (c.ctrlUntil) o.ctrlUntil = c.ctrlUntil;
   if (c.__clsR != null) o.__clsR = c.__clsR;
+  if (c.__revR != null) { o.__revR = c.__revR; o.__revN = c.__revN; }
+  if (c.__clsAt != null) { o.__clsAt = c.__clsAt; o.__clsZ = c.__clsZ; }
   if (c.__publicTop != null) o.__publicTop = c.__publicTop;
   if (c.__knownTop != null) o.__knownTop = c.__knownTop;
   if (c.__knownTopBy != null) o.__knownTopBy = c.__knownTopBy;
@@ -199,6 +201,8 @@ function cloneSearchState(g) {
       shopRefreshRound: p.shopRefreshRound,
       _nbR: p._nbR,
       _noBuy: p._noBuy ? p._noBuy.slice() : null,
+      __sure: p.__sure || null,
+      __sureR: p.__sureR,
       ai: p.ai || null,
     })),
     districts: g.districts.map(d => ({
@@ -235,6 +239,9 @@ function cloneSearchState(g) {
     over: !!g.over,
     winner: g.winner != null ? g.winner : null,
     ctlTurn: g.ctlTurn ? g.ctlTurn.slice() : null,
+    __pubLedger: g.__pubLedger || null, // read-only inside search (ledger hooks skip while searching)
+    __vpH: g.__vpH ? { ...g.__vpH } : null,
+    __hist: g.__hist || null, // read-only inside search (history hooks skip while searching)
     overthrew: g.overthrew ? { ...g.overthrew } : null,
     fist: g.fist ? g.fist.slice() : null,
     noTgtUnits: !!g.noTgtUnits,
@@ -418,7 +425,11 @@ function determinize(state, observerPlayerId) {
         let detUid = -100000 - pi * 10000;
         let k = 0;
         for (const i of handUnk) q.hand[i] = _ismMkDetCard(dealtIds[k++], pi, detUid--, 0);
-        for (const i of clsUnk) q.classified[i] = _ismMkDetCard(dealtIds[k++], pi, detUid--, 0);
+        for (const i of clsUnk) { // how long a face-down Classified card has been held is public: keep it on the stand-in
+          const was = q.classified[i], c = _ismMkDetCard(dealtIds[k++], pi, detUid--, 0);
+          if (was.__clsAt != null) { c.__clsAt = was.__clsAt; c.__clsZ = 0; }
+          q.classified[i] = c;
+        }
         for (const i of deckUnk) q.deck[i] = _ismMkDetCard(dealtIds[k++], pi, detUid--, 0);
         for (const [di, i, pl] of distUnk) d.districts[di].cards[i] = _ismMkDetCard(dealtIds[k++], pi, detUid--, pl);
       }
@@ -922,9 +933,10 @@ function _applyRootAction(type, p, op) {
     if (op.a && op.a[31] === 1) {
       return { skipBuyPlayers: [p.idx] };
     }
-    const si = G.shop.indexOf(op.id);
+    const shelf = op.slot ? (G.districts[op.slot.d] && G.districts[op.slot.d].slot) || [] : G.shop; // District-held card
+    const si = shelf.indexOf(op.id);
     if (si >= 0 && C(op.id).cost <= p.money) {
-      G.shop.splice(si, 1);
+      shelf.splice(si, 1);
       p.money -= C(op.id).cost;
       const c = mk(op.id, p.idx);
       const z = buyDest(c);
