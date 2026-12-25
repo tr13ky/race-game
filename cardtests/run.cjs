@@ -10,6 +10,8 @@ const arg=k=>{const i=args.indexOf(k);return i>=0?args[i+1]:null};
 const outFile=arg('--out'),only=arg('--only')?arg('--only').split(','):null,verbose=args.includes('--verbose');
 if(!fs.existsSync(path.join(codeDir,"core.js"))){console.error('usage: run.cjs <codeDir> [--out file.json]');process.exit(2)}
 const CASES=require('./cases.cjs');
+const OWN=['fixes-a.cjs']; // needs the real prompts, so it is its own runner (started at the end of a full run)
+for(const f of fs.readdirSync(__dirname).filter(f=>/^fixes-\w+\.cjs$/.test(f)&&!OWN.includes(f)).sort())for(const [n,v] of Object.entries(require('./'+f))){const b=CASES[n];CASES[n]=[].concat((b&&(b.cases||(b.skip||b.manualOnly?[]:b)))||[],v.cases||v)} // regression cases added with fixes
 const CASE_TIMEOUT=7000;
 
 // ---- build temp test dir ----
@@ -108,4 +110,5 @@ function check(c,r,subj){
   if(outFile)fs.writeFileSync(outFile,JSON.stringify(results,null,1));
   await browser.close();
   fs.rmSync(tmp,{recursive:true,force:true});
+  if(!only)for(const f of OWN){const r=require('child_process').spawnSync(process.execPath,[path.join(__dirname,f),codeDir],{stdio:'inherit'});if(r.status)process.exitCode=1}
 })().catch(e=>{console.error(e);process.exit(1)});

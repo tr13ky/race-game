@@ -1,6 +1,6 @@
 5G Tower|Activate: Move target card or {corp}. Gain 1 {money}.\nEntrenched 1
 Adderall|Has 1 {vote}.\nActivate: Move target unit or {corp} you control.
-Adrenochrome|Activate: Purge a unit you control; your units gain {atk} equal to its {atk}.
+Adrenochrome|Activate: Purge the top card of your deck or a unit you control; your units gain {atk} equal to its {atk}.
 AI|Activate: Discard a card from hand, Gain 2 {money}.
 AI Creative Cosiety|Activate: Create a {corp}. Each player plays an AI.
 AI Polycule|Activate: Play two AI.\nParasites are Progressive in addition to their other types.
@@ -8,7 +8,7 @@ Alcohol|Has 1 {vote}.\nActivate: Trigger Phase end abilities and Activate anothe
 Alien|Activate: Put target card in any zone on the top of its controller's deck.
 All Natural Test|Double each of your units {atk}.
 Antifa|Phase End: If an opponent controls this District, draw a card.
-Anunnaki|Activate: If there are exactly 3 units here, take control of target unit here, it gains Entrenched.
+Anunnaki|Activate: If there are exactly 3 units here, take control of target opponent's unit here, it gains Entrenched.
 Assassinate|Activate: Kill target unit.\nIf you are President you may Classify it.
 Assassination Attempt|Has 1 {vote} if you control this District.\nYour units played here gain +1 {atk}.
 Asylum Seeker|Activate: Put all cards in target player's deck into their discard.
@@ -16,7 +16,7 @@ Auto Gecko|If you have negative {pop} you must Activate: Purge the top card of y
 Baby Rattler|Activate: For each player kill target unit they control.
 Ban Shrooms|Activate: Remove 1 {vote}. Classify the top card of your deck.
 Bat|Activate: Move.\nWhen put in discard from hand or by a card effect: Kill all units in target District.
-Battle Droid|As an additional cost to buy, purge 1 or more Parasites from your discard or deck.\nActivate: Shuffle an AI and target card in any zone into its owner's deck.
+Battle Droid|As an additional cost to buy, purge 1 or more Parasites from your discard or deck.\nActivate: Shuffle target card in any zone into its controller's deck, along with a new AI.
 Bear|Whenever you buy a card, you may purge a card from your discard.\nEntrenched: If you have less than 3 {money}.
 Black Bloc|Counts as being in all Districts.\nPhase end: Classify target Progressive.
 Blonde|Entrenched
@@ -24,7 +24,7 @@ Book Worm|{atk} is equal to the number of cards in your purge pile.\nEntrenched:
 Brat|Activate: Discard a card from hand, another unit here gains +2 {vote}.
 Bull|When you would buy, once per turn refresh any number of card slots in the shop.\nEntrenched: If you have more than 3 {money}.
 Bureaucrat|Activate: Create a {corp}.\nActivate: Move a number of target cards or {corp} for each {corp} that was here when activated.
-Cancel|Activate: Target non-Progressive non-unit card in any zone loses all abilities until end of turn.\nYou and that player each draw a card and may skip discarding next Clean up.
+Cancel|Activate: Target non-Progressive card in any zone loses all abilities until end of turn.\nYou and that player each draw a card and may skip discarding next Clean up.
 Chinese Businessman|When put in discard: Create a {corp}.
 Clockwork Elves|Activate: Play a card from the top card of each player's deck under your control and any number of cards from your hand.
 Coyote|If an ability you control triggers from a card being discarded or entering a discard pile, copy it. You may choose new targets for the copy.\nEntrenched 1
@@ -34,7 +34,7 @@ DD|Activate: If you control this District, remove 1 {vote} from target card here
 Deepfake|Has all card types.\nActivate: Play an AI, then copy target Activate of another card here.
 Dove|Progressives have Activate: Target player draws a card. This is the only Activate ability this card may use this turn if used.\nActivate: Move.
 Drain the Swamp|Whenever a card is purged, gain +1 {vote}.\nEntrenched
-Education Camp|Opponents' units here lose bonus {atk}.\nWhen put in discard: Purge target card in a discard that costs 1 {money} or less.
+Education Camp|If a unit here would gain {atk} instead it gains that many {vote}.\nWhen put in discard: Purge target card in a discard that costs 1 {money} or less.
 Ex CEO|When this enters a District, Activate:\nDistrict A: Create 2 {corp}.\nDistrict B: Destroy a {corp}; gain +2 {vote}.\nDistrict C: Purge target Parasite in play; each of your units gain 1 {atk}.
 Exorcist|Phase End: Play target card in any purge pile here.
 Fast Food|Activate: Create a {corp}.
@@ -60,7 +60,7 @@ Info Radio Host|Activate: Create a {corp}. Each player purges a Classified card 
 Intern|When purged or put in discard from hand or by a card effect: Choose one- Gain 1 {money}. / Buy a card from the shop. / Refresh a card from the shop.
 Internet Forum Consultant|Activate: Target two other units here. One gains +1 {vote}. The other's controller draws a card and may skip discarding next Clean up.
 Israel|Activate: Gain 2 {vote}.\nWhenever you activate a Conspiracy, Manipulate 2.
-Lame Stream Media|Activate: Create a {corp}. Gain {pop} equal to the sum of resources among {corp} in Districts.
+Lame Stream Media|Activate: Create a {corp}. Gain {pop} equal to the number of {corp} in play.
 Lizard|Whenever you activate a Conspiracy, gain +1 {vote}.\nEntrenched
 M.E.T.A|Activate: Create 2 {corp}.\nActivate 2 {money}: Gain +1 {vote}.
 Macro Plastics|Activate: Create a {corp} in each District.
@@ -90,18 +90,18 @@ Q|Whenever a Conspiracy is activated here, target unit gain +2 {atk}.
 Rally|Activate Pay 3 {pop}: Play the top card of your deck.
 Real Fake News|Activate: Each opponent loses 4 {pop}.\nManipulate 2.
 Red-40|Activate: Create a {corp} in any district. Units there lose {atk} equal to the number of {corp} in that District.
-Redact|Activate: Classify target card in play.
+Redact|Activate: Classify another target card in play.
 Resentment|If an opponent would kill or purge another player's units in play, kill target unit they control instead.
 Round Earth|Activate: Classify the top card of your deck.\nEntrenched
-Russain Bot FARM|Activate: Target player plays an AI.\nEntrenched
+Russian Bot FARM|Activate: Target player plays an AI.\nEntrenched
 Rust Belt Worker|Activate: Purge a card from hand or you control to gain 2 {money}.
-Satan|Whenever a card is activated here it's controller draws a card.\nEntrenched
+Satan|Whenever a card is activated here its controller draws a card.\nEntrenched
 Seeing Stone|You may look at Classified cards and the top of player's decks.\nActivate: Create a {corp}.
 Self Insert|Has all card types\nActivate: Return all other cards in play to their controllers' hands.\nPhase End: Lose 3 {pop}.
 Semi-Auto Assault Rifle|Activate: If you control this District, kill target unit.\nFascists played here gain +1 {atk}.
 Shadow|Activate: Manipulate 1 (Look at the top card of your deck you may discard it).
 Silence|Activate: Target card in any zone loses all abilities until end of turn. Purge this card.
-Space Laser|Activate: Chose one targeting a card in play- Move / Classify / Put it to top of controller's deck / Put it in controller's hand
+Space Laser|Activate: Choose one targeting a card in play- Move / Classify / Put it to top of controller's deck / Put it in controller's hand
 State-Assigned Body|Has all card types.\nActivate: Play the top card of your deck.
 Student Activist|Progressives have Activate: Gain 2 {pop}. This is the only Activate ability this card may use this turn if used.
 Subversive Socialist|Has 1 {vote} if you have 0 or more {pop}.\nHas 4 {atk} if you have 0 or less {pop}.
@@ -113,7 +113,7 @@ Terrorist|When put in discard from hand or by a card effect: Destroy target {cor
 Think Tank|Choose a card type other than Citizen.\nIs the chosen type.\nActivate: Gain +1 {vote} for each card or {corp} of the chosen type, you control here.
 To the Moon|Whenever you gain {money} from a card effect or {corp}, gain 2 {money} in addition.
 Trading Card Scalper|If possible all targets must target this card.\nWhen put in discard: Play the top card of any shop deck.\nEntrenched 1
-Transition|Activate: Kill target unit, it's controller plays a different unit from their discard. It gains the card type of your choice until end of turn.
+Transition|Activate: Play a unit from a discard pile. It gains the card type of your choice until end of turn.
 TV Ad|Has 2 {vote} if you are below -5 {pop} or above +5 {pop}.
 UFC Announcer|Activate: If you control a Conspiracy here create a {corp}.\nWhenever a Classified card is played here, Gain 1 {atk}.
 Unalive Vest|Activate: Purge or kill target unit you control here. If you do, kill 1 other target unit here.
@@ -123,7 +123,7 @@ Vaccination Station|Activate: Create a {corp}. Until end of turn, units cannot b
 Vampiric Recycler|Whenever you purge or kill a card, target unit gains +1 {atk}.
 Victim|Activate: Lose the game.\nPhase End: If you do not control this District, draw a card and you may skip discarding next Clean up.\nEntrenched 1
 Victim Blamer|Has all card types.\nWhenever a card is targeted, gain 1 {pop}.
-Viking|When you play a unit in another Districts it gains +1 {atk}.
+Viking|When you play a unit in another District it gains +1 {atk}.
 Voter|Has 1 {vote}.
 Voter Fraud|Activate: If you control this District, remove 1 {vote} from target card; if you did, gain +1 {vote}.
 Voter ID|Activate: Remove all {vote} here and each player purges a card from hand.
@@ -131,8 +131,8 @@ Weather|Activate: Manipulate 3, draw a card.
 Weed|Has 1 {vote}.\nOther Progressives have Entrench 1.
 Wiki Leaks|Activate: Play any number of cards from your hand.
 Pump and Dump|Activate: Gain 1 {money} for each {pop} you have.\nPurge this card.
-Prophecy|Activate: If there are exactly 3 units here: Manipulate 3.\nActivate: If there are exactly 3 cards in your discard, play one of them.\nActivate: If there are exactly 3 cards in your purge, play up to 3 AI.
+Prophecy|Activate: If there are exactly 3 units here: Gain 1 VP.
 Wall Street Wolf|Phase End: Steal a {corp} here.
 Luigi|Has all card types.\nWhenever an opponent creates a {corp}, kill target unit they control.
 Paranoia|Whenever an opponent plays a Classified card, you may Classify a different card in play.\nBuy: Purge 1.
-Insurance CEO|When this enters a District, Activate: Create a {corp}.\nWhenever a unit is killed, a card is purged, a {corp} is destroyed or sold, target player draws a card.\nEntrenched
+Insurance CEO|When this enters a District, Activate: Create a {corp}.\nWhenever a unit is killed, a card is purged, or a {corp} is destroyed target player draws a card.\nEntrenched

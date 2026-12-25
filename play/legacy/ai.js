@@ -191,9 +191,10 @@ function oppPow(d,pi){return Math.max(0,...G.players.filter(q=>q.idx!==pi).map(q
 
 /* ---------- hooks into the game's decision points ---------- */
 const _choose=choose;
-choose=function(title,options,opts){const p=decider();const desc=opts&&opts.ai;if(isAI(p)&&!(desc&&desc.kind==='human'))return Promise.resolve(aiChoose(p,title,options,desc));return _choose(title,options,opts)};
+choose=function(title,options,opts){const p=decider();const desc=opts&&opts.ai;if(isAI(p)&&!(desc&&desc.kind==='human')){let v=aiChoose(p,title,options,desc);if(v==null&&!options.some(o=>o.value==null)){const o=options.find(o=>!o.disabled);if(o)v=o.value}return Promise.resolve(v)}   // required prompt (no None option): a legal answer, always
+  return _choose(title,options,opts)};
 const _chooseCard=chooseCard;
-chooseCard=async function(t,f,o){const p=decider();const pr=_chooseCard(t,f,o);if(isAI(p)&&G.target&&G.target.kind==='card'){const ok=[...G.target.ok].map(findCard).filter(Boolean);pickTarget(aiPickCard(p,t,ok,G.target.optional,o&&o.ai))}return pr};
+chooseCard=async function(t,f,o){const p=decider();const pr=_chooseCard(t,f,o);if(isAI(p)&&G.target&&G.target.kind==='card'){const ok=[...G.target.ok].map(findCard).filter(Boolean);let v=aiPickCard(p,t,ok,G.target.optional,o&&o.ai);if(v==null&&!G.target.cancel)v=ok[0];pickTarget(v)}return pr};
 const _chooseDistrict=chooseDistrict;
 chooseDistrict=function(t,f,ai){const p=decider();const pr=_chooseDistrict(t,f,ai);if(isAI(p)&&G.target&&G.target.kind==='district'){pickTarget(aiPickDistrict(p,t,[...G.target.ok],ai))}return pr};
 const _handoff=handoff;
@@ -223,6 +224,9 @@ function aiChoose(p,title,options,desc){
     const ids=desc.cards||(desc.card?[desc.card]:[]);const disc=[],keep=[];
     ids.forEach((id,i)=>{const d=id==='intern'&&(p.money>=1||G.shop.some(sid=>shopCost(sid)<=p.money))?true:!(cardValue(id,p)>=w.manipKeep);(d?disc:keep).push(i)});
     keep.sort((a,b)=>cardValue(ids[b],p)-cardValue(ids[a],p)||a-b);return {discard:disc,keep}}
+  if(kind==='wager'){ // an auction: offer what the card is worth to the bot (at most 5), without going below its popularity floor
+    const have=desc.res==='money'?p.money:p.pop-Math.max(w.popFloor??-6,-7);const worth=desc.card?Math.floor(cardValue(desc.card.id,p)-(w.layMin??0.7)):0;
+    const n=Math.max(0,Math.min(Math.floor(have),worth,5,ok.length-1))||0;return ok[n].value}
   if(kind==='shopPlay'){let best=ok[0].value,bs=-1e9;ok.forEach(o=>{const sc=cardValue(G.shop[o.value],p);if(sc>bs){bs=sc;best=o.value}});return best}
   if(kind==='activateWhich'){ // R10: which Activate of a card (played from another zone): the same step weights / target value the bots use to decide whether to activate
     let best=ok[0].value,bs=-1e9;ok.forEach((o,k)=>{const ab=desc.acts[k];const sc=aiAbilityScore(desc.card,ab,p);if(sc>bs){bs=sc;best=o.value}});return best}
@@ -247,7 +251,7 @@ function aiChoose(p,title,options,desc){
     if(vals.includes(-1)&&scoreD(ds[0])<-0.5)return -1;
     return ds[0];
   }
-  if(kind==='buy'){const m=sMods(p);const bc=p._buyR===G.round?p._buyN:0;if(bc>=Math.round(m.buyMax)||Math.random()>m.buyRate)return null;let best=null,bs=-1e9;ok.forEach(o=>{if(o.value==null)return;const id=G.shop[o.value];const s=cardValue(id,p)-w.cost*C(id).cost;if(s>bs){bs=s;best=o.value}});if(bs>=m.buyMin){p._buyN=(p._buyR===G.round?p._buyN:0)+1;p._buyR=G.round;return best}return null}
+  if(kind==='buy'){const m=sMods(p);const must=!vals.includes(null);const bc=p._buyR===G.round?p._buyN:0;if(!must&&(bc>=Math.round(m.buyMax)||Math.random()>m.buyRate))return null;let best=null,bs=-1e9;ok.forEach(o=>{if(o.value==null)return;const id=G.shop[o.value];const s=cardValue(id,p)-w.cost*C(id).cost;if(s>bs){bs=s;best=o.value}});if(must||bs>=m.buyMin){p._buyN=(p._buyR===G.round?p._buyN:0)+1;p._buyR=G.round;return best}return null}
   if(kind==='refresh'){let worst=null,ws=1e9;ok.forEach(o=>{const s=cardValue(G.shop[o.value],p);if(s<ws){ws=s;worst=o.value}});return worst}
   // players: pick the leader when the effect hurts, ourselves otherwise
   if(kind==='player'||vals.some(v=>v&&v.hand&&v.idx!=null)){const ps=vals.filter(v=>v&&v.idx!=null);if(desc&&desc.harm){const o=ps.filter(q=>q!==p).sort((a,b)=>b.vp-a.vp);return o[0]||ps[0]}return ps.find(q=>q===p)||ps[0]}
@@ -372,7 +376,7 @@ function aiPickCard(p,title,cards,optional,desc){
   const mine=cards.filter(c=>c.owner===p.idx),theirs=cards.filter(c=>c.owner!==p.idx);
   const by=(l,dir)=>l.slice().sort((a,b)=>dir*(strength(b)-strength(a)))[0];
   if(bad){if(theirs.length)return theirs.slice().sort((a,b)=>denyValue(b,p)-denyValue(a,p))[0];
-    if(desc&&desc.deny==='silence'||/silence/i.test(title))return optional?null:null;
+    if(optional&&(desc&&desc.deny==='silence'||/silence/i.test(title)))return null;
     {const avg=deckAvg(p);const best=mine.slice().sort((a,b)=>purgeCost(a,p,avg)-purgeCost(b,p,avg))[0];if(optional&&purgeCost(best,p,avg)>0)return null;return best}
     if(optional)return null;return by(mine,-1)}
   if(mine.length&&/place .* vote/i.test(title)){

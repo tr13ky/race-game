@@ -98,7 +98,7 @@ Red-40|-3||2|Corporate Conspiracy
 Redact|-2||1|Corporate Conspiracy
 Resentment|1||2|Cabal Parasite
 Round Earth|-4||4|Corporate Conspiracy
-Russain Bot FARM|-2||2|Foreigner
+Russian Bot FARM|-2||2|Foreigner
 Rust Belt Worker|2|2|2|Citizen
 Satan|6|6|6|Progressive Foreigner Conspiracy
 Seeing Stone|1||2|Corporate Conspiracy
@@ -109,7 +109,7 @@ Silence|-1||0|Cabal|starter=1,pos=6
 Space Laser|-2||2|Conspiracy
 State-Assigned Body|1|1|2|Child
 Student Activist|0|2|1|Progressive
-Subversive Socialist|-1|2|2|Progressive
+Subversive Socialist|0|2|2|Progressive
 Supreme Commander|-3|4|3|Fascist
 Synthetic Flock|0|0|2|Corporate Fascist Progressive
 T.A.R.O.T. W.I.T.C.H.|0|2|2|Progressive Conspiracy
@@ -147,14 +147,16 @@ UFO|-2|3|4|Foreigner Conspiracy
 Inside Trader|-1|1|3|Corporate
 Pump and Dump|-2||1|Corporate
 Prophecy|3||3|Conspiracy
-Wall Street Wolf|0|4|2|Corporate
+Wall Street Wolf|-4|4|2|Corporate
 Luigi|2|3|2|Child
 Paranoia|1||3|Cabal Parasite
-Insurance CEO|0|1|2|Corporate`;
+Insurance CEO|-3|1|2|Corporate`;
 
 const PCOLORS=['#e5533d','#3d8fe5','#3fc46c','#e5c33d'];
 const DISTRICT_NAMES=['Capital','Heartland','Coast']; // GUESS
-const slug=n=>n.toLowerCase().replace(/[^a-z0-9]+/g,'-').replace(/^-|-$/g,'');
+// A card whose printed name was corrected keeps its old id (art file, learned AI rows, saved games).
+const ID_KEEP={'russian-bot-farm':'russain-bot-farm'};
+const slug=n=>{const s=n.toLowerCase().replace(/[^a-z0-9]+/g,'-').replace(/^-|-$/g,'');return ID_KEEP[s]||s};
 
 const CARDS={};
 RAW.split('\n').forEach(line=>{
@@ -211,9 +213,25 @@ const isUnit=c=>def(c).atk!=null;
 function districtOf(c){return c.kind==='policy'?c.district:G.districts.findIndex(d=>d.cards.includes(c))}
 function inPlay(c){return districtOf(c)>=0}
 function baseAtk(c){const d=def(c);if(d.atkFn&&!c.silenced)return d.atkFn(c);return d.atk==='*'?0:d.atk}
-function atkOf(c){if(!isUnit(c))return 0;const pa=persistAtk(c);let v=(pa.set!=null?pa.set:baseAtk(c))+(pa.noBonus&&c.atkMod>0?0:c.atkMod)+pa.plus;if(pa.dbl)v*=2**pa.dbl;return Math.max(0,v)}
-function votesOn(c){return c.votes+staticVotes(c)}
+function atkOf(c){if(!isUnit(c))return 0;const pa=persistAtk(c);let v=(pa.set!=null?pa.set:baseAtk(c))+(pa.noBonus&&c.atkMod>0?0:c.atkMod);
+  if(atkToVotes(c))v+=Math.min(0,pa.plus);else{v+=pa.plus;if(pa.dbl)v*=2**pa.dbl}return Math.max(0,v)}
+/* Education Camp (mod atkToVotes): a unit in such a District that would gain Attack gains that many votes instead.
+   EVERY place that adds Attack goes through gainAtk; Attack from a continuous bonus of another card (doubling, +N) is turned into votes by campSync.
+   c.campVotes = votes on the card that came from this (they stay; they are not Panther's "+1 Attack per vote"); c.campGot = continuous bonus already converted. */
+function atkToVotes(c){return !!(G&&G.districts&&isUnit(c))&&typeof distMods==='function'&&distMods('atkToVotes',districtOf(c)).length>0}
+function campGain(c,n){c.votes+=n;c.campVotes=(c.campVotes||0)+n;log(`${def(c).name} would gain ${n} Attack and gains ${n} vote(s) instead (${def(distMods('atkToVotes',districtOf(c))[0][0]).name}).`)}
+// Returns true when the card's Attack counter really changed.
+function gainAtk(c,n){if(n>0&&inPlay(c)&&atkToVotes(c)){campGain(c,n);return false}c.atkMod+=n;return true}
+function campSync(){if(!G||!G.districts)return;for(const D of G.districts)for(const c of D.cards){if(!c.faceUp||!atkToVotes(c))continue;
+  const pa=persistAtk(c),v=(pa.set!=null?pa.set:baseAtk(c))+c.atkMod;const b=Math.max(0,(v+pa.plus)*2**pa.dbl)-Math.max(0,v+Math.min(0,pa.plus));
+  if(b<=0){c.campGot=0;continue}const k=b-(c.campGot||0);if(k>0){c.campGot=b;campGain(c,k)}}}
+// A card never shows or gives fewer than 0 votes. c.votes = vote counters on it; c.vLost = printed/persistent votes removed from it, which stay removed for this stay in play.
+function votesOn(c){return Math.max(0,(c.votes||0)+Math.max(0,staticVotes(c)-(c.vLost||0)))}
+// Remove up to k votes (counters first, then printed ones). Returns how many were really removed.
+function removeVotes(c,k){k=Math.max(0,Math.min(k,votesOn(c)));const own=Math.min(k,Math.max(0,c.votes||0));c.votes=(c.votes||0)-own;if(c.campVotes)c.campVotes=Math.min(c.campVotes,c.votes);if(k>own)c.vLost=(c.vLost||0)+k-own;return k}
 function isEverywhere(c){if(!c.faceUp||c.silenced)return false;const r=def(c).rule;return !!selfHook(c,'countIn')}
+// Is this card (a unit in play) "in" District d for counts, target filters and mass effects? Its physical District is districtOf(c).
+function unitIn(c,d){const at=districtOf(c);return at===d||(d>=0&&at>=0&&isEverywhere(c))}
 function cardsAt(d){const own=G.districts[d].cards;const extra=[];G.districts.forEach((x,i)=>{if(i!==d)x.cards.forEach(c=>{if(isEverywhere(c))extra.push(c)})});return extra.length?own.concat(extra):own}
 // Attack that counts toward this District. Cards with the atkCounts hook (persistent "atkElsewhere") count in every other District instead of their own.
 function atkElsewhere(c){if(!c.faceUp||c.silenced)return false;const r=def(c).rule;return !!selfHook(c,'atkCounts')}
@@ -251,7 +269,7 @@ function topCard(p){ensureDeck(p,1);return p.deck[p.deck.length-1]}
 function drawCards(p,n){let got=0;for(let i=0;i<n;i++){const c=topCard(p);if(!c)break;p.deck.pop();delete c.__publicTop;delete c.__knownTop;delete c.__knownTopBy;c.__from='deck';c.__sil=false;p.hand.push(c);zoneMoved(c,'hand');got++}return got}
 // When a card leaves play it remembers its state (c.prev), so later effects can use it (e.g. the votes it had).
 function removeCard(c){c.zgen=(c.zgen||0)+1;c.__from=zoneKey(c);c.rev=null;delete c.__publicTop;delete c.__knownTop;delete c.__knownTopBy;c.leftAtk=c.__from==='play'?atkOf(c):null;if(c.__from==='play')c.prev={votes:votesOn(c),atk:atkOf(c),atkMod:c.atkMod||0,factions:factionsOf(c),district:districtOf(c),entrenched:typeof staysEntrenched==='function'?!!staysEntrenched(c):false,activated:!!c.activated,owner:c.owner,round:G.round};c.__sil=!!c.silenced;if(G.limbo){const i=G.limbo.indexOf(c);if(i>=0){G.limbo.splice(i,1);return}}for(const d of G.districts){const i=d.cards.indexOf(c);if(i>=0){d.cards.splice(i,1);return}}const p=G.players[c.owner];for(const z of ['hand','classified','discard','deck','purged']){const i=p[z].indexOf(c);if(i>=0){p[z].splice(i,1);return}}}
-function resetCard(c){if(c.trueOwner!=null){c.owner=c.trueOwner;delete c.trueOwner;delete c.ctrlUntil}delete c.__publicTop;delete c.__knownTop;delete c.__knownTopBy;Object.assign(c,{vSpent:false,entGiven:false,entGrant:null,vars:{},cants:{},extraFac:[],extraFacTurn:[],atkMod:0,votes:0,silenced:false,activated:false,usedAct:null,exclUsed:false,grantUsed:false,grantRound:0,faceUp:false,fresh:false,keep:false,entX:0,acts:0,played:0})}
+function resetCard(c){delete c.retTo;delete c.__publicTop;delete c.__knownTop;delete c.__knownTopBy;Object.assign(c,{vSpent:false,entGiven:false,entGrant:null,vars:{},cants:{},extraFac:[],extraFacTurn:[],atkMod:0,votes:0,vLost:0,campVotes:0,campGot:0,silenced:false,activated:false,usedAct:null,exclUsed:false,grantUsed:false,grantRound:0,faceUp:false,fresh:false,keep:false,entX:0,acts:0,played:0})}
 function onPlayed(c,d){
   c.played=G.round;
   if(G.campaign&&c.up)campApplyUp(c); // CAMPAIGN HOOK: card upgrades apply when a card enters play
@@ -276,7 +294,7 @@ async function placeAtk(p,n,why){
     // R19: same style as vote placement: the +1 Attack token on the cursor and on the popularity bar (no long banner)
     if(!p.ai&&!G.sim){render();popBonusToast(p,'down',{cursorOnly:true});try{t=await chooseCard(msg,fl,{bare:true,kw:'+1 Attack'})}finally{popTagClear()}}
     else t=await chooseCard(msg,fl,{auto:true});
-    if(t){t.atkMod++;log(`${p.name} places +1 Attack on ${def(t).name}${why?' ('+why+')':''}.`)}else log(`${p.name} has no unit for the Attack.`);
+    if(t){if(gainAtk(t,1))log(`${p.name} places +1 Attack on ${def(t).name}${why?' ('+why+')':''}.`)}else log(`${p.name} has no unit for the Attack.`);
   }
 }
 function purge(c){const toDisc=((def(c).rule||{}).abilities||[]).some(a=>a.on==='persistent'&&a.mod==='purgeToDiscard')&&!(inPlay(c)&&c.silenced);if(inPlay(c)&&typeof hasCant==='function'&&hasCant(c,'leavePlay')){log(`${def(c).name} can't leave play.`);return}removeCard(c);resetCard(c);G.players[c.owner].purged.push(c);zoneMoved(c,'purge');log(`${def(c).name} is purged.`);fireEvent('purged',{card:c,by:G.actor!=null?G.actor:c.owner});if(toDisc){log(`${def(c).name} is put into the discard pile.`);discardCard(c)}}
@@ -284,7 +302,7 @@ function discardCard(c){removeCard(c);resetCard(c);G.players[c.owner].discard.pu
 async function discardFromHand(c){const t=def(c).onDiscard;discardCard(c);if(t)await t(c)}
 async function flushPending(){
   for(;;){
-    popSettle();
+    campSync();popSettle();
     if(G.pending.length){const q=G.pending.shift();await q.fn(q.c);render();continue}
     if(G.popQ.length){const q=G.popQ.shift();await popBonus(q.p,q.kind,q.net);continue}
     break;
@@ -340,7 +358,7 @@ async function popBonus(p,kind,net){
     if(t){t.votes++;log(`Net popularity ${fmtNet(net)} this turn: ${p.name} gains +1 vote, placed on ${cardLabel(t)}.`)}else log(`Net popularity ${fmtNet(net)} this turn: ${p.name} gains +1 vote, but has no card in play for it, so it is lost.`)
   }else{
     const t=await chooseCard(`${esc(p.name)} has net popularity ${fmtNet(net)} this turn: place +1 Attack on any unit in play.`,c=>c.faceUp&&isUnit(c)&&(G.players.length>2||c.owner===p.idx),{bare:true,kw:'+1 Attack'});
-    if(t){t.atkMod++;log(`Net popularity ${fmtNet(net)} this turn: ${p.name} gains +1 Attack, placed on ${cardLabel(t)}.`)}else log(`Net popularity ${fmtNet(net)} this turn: ${p.name} gains +1 Attack, but there is no unit in play.`);
+    if(t){if(gainAtk(t,1))log(`Net popularity ${fmtNet(net)} this turn: ${p.name} gains +1 Attack, placed on ${cardLabel(t)}.`)}else log(`Net popularity ${fmtNet(net)} this turn: ${p.name} gains +1 Attack, but there is no unit in play.`);
   }
   }finally{popTagClear()}
   render();
@@ -362,7 +380,8 @@ function slotClick(d,i){const D=G.districts[d];const id=D.slot[i];
 // Designer rule: a bought printed-Foreigner card goes into the buyer's discard pile; everything else (including all-types cards) goes on top of the deck.
 function buyDest(c){return def(c).factions.includes('Foreigner')?'discard':'top'}// printed Foreigner only; cards that merely count as Foreigner (all-types, gained factions) go on top of the deck
 function placeBought(p,c){const z=buyDest(c);if(z==='discard')p.discard.push(c);else{c.__publicTop=G.round;p.deck.push(c)}c.__from='shop';zoneMoved(c,z);return z}
-async function buyCard(p,i){const id=G.shop[i];const c=mk(id,p.idx);if(!G.sandbox&&!(await payBuyCost(p,c)))return false;if(!G.sandbox){G.shop.splice(G.shop.indexOf(id),1);p.money-=C(id).cost}const z=placeBought(p,c);log(`${p.name} buys ${C(id).name} for $${shopCost(id)} (${z==='discard'?'into discard':'on top of deck'}).`);await afterBuy(p,c);fireEvent('bought',{card:c,by:p.idx});return true}
+async function buyCard(p,i){const fx0=G.__fx;G.__fx=null;try{return await buyCardNow(p,i)}finally{G.__fx=fx0}} // buying (and its costs) is not a card effect that moves cards
+async function buyCardNow(p,i){const id=G.shop[i];const c=mk(id,p.idx);if(!G.sandbox&&!(await payBuyCost(p,c)))return false;if(!G.sandbox){G.shop.splice(G.shop.indexOf(id),1);p.money-=C(id).cost}const z=placeBought(p,c);log(`${p.name} buys ${C(id).name} for $${shopCost(id)} (${z==='discard'?'into discard':'on top of deck'}).`);await afterBuy(p,c);fireEvent('bought',{card:c,by:p.idx});return true}
 const bigImg=id=>`<div class="insp"><div class="big" style="background-image:url('${C(id).img}')"></div></div>`;
 
 /* ---------- modal helpers ---------- */
@@ -401,7 +420,7 @@ function drawTgtArrow(){
   const tx=svg.querySelector('text');if(tx)tx.textContent=''}
 document.addEventListener('mousemove',e=>{TMX=e.clientX;TMY=e.clientY;if(G&&G.target&&G.target.src!=null)drawTgtArrow()});
 document.addEventListener('contextmenu',e=>{if(G&&!G.sim&&G.target&&G.target.src!=null&&tgtMine()){e.preventDefault();if(G.target.cancel)pickTarget(null)}},true);
-function pickTarget(v){const t=G.target;if(!t)return;if(!tgtAllowed())return;G.target=null;hidePview();render();drawTgtArrow();t.res(v)}
+function pickTarget(v){const t=G.target;if(!t)return;if(!tgtAllowed())return;if(v==null&&!(t.cancel||t.optional))return;/* a required prompt can't be declined */G.target=null;hidePview();render();drawTgtArrow();t.res(v)}
 // Who may answer the open target prompt: everyone in hot-seat; online, the host does not click for a guest's seat.
 function tgtAllowed(){if(typeof NET!=='undefined'&&NET.role==='host'&&typeof isRemote==='function'&&typeof decider==='function'&&isRemote(decider())&&!window.__fromGuest)return false;return true}
 // The target prompt is shown to the player who has to answer it (guests only see it on their own turn).
@@ -426,7 +445,7 @@ function pickPrompt(title,options,pick,o){
     if(!G||G.over){res(null);return}
     if(G.target||!$('#modal').hidden){setTimeout(go,60);return}
     const none=options.find(x=>!x.disabled&&x.value==null);
-    const t={kind:'card',title,ok:new Set(),okP:new Set(),okC:{},cancel:!!none,optional:!!none,noneLabel:none?String(none.label).replace(/<[^>]*>/g,''):'None',list:true,res,__list:{title,options,o}};
+    const t={kind:'card',title,ok:new Set(),okP:new Set(),okC:{},cancel:!!none,optional:!!none&&!pick.undo,noneLabel:none?String(none.label).replace(/<[^>]*>/g,''):'None',list:true,res,__list:{title,options,o}};
     if(pick.yesno){t.kind='yesno';t.cancel=false;t.optional=false;t.hint=pick.hint||''}
     else if(pick.districts){t.kind='district';pick.districts.forEach(i=>t.ok.add(i));t.cancel=false;t.optional=true;t.noneLabel='Discard it';t.polPick=pick.policy;t.title='Choose a District for this policy'}
     else if(pick.players)t.kind='player',pick.players.forEach(q=>t.okP.add(q.idx));
@@ -443,13 +462,13 @@ function chooseDistrict(t,f=()=>true,ai=null){// ai: {kind:'district',harm,auto}
   if(ai&&ai.auto&&ok.size===1)return Promise.resolve([...ok][0]);
   const src=window.CURSRC!=null?window.CURSRC:null;return new Promise(res=>{G.target={kind:'district',title:t,ok,cancel:false,res,src,bare:src!=null,kw:src!=null?(window.CURKW||null):null};hideZoom();render()});
 }
-async function choosePlayer(t,f=()=>true,ai=null){const ps=G.players.filter(f);if(!ps.length)return null;return choose(t,ps.map(p=>({label:esc(p.name),value:p})),{ai:ai||{kind:'player',harm:0},pick:{players:ps}})}
-async function chooseCard(t,f,{classified=false,optional=false,ai=null,auto=false,bare=false,district=null,src=null,kw=null}={}){// ai: {kind:'target',harm,verb} for AI players; auto: a single valid card is taken without asking
+async function choosePlayer(t,f=()=>true,ai=null,back=false){const ps=G.players.filter(f);if(!ps.length)return null;return choose(t,ps.map(p=>({label:esc(p.name),value:p})).concat(back?[{label:'Cancel',value:null}]:[]),{ai:ai||{kind:'player',harm:0},pick:{players:ps,undo:back}})}
+async function chooseCard(t,f,{classified=false,optional=false,ai=null,auto=false,bare=false,district=null,src=null,kw=null,cancel=false}={}){// ai: {kind:'target',harm,verb} for AI players; auto: a single valid card is taken without asking
   let cs=G.districts.flatMap(d=>d.cards);if(classified)G.players.forEach(p=>cs.push(...p.classified));
   {const hid=noChoose();cs=cs.filter(c=>!hid(c))}cs=cs.filter(f);if(!cs.length){log('No valid target.');return null}
   if(auto&&cs.length===1&&!optional)return cs[0];
   if(src==null&&district==null&&window.CURSRC!=null)src=window.CURSRC;if(src!=null)bare=true;
-  return new Promise(res=>{G.target={kind:'card',title:t,ok:new Set(cs.map(c=>c.uid)),cancel:true,optional,bare,src,dist:district,kw:kw||(src!=null?window.CURKW:null)||null,tok:src!=null?(window.CURTOK||null):null,res};hideZoom();render()});
+  return new Promise(res=>{G.target={kind:'card',title:t,ok:new Set(cs.map(c=>c.uid)),cancel:!!(optional||cancel),optional,bare,src,dist:district,kw:kw||(src!=null?window.CURKW:null)||null,tok:src!=null?(window.CURTOK||null):null,res};hideZoom();render()});
 }
 function polGlow(d,ms=1200){if(!G||G.sim)return;G.polfx={d,until:Date.now()+ms};render();setTimeout(()=>{if(G&&G.polfx&&Date.now()>=G.polfx.until-20)render()},ms+40)}
 const polActive=i=>{if(!G)return false;const t=G.target;if(t&&t.dist===i&&tgtMine())return true;return !!(G.polfx&&G.polfx.d===i&&Date.now()<G.polfx.until)};
@@ -487,7 +506,7 @@ async function manipulate(p,n){
   // take the m cards off the deck, put the kept ones back (keep[0] on top), discard the others top to bottom
   for(let i=0;i<m;i++)p.deck.pop();
   for(let k=a.keep.length-1;k>=0;k--){const c=cs[a.keep[k]];c.__knownTop=G.round;c.__knownTopBy=p.idx;p.deck.push(c)}
-  for(const i of a.disc){const c=cs[i];delete c.__publicTop;delete c.__knownTop;delete c.__knownTopBy;discardCard(c);if(def(c).onDiscard)await def(c).onDiscard(c)}
+  for(const i of a.disc){const c=cs[i];delete c.__publicTop;delete c.__knownTop;delete c.__knownTopBy;discardCard(c);fxNote(c,'top','discard');if(def(c).onDiscard)await def(c).onDiscard(c)}
   log(`${p.name} manipulates ${n}${a.disc.length?` and discards ${a.disc.length}`:''}.`);
   return a.disc.length;
 }
@@ -524,7 +543,7 @@ async function chooseDistrictCard(c,t,f=()=>true,ai=null){
   return choose(t,ok.map(i=>({label:ok.length===1?`Play it in ${esc(G.districts[i].name)}`:`Play in ${esc(G.districts[i].name)}`,value:i,primary:ok.length===1})),{html:bigImg(c.id),ai:{kind:'human'}});
 }
 async function kill(p,filter=()=>true){
-  const t=await chooseCard('Kill: choose a unit in play to put in its owner\'s discard pile.',c=>isUnit(c)&&c.faceUp&&filter(c),{ai:{kind:'target',harm:1,verb:'discard'}});
+  const t=await chooseCard('Kill: choose a unit in play to put in its owner\'s discard pile.',c=>isUnit(c)&&c.faceUp&&filter(c),{ai:{kind:'target',harm:1,verb:'discard'},cancel:true});   // manual tool: can be closed
   if(!t)return null;
   log(`${p.name} kills ${cardLabel(t)}.`);await toDiscardByEffect(t,true);
   return t;
@@ -580,15 +599,16 @@ async function loop(){const g=G;while(!g.over&&G===g){g.round++;if(!g.sim&&g.rou
 
 // R8: simultaneous placement. Pass 1 flips EVERY face-down card (and applies its popularity); pass 2 fires the played/entering triggers (same order as before),
 // so every unit played this phase is already face up and visible to effects like Viking.
-function revealAll(){const P=G.players;
-  const flipped=[];G.districts.forEach((d,di)=>d.cards.forEach(c=>{if(!c.faceUp){c.faceUp=true;const op=oppPat(c.owner);if(op&&di>=0&&di<3){op.layD[di]=(op.layD[di]||0)+1;op.layTot++;if(isUnit(c)&&(typeof def(c).atk==='number'?def(c).atk:0)>0)op.layAtk++}addPop(P[c.owner],def(c).pop);flipped.push([c,di])}}));
+function revealAll(){const P=G.players;const sum=P.map(()=>0);
+  const flipped=[];G.districts.forEach((d,di)=>d.cards.forEach(c=>{if(!c.faceUp){c.faceUp=true;const op=oppPat(c.owner);if(op&&di>=0&&di<3){op.layD[di]=(op.layD[di]||0)+1;op.layTot++;if(isUnit(c)&&(typeof def(c).atk==='number'?def(c).atk:0)>0)op.layAtk++}sum[c.owner]+=def(c).pop||0;flipped.push([c,di])}}));
+  P.forEach((p,i)=>addPop(p,sum[i]));   // cards revealed together: one total per player, one clamp (District order doesn't matter)
   for(const [c,di] of flipped)onPlayed(c,di)}
 async function playRound(){
   const P=G.players;
   G.phase='Upkeep';log(`— Turn ${G.round}: ${G.players[G.president].name} —`);
   P.forEach(p=>{drawCards(p,5);p.hit10=false;p.net=0;p.upHit=false;p.downHit=false;p.popDirty=false;p.vpStart=p.vp;p.popStart=p.pop;p.upop=p.pop});
   for(let i=0;i<G.districts.length;i++)await runDistrictTrigger(i,'turnStart',P[0]); // policy / card rules: "at the start of turn"
-  await flushPending();
+  await flushPending();if(G.over)return;
   G.phase='Lay';sfxPlay('turn');
   for(const p of order(G.president)){
     await handoff(p,'Lay cards face down in districts, and up to 1 card in your Classified zone.');
@@ -600,7 +620,7 @@ async function playRound(){
   G.phase='Reveal';
   revealAll();
   P.forEach(p=>log(`${p.name}'s popularity: ${p.pop} (${fmtNet(p.net)} this turn).`));
-  render();await flushPending();
+  render();await flushPending();if(G.over)return;
   G.phase='Activate';
   G.districts.forEach(d=>d.corps.forEach(k=>k.used=false));
   for(const p of order(G.president)){
@@ -612,27 +632,27 @@ async function playRound(){
   G.phase='Phase end';
   snapControl();
   render();
-  await cardsPhaseEnd();
-  await policyPhaseEnd();
-  await flushPending();
+  await cardsPhaseEnd();if(G.over)return;   // a card's VP can win the game right here
+  await policyPhaseEnd();if(G.over)return;
+  await flushPending();if(G.over)return;
   await election();
   if(!G||G.over)return;
   G.phase='Clean up';render();
   await cleanUpPlay();
   for(const p of P){const list=(p.skipDiscard||skipDiscardMod(p))&&p.hand.length?await chooseKeep(p):p.hand.slice();const n=list.length;p.money+=n;if(n)log(`${p.name} discards ${n} card(s) from hand for $${n}.`);if(p.hand.length>n)log(`${p.name} keeps ${p.hand.length-n} card(s) in hand.`);for(const c of list)await discardFromHand(c)}
   P.forEach(p=>p.skipDiscard=false);
-  await flushPending();
+  await flushPending();if(G.over)return;
   P.forEach(p=>[...p.classified,...p.hand,...p.deck,...p.discard,...p.purged].forEach(c=>c.silenced=false));
   G.noTgtUnits=false;P.forEach(p=>p.corpChoice=false);
   const allCards=[...G.districts.flatMap(d=>d.cards),...P.flatMap(p=>[...p.hand,...p.classified,...p.deck,...p.discard,...p.purged])];allCards.forEach(c=>{if(c.rev&&c.rev.until==='turn')c.rev=null});
   G.districts.forEach(d=>d.cards.forEach(c=>{c.silenced=false;c.extraFacTurn=[];if(c.cants)for(const k in c.cants)if(c.cants[k]==='turn')delete c.cants[k]}));
-  G.districts.forEach(d=>d.cards.forEach(c=>{if(c.ctrlUntil==='turn'){log(`${def(c).name} returns to ${G.players[c.trueOwner].name}'s control.`);c.owner=c.trueOwner;delete c.trueOwner;delete c.ctrlUntil}}));
   G.phase='Buy';
   await buyPhase();
   if(!G.sandbox)refillShop();render();
 }
 // Clean up, the cards in play: R9 order (leavers go to the discard before pay-to-stay costs).
 async function cleanUpPlay(){
+  returnControl(); // "until the end of the turn" control ends before Clean up takes cards out of play
   applyEntrenchGrants();
   // R9: decide who stays first, send the cards that are certain to leave to the discard BEFORE the Entrenched pay-to-stay costs (e.g. Book Worm's
   // "purge a card from your discard"), so a card that was in play this turn can be paid with. Cards with a cost (and Entrenched cards) are still in play here.
@@ -653,7 +673,7 @@ async function entrenchCheck(){ /* Entrenched is decided automatically from each
 async function policyPhaseEnd(){
   for(const i of G.districts.keys()){
     // each District's policy rules: phaseEnd (always) and controllerPhaseEnd (run by whoever controls it)
-    if(await runDistrictTrigger(i,'phaseEnd')){G.actor=null;await flushPending();render()}
+    if(await runDistrictTrigger(i,'phaseEnd')){G.actor=null;if(G.over)return;await flushPending();render()}
   }
   G.actor=null;
 }
@@ -674,7 +694,7 @@ async function election(){
     v+=p.bank;p.bank=0;return v});
   // Every vote comes off every card once they are picked up (printed "Has X votes" are used up until the card leaves play).
   // (R12: a player who cannot pick up votes keeps the votes on their cards: Entrenched cards hold them, the others leave play at Clean up)
-  G.districts.forEach(d=>{if(votesStay(d.idx))return;d.cards.forEach(c=>{if(votesLocked(G.players[c.owner]))return;c.votes=0;c.vSpent=true})});
+  G.districts.forEach(d=>{if(votesStay(d.idx))return;d.cards.forEach(c=>{if(votesLocked(G.players[c.owner]))return;c.votes=0;c.campVotes=0;c.vSpent=true})});
   const fist0=fist.slice();
   log(`Votes picked up: ${P.map(p=>`${p.name} ${fist[p.idx]}`).join(', ')}.`);
   let winner=null;let commits=[];
@@ -722,10 +742,15 @@ async function election(){
   const top=P.filter(p=>p.vp>=vpWin());
   if(top.length){
     const best=[...top].sort((a,b)=>b.vp-a.vp||b.pop-a.pop)[0];
-    G.over=true;G.phase='Game over';G.winner=best.idx;if(G.onOver)G.onOver(best);if(!G.sim)sfxPlay(P[best.idx].ai?'lose':'win');if(!G.sim&&typeof triggerAvatarElectionWin==='function')triggerAvatarElectionWin(best,'game');if(!G.sim)P.forEach(q=>{if(q.ai)speak(q.idx,q.idx===best.idx?'win':'lose',true)});if(G.sim)return;if(G.campaign){render();await campaignRaceOver(best);return} /* CAMPAIGN HOOK: reward / end screens instead of New game */ if(typeof learnFromGame==='function')learnFromGame(best.idx);render();
-    await choose(youv(`${esc(best.name)} wins RACE!`),[{label:'New game',value:1,primary:true}],{html:`<p>${P.map(p=>`${esc(p.name)}: ${p.vp} VP, ${p.pop} popularity`).join('<br>')}</p>`,ai:{kind:'human'}});
-    toMain();return;
+    await gameWon(best);
   }
+}
+// The game is won (VP target reached): at the Election, or at once when a card's VP reaches it.
+async function gameWon(best){
+  const P=G.players;
+  G.over=true;G.phase='Game over';G.winner=best.idx;if(G.onOver)G.onOver(best);if(!G.sim)sfxPlay(P[best.idx].ai?'lose':'win');if(!G.sim&&typeof triggerAvatarElectionWin==='function')triggerAvatarElectionWin(best,'game');if(!G.sim)P.forEach(q=>{if(q.ai)speak(q.idx,q.idx===best.idx?'win':'lose',true)});if(G.sim)return;if(G.campaign){render();await campaignRaceOver(best);return} /* CAMPAIGN HOOK: reward / end screens instead of New game */ if(typeof learnFromGame==='function')learnFromGame(best.idx);render();
+  await choose(youv(`${esc(best.name)} wins RACE!`),[{label:'New game',value:1,primary:true}],{html:`<p>${P.map(p=>`${esc(p.name)}: ${p.vp} VP, ${p.pop} popularity`).join('<br>')}</p>`,ai:{kind:'human'}});
+  toMain();
 }
 async function offerPolicy(p,district){
   if(G.campaign&&G.campaign.fixedPol){log('Policies do not change during a campaign race.');return} // CAMPAIGN HOOK: fixed themed policies (President enact / local election draw disabled)
@@ -805,7 +830,7 @@ function cardSheet(c){
   const rows=[
     ['Name',esc(d.name)],['Faction',factionsOf(c).join(', ')],['Unit',isUnit(c)?'Yes':'No'],
     ['Popularity',(d.pop>0?'+':'')+d.pop],['Attack',atk],['Votes',ip?votesOn(c):(d.votes||0)],
-    ['Controller',`<b style="color:${o.color}">${esc(o.name)}</b>${c.trueOwner!=null?` (owner: ${esc(G.players[c.trueOwner].name)}, ${c.ctrlUntil==='turn'?'until end of turn':'until it leaves play'})`:''}`],['Zone',zoneName(c)],...(c.prev?[['Last left play',`turn ${c.prev.round}, with ${c.prev.votes} vote(s) and ${c.prev.atk} Attack${c.prev.district>=0?' in '+esc(G.districts[c.prev.district].name):''}`]]:[]),
+    ['Controller',`<b style="color:${o.color}">${esc(o.name)}</b>${c.retTo!=null?` (until end of turn, then ${esc(G.players[c.retTo].name)})`:''}`],['Zone',zoneName(c)],...(c.prev?[['Last left play',`turn ${c.prev.round}, with ${c.prev.votes} vote(s) and ${c.prev.atk} Attack${c.prev.district>=0?' in '+esc(G.districts[c.prev.district].name):''}`]]:[]),
     ['Activated',c.activated?'Yes':'No'],['Entrenched X',c.entX>0?`${c.entX} more clean up${c.entX>1?'s':''}`:'No'],['Entrenched',staysEntrenched(c)?'Yes':'No'],
   ];
   if(c.silenced)rows.push(['Silenced','Yes, until end of turn']);
@@ -846,7 +871,7 @@ function inspect(c){
     if(isUnit(c))o.push({label:'+1 Attack',value:'a+'},{label:'−1 Attack',value:'a-'});
     o.push({label:'+1 vote',value:'v+'},{label:'−1 vote',value:'v-'},{label:c.keep?'Unmark Entrenched':'Mark Entrenched',value:'keep'});
   }
-  if(manual&&!mine&&inPlay(c)&&c.faceUp)o.push({label:'Take control until end of turn',value:'ctlT'},{label:'Take control until it leaves play',value:'ctlL'});
+  if(manual&&!mine&&inPlay(c)&&c.faceUp)o.push({label:'Take control until end of turn',value:'ctlT'},{label:'Take control',value:'ctlL'});
   if(manual)o.push({label:'Move to…',value:'moveto'});
   o.push({label:'Close',value:null});
   choose(esc(d.name),o,{html,pos:'center'}).then(v=>{if(v)busy(()=>applyTool(c,v)).then(()=>{if(!['act','commit','moveto'].includes(v)&&!String(v).startsWith('act:')&&!String(v).startsWith('grant:')&&!String(v).startsWith('zact:')&&findCard(c.uid))inspect(c)})});
@@ -862,9 +887,11 @@ function respPlay(d,uid){const r=G&&G.resp;if(!r||G.netGuest)return false;const 
 function respPass(){const r=G&&G.resp;if(!r||G.netGuest)return false;G.resp=null;render();r.res(null);return true}
 async function playClassified(p,c,dPre){
   const d=dPre!=null?dPre:await chooseDistrict(`${esc(p.name)}: commit Classified ${esc(def(c).name)} to which district?`,i=>canPlayHere(p,i));if(d==null)return;
-  p.classified.splice(p.classified.indexOf(c),1);c.faceUp=true;c.fresh=false;c.played=G.round;G.districts[d].cards.push(c);
+  const fx0=G.__fx;G.__fx=null; // playing a Classified card is not a card effect
+  p.classified.splice(p.classified.indexOf(c),1);c.faceUp=true;c.fresh=false;c.played=G.round;c.revR=G.round;/* each card can be revealed from Classified once per turn (responseWindow) */G.districts[d].cards.push(c);
   {const op=oppPat(p.idx);if(op){op.clsRev++;if(isUnit(c)&&(typeof def(c).atk==='number'?def(c).atk:0)>0)op.clsRevAtk++;if(typeof disrupts==='function'&&disrupts(c))op.clsRevDisrupt++;if(G.phase==='Phase end'||(typeof clsLate==='function'&&clsLate()))op.clsRevLate++}}
   if(popCostWaived(d)&&def(c).pop<0)log(`No popularity cost: Classified cards are free in ${G.districts[d].name}.`);else addPop(p,def(c).pop);onPlayed(c,d);
+  G.__fx=fx0;
   log(`${p.name} reveals Classified ${def(c).name} into ${G.districts[d].name}.`);fireEvent('classifiedPlayed',{card:c,by:p.idx});
   await flushPending();
   if(!c.silenced&&def(c).act&&(await askActivateOnPlay(c,p,dPre!=null))){c.activated=true;c.acts=(c.acts||0)+1;await def(c).act({p,card:c,d})}
@@ -878,17 +905,17 @@ async function applyTool(c,v){
   if(typeof v==='string'&&v.startsWith('act:')){c.__actPick=+v.slice(4);v='act'}
   if(typeof v==='string'&&v.startsWith('grant:')){const g=grantedActs(factionsOf(c),c)[+v.slice(6)];if(g&&!c.activated&&!c.grantUsed)await useGranted(c,g[0],g[1],p);return}
   switch(v){
-    case 'act':if(def(c).act&&!actPayable(c,p,c.__actPick)){log(`${p.name} can't pay for ${def(c).name}'s Activate.`);c.__actPick=null;break}if(!p.ai)hintDone('activate');if(c.activated&&!ownLeftNow(c))useExtraAct(c);c.activated=true;c.acts=(c.acts||0)+1;log(`${p.name} activates ${def(c).name}.`);fireEvent('activated',{card:c,by:p.idx});if(def(c).act)await def(c).act({p,card:c,d:districtOf(c)});break;
+    case 'act':if(def(c).act&&!actPayable(c,p,c.__actPick)){log(`${p.name} can't pay for ${def(c).name}'s Activate.`);c.__actPick=null;break}if(!p.ai)hintDone('activate');{const u=p.ai?null:undoPoint(p,c);if(c.activated&&!ownLeftNow(c))useExtraAct(c);c.activated=true;c.acts=(c.acts||0)+1;log(`${p.name} activates ${def(c).name}.`);fireEvent('activated',{card:c,by:p.idx});if(def(c).act)await def(c).act({p,card:c,d:districtOf(c),undo:u})}break;
     case 'a+':c.atkMod++;log(`${cardLabel(c)}: +1 Attack.`);break;
     case 'a-':c.atkMod--;log(`${cardLabel(c)}: -1 Attack.`);break;
     case 'v+':c.votes++;log(`${cardLabel(c)}: +1 vote.`);break;
-    case 'v-':if(c.votes>0){c.votes--;log(`${cardLabel(c)}: -1 vote.`)}break;
+    case 'v-':if(removeVotes(c,1)){log(`${cardLabel(c)}: -1 vote.`)}break;
     case 'keep':c.keep=!c.keep;break;
     case 'mv':{const d=await chooseDistrict('Move to which district?',i=>i!==districtOf(c));removeCard(c);G.districts[d].cards.push(c);log(`${def(c).name} moves to ${G.districts[d].name}.`);movedInPlay(c);await flushPending();break}
     case 'dis':log(`${cardLabel(c)} is discarded.`);discardCard(c);if(def(c).onDiscard)await def(c).onDiscard(c);break;
     case 'pur':purge(c);break;
     case 'hand':log(`${cardLabel(c)} returns to hand.`);removeCard(c);resetCard(c);G.players[c.owner].hand.push(c);zoneMoved(c,'hand');break;
-    case 'top':log(`${cardLabel(c)} goes on top of its owner's deck.`);removeCard(c);resetCard(c);G.players[c.owner].deck.push(c);zoneMoved(c,'top');break;
+    case 'top':log(`${cardLabel(c)} goes on top of its controller's deck.`);removeCard(c);resetCard(c);G.players[c.owner].deck.push(c);zoneMoved(c,'top');break;
     case 'cls':if(clsBlocked(G.players[c.owner],c))break;removeCard(c);resetCard(c);G.players[c.owner].classified.push(c);zoneMoved(c,'classified');log(`${owner.name} classifies ${def(c).name}.`);break;
     case 'ctlT':case 'ctlL':takeControl(c,p,v==='ctlT'?'turn':'leaves');break;
     case 'moveto':await moveMenu(c);break;
@@ -923,7 +950,7 @@ async function playerTools(){
   }
 }
 // Corporations (Colin): no selling. Each has "Activate: gain 1 of its District's resource" (once per turn, in your Activate step).
-async function corpActivate(p,D,k){if(k.used)return;if(k.owner!==p.idx){log(`${p.name} can't activate a corporation in ${D.name}: ${G.players[k.owner].name} owns it.`);return}k.used=true;log(`${p.name} activates a corporation in ${D.name}.`);await sellYield(p,D,1,true);await flushPending();render()}
+async function corpActivate(p,D,k){if(k.used)return;if(k.owner!==p.idx){log(`${p.name} can't activate a corporation in ${D.name}: ${G.players[k.owner].name} controls it.`);return}k.used=true;log(`${p.name} activates a corporation in ${D.name}.`);await sellYield(p,D,1,true);await flushPending();render()}
 async function sellYield(p,D,val,income){if(!income)fireEvent('corpSold',{d:D.idx,owner:p.idx,by:p.idx});
   let y=polYield(D.policy);
   // Union Worker: until end of turn the player chooses what resource their corporations give (the standard yields, or the District's own).
@@ -945,7 +972,7 @@ function corpClick(d,i,menu){
   if(!menu||!gr.length){busy(()=>corpActivate(p,D,k));return}   // nothing granted: no menu, so no extra prompt before the resource prompt
   busy(async()=>{
     const v=await choose(`Corporation in ${D.name}`,[{label:`Activate: gain ${yieldText(D.policy)}`,value:'act',primary:true},...gr.map(([s,a],gi)=>({label:`${esc(def(s).name)} grants: ${esc((a.do||[]).map(stepText).join(', then '))}`,value:'grant:'+gi})),{label:'Close',value:null}]);
-    if(typeof v==='string'&&v.startsWith('grant:')){const g=gr[+v.slice(6)];if(g&&!k.used){k.used=true;log(`${p.name} uses ${def(g[0]).name}'s granted Activate on a corporation in ${D.name}.`);await runAbility(g[0],{on:'activate',do:g[1].do},p,d)}}
+    if(typeof v==='string'&&v.startsWith('grant:')){const g=gr[+v.slice(6)];if(g&&!k.used){const u=p.ai?null:undoPoint(p,null,()=>{k.used=false});k.used=true;log(`${p.name} uses ${def(g[0]).name}'s granted Activate on a corporation in ${D.name}.`);await runAbility(g[0],{on:'activate',do:g[1].do},p,d,{undo:u})}}
     if(v==='act')await corpActivate(p,D,k);
   });
 }
@@ -970,7 +997,7 @@ function zoneName(c){const o=G.players[c.owner];
 const ZONES=[['hand','Hand'],['top','Top of deck'],['discard','Discard pile'],['play','In play (pick a district)'],['purge','Purge pile'],['classified','Classified'],['shop','Shop']];
 async function moveMenu(c){
   const o=G.players[c.owner];const cur=zoneName(c);
-  const z=await choose(`Move ${esc(def(c).name)} (now: ${cur}) to…`,ZONES.map(([k,l])=>({label:l,value:k,disabled:(k==='classified'&&o.classified.length>=2&&!o.classified.includes(c))})).concat([{label:'Cancel',value:null}]),{html:bigImg(c.id)+`<p class="muted">Cards stay with their owner (${esc(o.name)}).</p>`});
+  const z=await choose(`Move ${esc(def(c).name)} (now: ${cur}) to…`,ZONES.map(([k,l])=>({label:l,value:k,disabled:(k==='classified'&&o.classified.length>=2&&!o.classified.includes(c))})).concat([{label:'Cancel',value:null}]),{html:bigImg(c.id)+`<p class="muted">It goes to its controller's zones (${esc(o.name)}).</p>`});
   if(z)await moveTo(c,z);
 }
 async function moveTo(c,z){
@@ -1046,7 +1073,7 @@ function hideHint(){const h=$('#hint');if(h)h.hidden=true}
 // R19: no long prompt banners. A target choice shows one short word (the action), or, when it places votes/attack, only that icon on the cursor.
 let TGTTOK=false;
 function promptWord(t){const s=String(t.title||'').replace(/<[^>]*>/g,'').toLowerCase();
-  const m=[[/purge/,'Purge'],[/\bkill|put .*discard|discard/,/kill/.test(s)||/unit/.test(s)?'Kill':'Discard'],[/swap/,'Swap'],[/control/,'Control'],[/silence/,'Silence'],[/play/,'Play'],[/move|another district/,'Move'],[/grow/,'Grow'],[/return|to (its|their|your) (owner's )?hand/,'Return'],[/entrench/,'Entrench'],[/classif/,'Classify'],[/vote/,'Vote'],[/attack/,'Attack']].find(([re])=>re.test(s));
+  const m=[[/purge/,'Purge'],[/\bkill|put .*discard|discard/,/kill/.test(s)||/unit/.test(s)?'Kill':'Discard'],[/swap/,'Swap'],[/control/,'Control'],[/silence/,'Silence'],[/play/,'Play'],[/move|another district/,'Move'],[/grow/,'Grow'],[/return|to (its|their|your) ((owner|controller)'s )?hand/,'Return'],[/entrench/,'Entrench'],[/classif/,'Classify'],[/vote/,'Vote'],[/attack/,'Attack']].find(([re])=>re.test(s));
   return m?m[1]:({district:'District',player:'Player',corp:'Corporation'}[t.kind]||'Target')}
 function renderBanner(){
   const b=$('#tbanner');const t=G.target;drawTgtArrow();
@@ -1337,7 +1364,7 @@ const RULES_HTML=`<h2 class="rl-title">Rules</h2>
 <section class="rl-sec" id="rl-attack-and-districts"><h3>Attack and districts</h3>
 <ul>
 <li>Each unit card has a red circle with an Attack number.</li>
-<li>In a 3-4 player game place color block on cards to show who owns them.</li>
+<li>In a 3-4 player game place color block on cards to show who controls them.</li>
 <li>You control a district when your cards there have more Attack than any other player's. If tied, nobody controls it.</li>
 <li>Each district has 1 policy in play at a time.</li>
 </ul>
@@ -1346,7 +1373,7 @@ const RULES_HTML=`<h2 class="rl-title">Rules</h2>
 <ul>
 <li>Each district has 3 slots for corporations (some policies lower this). Corporations enter play from card effects.</li>
 <li>Corporations have the card type of the policy in the district they are in.</li>
-<li>Activate: gain 1 of the resource of the policy in this district. Each corporation can Activate once per turn, in its owner's Activate step.</li>
+<li>Activate: gain 1 of the resource of the policy in this district. Each corporation can Activate once per turn, in its controller's Activate step.</li>
 <li>Resources by policy type: Fascist gives Attack, Foreigner and Corporate give money, Progressive gives 2 popularity, Conspiracy gives 1 vote. Attack and votes go on cards in play.</li>
 <li>Corporations are not sold and do not level up.</li>
 </ul>

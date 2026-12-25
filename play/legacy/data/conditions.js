@@ -45,7 +45,7 @@ const COND_ALIASES={
   controlAll:{label:'You control every District',e:cm(V('me.controlled'),'=',V('game.districts'))},
   controlNone:{label:'You control no Districts',e:cm(V('me.controlled'),'=',0)},
   corpHere:{label:'There is a corporation here',e:cm(CT({where:'hereOnly',corps:'only'}),'>',0)},
-  myCorpHere:{label:'You own a corporation here',e:cm(CT({where:'hereOnly',corps:'only',owner:'me'}),'>',0)},
+  myCorpHere:{label:'You control a corporation here',e:cm(CT({where:'hereOnly',corps:'only',owner:'me'}),'>',0)},
   units3PlusHere:{label:'3 or more units here',e:cm(CT({where:'hereOnly',kind:'unit'}),'>=',3)},
   aloneHere:{label:'This is your only card here',e:cm(CT({where:'hereOnly',owner:'me'}),'=',1)},
   oppMorePop:{label:'An opponent has more popularity than you',e:cm(V('oppMax.pop'),'>',V('me.pop'))},

@@ -212,7 +212,7 @@ function netResolveSeat(s){
       else if(t.kind==='district')pickTarget(typeof aiPickDistrict==='function'?aiPickDistrict(p,t.title,[...t.ok],null):[...t.ok][0]);
       else if(t.kind==='player'){const i=[...t.okP][0];pickTarget(G.players[i])}
       else if(t.kind==='corp'){const k=Object.keys(t.okC)[0];pickTarget(t.okC[k])}
-      else if(t.kind==='card'){const ok=[...t.ok].map(findCard).filter(Boolean);if(ok.length)pickTarget(typeof aiPickCard==='function'?aiPickCard(p,t.title,ok,false,null):ok[0]);else if(t.corpVals){const k=Object.keys(t.okC)[0];pickTarget(t.corpVals?t.corpVals[t.okC[k]]:t.okC[k])}else pickTarget(null)}
+      else if(t.kind==='card'){const ok=[...t.ok].map(findCard).filter(Boolean);if(ok.length)pickTarget((typeof aiPickCard==='function'&&aiPickCard(p,t.title,ok,false,null))||ok[0]);else if(t.corpVals){const k=Object.keys(t.okC)[0];pickTarget(t.corpVals?t.corpVals[t.okC[k]]:t.okC[k])}else pickTarget(null)}
       else pickTarget(null)
     }catch(e){console.error('takeover target',e)}finally{window.__fromGuest=false}
   }

@@ -2,6 +2,11 @@
   "_note": "Cards changed, added or fixed recently. Testing mode (ui/src/testmode.js) deals every card listed here into your opening hand. Add a new group at the top when you change more cards. Names must match the card names in data/rules.js exactly.",
   "groups": [
     {
+      "date": "2026-12-25",
+      "label": "rulings on the new card images",
+      "cards": ["Adrenochrome", "Education Camp", "Lame Stream Media", "Black Squares Matter", "Prophecy"]
+    },
+    {
       "date": "2026-12-20",
       "label": "5 new cards",
       "cards": ["Prophecy", "Wall Street Wolf", "Luigi", "Paranoia", "Insurance CEO"]

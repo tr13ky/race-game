@@ -138,7 +138,10 @@ function _cloneCard(c) {
     id: c.id,
     owner: c.owner,
     atkMod: c.atkMod || 0,
+    campVotes: c.campVotes || 0,
+    campGot: c.campGot || 0,
     votes: c.votes || 0,
+    vLost: c.vLost || 0,
     silenced: !!c.silenced,
     activated: !!c.activated,
     faceUp: !!c.faceUp,
@@ -150,9 +153,10 @@ function _cloneCard(c) {
     vSpent: !!c.vSpent,
     entGiven: !!c.entGiven,
   };
-  if (c.trueOwner != null) o.trueOwner = c.trueOwner;
-  if (c.ctrlUntil) o.ctrlUntil = c.ctrlUntil;
+  if (c.retTo != null) o.retTo = c.retTo;
   if (c.__clsR != null) o.__clsR = c.__clsR;
+  if (c.__revR != null) { o.__revR = c.__revR; o.__revN = c.__revN; }
+  if (c.__clsAt != null) { o.__clsAt = c.__clsAt; o.__clsZ = c.__clsZ; }
   if (c.__publicTop != null) o.__publicTop = c.__publicTop;
   if (c.__knownTop != null) o.__knownTop = c.__knownTop;
   if (c.__knownTopBy != null) o.__knownTopBy = c.__knownTopBy;
@@ -199,6 +203,8 @@ function cloneSearchState(g) {
       shopRefreshRound: p.shopRefreshRound,
       _nbR: p._nbR,
       _noBuy: p._noBuy ? p._noBuy.slice() : null,
+      __sure: p.__sure || null,
+      __sureR: p.__sureR,
       ai: p.ai || null,
     })),
     districts: g.districts.map(d => ({
@@ -235,6 +241,9 @@ function cloneSearchState(g) {
     over: !!g.over,
     winner: g.winner != null ? g.winner : null,
     ctlTurn: g.ctlTurn ? g.ctlTurn.slice() : null,
+    __pubLedger: g.__pubLedger || null, // read-only inside search (ledger hooks skip while searching)
+    __vpH: g.__vpH ? { ...g.__vpH } : null,
+    __hist: g.__hist || null, // read-only inside search (history hooks skip while searching)
     overthrew: g.overthrew ? { ...g.overthrew } : null,
     fist: g.fist ? g.fist.slice() : null,
     noTgtUnits: !!g.noTgtUnits,
@@ -418,7 +427,11 @@ function determinize(state, observerPlayerId) {
         let detUid = -100000 - pi * 10000;
         let k = 0;
         for (const i of handUnk) q.hand[i] = _ismMkDetCard(dealtIds[k++], pi, detUid--, 0);
-        for (const i of clsUnk) q.classified[i] = _ismMkDetCard(dealtIds[k++], pi, detUid--, 0);
+        for (const i of clsUnk) { // how long a face-down Classified card has been held is public: keep it on the stand-in
+          const was = q.classified[i], c = _ismMkDetCard(dealtIds[k++], pi, detUid--, 0);
+          if (was.__clsAt != null) { c.__clsAt = was.__clsAt; c.__clsZ = 0; }
+          q.classified[i] = c;
+        }
         for (const i of deckUnk) q.deck[i] = _ismMkDetCard(dealtIds[k++], pi, detUid--, 0);
         for (const [di, i, pl] of distUnk) d.districts[di].cards[i] = _ismMkDetCard(dealtIds[k++], pi, detUid--, pl);
       }
@@ -554,22 +567,24 @@ function _simSyncPopSettle() {
       const units = G.districts.flatMap(d => d.cards).filter(c => c.faceUp && isUnit(c));
       const mine = units.filter(c => c.owner === p.idx);
       const t = mine[0] || units[0];
-      if (t) t.atkMod = (t.atkMod || 0) + 1;
+      if (t) gainAtk(t, 1);
     }
   }
 }
 
 function _simRevealStep() {
   G.phase = 'Reveal';
+  const sum = G.players.map(() => 0);
   for (let di = 0; di < G.districts.length; di++) {
     for (const c of G.districts[di].cards) {
       if (!c.faceUp) {
         c.faceUp = true;
         c.played = G.round;
-        addPop(G.players[c.owner], def(c).pop || 0);
+        sum[c.owner] += def(c).pop || 0;
       }
     }
   }
+  G.players.forEach((p, i) => addPop(p, sum[i]));
   _simSyncPopSettle();
 }
 
@@ -592,7 +607,7 @@ function _simFastActivate() {
         } else if (y.res === 'atk') {
           const mine = D.cards.filter(c => c.owner === p.idx && c.faceUp && isUnit(c));
           const allM = mine.length ? mine : G.districts.flatMap(x => x.cards).filter(c => c.owner === p.idx && c.faceUp && isUnit(c));
-          if (allM[0]) allM[0].atkMod = (allM[0].atkMod || 0) + y.n;
+          if (allM[0]) gainAtk(allM[0], y.n);
         }
       }
     }
@@ -618,11 +633,11 @@ function _simFastActivate() {
               drawCards(p, typeof st.n === 'number' ? st.n : 1);
             } else if (st.a === 'modify' && st.stat === 'votes' && st.remove) {
               const tv = D.cards.filter(t => t.owner !== p.idx && t.faceUp && votesOn(t) > 0);
-              if (tv.length) { tv[0].votes = Math.max(0, (tv[0].votes || 0) - (st.n || 1)); st.did = true; }
+              if (tv.length) { removeVotes(tv[0], st.n || 1); st.did = true; }
             } else if ((st.a === 'votes' || (st.a === 'modify' && st.stat === 'votes')) && st.on === 'self' && typeof st.n === 'number') {
               c.votes = (c.votes || 0) + st.n;
             } else if ((st.a === 'atk' || (st.a === 'modify' && st.stat === 'atk')) && st.on === 'self' && typeof st.n === 'number') {
-              c.atkMod = (c.atkMod || 0) + st.n;
+              gainAtk(c, st.n);
             } else if (st.a === 'corp' && D.corps.length < corpCap(di)) {
               D.corps.push({ kind: 'corp', owner: p.idx, val: 1, used: false });
             } else if (st.a === 'playTop' || (st.a === 'play' && st.tgt && st.tgt.zones && st.tgt.zones.includes('top'))) {
@@ -630,6 +645,11 @@ function _simFastActivate() {
               if (tc) {
                 p.deck.pop(); delete tc.__publicTop; delete tc.__knownTop; delete tc.__knownTopBy; tc.faceUp = true; tc.played = G.round;
                 D.cards.push(tc); addPop(p, def(tc).pop || 0);
+              }
+            } else if (st.a === 'gain' && st.res === 'vp') {
+              if (!ab.if || cond(ab.if, { p, card: c, d: di })) {
+                p.vp += st.n;
+                if (p.vp >= vpWin()) { G.over = true; G.winner = p.idx; return; }
               }
             } else if (st.a === 'manipulate') {
               const tc = topCard(p);
@@ -652,6 +672,7 @@ function _simFastActivate() {
 }
 
 function _simElectionStep(forcedCommits) {
+  if (G.over) return true; // already won by a card (Prophecy)
   G.phase = 'Election';
   const P = G.players;
   const ctl = G.ctlTurn = G.districts.map((_, i) => controller(i));
@@ -670,7 +691,7 @@ function _simElectionStep(forcedCommits) {
   });
   G.districts.forEach(d => {
     if (typeof votesStay === 'function' && votesStay(d.idx)) return;
-    d.cards.forEach(c => { c.votes = 0; c.vSpent = true; });
+    d.cards.forEach(c => { c.votes = 0; c.campVotes = 0; c.vSpent = true; });
   });
   let winner = null;
   if (over) {
@@ -726,6 +747,7 @@ function _simElectionStep(forcedCommits) {
 
 function _simCleanupStep() {
   G.phase = 'Clean up';
+  returnControl();
   if (typeof applyEntrenchGrants === 'function') applyEntrenchGrants();
   for (const D of G.districts) {
     for (const c of D.cards.slice()) {
@@ -751,11 +773,6 @@ function _simCleanupStep() {
     for (const c of D.cards) {
       c.silenced = false;
       if (c.extraFacTurn) c.extraFacTurn = [];
-      if (c.ctrlUntil === 'turn') {
-        c.owner = c.trueOwner;
-        delete c.trueOwner;
-        delete c.ctrlUntil;
-      }
     }
   }
 }
@@ -922,9 +939,10 @@ function _applyRootAction(type, p, op) {
     if (op.a && op.a[31] === 1) {
       return { skipBuyPlayers: [p.idx] };
     }
-    const si = G.shop.indexOf(op.id);
+    const shelf = op.slot ? (G.districts[op.slot.d] && G.districts[op.slot.d].slot) || [] : G.shop; // District-held card
+    const si = shelf.indexOf(op.id);
     if (si >= 0 && C(op.id).cost <= p.money) {
-      G.shop.splice(si, 1);
+      shelf.splice(si, 1);
       p.money -= C(op.id).cost;
       const c = mk(op.id, p.idx);
       const z = buyDest(c);
