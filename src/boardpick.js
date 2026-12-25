@@ -93,6 +93,14 @@ export function installBoardPick() {
     if (uid >= SHOP && t?.okShop && !G().netGuest) { const v = valueAt(t, uid - SHOP); if (v != null) W.pickTarget(v); return }
     return tgtCard.apply(this, arguments)
   }
+  W.RACE.tgtCard = W.tgtCard
+
+  const pickTarget = W.pickTarget
+  W.pickTarget = function (v) {
+    const t = G()?.target
+    if (v == null && W.__fromGuest && t?.okShop && !t.cancel && !t.optional) v = valueAt(t, +Object.keys(t.okShop)[0]) ?? v
+    return pickTarget.call(this, v)
+  }
 
   // ---------- the shop drawer ----------
   let opened = false
@@ -101,7 +109,10 @@ export function installBoardPick() {
   const renderShop = W.renderShop
   W.renderShop = function () {
     const g = G(), list = g?.target?.__list
-    if (list && found.has(list.options)) { g.target.okShop = Object.fromEntries(found.get(list.options).map(i => [i, 1])); found.delete(list.options) }
+    if (list && found.has(list.options)) {      // shop cards also count among the prompt's cards, so whatever answers a card prompt can answer this one
+      const at = found.get(list.options); found.delete(list.options)
+      g.target.okShop = Object.fromEntries(at.map(i => [i, 1])); for (const i of at) g.target.ok.add(SHOP + i)
+    }
     const out = renderShop.apply(this, arguments), t = prompt()
     if (held && !stillBuying()) { held = false; toggle('shopDrawer', false) }
     drawer().classList.toggle('picking', !!t)
