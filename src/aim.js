@@ -7,7 +7,7 @@ import { mkText } from './card.js'
 import { tex } from './assets.js'
 import { tokenize, iconSprite } from './richtext.js'
 import { installAimState, textOf } from './aimstate.js'
-import { installShopPick } from './shoppick.js'
+import { installBoardPick } from './boardpick.js'
 
 export const TONE = { bad: 0xff3b30, good: 0x2fc6f0 }
 const BOXBG = 0x231b1b
@@ -32,7 +32,7 @@ function boxExit(rects, to) {
 
 export function installAim() {
   installAimState()
-  installShopPick()
+  installBoardPick()
   const R = () => window.RACE
   // No action + Cancel bar while picking a target (right-click or Esc cancel). Prompts whose button is a real choice (None / Done) keep
   // it, without the action word: that is already on the arrow.
@@ -285,6 +285,8 @@ export class Aim {
     const dr = document.querySelector('#shopDrawer.open')                                              // the open shop covers the table
     if (dr) { const w = dr.offsetWidth; hard.push({ x: m.W - w, y: 0, w, h: m.H }) }
     hard.push({ x: m.W - 520 * s, y: m.YB(975), w: m.W, h: m.H })                                      // turn line and its buttons
+    const dp = document.getElementById('dp-panel')?.getBoundingClientRect()                            // the Daily puzzle panel
+    if (dp) hard.push({ x: dp.left, y: dp.top, w: dp.width, h: dp.height })
     const bar = document.getElementById('tbanner')                                                    // a None / Done / Skip prompt
     if (bar && !bar.hidden) { const r = bar.getBoundingClientRect(); if (r.width) hard.push({ x: r.left, y: r.top, w: r.width, h: r.height }) }
     return { hard, soft }

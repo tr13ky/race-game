@@ -1,7 +1,10 @@
-// Targets that sit in the shop (Hyperstition, "buy a card", "refresh a card", "play a shop card"). The engine asks for these with a
-// pop-up list; here they become an ordinary table prompt: cards in a discard or purge pile are clicked there, shop cards in the shop
-// drawer, with the targeting arrow. Online guests answer through the same tgtCard message (a shop card travels as SHOP + its index).
+// Prompts the engine asks with a pop-up list although everything on it can be seen: shop cards (Hyperstition, "buy a card",
+// "refresh a card", "play a shop card"), "move several cards and/or corporations" (Bureaucrat), a leftover vote for an Entrenched
+// card. Here they become an ordinary table prompt with the targeting arrow: units and corporations are clicked on the table, pile
+// cards in their pile, shop cards in the shop drawer. Online guests answer with the usual messages (a shop card travels as SHOP + its
+// index). A list stays only when something on it cannot be shown (hand, deck, Classified) or it is a real choice between options.
 import { TONE } from './aim.js'
+import { askingX } from './aimstate.js'
 
 const SHOP = 900000000
 const W = window
@@ -23,21 +26,49 @@ function targetsOf(title, options, o) {
   for (const { value: c } of live) {
     if (!isCard(c)) return null
     if (c.shopIdx != null) { shop.push(c.shopIdx); continue }
-    if (W.findCard(c.uid) !== c || !(W.inPlay(c) || g.players.some(p => p.discard.includes(c) || p.purged.includes(c)))) return null
+    if ((0, eval)('findCard')(c.uid) !== c || !((0, eval)('inPlay')(c) || g.players.some(p => p.discard.includes(c) || p.purged.includes(c)))) return null
     cards.push(c)
   }
   return { cards, shop }
 }
 const valueAt = (t, i) => t.__list?.options.find(x => !x.disabled && (x.value === i || x.value?.shopIdx === i))?.value
 
-export function installShopPick() {
+// "pick target i of n to move": the options are only labels and positions. Rebuild the list the way engine.js (moveDistrict) built
+// it, and use it only if every label comes out identical; `vals` says which position each card or corporation stands for.
+const moved = new WeakMap()      // ability run -> what it has picked already
+function multiTargets(title, options) {
+  const n = /: pick target (\d+) of \d+ to move$/.exec(title), x = n && askingX(), s = x?.prim
+  if (!s?.multi) return null
+  if (n[1] === '1' || !moved.has(x)) moved.set(x, new Set())
+  const g = G(), done = moved.get(x), esc_ = (0, eval)('esc'), lbl = (0, eval)('corpLbl')
+  const f = (0, eval)('tgtFilter')(x, s.tgt || { kind: 'card', where: 'any', owner: 'any' })
+  const items = [
+    ...(0, eval)('allInPlay')().filter(c => f(c) && !done.has(c)).map(c => ({ c, label: `${esc_(W.RACE.def(c).name)} <span class="muted">(${esc_(g.players[c.owner].name)}, ${esc_(g.districts[(0, eval)('districtOf')(c)].name)})</span>` })),
+    ...(s.corps === false ? [] : (0, eval)('corpList')(x, {}).filter(o => !done.has(o.k)).map(o => ({ o, label: `Corporation <span class="muted">(${esc_(lbl(o))})</span>` })))]
+  const live = options.filter(o => typeof o.value === 'number')
+  if (live.length !== items.length || !live.every((o, i) => o.value === i && o.label === items[i].label)) return null
+  const cards = [], corps = [], vals = []
+  items.forEach((it, i) => { if (it.c) cards.push(it.c); else { corps.push([it.o.di, it.o.D.corps.indexOf(it.o.k)]); vals.push(i) } })
+  const answer = v => {
+    if (v == null || (typeof v === 'number' && !vals.includes(v))) return v
+    const i = typeof v === 'number' ? v : items.findIndex(it => it.c === v)
+    done.add(items[i].c || items[i].o.k)
+    return i
+  }
+  return { cards, shop: [], corps, vals, answer }
+}
+
+export function installBoardPick() {
   const found = new WeakMap()      // options list -> shop indexes, until its prompt is on the table
   const choose = W.choose
   W.choose = function (title, options, o = {}) {
-    const at = targetsOf(title, options, o)
+    const g = G(), live = g && !g.sim && !o.pick
+    const at = live && (multiTargets(title, options) || targetsOf(title, options, o))
     if (!at) return choose.apply(this, arguments)
     if (at.shop.length) found.set(options, at.shop)
-    return choose.call(this, title, options, { ...o, pick: { cards: at.cards, src: W.CURSRC ?? undefined } })
+    const pick = { cards: at.cards, src: W.CURSRC ?? undefined, ...(at.corps ? { corps: at.corps, corpVals: at.vals } : {}) }
+    const asked = choose.call(this, title, options, { ...o, pick })
+    return at.answer ? asked.then(at.answer) : asked
   }
   const tgtCard = W.tgtCard
   W.tgtCard = function (uid) {

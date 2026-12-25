@@ -127,6 +127,7 @@ function abilityInfo(x) {
 // ---------- observing the engine ----------
 const bySrc = new Map(), byDist = new Map()
 let asking = null, seq = Date.now()
+export const askingX = () => asking
 const note = x => { if (live() && x && x.card) { bySrc.set(x.card.uid, x); if (x.polD != null) byDist.set(x.polD, x) } }
 // keys every screen can be told about: not cards hidden in a hand, deck or face down
 const publicKey = k => {
