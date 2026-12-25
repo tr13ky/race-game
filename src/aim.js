@@ -7,6 +7,7 @@ import { mkText } from './card.js'
 import { tex } from './assets.js'
 import { tokenize, iconSprite } from './richtext.js'
 import { installAimState, textOf } from './aimstate.js'
+import { installShopPick } from './shoppick.js'
 
 export const TONE = { bad: 0xff3b30, good: 0x2fc6f0 }
 const BOXBG = 0x231b1b
@@ -31,6 +32,7 @@ function boxExit(rects, to) {
 
 export function installAim() {
   installAimState()
+  installShopPick()
   const R = () => window.RACE
   // No action + Cancel bar while picking a target (right-click or Esc cancel). Prompts whose button is a real choice (None / Done) keep
   // it, without the action word: that is already on the arrow.
@@ -132,7 +134,7 @@ export class Aim {
         const to = it.echo ? this.lastPt.get(k) || t.targetPoint(k) : t.targetPoint(k) || this.lastPt.get(k)
         if (to) arrows.push({ src: it.src, n, f, to, a: e.aim && e.aim[i], id: it.id + '|' + k })
       })
-      if (it.pick && t.pointer) {
+      if (it.pick && t.pointer && !window.__overDrawer) {
         const over = this.hoverTarget(G)
         arrows.push({ src: it.src, n, f, to: over || { ...t.pointer, r: 0 }, a: it.aim, pick: true, idle: !over, id: 'pick' })
       }
@@ -280,6 +282,8 @@ export class Aim {
     hard.push({ x: m.X(490), y: 0, w: 600 * s, h: 125 * s })                                          // the opponent's piles and portrait
     hard.push({ x: 0, y: 0, w: 385 * s, h: 46 * s })                                                  // top buttons
     if (t.pilesBox) hard.push(t.pilesBox)
+    const dr = document.querySelector('#shopDrawer.open')                                              // the open shop covers the table
+    if (dr) { const w = dr.offsetWidth; hard.push({ x: m.W - w, y: 0, w, h: m.H }) }
     hard.push({ x: m.W - 520 * s, y: m.YB(975), w: m.W, h: m.H })                                      // turn line and its buttons
     const bar = document.getElementById('tbanner')                                                    // a None / Done / Skip prompt
     if (bar && !bar.hidden) { const r = bar.getBoundingClientRect(); if (r.width) hard.push({ x: r.left, y: r.top, w: r.width, h: r.height }) }
@@ -309,7 +313,7 @@ export class Aim {
   // where the card and the waiting strips go. Kept while it stays clear, so it does not jump around.
   layout(ratio, rows, rowH, arrows) {
     const m = this.t.m, s = m.s, { hard, soft } = this.obstacles(arrows), all = hard.concat(soft)
-    const stripsH = rows * rowH, key = [m.W, m.H, ratio, rows].join()
+    const stripsH = rows * rowH, key = [m.W, m.H, ratio, rows, !!document.querySelector('#shopDrawer.open')].join()
     const P = this.place
     if (P && P.key === key) {
       const blocks = P.strict ? all : hard
