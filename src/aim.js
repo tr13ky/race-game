@@ -287,17 +287,19 @@ export class Aim {
   }
   // a free w x h spot: the right edge first, then a little further in, then the left edge; as near to prefY as possible
   spot(w, h, prefY, blocks, xs, bottom = this.t.m.H - 8) {
-    const m = this.t.m, maxY = bottom - h
-    if (maxY < 8) return null
-    const y0 = Math.max(8, Math.min(maxY, prefY))
+    const m = this.t.m, maxY = bottom - h, top = this.top0()
+    if (maxY < top) return null
+    const y0 = Math.max(top, Math.min(maxY, prefY))
     for (const x of xs || this.columns(w)) {
       const near = blocks.filter(b => b.x < x + w && x < b.x + b.w)
       for (let d = 0; d <= m.H; d += 6) for (const y of d ? [y0 - d, y0 + d] : [y0]) {
-        if (y >= 8 && y <= maxY && !near.some(b => hit({ x, y, w, h }, b))) return { x: Math.round(x), y: Math.round(y) }
+        if (y >= top && y <= maxY && !near.some(b => hit({ x, y, w, h }, b))) return { x: Math.round(x), y: Math.round(y) }
       }
     }
     return null
   }
+  // the highest the big card may sit: below the screen edge, with room for its number on the corner
+  top0() { return Math.round(36 * this.t.m.s) }
   columns(w) {
     const m = this.t.m, right = m.W - w - 10 * m.s, xs = []
     for (let k = 0; k <= 6; k++) xs.push(right - k * 30 * m.s)
@@ -320,7 +322,7 @@ export class Aim {
       for (let w = wMax; w >= floor; w -= 6) {
         const h = Math.round(w * ratio), total = together && rows ? h + 8 + stripsH : h
         const columns = bottom ? this.columns(w).slice(0, -1) : null
-        const at = this.spot(w, total, bottom ? 8 : 405 * s - total / 2, blocks, columns, bottom)
+        const at = this.spot(w, total, bottom ? this.top0() : 405 * s - total / 2, blocks, columns, bottom)
         if (!at) continue
         if (!rows || together) return { ...at, w, h, sx: at.x, sy: at.y + h + 8, sw: w }
         // The strips apart from the card: further down its column, past the District rows. They may be narrower than the card,
@@ -342,7 +344,7 @@ export class Aim {
       || (rows ? search(all, comfy, false, rowsTop) || search(hard, comfy, false, rowsTop) : null)
       || search(hard, small, true, rowsTop) || search(all, comfy, true) || (rows ? search(all, comfy, false) : null)
     if (!found) { strict = false; found = search(hard, small, true) || search(hard, wMin, false) || search(hard, wMin, true) }
-    if (!found) { const w = wMin, h = Math.round(w * ratio); found = { x: Math.round(m.W - w - 10 * s), y: 8, w, h, sx: Math.round(m.W - w - 10 * s), sy: h + 16, sw: w } }
+    if (!found) { const w = wMin, h = Math.round(w * ratio); found = { x: Math.round(m.W - w - 10 * s), y: this.top0(), w, h, sx: Math.round(m.W - w - 10 * s), sy: this.top0() + h + 8, sw: w } }
     if (strict && soft.some(b => hit(found, b))) strict = false
     return (this.place = { ...found, key, strict, left: found.x + found.w / 2 < m.W / 2 })
   }
@@ -360,7 +362,7 @@ export class Aim {
         this.sig = sig
         clear(this.card); this.anchors.clear()
         if (md.url) this.buildCard(md, P); else this.buildPolicy(md, P)
-        if (no) { const b = this.badge(no, TONE[md.refs[0]?.tone] || TONE.bad, 17 * Math.max(0.85, s)); b.position.set(P.x + (P.left ? P.w - 4 : 4), P.y + 15); this.card.addChild(b) }
+        if (no) { const b = this.badge(no, TONE[md.refs[0]?.tone] || TONE.bad, 17 * Math.max(0.85, s)); b.position.set(P.x + (P.left ? P.w : 0), P.y); this.card.addChild(b) }
       }
       this.buildStrips(G, list, focus, P, rowH, s)
       // when #1 has resolved, the next one grows out of its strip into the big card

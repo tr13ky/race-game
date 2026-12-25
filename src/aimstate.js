@@ -175,7 +175,26 @@ const tracked = f => function (x) {
   const p = f.apply(this, arguments)
   return p.finally(() => { asking = prev })
 }
+// A policy (or any ability without a response window) gets a temporary G.stack entry from showTarget. When the step runs on a copy of
+// the ability's context (engine.js: "for each player"), the entry is put on the copy and the engine never takes it off, so its arrows
+// and card would stay for the rest of the game. So: whatever temporary entry appeared during a run is gone once that run is over.
+const dropOrphans = f => function () {
+  const G = live(); if (!G) return f.apply(this, arguments)
+  const had = new Set(G.stack)
+  return f.apply(this, arguments).finally(() => {
+    const left = (G.stack || []).filter(e => e.tmp && !had.has(e))
+    if (!left.length) return
+    for (const e of left) G.stack.splice(G.stack.indexOf(e), 1)
+    window.render()
+  })
+}
 export function installAimState() {
+  wrap('runAbility', dropOrphans)
+  // also between the players of a "for each player" step (the context copy is the run's own)
+  wrap('runSteps', f => function (x) {
+    const had = x.stk, done = () => { if (!had && x.stk?.tmp) x.stk = undefined }
+    return dropOrphans(f).apply(this, arguments)?.finally(done)
+  })
   wrap('resolveStep', f => function (s) { const out = f.apply(this, arguments); if (out) for (const r of out) origin.set(r, s); return out })
   wrap('preSteps', f => tracked(function (x) {
     if (live() && x.stk && !x.stk.info) x.stk.info = abilityInfo(x)
