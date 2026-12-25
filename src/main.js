@@ -8,6 +8,7 @@ import { joinScreen, onlineSupported, ONLINE_URL } from './online.js'
 import { installVotePanel } from './votepanel.js'
 import { installSettings } from './settings.js'
 import { installFixups } from './fixups.js'
+import { installSeatGuard } from './seatguard.js'
 import { installManip, syncManip } from './manip.js'
 import { installZonePlay, syncZonePlay } from './zoneplay.js'
 import { installTestMode } from './testmode.js'
@@ -29,6 +30,7 @@ async function boot() {
   installFixups()
   installRichDom()
   installSettings(RACE)
+  installSeatGuard(RACE)   // after the bridge and net.js, before the tutorial wraps these
   // 3) Pixi
   const app = new Application()
   await app.init({ resizeTo: window, antialias: true, autoDensity: true, resolution: window.devicePixelRatio || 1, background: '#0b0907' })

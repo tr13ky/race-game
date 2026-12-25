@@ -4,6 +4,7 @@
 // playerTools / inspector tools (applyTool, moveMenu, playerTools); every action writes to the game log ("Debug: ...").
 import './testmode.css'
 import { LOOKS, look, setLook } from './look.js'
+import { asTester } from './seatguard.js'
 
 const W = window
 const esc = s => String(s).replace(/[&<>"]/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]))
@@ -93,7 +94,7 @@ async function onClick(e) {
   if (a === 'next') {
     if (g.target || g.busy) return msg('Finish the current prompt first.')
     dlog('jump to the next phase.')
-    if (g.resp) R.respPass(); else if (g.ui.mode === 'buy') W.doneBuying(); else if (g.ui.mode === 'lay' || g.ui.mode === 'activate') R.endStep()
+    asTester(() => { if (g.resp) R.respPass(); else if (g.ui.mode === 'buy') W.doneBuying(); else if (g.ui.mode === 'lay' || g.ui.mode === 'activate') R.endStep() })
     return
   }
   const setPop = v => act(async () => { const d = Math.max(-10, Math.min(10, v)) - p.pop; W.addPop(p, d); dlog(`${p.name} popularity set to ${p.pop}.`) })

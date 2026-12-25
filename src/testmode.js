@@ -5,6 +5,7 @@
 import './testmode.css'
 import recent from '../../data/recent-cards.json'
 import { installDebug, toggleDebug, syncOpen } from './debug.js'
+import { asTester } from './seatguard.js'
 
 const gl = n => (0, eval)(n)               // global lexical lookups (const CARDS, let G ...) from a module
 const W = window
@@ -162,7 +163,7 @@ async function onPanelClick(e) {
   else if (a === 'hand-empty') dealHand(G, [])
   else if (a === 'draw1') { W.drawCards(me, 1); W.log('Test: draw 1.') }
   else if (a === 'draw5') { W.drawCards(me, 5); W.log('Test: draw 5.') }
-  else if (a === 'next') { W.log('Test: next phase.'); if (G.resp) R.respPass && R.respPass(); else if (G.ui.mode === 'buy') W.doneBuying(); else if (G.ui.mode === 'lay' || G.ui.mode === 'activate') R.endStep() }
+  else if (a === 'next') { W.log('Test: next phase.'); asTester(() => { if (G.resp) R.respPass && R.respPass(); else if (G.ui.mode === 'buy') W.doneBuying(); else if (G.ui.mode === 'lay' || G.ui.mode === 'activate') R.endStep() }) }
   else if (a === 'ch-add') { if (sel) chosen.push(cardsById()[sel].name) }
   else if (a === 'ch-clear') chosen = []
   else if (a === 'ch-save') { saveHand(chosen); say(`Saved ${chosen.length} cards for new games.`) }
