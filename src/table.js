@@ -6,6 +6,7 @@ import { Battlefield, fit, floorEdge } from './battlefield.js'
 import { Hud } from './hud.js'
 import { syncVotePanel } from './votepanel.js'
 import { richText } from './richtext.js'
+import { Aim } from './aim.js'
 import { look, onLook } from './look.js'
 
 const hex = c => parseInt(String(c).replace('#', ''), 16)
@@ -21,6 +22,7 @@ export class Table {
     this.battlefield = new Battlefield(app.renderer, () => this.invalidate()); this.layers.bg.addChild(this.bg, this.battlefield.view); this.layers.hand.sortableChildren = true; this.layers.cards.sortableChildren = true
     this.layers.arrows.eventMode = 'none'; this.arrowG = new Graphics(); this.layers.arrows.addChild(this.arrowG); this.layers.preview.eventMode = 'none'; this.layers.tip.eventMode = 'none'; this.layers.toast.eventMode = 'none'; this.layers.bg.eventMode = 'none'; this.layers.drag.eventMode = 'none'; this.layers.preview.interactiveChildren = false; this.layers.tip.interactiveChildren = false; this.layers.bg.interactiveChildren = false
     this.hud = new Hud(this)
+    this.aim = new Aim(this)
     onLook(() => { this.hud.sig = ''; this.invalidate() })      // redraw live when a visual switch is flipped
     this.size = { w: 0, h: 0 }
     window.addEventListener('keydown', e => this.onKey(e))
@@ -32,7 +34,7 @@ export class Table {
       const dt = Math.min(0.05, t.deltaMS / 1000)
       for (const [k, v] of this.views) { if (v.destroyed) { this.views.delete(k); continue } if (!v.dragging) v.tick(dt) }   // a view destroyed elsewhere (a layer cleared mid-frame) has no position/scale left: never tick it
       this.hud.tickPreview(dt)
-      this.drawArrows()
+      this.aim.tick(dt)
       const pt = this.pointer
       for (const v of this.views.values()) if (v.hovered && !v.dragging && !v.destroyed && !(pt && v.getBounds().containsPoint(pt.x, pt.y))) { v.hovered = false; this.hoverEnd(); this.hideTip(); this.updatePreview() }
     })
@@ -56,32 +58,6 @@ export class Table {
     if (k[0] === 'd') { const d = +k.slice(1), y = m.stripY + m.stripH / 2; return { x: m.laneC(d, y), y, r: 26 * m.s } }
     return null
   }
-  drawArrows() {
-    const g = this.arrowG, G = this.R.G, s = this.m ? this.m.s : 1
-    const st = G && !G.sim && G.stack ? G.stack.filter(e => e.tg && e.tg.length) : []
-    if (!st.length) { if (this.arrowsOn) { g.clear(); this.arrowsOn = false } return }
-    g.clear(); this.arrowsOn = true
-    const pulse = 0.78 + 0.22 * Math.sin(performance.now() / 260)
-    for (const e of st) {
-      const f = this.cardPoint(e.src); if (!f) continue
-      e.tg.forEach(k => {
-        const to = this.targetPoint(k); if (!to) return
-        const dx = to.x - f.x, dy = to.y - f.y, len = Math.hypot(dx, dy); if (len < 8) return
-        const ux = dx / len, uy = dy / len
-        const sx = f.x + ux * Math.min(f.r * 0.5, 30 * s), sy = f.y + uy * Math.min(f.r * 0.5, 30 * s)    // start just inside the source card
-        const stop = Math.min(to.r * 0.9, 56 * s) + 6 * s
-        const ex = to.x - ux * stop, ey = to.y - uy * stop
-        const bend = Math.min(90 * s, len * 0.22), cx = (sx + ex) / 2 - uy * bend, cy = (sy + ey) / 2 + ux * bend
-        const tx = ex - cx, ty = ey - cy, tl = Math.hypot(tx, ty) || 1, hx = tx / tl, hy = ty / tl      // tangent at the tip
-        const hl = 24 * s, hw = 13 * s, bx = ex - hx * hl, by = ey - hy * hl
-        const line = (w, col, a) => g.moveTo(sx, sy).quadraticCurveTo(cx, cy, bx, by).stroke({ width: w, color: col, alpha: a, cap: 'round' })
-        line(10 * s, 0x000000, 0.45 * pulse); line(5.5 * s, 0xff3b30, pulse)
-        const head = (col, a, k2) => g.poly([ex + hx * 3 * s * k2, ey + hy * 3 * s * k2, bx - hy * hw * k2, by + hx * hw * k2, bx + hy * hw * k2, by - hx * hw * k2]).fill({ color: col, alpha: a })
-        head(0x000000, 0.45 * pulse, 1.35); head(0xff3b30, pulse, 1)
-      })
-    }
-  }
-
   // ---------- metrics (design space 1920x1080, scaled by s) ----------
   metrics() {
     const W = this.app.screen.width, H = this.app.screen.height

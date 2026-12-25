@@ -12,6 +12,7 @@ import { installSeatGuard } from './seatguard.js'
 import { installManip, syncManip } from './manip.js'
 import { installZonePlay, syncZonePlay } from './zoneplay.js'
 import { installTestMode } from './testmode.js'
+import { installAim } from './aim.js'
 import { loadJson, loadScript, showLoading, showBootError } from './loader.js'
 import { installRichDom } from './richtext.js'
 import { installTutorial, startTutorial, tutorialWanted } from './tutorial.js'
@@ -43,6 +44,7 @@ async function boot() {
   const table = new Table(app, RACE)
   window.__pixiRender = () => { table.invalidate(); syncManip(); syncZonePlay() }
   window.__table = table
+  installAim()   // after __pixiRender exists: it wraps it
   table.invalidate()
   const onStart = () => table.invalidate()
   loaded()
