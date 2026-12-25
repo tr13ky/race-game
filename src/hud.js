@@ -35,7 +35,7 @@ export class Hud {
     }
     const votesOn = p => G.districts.reduce((s, d) => s + d.cards.filter(c => c.owner === p.idx && c.faceUp).reduce((a, c) => a + R.votesOn(c), 0), 0) + ((G.fist && G.fist[p.idx]) || 0)
     const canClass = u.mode === 'lay' && ctx.active && !u.classifiedPlayed && me.classified.length < 2
-    const tg = ctx.tgt ? { k: ctx.tgt.kind, ok: [...(ctx.tgt.ok || [])], p: [...(ctx.tgt.okP || [])], c: Object.keys(ctx.tgt.okC || {}), cancel: !!ctx.tgt.cancel, nl: ctx.tgt.noneLabel, d: ctx.tgt.dist, h: ctx.tgt.hint, kw: ctx.tgt.kw } : null
+    const tg = ctx.tgt ? { k: ctx.tgt.kind, ok: [...(ctx.tgt.ok || [])], p: [...(ctx.tgt.okP || [])], c: Object.keys(ctx.tgt.okC || {}), cancel: !!ctx.tgt.cancel, opt: !!ctx.tgt.optional, nl: ctx.tgt.noneLabel, d: ctx.tgt.dist, h: ctx.tgt.hint, kw: ctx.tgt.kw } : null
     // zoneAct cards (Ghosts in the purge pile, Migrant Worker in the discard pile, ...) that the engine says can activate right now
     const modalOpen = !!(document.getElementById('modal') && !document.getElementById('modal').hidden)
     const zq = { discard: [], purged: [] }
@@ -391,6 +391,11 @@ export class Hud {
         const mk = new Graphics().roundRect(bx, by, bw, bh, 3).fill(0xffffff); L.addChild(mk); sp.mask = mk
         const a = tx => { if (!sp.destroyed) { sp.texture = tx; sp.width = bw; sp.height = bh } }; const hc2 = p.hand[i], tt = tex(hc2 && R.canSee(hc2, G.viewer) ? R.def(hc2).img : 'cards/card-back.webp', a); if (tt) a(tt)
         L.addChild(new Graphics().roundRect(bx, by, bw, bh, 3).stroke({ color: hex(p.color), width: 1 }))
+        // a target in an opponent's hand (still face down) is picked by clicking its back: a required target must always be clickable
+        if (hc2 && ctx.tgt && R.tgtOkCard(hc2)) {
+          const hit = new Graphics().roundRect(bx, by, bw, bh, 3).fill({ color: 0xffd25a, alpha: 0.12 }).stroke({ color: 0xffd25a, width: 2 })
+          hit.eventMode = 'static'; hit.cursor = 'pointer'; hit.on('pointertap', () => R.tgtCard(hc2.uid)); L.addChild(hit)
+        }
       }
       if (hc) { const ht = mkText(`Hand ${hc}`, Math.round(13 * s), 0xf3e8cc, '700'); ht.anchor.set(1, 0.5); ht.position.set(bx0 - 6 * s, oy); L.addChild(ht) }
     })
@@ -476,7 +481,7 @@ export class Hud {
     const info = mkText(ctx.resp ? `Respond to ${ctx.resp.src}? Click a Classified card, then a District` : `Turn ${G.round}  \u00B7  ${G.phase || ''}  \u00B7  \u2605 ${pr ? pr.name : ''}`, Math.round(18 * s), 0xe9d7a6, '700')
     info.anchor.set(1, 1); info.position.set(m.W - 12 * s, by - 8 * s); L.addChild(info)
     if (ctx.tgt && ctx.tgt.cancel) {
-      const sk = this.btn(ctx.tgt.noneLabel || 'Skip', 130 * s, 40 * s, { fill: 0x5a3a2a, text: 0xfff0d8, size: Math.round(16 * s), onTap: () => R.pickTarget(null) }); sk.position.set(bx - 140 * s, by + (bh - 40 * s) / 2); L.addChild(sk)
+      const sk = this.btn(ctx.tgt.noneLabel || (ctx.tgt.optional ? 'Skip' : 'Cancel'), 130 * s, 40 * s, { fill: 0x5a3a2a, text: 0xfff0d8, size: Math.round(16 * s), onTap: () => R.pickTarget(null) }); sk.position.set(bx - 140 * s, by + (bh - 40 * s) / 2); L.addChild(sk)
     }
   }
 
