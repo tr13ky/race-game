@@ -15,6 +15,19 @@ const flat = (str, size, fill, weight) => { const n = mkText(str, size, fill, we
 const hexOf = c => parseInt(String(c).slice(1), 16)
 const hit = (a, b) => a.x < b.x + b.w && b.x < a.x + a.w && a.y < b.y + b.h && b.y < a.y + a.h
 const clear = c => c.removeChildren().forEach(x => x.destroy({ children: true }))
+// the point on the boxed words' outline nearest to the target (corners are rounded, hence the small inset). A target off to the side
+// at about the same height leaves from the bottom corner, so the arrow does not strike through the words beside the box.
+function boxExit(rects, to) {
+  let best = null
+  for (const q of rects) {
+    let x = Math.max(q.x, Math.min(q.x + q.w, to.x)), y = Math.max(q.y, Math.min(q.y + q.h, to.y))
+    if ((to.x < q.x || to.x > q.x + q.w) && to.y >= q.y) y = q.y + q.h
+    if ((x === q.x || x === q.x + q.w) && (y === q.y || y === q.y + q.h)) { x += x === q.x ? 1.5 : -1.5; y += y === q.y ? 1.5 : -1.5 }
+    const d = Math.hypot(to.x - x, to.y - y)
+    if (!best || d < best.d) best = { x, y, d }
+  }
+  return { x: best.x, y: best.y, r: 0, box: true }
+}
 
 export function installAim() {
   installAimState()
@@ -117,37 +130,70 @@ export class Aim {
         const to = it.echo ? this.lastPt.get(k) || t.targetPoint(k) : t.targetPoint(k) || this.lastPt.get(k)
         if (to) arrows.push({ src: it.src, n, f, to, a: e.aim && e.aim[i], id: it.id + '|' + k })
       })
-      if (it.pick && t.pointer) arrows.push({ src: it.src, n, f, to: { ...t.pointer, r: 0 }, a: it.aim, pick: true, id: 'pick' })
+      if (it.pick && t.pointer) {
+        const over = this.hoverTarget(G)
+        arrows.push({ src: it.src, n, f, to: over || { ...t.pointer, r: 0 }, a: it.aim, pick: true, idle: !over, id: 'pick' })
+      }
     })
     arrows.sort((a, b) => (a.n === focus) - (b.n === focus))      // the bright arrows are drawn last, on top
     this.updateCard(dt, G, list, focus, arrows, s)
     // #1's arrows (or the previewed card's) leave from the boxed words
     for (const a of arrows) {
       if (a.n !== focus || !this.anchors.size) continue
-      const p = this.anchors.get(a.a?.m || '') || this.anchors.values().next().value
-      a.f = { x: p.x, y: p.y, r: 0 }
+      a.f = boxExit(this.anchors.get(a.a?.m || '') || this.anchors.values().next().value, a.to)
     }
-    this.drawArrows(arrows.filter(a => a.f), list, focus, s)
+    // with the pointer on the big card and no target under it, there is nothing to aim at: no arrow across the card
+    const P = this.place, p = t.pointer
+    const onCard = P && p && p.x > P.x && p.x < P.x + P.w && p.y > P.y && p.y < P.y + P.h
+    this.drawArrows(arrows.filter(a => a.f && !(a.idle && onCard)), list, focus, s)
+  }
+
+  // the valid target under the pointer while choosing (the same things a click would pick): where the arrow snaps to
+  hoverTarget(G) {
+    const t = this.t, R = t.R, T = G.target, p = t.pointer, m = t.m
+    if (!T || !p || !R.tgtMine()) return null
+    const inside = o => !!o && !o.destroyed && o.getBounds().containsPoint(p.x, p.y)
+    const near = q => !!q && Math.hypot(p.x - q.x, p.y - q.y) <= q.r
+    if (T.kind === 'card') {
+      const v = [...t.views.values()].filter(v => v.spec?.tgt && v.visible && inside(v)).sort((a, b) => b.zIndex - a.zIndex)[0]
+      if (v) return t.boundsOf(v)
+    }
+    for (const k of Object.keys(T.okC || {})) {
+      const [d, i] = k.split(',').map(Number), box = t.stripObjs?.[d]?.corps?.[i]
+      if (inside(box)) return t.boundsOf(box)
+    }
+    for (const i of T.okP || []) { const q = t.targetPoint('p' + i); if (near(q)) return q }
+    if (T.kind === 'card') for (const pl of G.players) for (const z of ['deck', 'discard', 'classified', 'purged']) {
+      const q = t.targetPoint('z' + pl.idx + ',' + (z === 'purged' ? 'purge' : z))
+      if (near(q) && R.tgtInPile(pl, z).length) return q
+    }
+    if (T.kind === 'district' && p.y >= m.laneTop && p.y <= m.laneBottom) for (const i of T.ok) if (p.x >= m.laneL(i, p.y) && p.x <= m.laneR(i, p.y)) return t.targetPoint('d' + i)
+    return null
   }
 
   drawArrows(arrows, list, focus, s) {
     const g = this.g, pulse = 0.82 + 0.18 * Math.sin(performance.now() / 260)
     const used = new Set(), perTarget = new Map(), glow = new Map(), badges = []
-    for (const { src, n: no, f, to, a, pick, id } of arrows) {
-      const col = TONE[a && a.tone] || TONE.bad, top = no === focus, dim = top ? 1 : 0.25
+    for (const { src, n: no, f, to, a, pick, idle, id } of arrows) {
+      // idle: still choosing with no target under the pointer, so a faint thin line with nothing written at its end
+      const col = TONE[a && a.tone] || TONE.bad, top = no === focus, dim = idle ? 0.5 : top ? 1 : 0.25, thin = idle ? 0.65 : 1, glowOn = idle ? 1 : pulse
       if (top) glow.set(src, col)
       const dx = to.x - f.x, dy = to.y - f.y, len = Math.hypot(dx, dy); if (len < 8) continue
       const ux = dx / len, uy = dy / len
       const sx = f.x + ux * Math.min(f.r * 0.5, 30 * s), sy = f.y + uy * Math.min(f.r * 0.5, 30 * s)
-      const stop = pick ? 4 * s : Math.min(to.r * 0.9, 56 * s) + 6 * s
+      const stop = pick ? 0 : Math.min(to.r * 0.9, 56 * s) + 6 * s
       const ex = to.x - ux * stop, ey = to.y - uy * stop
-      const bend = Math.min(90 * s, len * 0.22), cx = (sx + ex) / 2 - uy * bend, cy = (sy + ey) / 2 + ux * bend
+      // From the boxed words the curve bows towards the target's side (down for a target below), so it drops away from the line
+      // of text at once instead of running along it. From a card on the table it arcs as before.
+      const bend = f.box ? Math.min(60 * s, len * 0.12) * ((dy > -80 * s) === (ux >= 0) ? 1 : -1) : Math.min(90 * s, len * 0.22)
+      const cx = (sx + ex) / 2 - uy * bend, cy = (sy + ey) / 2 + ux * bend
       const tx = ex - cx, ty = ey - cy, tl = Math.hypot(tx, ty) || 1, hx = tx / tl, hy = ty / tl
-      const hl = 24 * s, hw = 13 * s, bx = ex - hx * hl, by = ey - hy * hl
-      const line = (w, c, al) => g.moveTo(sx, sy).quadraticCurveTo(cx, cy, bx, by).stroke({ width: w, color: c, alpha: al, cap: 'round' })
-      line(10 * s, 0x000000, 0.45 * pulse * dim); line(5.5 * s, col, pulse * dim)
+      const hl = 24 * s * thin, hw = 13 * s * thin, bx = ex - hx * hl, by = ey - hy * hl
+      const line = (w, c, al) => g.moveTo(sx, sy).quadraticCurveTo(cx, cy, bx, by).stroke({ width: w * thin, color: c, alpha: al, cap: f.box ? 'butt' : 'round' })      // butt: starts on the box outline, not over the words
+      line(10 * s, 0x000000, 0.45 * glowOn * dim); line(5.5 * s, col, glowOn * dim)
       const head = (c, al, k) => g.poly([ex + hx * 3 * s * k, ey + hy * 3 * s * k, bx - hy * hw * k, by + hx * hw * k, bx + hy * hw * k, by - hx * hw * k]).fill({ color: c, alpha: al })
-      head(0x000000, 0.45 * pulse * dim, 1.35); head(col, pulse * dim, 1)
+      head(0x000000, 0.45 * glowOn * dim, 1.35); head(col, glowOn * dim, 1)
+      if (idle) continue
       let badge = list.length > 1 ? { x: bx - hx * 30 * s, y: by - hy * 30 * s } : null
       if (a && a.lb) {
         const pid = [id, a.lb, a.ic, a.tone, s].join('|')
@@ -394,7 +440,7 @@ export class Aim {
     C.addChild(new Graphics().roundRect(bx, boxTop, bw, boxBot - boxTop, 6).fill(BOXBG))
     if (head) { head.position.set(bx + pad, boxTop + pad / 2); C.addChild(head) }
     const oy = boxTop + headH + Math.max(pad, Math.round((boxBot - boxTop - headH - body.th) / 2))
-    this.addText(body, bx + pad, oy, P)
+    this.addText(body, bx + pad, oy)
   }
   // a District policy has no card picture: a card in the faction's colour
   buildPolicy(md, P) {
@@ -409,22 +455,13 @@ export class Aim {
     let top = y + headH
     if (md.sub) { const n = flat(md.sub, Math.max(12, Math.round(w * 0.05)), 0xf6dd9a, '700'); n.position.set(x + pad, top + 4); C.addChild(n); top += n.height + 4 }
     const body = this.text(md, w - 2 * pad, Math.max(13, Math.round(w * 0.066)))
-    this.addText(body, x + pad, top + Math.max(6, Math.round((y + h - top - body.th) / 2)), P)
+    this.addText(body, x + pad, top + Math.max(6, Math.round((y + h - top - body.th) / 2)))
   }
-  // puts the text on the card and runs a short lead from each boxed clause to the card's edge, where its arrows leave
-  addText(body, ox, oy, P) {
-    const { x, w, left } = P, g = new Graphics()
-    this.card.addChild(g)
+  // puts the text on the card and remembers where each boxed clause is: its arrows start on that outline
+  addText(body, ox, oy) {
     body.position.set(ox, oy); this.card.addChild(body)
-    for (const r of new Set(body.rects.map(q => q.r))) {
-      const own = body.rects.filter(q => q.r === r)
-      const q = own.reduce((a, b) => (left ? b.x + b.w > a.x + a.w : b.x < a.x) ? b : a)
-      const edge = left ? x + w : x, ex = left ? x + w + 10 : x - 10
-      const inner = left ? ox + q.x + q.w : ox + q.x, mid = oy + q.y + q.h / 2, low = oy + q.y + q.h - 1
-      const col = TONE[r.tone] || TONE.bad, al = r.state === 'now' ? 1 : 0.55
-      g.moveTo(inner, low).lineTo(edge, low).lineTo(ex, mid).stroke({ width: 4, color: col, alpha: al, join: 'round', cap: 'round' })
-      this.anchors.set(r.m || '', { x: ex, y: mid })
-    }
+    // the same rectangles text() outlines, in screen coordinates
+    for (const r of new Set(body.rects.map(q => q.r))) this.anchors.set(r.m || '', body.rects.filter(q => q.r === r).map(q => ({ x: ox + q.x - 1.5, y: oy + q.y - 1, w: q.w + 3, h: q.h + 2 })))
   }
   // the printed text with a glowing box round the targeted words; words that can't be placed box the whole text
   text(md, width, size) {
