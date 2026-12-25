@@ -11,7 +11,7 @@ const all = null   // the printed text does not say this step: highlight everyth
 export const CLAUSES = {
   '5G Tower': { '0.0.0': 'Move target card', '0.0.1': ['or {corp}', 'Move', 'good'] },
   'Adderall': { '0.0': 'Move target unit or {corp} you control.' },
-  'Adrenochrome': { '0.0': 'Purge a unit you control' },
+  'Adrenochrome': { '0.0.0': 'Purge the top card of your deck', '0.0.1': 'a unit you control' },
   'AI Creative Cosiety': { '0.1': ['Each player plays an AI.', 'Play AI', 'good'] },
   'AI Polycule': { '0.0': ['Play two AI.', 'Play AI', 'good'], '0.1': ['Play two AI.', 'Play AI', 'good'] },
   'Alcohol': { '0.0': ['Activate another card you control.', 'Use', 'good'] },
