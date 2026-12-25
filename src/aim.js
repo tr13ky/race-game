@@ -55,6 +55,8 @@ export class Aim {
     this.t = table
     this.g = table.arrowG
     this.labels = new Container(); table.layers.arrows.addChild(this.labels); this.pills = new Map(); this.badges = new Container()
+    // the arrows are drawn over the hover preview, so it never hides part of one
+    const stage = table.app.stage; stage.addChildAt(table.layers.arrows, stage.getChildIndex(table.layers.preview))
     this.card = new Container(); this.card.alpha = 0
     this.strips = new Container()
     table.layers.stack.addChild(this.card, this.strips)
