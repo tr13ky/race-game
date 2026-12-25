@@ -183,16 +183,6 @@ export class Table {
       const v = place('c' + c.uid, c, 'hand', m.handW, x, sel ? y - 26 * m.s : y, { rot: (k - mid) * 0.03, layer: this.layers.hand, z: k, hand: true, sel })
       v.spec.hover = { scale: 1.3, abs: m.H - m.handH * 1.3 / 2 - 6 * m.s, rot: 0 }
     })
-    // ----- stack: compact fanned pile at the right, newest on top -----
-    const stk = []
-    for (const e of (G.stack || [])) { const c = R.findCard(e.src); if (c && !stk.includes(c)) stk.push(c) }
-    if (tgt && tgt.src != null) { const c = R.findCard(tgt.src); if (c && !stk.includes(c)) stk.push(c) }
-    const sw = 150 * m.s, sh = sw * 1.4, n2 = stk.length
-    const sstep = n2 > 1 ? Math.min(34 * m.s, (260 * m.s - sh) / (n2 - 1) + 0) : 0
-    stk.forEach((c, k) => {
-      const f = k - (n2 - 1) / 2
-      place('s' + c.uid, c, 'hand', sw, m.X(1775) + f * 12 * m.s, m.Y(300) + sh / 2 + k * Math.max(sstep, 26 * m.s), { layer: this.layers.stack, rot: 0.07 * f + 0.02, z: k, stackView: true })
-    })
     for (const [k, v] of this.views) if (!used.has(k)) { if (this.dragging && this.dragging.view === v) this.dragging = null; if (v.hovered) this.hoverEnd(); v.destroy({ children: true }); this.views.delete(k) }
     this.laneInfo = laneInfo
     if (![...this.views.values()].some(v => v.hovered && v.spec && v.spec.mode !== 'hand')) this.hoverEnd()
@@ -209,14 +199,13 @@ export class Table {
     const d = hidden ? null : R.def(c)
     const T = !!R.tgtOkCard(c) && ctx.tgt
     const sp = { mode: mode === 'small' ? 'small' : mode, w, hidden, url: d ? d.img : 'cards/card-back.webp', types: d ? d.factions : null, color: hex(owner.color), tgt: !!T,
-      sel: !!o.sel, res: !o.stackView && !!(G.stack && G.stack.some(e => e.src === c.uid)), rt: !o.stackView && !!(G.stack && G.stack.some(e => e.tg && e.tg.includes(c.uid))), resp: ctx.resp && ctx.resp.ids.includes(c.uid) ? (ctx.resp.armed === c.uid ? 'armed' : 'ok') : null, fd: inP && !c.faceUp, showStats: mode !== 'hand' && inP && c.faceUp && !hidden, hover: mode === 'hand' ? null : { scale: 1.06, y: o.hoverDy != null ? o.hoverDy : -3 }, fresh: !!(c.fresh && c.owner === ctx.me.idx && ctx.lay && (inP || owner.classified.includes(c))) }
+      sel: !!o.sel, res: !!(G.stack && G.stack.some(e => e.src === c.uid)), rt: !!(G.stack && G.stack.some(e => e.tg && e.tg.includes(c.uid))), resp: ctx.resp && ctx.resp.ids.includes(c.uid) ? (ctx.resp.armed === c.uid ? 'armed' : 'ok') : null, fd: inP && !c.faceUp, showStats: mode !== 'hand' && inP && c.faceUp && !hidden, hover: mode === 'hand' ? null : { scale: 1.06, y: o.hoverDy != null ? o.hoverDy : -3 }, fresh: !!(c.fresh && c.owner === ctx.me.idx && ctx.lay && (inP || owner.classified.includes(c))) }
     if (inP && mode !== 'small' && !hidden) {            // card states are border effects; "used" has no visual (the Activate control just disappears)
       sp.sil = !!c.silenced
       sp.entr = !!R.staysEntrenched(c)
       sp.entN = sp.entr && c.entX > 0 && !c.silenced ? c.entX : 0
     }
     if (mode === 'small') sp.hover = { scale: 1.12, y: -4 }
-    if (o.stackView) { sp.hover = null }
     if (sp.showStats) {
       if (R.isUnit(c)) { const a = R.atkOf(c); sp.atk = a; sp.atkTone = Math.sign(a - R.baseAtk(c)) } else sp.atk = null
       const v = R.votesOn(c); sp.votes = v > 0 ? v : 0

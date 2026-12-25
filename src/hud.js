@@ -183,22 +183,25 @@ export class Hud {
         chip.on('pointerover', () => t.showTip(full, chip)); chip.on('pointerout', () => t.hideTip())
         if (polPick) { chip.cursor = 'pointer'; chip.on('pointertap', () => R.pickTarget(i)) }
         L.addChild(chip); so.policy = chip
-        // A prompt asked by this District's policy (e.g. "each player may swap 1 of their cards here"): highlight the strip, show the hint and clickable buttons on the policy bar.
+        // A prompt asked by this District's policy: highlight the strip. A yes / no question also gets its hint and buttons on the policy bar;
+        // picking a target needs neither (the enlarged policy and the arrow say what for, and a None button shows when that is a real choice).
         const T = ctx.tgt
-        if (T && T.dist === i && !G.over) {
-          const hint = T.kind === 'yesno' ? (T.hint || 'Use this policy?') : (T.kw ? `Click a card to ${T.kw}` : T.kind === 'card' ? 'Click a highlighted card' : (T.title || '').replace(/<[^>]*>/g, ''))
+        if (T && T.dist === i && !G.over && T.kind !== 'yesno') {
+          const hl = new Graphics(); quad(hl, i, sy, sy1, 1).stroke({ color: 0xffd25a, width: 2.5, alpha: 0.95 }); hl.eventMode = 'none'; L.addChild(hl)
+        }
+        if (T && T.dist === i && !G.over && T.kind === 'yesno') {
+          const hint = T.hint || 'Use this policy?'
           const bar = new Container(); bar.eventMode = 'static'
           bar.addChild(new Graphics().roundRect(px0, py0, pw0, ph0, 8 * s).fill(0x2a1d08).stroke({ color: 0xffd25a, width: 2.5 }))
           const bs = []
-          if (T.kind === 'yesno') bs.push(['Yes', true, 0xd9a93a, 'Yes (Y)'], ['Skip', false, 0x5a4a38, 'Skip: do nothing (N, Esc)'])
-          else if (T.cancel) bs.push(['Skip', null, 0x5a4a38, 'Skip: do nothing (Esc)'])
+          bs.push(['Yes', true, 0xd9a93a, 'Yes (Y)'], ['Skip', false, 0x5a4a38, 'Skip: do nothing (N, Esc)'])
           const bw = 44 * s, bh = Math.min(24 * s, ph0 - 8 * s), gp = 5 * s, btnsW = bs.length ? bs.length * bw + (bs.length - 1) * gp + 8 * s : 0
           const hw = Math.max(40, pw0 - btnsW - 20 * s), hint2 = fs => richText(hint, { size: Math.round(fs * s), fill: 0xfff0c8, weight: '600', wrapWidth: hw })
           let ht = hint2(11.5)
           for (let fs = 11; fs >= 9.5 && ht.rtH > ph0 - 4 * s; fs -= 0.5) { ht.destroy({ children: true }); ht = hint2(fs) }
           ht.position.set(px0 + 9 * s, py0 + (ph0 - ht.rtH) / 2); bar.addChild(ht)
           bs.forEach(([lb, v, fill, tip], k) => {
-            const b = this.btn(lb, bw, bh, { fill, text: v === false || v === null ? 0xf3e8cc : 0x1b1206, size: Math.round(13 * s), onTap: e => { e && e.stopPropagation && e.stopPropagation(); R.pickTarget(v) } })
+            const b = this.btn(lb, bw, bh, { fill, text: v === false ? 0xf3e8cc : 0x1b1206, size: Math.round(13 * s), onTap: e => { e && e.stopPropagation && e.stopPropagation(); R.pickTarget(v) } })
             b.position.set(px0 + pw0 - btnsW + 4 * s + k * (bw + gp), py0 + (ph0 - bh) / 2)
             b.on('pointerover', () => t.showTip(tip, b)); b.on('pointerout', () => t.hideTip()); bar.addChild(b)
           })
