@@ -58,7 +58,24 @@ function multiTargets(title, options) {
   return { cards, shop: [], corps, vals, answer }
 }
 
+// Buying goes round the table one card at a time, and between two of your buys the step is idle or someone else's: the table (hud.js)
+// asks to close the shop there. It stays open for as long as you can still buy this turn.
+function stillBuying() {
+  const g = G(); if (!g || g.over || g.phase !== 'Buy') return false
+  const me = g.players[W.RACE.homeSeat() ?? g.viewer]; if (!me || me.ai) return false
+  const turn = g.log.findIndex(l => /^\u2014 Turn /.test(l))      // newest first
+  if (g.log.slice(0, turn).some(l => l === me.name + ' passes.' || l === me.name + ' pass.')) return false
+  const price = (0, eval)('shopCost'), card = (0, eval)('C')
+  return g.shop.some(id => price(id) <= me.money) || g.districts.some((d, i) => (0, eval)('slotRule')(i).buy && (0, eval)('slotCtl')(i) === me.idx && (d.slot || []).some(id => card(id).cost <= me.money))
+}
+
 export function installBoardPick() {
+  const toggle = W.RACE.toggleDrawer
+  let held = false
+  W.RACE.toggleDrawer = function (id, open) {
+    if (id === 'shopDrawer') { held = open === false && stillBuying(); if (held) return }
+    return toggle.apply(this, arguments)
+  }
   const found = new WeakMap()      // options list -> shop indexes, until its prompt is on the table
   const choose = W.choose
   W.choose = function (title, options, o = {}) {
@@ -86,6 +103,7 @@ export function installBoardPick() {
     const g = G(), list = g?.target?.__list
     if (list && found.has(list.options)) { g.target.okShop = Object.fromEntries(found.get(list.options).map(i => [i, 1])); found.delete(list.options) }
     const out = renderShop.apply(this, arguments), t = prompt()
+    if (held && !stillBuying()) { held = false; toggle('shopDrawer', false) }
     drawer().classList.toggle('picking', !!t)
     if (!t) {
       arrow.style.display = 'none'
