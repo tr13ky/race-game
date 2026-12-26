@@ -226,12 +226,12 @@ async function main() {
   test('local: a bad puzzle is refused with words', async () => { await rejects(open(memory(), 'A').publish(puzzle({ title: '' })), /title/) })
 
   // ---------- which store ----------
-  test('which store: none without a config, local by address or flag', async () => {
-    assert.equal(S.storeReason(), 'none'); assert.equal(await S.getStore(), null)
+  test('which store: Firestore when set up, a link in the claude.ai copy, local by address or flag', async () => {
     globalThis.window = { location: { search: '?puzzles=local&user=A', hostname: 'localhost' } }
     window.top = window.self = window
     assert.equal(S.storeReason(), null)
-    window.location.search = ''; assert.equal(S.storeReason(), 'none')
+    window.location.search = ''; assert.equal(S.storeReason(), null)
+    window.location.hostname = 'x.claudeusercontent.com'; assert.equal(S.storeReason(), 'embedded'); assert.equal(await S.getStore(), null)
     window.__PUZZLE_STORE = 'local'; assert.equal(S.storeReason(), null); assert.equal(typeof (await S.getStore()).publish, 'function')
     delete globalThis.window
   })
