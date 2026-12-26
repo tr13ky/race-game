@@ -18,6 +18,8 @@ import { installRichDom } from './richtext.js'
 import { installTutorial, startTutorial, tutorialWanted } from './tutorial.js'
 import { resumePuzzle, installShopBlock } from './puzzle.js'
 import { installBotWorker } from './botworker.js'
+import { openList } from './puzzle-list.js'
+import { openEditor } from './puzzle-editor.js'
 
 async function boot() {
   const loaded = showLoading()
@@ -53,10 +55,15 @@ async function boot() {
   const onStart = () => table.invalidate()
   loaded()
   const joinParam = new URLSearchParams(location.search).get('join')
-  if (joinParam == null && resumePuzzle(RACE, onStart)) { /* Start over / Try again in the Daily puzzle */ }
+  const puzzleParam = new URLSearchParams(location.search).get('puzzle')
+  const resumed = joinParam == null && resumePuzzle(RACE, onStart)
+  if (resumed === true) { /* Start over / Try again in a puzzle */ }
   else if (joinParam == null) {
     showSetup(RACE, onStart)
-    if (tutorialWanted()) startTutorial(onStart)   // "Replay tutorial"
+    if (resumed?.open === 'editor') openEditor(RACE, onStart, { publish: resumed.publish })   // Leave / Publish after a test
+    else if (resumed?.open === 'list') openList(RACE, onStart, { tab: resumed.tab })
+    else if (puzzleParam != null) openList(RACE, onStart, { link: puzzleParam })   // a shared puzzle link
+    else if (tutorialWanted()) startTutorial(onStart)   // "Replay tutorial"
   }
   else {   // a friend's link (?join=CODE): straight to the "Join <code>" screen
     const code = window.netCleanCode(joinParam), ctx = { back: () => showSetup(RACE, onStart), onStart }

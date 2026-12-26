@@ -1,0 +1,91 @@
+rules_version = '2';
+// Player puzzles. Paste this whole file into Firestore > Rules in the Firebase console, then Publish.
+// The game has no server, so these rules are what keeps the numbers honest. Everything not allowed here is refused.
+service cloud.firestore {
+  match /databases/{database}/documents {
+
+    match /puzzles/{id} {
+      function puzzle() { return /databases/$(database)/documents/puzzles/$(id); }
+      function rating() { return /databases/$(database)/documents/puzzles/$(id)/ratings/$(request.auth.uid); }
+      function reportDoc() { return /databases/$(database)/documents/puzzles/$(id)/reports/$(request.auth.uid); }
+
+      allow read: if true;
+
+      // A new puzzle: own name on it, exactly these fields, no ratings yet.
+      // The id starts with the time (within two days of the server's), which puts the newest first among equal scores.
+      allow create: if request.auth != null
+        && id.matches('^[0-9]{13}-[a-z0-9]{8}$')
+        && int(id.split('-')[0]) > request.time.toMillis() - 172800000
+        && int(id.split('-')[0]) < request.time.toMillis() + 172800000
+        && request.resource.data.keys().hasOnly(['v', 'uid', 'title', 'author', 'hint', 'data', 'created', 'sum', 'count', 'score', 'reports'])
+        && request.resource.data.keys().hasAll(['v', 'uid', 'title', 'author', 'hint', 'data', 'created', 'sum', 'count', 'score', 'reports'])
+        && request.resource.data.v == 1
+        && request.resource.data.uid == request.auth.uid
+        && request.resource.data.title is string && request.resource.data.title.size() >= 1 && request.resource.data.title.size() <= 40
+        && request.resource.data.author is string && request.resource.data.author.size() <= 16
+        && request.resource.data.hint is string && request.resource.data.hint.size() <= 160
+        && request.resource.data.data is string && request.resource.data.data.size() >= 2 && request.resource.data.data.size() <= 20000
+        && request.resource.data.created == request.time
+        && request.resource.data.sum is int && request.resource.data.sum == 0
+        && request.resource.data.count is int && request.resource.data.count == 0
+        && request.resource.data.score is number && request.resource.data.score == 3
+        && request.resource.data.reports is int && request.resource.data.reports == 0;
+
+      allow delete: if request.auth != null && resource.data.uid == request.auth.uid;
+
+      // Only two things can ever change: the star totals (with the caller's own rating) and the report count.
+      allow update: if request.auth != null && (starsChange() || newReport());
+
+      // The totals move by exactly what the caller's rating document changes in the same transaction.
+      function starsChange() {
+        return request.resource.data.diff(resource.data).affectedKeys().hasOnly(['sum', 'count', 'score'])
+          && resource.data.uid != request.auth.uid
+          && existsAfter(rating())
+          && totals(exists(rating()) ? get(rating()).data.stars : 0, getAfter(rating()).data.stars);
+      }
+      function totals(before, after) {
+        return after is int && after >= 1 && after <= 5
+          && request.resource.data.sum is int
+          && request.resource.data.sum == resource.data.sum - before + after
+          && request.resource.data.count is int
+          && request.resource.data.count == resource.data.count + (before == 0 ? 1 : 0)
+          && request.resource.data.score is number
+          && request.resource.data.score == float(request.resource.data.sum + 9) / float(request.resource.data.count + 3);
+      }
+      function newReport() {
+        return request.resource.data.diff(resource.data).affectedKeys().hasOnly(['reports'])
+          && request.resource.data.reports is int
+          && request.resource.data.reports == resource.data.reports + 1
+          && !exists(reportDoc()) && existsAfter(reportDoc());
+      }
+
+      // One rating per player and puzzle, only together with the matching change of the totals. Never deleted.
+      match /ratings/{user} {
+        allow read: if request.auth != null && request.auth.uid == user;
+        allow create: if request.auth != null && request.auth.uid == user && goodStars()
+          && counted(0);
+        allow update: if request.auth != null && request.auth.uid == user && goodStars()
+          && counted(resource.data.stars);
+
+        function goodStars() {
+          return request.resource.data.keys().hasOnly(['stars']) && request.resource.data.keys().hasAll(['stars'])
+            && request.resource.data.stars is int && request.resource.data.stars >= 1 && request.resource.data.stars <= 5;
+        }
+        function counted(before) {
+          return get(puzzle()).data.uid != request.auth.uid
+            && getAfter(puzzle()).data.sum == get(puzzle()).data.sum - before + request.resource.data.stars
+            && getAfter(puzzle()).data.count == get(puzzle()).data.count + (before == 0 ? 1 : 0);
+        }
+      }
+
+      // One report per player and puzzle, only together with reports + 1. Never changed or deleted.
+      match /reports/{user} {
+        allow read: if request.auth != null && request.auth.uid == user;
+        allow create: if request.auth != null && request.auth.uid == user
+          && request.resource.data.keys().hasOnly(['at']) && request.resource.data.keys().hasAll(['at'])
+          && request.resource.data.at == request.time
+          && getAfter(puzzle()).data.reports == get(puzzle()).data.reports + 1;
+      }
+    }
+  }
+}

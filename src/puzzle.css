@@ -44,3 +44,14 @@
 #dp-panel.dp-fold:not(.dp-open) .dp-head span,#dp-panel.dp-fold:not(.dp-open) .dp-goal,#dp-panel.dp-fold:not(.dp-open) .dp-target,#dp-panel.dp-fold:not(.dp-open) .dp-btns,#dp-panel.dp-fold:not(.dp-open) .dp-hint{display:none}
 /* testing tools change the game by hand: not available while a puzzle runs */
 body.dp-on #dbg-panel,body.dp-on #tm-panel,body.dp-on #tm-bar,body.dp-on #editor{display:none!important}
+/* player-made puzzles: long titles wrap inside the panel; stars and Report in the end boxes */
+#dp-panel .dp-head b,#dp-panel .dp-head span{overflow-wrap:anywhere}
+#dp-over .dp-rate{margin:14px 0;padding:12px 0 8px;border-top:1px solid #4a3a22;border-bottom:1px solid #4a3a22}
+#dp-over .dp-stars{display:flex;justify-content:center;gap:4px;margin:6px 0 2px}
+#dp-over .dp-stars button{background:none;border:1px solid transparent;border-radius:8px;width:48px;height:48px;padding:0;font-size:34px;line-height:1;color:#5d4c30}
+#dp-over .dp-stars button.on{color:#ffd25a}
+#dp-over .dp-ratemsg{margin:0;min-height:20px;font-size:13px}
+#dp-over .dp-report{display:flex;flex-wrap:wrap;gap:8px;justify-content:center;align-items:center;margin-top:4px;font-size:13px;color:#b8a888}
+#dp-over .dp-report button{font:600 13px system-ui,Segoe UI,sans-serif;padding:4px 14px}
+#dp-over .dp-report .dp-link{background:none;border:0;padding:2px 8px;color:#b8a888;font-weight:400;text-decoration:underline}
+#dp-over button.go.dp-leave{background:#d9a93a;border:1px solid #f6dd9a;color:#1b1206;font:700 16px system-ui,Segoe UI,sans-serif;padding:8px 28px;text-decoration:none;margin-top:0}

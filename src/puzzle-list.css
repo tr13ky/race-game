@@ -1,0 +1,38 @@
+/* The start-screen "Player puzzles" box, and the community list (puzzle-list.js). */
+#ui-setup .pp-entry{display:flex;align-items:center;justify-content:space-between;gap:12px;flex-wrap:wrap;margin:0 0 14px;padding:10px 12px 10px 14px;background:#241a10;border:2px solid #b98b3c;border-radius:12px}
+.pp-entry b{font-size:18px;color:#ffd25a}
+.pp-entry div{display:flex;gap:8px}
+.pp-entry button{background:#2d2217;color:#f0e6d2;border:1px solid #8a6a32;border-radius:18px;font:700 15px system-ui,Segoe UI,sans-serif;padding:7px 18px;cursor:pointer}
+.pp-entry button:hover{border-color:#f6dd9a}
+/* the start screen scrolls when the extra boxes make it taller than the window, and fits a narrow phone */
+#ui-setup:has(.pp-entry){overflow:auto;place-items:safe center}
+@media (max-width:440px){#ui-setup:has(.pp-entry) .box{min-width:0;width:calc(100vw - 16px);box-sizing:border-box;padding:18px 14px}}
+
+#pl{position:fixed;inset:0;z-index:55;overflow:auto;background:#120c07;font:14px/1.4 system-ui,Segoe UI,sans-serif;color:#f0e6d2;text-align:left}
+#pl *{box-sizing:border-box}
+#pl .pl-page{max-width:760px;margin:0 auto;padding:14px 12px 40px}
+#pl .pl-head{display:flex;align-items:center;gap:14px}
+#pl h2{margin:0;font-size:26px;color:#ffd25a}
+#pl .pl-note{margin:10px 0 0;color:#ffd9d2}
+#pl .pl-note:empty{display:none}
+#pl .pl-tabs{display:flex;gap:6px;margin:14px 0 12px;border-bottom:1px solid #6b5230}
+#pl .pl-tabs[hidden]{display:none}
+#pl .pl-tab{background:none;border:0;border-bottom:3px solid transparent;color:#b8a888;font:700 15px system-ui,Segoe UI,sans-serif;padding:8px 14px;cursor:pointer}
+#pl .pl-tab.on{color:#ffd25a;border-bottom-color:#ffd25a}
+#pl .pl-rows{display:flex;flex-direction:column;gap:8px}
+#pl .pl-row{display:flex;flex-wrap:wrap;gap:8px 14px;align-items:center;background:#1d150e;border:1px solid #6b5230;border-radius:12px;padding:10px 12px}
+#pl .pl-info{flex:1 1 240px;min-width:0}
+#pl .pl-title{font-size:17px;font-weight:700;overflow-wrap:anywhere}
+#pl .pl-meta{display:flex;flex-wrap:wrap;gap:2px 14px;font-size:13px;color:#b8a888;overflow-wrap:anywhere}
+#pl .pl-rating{color:#ffd25a}
+#pl .pl-solved{color:#8fe08f;font-weight:700}
+#pl .pl-acts,#pl .pl-del{display:flex;flex-wrap:wrap;gap:8px;align-items:center}
+#pl .pl-btn{display:inline-block;background:#2d2217;color:#f0e6d2;border:1px solid #8a6a32;border-radius:18px;font:600 14px system-ui,Segoe UI,sans-serif;padding:7px 16px;cursor:pointer;text-decoration:none}
+#pl .pl-btn:hover{border-color:#f6dd9a}
+#pl .pl-btn.go{background:#d9a93a;color:#1b1206;border-color:#f6dd9a}
+#pl .pl-btn.danger{background:#5c1f18;border-color:#d0705f;color:#ffe2dc}
+#pl .pl-state{margin:26px 0 12px;text-align:center;color:#cdbb97;font-size:16px}
+#pl .pl-rows>.pl-btn{align-self:center}
+#pl .pl-foot{text-align:center;margin-top:12px}
+#pl .pl-bad{color:#ffd9d2}
+#pl .pp-linkout{width:100%;background:#2a2016;color:#f0e6d2;border:1px solid #6b5230;border-radius:6px;padding:5px 8px}

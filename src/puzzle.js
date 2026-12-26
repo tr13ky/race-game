@@ -1,8 +1,13 @@
 // Daily puzzle: the start-screen box, the in-game panel and the two end boxes. The position itself is loaded by
 // tools/puzzle/position.js (shared with the solver; format in tools/puzzle/README.md).
 // Start over, Try again and Leave reload the page (like "New game"), so nothing from the last attempt can be left over.
+// Kinds: 'daily', 'custom' (a player's puzzle from the community list) and 'draft' (the author testing their own).
 import '../tools/puzzle/position.js'
 import './puzzle.css'
+import { cleanPosition, positionKey } from './puzzle-data.js'
+import { getStore } from './puzzle-store.js'
+import { loadDraft, saveDraft, draftForReload, restoreDraft } from './puzzle-draft.js'
+import { el, button, userText, ratingText, customRecord, updateCustom, recordsForReload, restoreRecords, dropPuzzleParam } from './puzzle-ui.js'
 
 // puzzles.json may be missing: the glob is then empty and the Daily puzzle box is hidden. window.__PUZZLES replaces it in tests.
 const FILES = import.meta.glob('./puzzles.json', { eager: true, import: 'default' })
@@ -57,8 +62,9 @@ function streak(k) {
 }
 
 // ---------- surviving the reload ----------
-function reloadInto(dateKey) {
-  const s = JSON.stringify({ puzzle: dateKey, memory: blocked ? memory : null })
+// data = { puzzle: dateKey } | { custom: {kind, puzzle, tab} } | { open: 'list'|'editor', tab, publish }
+function reloadInto(data) {
+  const s = JSON.stringify({ ...data, memory: blocked ? memory : null, records: recordsForReload(), draft: draftForReload() })
   try { sessionStorage.setItem(GO, s) } catch (e) { window.name = GO + s }
   location.reload()
 }
@@ -80,18 +86,28 @@ export function puzzleEntry(el, RACE, onStart) {
   sub.after(box)
 }
 
-// Called at boot: true when the last page asked for a puzzle to be started again.
+// Called at boot: true when the last page asked for a puzzle to be started again; { open, tab, publish } when it asked
+// for the community list or the creator.
 export function resumePuzzle(RACE, onStart) {
   const r = takeResume()
   if (!r) return false
   if (r.memory) memory = r.memory
+  restoreRecords(r.records)
+  restoreDraft(r.draft)
+  if (r.open) return { open: r.open, tab: r.tab, publish: r.publish }
+  if (r.custom) {
+    const { kind, puzzle, tab } = r.custom
+    try { puzzle.position = cleanPosition(puzzle.position, (0, eval)('CARDS'), (0, eval)('POLICIES')) } catch (e) { return false }
+    startCustom(RACE, onStart, kind === 'draft' ? 'draft' : 'custom', puzzle, tab)
+    return true
+  }
   if (!r.puzzle || !puzzles().length) return false
   startPuzzle(RACE, onStart, r.puzzle)
   return true
 }
 
 // ---------- the puzzle ----------
-let cur = null   // { key, puzzle, start: fingerprint of the first position, done }
+let cur = null   // { kind, key (daily), puzzle, tab (list tab to return to), start: fingerprint of the first position, done }
 
 // ---------- the free shop take ----------
 // Clicking a shop card that cannot be bought used to open "Move X out of the shop to your...", which takes it for free.
@@ -154,7 +170,8 @@ function guard(RACE) {
 // console error) and give a harmless answer instead of letting the bot code, which has no weights here, throw.
 function guardRival() {
   const W = window, rival = p => cur && p && p.idx === 1
-  const complain = what => console.error(`Daily puzzle ${cur.puzzle.id}: the rival was asked something unexpected (${what})`)
+  // A player-made board may well make the rival choose: the harmless answer is enough there.
+  const complain = what => { if (cur.kind === 'daily') console.error(`Daily puzzle ${cur.puzzle.id}: the rival was asked something unexpected (${what})`) }
   const wrap = (name, answer) => { const real = W[name]; if (real) W[name] = (p, ...a) => (rival(p) ? answer(p, ...a) : real(p, ...a)) }
   wrap('aiChoose', (p, title, options, desc) => {
     const open = options.filter(o => !o.disabled), values = open.map(o => o.value)
@@ -179,15 +196,22 @@ function fingerprint(G) {
 }
 
 function startPuzzle(RACE, onStart, dateKey) {
-  const puzzle = pick(puzzles(), dateKey)
-  cur = { key: dateKey, puzzle, start: null, done: false }
+  run(RACE, onStart, { kind: 'daily', key: dateKey, puzzle: pick(puzzles(), dateKey) })
+}
+// A player-made puzzle. puzzle = { id, title, author, hint, solution, position, mine? } with a position already cleaned.
+export function startCustom(RACE, onStart, kind, puzzle, tab) {
+  run(RACE, onStart, { kind, puzzle, tab })
+}
+function run(RACE, onStart, what) {
+  cur = { ...what, start: null, done: false }
+  const puzzle = cur.puzzle
   document.getElementById('ui-setup').hidden = true
   // no bot chatter and no "tip seen" marks; the page reloads on leaving, so these need no undo
   window.speak = () => {}
   window.hintDone = () => {}
   guard(RACE)
   try {
-    window.RacePuzzle.load(puzzle, { onEnd: ({ won }) => finish(won) })
+    window.RacePuzzle.load(puzzle, { seeded: cur.kind !== 'daily', onEnd: ({ won }) => finish(won) })
   } catch (e) {
     console.error(e)
     overlay('<h2>Sorry</h2><p>This puzzle could not be loaded.</p><button type="button" class="dp-leave">Leave</button>')
@@ -208,15 +232,24 @@ function startPuzzle(RACE, onStart, dateKey) {
 
 function buildPanel() {
   const el = document.createElement('div'); el.id = 'dp-panel'
-  el.innerHTML = `<div class="dp-head"><b>Daily puzzle</b><span>${nice(cur.key)}</span></div><div class="dp-goal">Win this turn</div>${cur.puzzle.position.vpTarget ? `<div class="dp-target">First to ${Number(cur.puzzle.position.vpTarget)} points</div>` : ''}
+  el.innerHTML = `<div class="dp-head"><b>Daily puzzle</b><span>${cur.kind === 'daily' ? nice(cur.key) : ''}</span></div><div class="dp-goal">Win this turn</div>${cur.puzzle.position.vpTarget ? `<div class="dp-target">First to ${Number(cur.puzzle.position.vpTarget)} points</div>` : ''}
     <div class="dp-btns"><button type="button" class="dp-again">Start over</button><button type="button" class="dp-hintbtn">Hint</button><button type="button" class="dp-quit">Leave</button></div>
     <div class="dp-hint" hidden></div>`
+  if (cur.kind !== 'daily') {
+    const title = el.querySelector('.dp-head b'), by = el.querySelector('.dp-head span')
+    if (cur.kind === 'draft') { title.textContent = 'Testing your puzzle'; by.remove() }
+    else {
+      title.replaceChildren(userText(cur.puzzle.title))
+      if (cur.puzzle.author) by.replaceChildren('by ', userText(cur.puzzle.author)); else by.remove()
+    }
+  }
   el.querySelector('.dp-head').onclick = () => { if (el.classList.contains('dp-fold')) el.classList.toggle('dp-open') }
   el.querySelector('.dp-again').onclick = startOver
-  el.querySelector('.dp-quit').onclick = leave
+  el.querySelector('.dp-quit').onclick = () => leave()
   el.querySelector('.dp-hintbtn').onclick = () => {
     const h = el.querySelector('.dp-hint')
-    h.textContent = cur.puzzle.hint || 'No hint for this puzzle.'
+    if (cur.kind === 'daily') h.textContent = cur.puzzle.hint || 'No hint for this puzzle.'
+    else h.replaceChildren(userText(cur.puzzle.hint || 'No hint for this puzzle.'))
     h.hidden = !h.hidden
     fit()
   }
@@ -243,20 +276,56 @@ function fit() {
   else el.classList.add('dp-fold')
 }
 
+// this attempt, on this puzzle's record (a draft has none)
+function note(change) {
+  if (cur.kind === 'daily') return update(cur.key, change)
+  return cur.kind === 'custom' ? updateCustom(cur.puzzle.id, change) : null
+}
 function startOver() {
   const G = window.RACE.G
-  if (!cur.done && cur.start != null && fingerprint(G) !== cur.start) update(cur.key, r => { r.tries++ })
-  reloadInto(cur.key)
+  if (!cur.done && cur.start != null && fingerprint(G) !== cur.start) note(r => { r.tries++ })
+  again()
 }
-function leave() { location.reload() }
+function again() {
+  if (cur.kind === 'daily') return reloadInto({ puzzle: cur.key })
+  reloadInto({ custom: { kind: cur.kind, puzzle: cur.puzzle, tab: cur.tab } })
+}
+// back to where the puzzle was started from
+function leave(publish) {
+  if (cur?.kind === 'custom') { dropPuzzleParam(); return reloadInto({ open: 'list', tab: cur.tab }) }
+  if (cur?.kind === 'draft') return reloadInto({ open: 'editor', publish: publish === true })
+  location.reload()
+}
 
 function finish(won) {
   if (!cur || cur.done) return
   cur.done = true
-  const rec = update(cur.key, r => { r.tries++; if (won) r.solved = true })
+  if (cur.kind === 'draft' && won) markSolved(window.RACE.G.log)
+  const rec = note(r => { r.tries++; if (won) r.solved = true })
   if (won && window.sfxPlay) window.sfxPlay('win')
   // a moment to see the board first
-  setTimeout(() => (won ? solvedBox(rec) : failBox()), 700)
+  setTimeout(() => (cur.kind === 'draft' ? draftBox(won) : won ? (cur.kind === 'daily' ? solvedBox(rec) : customSolvedBox(rec)) : failBox()), 700)
+}
+
+// ---------- the author's winning line, from the game log ----------
+// Lines the log writes on its own: not moves.
+const NOISE = /^(\u2014 Turn|You is the first President|Rival is the first President)|^(You|Rival): ["\u201c]|popularity: -?\d+ \(.*this turn\)|nothing left to activate/   // turn headings, avatar chatter
+export function solutionFrom(log) {
+  const plain = html => {
+    const doc = new DOMParser().parseFromString(String(html), 'text/html')   // never runs anything
+    for (const img of doc.querySelectorAll('img')) img.replaceWith(img.alt || '')
+    return doc.body.textContent.replace(/\s+/g, ' ').trim()
+  }
+  const lines = log.slice().reverse().map(plain).filter(s => s && !NOISE.test(s)).map(s => s.slice(0, 160))   // the log is newest first
+  return lines.length > 60 ? [...lines.slice(0, 40), '\u2026', ...lines.slice(-19)] : lines
+}
+function markSolved(log) {
+  const draft = loadDraft(), key = positionKey(cur.puzzle.position)
+  let now = null
+  try { now = positionKey(cleanPosition(draft.position, (0, eval)('CARDS'), (0, eval)('POLICIES'))) } catch (e) { /* changed in another tab */ }
+  if (now !== key) return
+  draft.solved = key; draft.solution = solutionFrom(log)
+  saveDraft(draft)
 }
 
 // ---------- end boxes ----------
@@ -265,8 +334,8 @@ function overlay(html) {
   const d = document.createElement('div'); d.id = 'dp-over'
   d.innerHTML = `<div class="dp-box">${html}</div>`
   const q = s => d.querySelector(s)
-  if (q('.dp-leave')) q('.dp-leave').onclick = leave
-  if (q('.dp-retry')) q('.dp-retry').onclick = () => reloadInto(cur.key)
+  if (q('.dp-leave')) q('.dp-leave').onclick = () => leave()
+  if (q('.dp-retry')) q('.dp-retry').onclick = () => again()
   document.body.append(d)
   q('button')?.focus({ preventScroll: true })
   return d
@@ -274,6 +343,58 @@ function overlay(html) {
 function failBox() {
   const d = overlay(`<h2>Not this time</h2><p>The turn ended and you did not win.</p><div class="dp-btns"><button type="button" class="go dp-retry">Try again</button><button type="button" class="dp-show">Show solution</button></div><button type="button" class="dp-leave">Leave</button>`)
   d.querySelector('.dp-show').onclick = solutionBox
+  if (cur.kind === 'custom') { d.querySelector('.dp-leave').textContent = 'Leave'; community(d) }
+}
+
+// ---------- end boxes of player-made puzzles ----------
+function draftBox(won) {
+  const d = won
+    ? overlay(`<h2>You beat it</h2><p>Now you can publish it.</p><div class="dp-btns"><button type="button" class="go dp-publish">Publish</button><button type="button" class="dp-edit">Back to editing</button></div>`)
+    : overlay(`<h2>Not this time</h2><p>The turn ended and you did not win.</p><div class="dp-btns"><button type="button" class="go dp-retry">Try again</button><button type="button" class="dp-edit">Back to editing</button></div>`)
+  d.querySelector('.dp-edit').onclick = () => leave()
+  if (won) d.querySelector('.dp-publish').onclick = () => leave(true)
+}
+function customSolvedBox(rec) {
+  const d = overlay(`<h2>Solved!</h2><div class="dp-stats"><div class="dp-stat"><b class="dp-tries">${rec.tries}</b><span>${rec.tries === 1 ? 'try' : 'tries'}</span></div></div><div class="dp-btns"><button type="button" class="go dp-leave">Back to puzzles</button></div>`)
+  community(d)
+}
+// Stars and Report, above the last buttons. Not for your own puzzle, and only with somewhere to send them.
+async function community(box) {
+  const puzzle = cur.puzzle
+  if (puzzle.mine) return
+  const part = el('div', 'dp-rate'), inner = box.querySelector('.dp-box')
+  inner.insertBefore(part, inner.querySelector('.dp-leave').closest('.dp-btns') || inner.querySelector('.dp-leave'))
+  let store = null
+  try { store = await getStore() } catch (e) { console.warn(e) }
+  if (!store) return part.remove()
+  const stars = el('div', 'dp-stars'), msg = el('p', 'dp-ratemsg')
+  msg.setAttribute('role', 'status')
+  let mine = 0, busy = false, touched = false
+  const paint = () => [...stars.children].forEach((b, i) => { b.classList.toggle('on', i < mine); b.setAttribute('aria-pressed', String(i + 1 === mine)) })
+  for (let n = 1; n <= 5; n++) {
+    const b = button('\u2605', '', async () => {
+      if (busy) return
+      busy = true; touched = true; msg.textContent = 'Saving...'
+      try {
+        const r = await store.rate(puzzle.id, n)
+        mine = n; paint(); msg.textContent = `Saved. Rating now ${ratingText(r.sum, r.count)}`
+      } catch (e) { msg.textContent = e.message || 'Could not save your rating.' }
+      busy = false
+    })
+    b.setAttribute('aria-label', n === 1 ? '1 star' : `${n} stars`)
+    stars.append(b)
+  }
+  const report = el('div', 'dp-report')
+  const ask = () => report.replaceChildren(button('Report', 'dp-link dp-report-ask', () => {
+    const yes = button('Yes, report', 'dp-report-yes', async () => {
+      yes.disabled = true
+      try { await store.report(puzzle.id); report.replaceChildren(el('span', '', 'Reported. Thank you.')) } catch (e) { report.replaceChildren(el('span', '', e.message || 'Could not send the report.')) }
+    })
+    report.replaceChildren(el('span', '', 'Report this puzzle?'), yes, button('No', 'dp-report-no', ask))
+  }))
+  ask()
+  part.append(el('b', '', 'Rate this puzzle'), stars, msg, report)
+  try { const had = await store.myStars(puzzle.id); if (!touched && had) { mine = had; paint(); msg.textContent = 'Your rating. Click to change it.' } } catch (e) { /* rating still works */ }
 }
 // The solver's action labels (tools/puzzle/solver.cjs) as short sentences.
 export const stepLine = s => {
@@ -281,7 +402,7 @@ export const stepLine = s => {
   return t.charAt(0).toUpperCase() + t.slice(1)
 }
 function solutionBox() {
-  update(cur.key, r => { r.shown = true })
+  note(r => { r.shown = true })
   const d = overlay(`<h2>Solution</h2><ol class="dp-steps"></ol><div class="dp-btns"><button type="button" class="go dp-retry">Try again</button></div><button type="button" class="dp-leave">Leave</button>`)
   const ol = d.querySelector('ol'), steps = cur.puzzle.solution || []
   for (const s of steps.length ? steps : ['No solution is written for this puzzle.']) {

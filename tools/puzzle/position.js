@@ -1,11 +1,23 @@
 /* RACE daily puzzle: the one position loader. Plain script, no imports/exports, no Node APIs.
    Browser: import '../tools/puzzle/position.js' AFTER the game scripts have loaded. Headless: run it in the engine's global scope.
    A puzzle starts at the ACTIVATE step: every non-Classified card is already on the board. See README.md.
-   Sets globalThis.RacePuzzle = { load(puzzle, {onEnd}), unload(), active() }. */
+   Sets globalThis.RacePuzzle = { load(puzzle, {onEnd, seeded}), unload(), active() }. */
 (function () {
   let saved = null
 
+  // Small seeded generator (mulberry32): player-made puzzles play the same way every time.
+  function seededRandom(seed) {
+    let a = seed >>> 0
+    return () => {
+      a = (a + 0x6D2B79F5) >>> 0
+      let t = Math.imul(a ^ (a >>> 15), 1 | a)
+      t = (t + Math.imul(t ^ (t >>> 7), 61 | t)) ^ t
+      return ((t ^ (t >>> 14)) >>> 0) / 4294967296
+    }
+  }
+
   function unload() {
+    delete globalThis.RACE_RND
     if (!saved) return
     step = saved.step; clsAutoPass = saved.clsAutoPass; gameWon = saved.gameWon; offerPolicy = saved.offerPolicy; cleanUpPlay = saved.cleanUpPlay
     saved = null
@@ -50,6 +62,7 @@
     if (pos.phase !== 'Activate') throw new Error('puzzle: positions start at the Activate step')
     if (typeof RULE_OVR !== 'undefined' && Object.keys(RULE_OVR).length) { RULE_OVR = {}; compileAll() }   // card-editor edits off (memory only)
     _respBusy = 0; window.CURSRC = window.CURKW = window.CURTOK = window.CURPRE = null
+    if (opts.seeded) globalThis.RACE_RND = seededRandom(pos.seed || 1)
     const realLoop = loop
     loop = async function () {}                         // newGame must not start a normal game
     try { newGame(['You', 'Rival'], false, { ai: [null, { level: 'easy', puzzle: true }], pool: 'auto', vp: pos.vpTarget }) }

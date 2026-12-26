@@ -3,6 +3,8 @@ import { onlineButtons } from './online.js'
 import { LEVELS, botName } from './bots.js'
 import { TUT_LEVEL, TUT_LABEL, startTutorial } from './tutorial.js'
 import { puzzleEntry } from './puzzle.js'
+import { openList } from './puzzle-list.js'
+import { openEditor } from './puzzle-editor.js'
 // Start-game screen (DOM overlay, dark/brass themed). Calls RACE.newGame; the Pixi table takes over on the first render().
 let listeners = null
 export function showSetup(RACE, onStart) {
@@ -23,6 +25,7 @@ export function showSetup(RACE, onStart) {
   el.querySelector('#ui-np').onchange = draw; draw()
   el.hidden = false
   puzzleEntry(el, RACE, onStart)   // Daily puzzle box (puzzle.js)
+  playerEntry(el, RACE, onStart)   // Player puzzles: the community list and the creator
   const ex = setupExtras(el, RACE)   // card pool, testing mode, card editor button (testmode.js)
   onlineButtons(el.querySelector('.box'), RACE, { back: () => showSetup(RACE, onStart), onStart })   // Play online / Join with a code (online.js)
   // The tutorial is a fixed two-player game to 5 points: lock those choices while it is selected, and put them back after.
@@ -56,4 +59,14 @@ export function showSetup(RACE, onStart) {
     ex.after(RACE.G)
     onStart && onStart()
   }
+}
+
+function playerEntry(el, RACE, onStart) {
+  const after = el.querySelector('.dp-entry') || el.querySelector('.box .sub')
+  const box = document.createElement('div')
+  box.className = 'pp-entry'
+  box.innerHTML = '<b>Player puzzles</b><div><button type="button" class="pp-browse">Browse</button><button type="button" class="pp-create">Create</button></div>'
+  box.querySelector('.pp-browse').onclick = () => openList(RACE, onStart)
+  box.querySelector('.pp-create').onclick = () => openEditor(RACE, onStart)
+  after.after(box)
 }
