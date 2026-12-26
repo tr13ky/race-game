@@ -403,9 +403,9 @@ C['Trading Card Scalper']=[
   t('when put in discard: play one of the face-up shop cards (R18); its slot stays empty until the end-of-turn refill, like a purchase',{me:{hand:['Trading Card Scalper']},shop:['Voter','Fast Food']},[['discardEffect','S']],{d:{shop:-1},check:[['chosen shop card played',a=>/^d/.test(a.cards['new:Fast Food']?.loc)&&!a.shop.includes('Fast Food')&&a.shop.length===1]]},{picks:['Fast Food']}),
   ENT('Trading Card Scalper')];
 C['Transition']=[
-  t('play a unit from the opponent\'s discard under my control, no kill; it gains a type of my choice',{opp:{discard:['Protestor']},d0:['Transition',OV('o')]},[ACT()],{loc:{o:'d0',Protestor:['d0','d1','d2']},card:{Protestor:{fac:'Fascist',ctl:'me'}}},{picks:['Protestor','d0','Fascist']}),
-  t('the played unit is mine: killed, it goes to MY discard',{opp:{discard:['Protestor']},d0:['Transition']},[ACT(),['kill','Protestor']],{loc:{Protestor:'me.discard'}},{picks:['Protestor','d0','Fascist']}),
-  t('a unit from my own discard can be played too',{me:{discard:['Protestor']},d0:['Transition']},[ACT()],{loc:{Protestor:['d0','d1','d2']},card:{Protestor:{fac:'Citizen',ctl:'me'}}},{picks:['Protestor','d0','Citizen']})];
+  t('play a unit from the opponent\'s discard under my control, no kill; it gains a type of my choice',{opp:{discard:['Protestor']},d0:['Transition',OV('o')]},[ACT()],{loc:{o:'d0',Protestor:['d0','d1','d2']},card:{Protestor:{fac:'Fascist',ctl:'me'}}},{picks:['Protestor','Fascist','d0']}),
+  t('the played unit is mine: killed, it goes to MY discard',{opp:{discard:['Protestor']},d0:['Transition']},[ACT(),['kill','Protestor']],{loc:{Protestor:'me.discard'}},{picks:['Protestor','Fascist','d0']}),
+  t('a unit from my own discard can be played too',{me:{discard:['Protestor']},d0:['Transition']},[ACT()],{loc:{Protestor:['d0','d1','d2']},card:{Protestor:{fac:'Citizen',ctl:'me'}}},{picks:['Protestor','Citizen','d0']})];
 C['TV Ad']=[
   t('2 votes above +5 popularity',{me:{pop:6},d0:['TV Ad']},[],{card:{S:{votesOn:'=2'}}}),
   t('2 votes below -5 popularity',{me:{pop:-6},d0:['TV Ad']},[],{card:{S:{votesOn:'=2'}}}),

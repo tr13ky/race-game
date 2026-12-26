@@ -145,7 +145,7 @@ const R={
 'Think Tank':{abilities:[chooseType('Citizen'),isChosen(),act(st('votes',{n:{count:{owner:'me',where:'here',corps:true,faction:'var:type'}},on:'target',tgt:'self'}))]},
 'To the Moon':{abilities:[when('gainMoney','mine',[st('money',{n:2,who:'me'})])]},
 'Trading Card Scalper':{entX:1,abilities:[buyAb(),{on:'replace',event:'chooseTarget',restrict:'self',do:[]},onDis(st('playShopTop'))]},
-'Transition':{abilities:[act(st('play',{tgt:{kind:'unit',owner:'any',zones:['discard']},ctl:'mine'}),st('gainFaction',{tgt:'last',gfac:'choose',dur:'turn'}))]},
+'Transition':{abilities:[act(st('play',{tgt:{kind:'unit',owner:'any',zones:['discard']},ctl:'mine'}),st('gainFaction',{tgt:'last',gfac:'choose',dur:'turn',asPlayed:true}))]},
 'TV Ad':{votes:2,votesIf:'popExtreme5',abilities:[]},
 'UFC Announcer':{abilities:[actIf('controlConspiracyHere',corp()),when('classifiedPlayed','here',[st('atk',{n:1,on:'self'})])]},
 'Unalive Vest':{abilities:[buyAb(),act(pick(['Purge target unit you control here',st('purge',{tgt:T('unit','here','me',{notSelf:true})})],['Kill target unit you control here',st('kill',{tgt:T('unit','here','me',{notSelf:true})})]),st('kill',{tgt:T('unit','here','any',{notLast:true}),if:'did'}))]},

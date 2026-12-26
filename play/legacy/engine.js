@@ -282,8 +282,9 @@ PRIM.play={cat:'zone',label:'Play a card: put it in a District and activate it (
       const o=G.players[t.owner];
       const ctlP=s.ctl==='you'||s.ctl==='mine'?x.p:o;
       const okD=k=>(s.where!=='here'||k===x.d)&&canPlayHere(ctlP,k)&&(!s.needCorp||G.districts[k].corps.length>0);if(!G.districts.some((_,k)=>okD(k))){log(`${def(t).name}: no District it can be played into.`);G.actor=sa;break}
+      const gn=x.gainNext;let gf=null;if(gn){const a1=G.actor;G.actor=x.p.idx;gf=await pickFaction(x,t,gn);G.actor=a1} // type first, so everything that looks at the card as it enters sees it
       const d=s.where==='here'?x.d:await (isTop?chooseDistrictCard(t,`${cn(x)}: top card of ${t.owner===x.p.idx?'your':esc(G.players[t.owner].name)+"'s"} deck is <b>${esc(def(t).name)}</b>. Play it in which District?`,okD):chooseDistrict(`${esc(def(t).name)}: play it in which District?`,okD));
-      removeCard(t);resetCard(t);delete t.fromShop;t.faceUp=true;G.districts[d].cards.push(t);if(ctlP!==o)takeControl(t,ctlP,'leaves');addPop(ctlP,def(t).pop);onPlayed(t,d);
+      removeCard(t);resetCard(t);delete t.fromShop;t.faceUp=true;G.districts[d].cards.push(t);if(ctlP!==o)takeControl(t,ctlP,'leaves');if(gf)giveFaction(x,t,gn,gf);addPop(ctlP,def(t).pop);onPlayed(t,d);
       G.actor=sa;log(`${def(t).name} (${o.name}'s) is played into ${G.districts[d].name}${ctlP!==o?' under '+ctlP.name+"'s control":''} (${cn(x)}).`);x.last=t;x.did=true;await activateNow(t,ctlP);
       if(t0==='self'||t0==='last'||(src&&(!inPlay(src)||(src.zgen||0)!==srcGen)))break;}}
     if(!x.did&&t0!=='self')x.last=null;
@@ -338,9 +339,12 @@ PRIM.setStatus={cat:'status',label:'Set a status (silenced, can activate again, 
   case 'skipDiscard':{const L=await whoList(x,s.who,'may skip discarding next clean up');for(const q of L){q.skipDiscard=true;log(`${q.name} may skip discarding next clean up (${cn(x)}).`)}x.did=L.length>0;return}
   case 'corpChoice':{const L=await whoList(x,s.who,'chooses what their corporations give');for(const q of L){q.corpChoice=true;log(`${q.name} chooses what resources their corporations give until end of turn (${cn(x)}).`)}x.did=L.length>0;return}
   case 'cant':{const t=await pickT(x,s.tgt||'self','gets a Can\'t');x.did=!!t;if(!t){x.last=null;return}x.last=t;t.cants=t.cants||{};t.cants[s.cant||'targetOpp']=s.dur==='perm'?'perm':'turn';log(`${cardLabel(t)}: ${CANTS[s.cant||'targetOpp'].toLowerCase()}${s.dur==='perm'?' while in play':' until end of turn'} (${cn(x)}).`);return}
-  case 'faction':{const t=await pickT(x,s.tgt||'self','gains '+(s.gfac==='choose'?'a faction type':(s.gfac||'Fascist')));x.did=!!t;if(!t)x.last=null;if(t){x.last=t;const f=s.gfac==='choose'?await choose(`${cn(x)}: which faction type does ${esc(def(t).name)} gain?`,FACTIONS.filter(Boolean).map(f=>({label:f,value:f}))):(s.gfac||'Fascist');const k=s.dur==='perm'?'extraFac':'extraFacTurn';t[k]=t[k]||[];if(!t[k].includes(f))t[k].push(f);log(`${cardLabel(t)} gains the ${f} faction type${s.dur==='perm'?' while in play':' until end of turn'} (${cn(x)}).`)}return}
+  case 'faction':{const t=await pickT(x,s.tgt||'self','gains '+(s.gfac==='choose'?'a faction type':(s.gfac||'Fascist')));x.did=!!t;if(!t)x.last=null;if(t){x.last=t;giveFaction(x,t,s,await pickFaction(x,t,s))}return}
   case 'noTargetUnits':{G.noTgtUnits=true;log(`Until end of turn, units can't be targeted (${cn(x)}).`);x.did=true;return}
   }x.did=false}};
+// The faction type a gainFaction step gives card t (asking if "You choose"), and giving it.
+const pickFaction=async(x,t,s)=>s.gfac==='choose'?await choose(`${cn(x)}: which faction type does ${esc(def(t).name)} gain?`,FACTIONS.filter(Boolean).map(f=>({label:f,value:f}))):(s.gfac||'Fascist');
+function giveFaction(x,t,s,f){const k=s.dur==='perm'?'extraFac':'extraFacTurn';t[k]=t[k]||[];if(!t[k].includes(f))t[k].push(f);log(`${cardLabel(t)} gains the ${f} faction type${s.dur==='perm'?' while in play':' until end of turn'} (${cn(x)}).`)}
 /* control: take a card over */
 PRIM.control={cat:'control',label:'Take control of target card',params:[P_TGT,['until','until','Until']],ai:{w:2.5,harm:1,tags:['control']},pre:s=>true,run:async(x,s)=>{const t=await pickT(x,s.tgt,'switches to your side',c=>inPlay(c)&&c.owner!==x.p.idx);x.did=!!t;if(!t)x.last=null;if(t){x.last=t;takeControl(t,x.p,s.until||'turn')}}};
 /* create: new cards (the token, or a copy of "that card") and corporations */
@@ -834,15 +838,18 @@ function aiTargetPause(){const a=G&&G.actor!=null&&G.players[G.actor];return !G.
 function silenceable(c){if(c.silenced)return false;const r=def(c).rule||{};return (r.abilities||[]).some(a=>a.on!=='note'&&a.on!=='bought'&&a.on!=='buyCost')||!!r.entrenched||!!r.entX||(c.entX>0)||persistEntrench(c)}
 // Colin: a human chooses whether a card activates as it is played; if not, it stays unactivated and can be activated later in their Activate step.
 async function askActivateOnPlay(c,p,auto){if(!def(c).act)return true;if(!actPayable(c,p)){log(`${p.name} can't pay for ${def(c).name}'s Activate.`);return false}if(auto)return true;if(typeof isAI==='function'&&isAI(p))return typeof aiWantsActivate==='function'?aiWantsActivate(c,p):true;if(G.sim)return true;const a0=G.actor;G.actor=p.idx;try{const v=await choose(`${esc(p.name)}: ${esc(def(c).name)} was played. Activate it now?`,[{label:'Activate',value:1,primary:true},{label:'Not now',value:2}]);if(v!==1){log(`${p.name} plays ${def(c).name} without activating it.`);return false}return true}finally{G.actor=a0}}
-// Choices made as a card enters play (ability flag first: Think Tank's card type) resolve before that card can activate.
+// Choices made as a card enters play (ability flag first: Think Tank's card type) resolve before that card can activate. A card with no Activate of its own is left unused (not marked activated), so it can still use a granted one (Dove etc.) this turn.
 async function enterFirst(c){for(;;){const i=(G.pending||[]).findIndex(q=>q.c===c&&q.first);if(i<0)return;const q=G.pending.splice(i,1)[0];await q.fn(q.c)}}
-async function activateNow(c,p){if(!inPlay(c)||c.silenced)return;await enterFirst(c);if(!inPlay(c))return;if(!(await askActivateOnPlay(c,p)))return;c.activated=true;c.acts=(c.acts||0)+1;if(!def(c).act)return;log(`${p.name}'s ${def(c).name} activates as it is played.`);fireEvent('activated',{card:c,by:p.idx});await def(c).act({p,card:c,d:districtOf(c)})}
+async function activateNow(c,p){if(!inPlay(c)||c.silenced)return;await enterFirst(c);if(!inPlay(c)||!def(c).act)return;if(!(await askActivateOnPlay(c,p)))return;c.activated=true;c.acts=(c.acts||0)+1;log(`${p.name}'s ${def(c).name} activates as it is played.`);fireEvent('activated',{card:c,by:p.idx});await def(c).act({p,card:c,d:districtOf(c)})}
 async function toDiscardByEffect(c,killed){if(inPlay(c)&&hasCant(c,'leavePlay')){log(`${def(c).name} can't leave play.`);return}const wasIn=inPlay(c);const d0=districtOf(c);if(killed&&selfHook(c,'notKilled'))killed=false;/* e.g. Ghostly Grifter: put into discard, not killed */discardCard(c);if(killed&&wasIn)fireEvent('killed',{card:c,d:d0,by:G.actor!=null?G.actor:c.owner});if(def(c).onDiscard&&!c.silenced)await def(c).onDiscard(c)}
 // A yes/no asked by a policy: answered with Yes / No buttons on that District's policy bar (a table prompt like picking a target; guests answer it through G.target).
 function polYesno(x,s){const q=s.a==='swap'?'Swap 1 of your cards here for the top card of your deck':stepText({...s,may:false,if:undefined}).replace(/<[^>]*>/g,'').replace(/^\s*\S/,m=>m.toUpperCase());return choose(`${cn(x)}: ${esc(stepText(s))}?`,[{label:'Yes',value:true,primary:true},{label:'No',value:false}],{pick:{yesno:true,pol:x.polD,hint:q+'?'}})}
 async function runSteps(x,steps){
-  for(const s of steps||[]){
+  for(let i=0;i<(steps||[]).length;i++){const s=steps[i];
     if(G.over)return;
+    // "asPlayed" gainFaction after a play step: the type is chosen and given by the play step itself, before the card enters.
+    if(s.asPlayed&&i&&steps[i-1].a==='play')continue;
+    x.gainNext=s.a==='play'&&steps[i+1]&&steps[i+1].asPlayed?steps[i+1]:null;
     if(s.if&&!cond(s.if,x)){continue}
     if(s.may){const pc=stepPayCost(x,s);if(pc&&!canPay(x.p,pc)){log(`${x.p.name} can't pay ${payText(pc)} (${cn(x)}).`);x.did=false;continue}}
     const onYes=s.may&&x.ab&&x.ab.onYes;
@@ -1219,7 +1226,7 @@ function stepText(s){
     case 'stealCorp':t=`take control of an opponent's corporation${s.where==='here'?' here':''}`;break;
     case 'trigAct':t=s.copy?`${s.byOwner?'its controller copies':'copy'} ${s.all?'all the Activates':'the Activate'} of ${tgtText(s.tgt)}${s.byOwner?'':' (even if it was already activated)'}`:`activate ${tgtText(s.tgt)}${s.reuse?' (even if already activated)':''}`;break;
     case 'trigPE':t=s.copy?`${s.byOwner?'its controller copies':'copy'} the Phase End of ${tgtText(s.tgt)}`:`trigger the Phase End abilities of ${tgtText(s.tgt)}${s.reuse?' (even if already triggered)':''}`;break;
-    case 'gainFaction':t=`${tgtText(s.tgt||'self')} gains ${s.gfac==='choose'?'the faction type of your choice':'the '+(s.gfac||'Fascist')+' faction type'}${s.dur==='perm'?' while in play':' until end of turn'}`;break;
+    case 'gainFaction':t=`${tgtText(s.tgt||'self')} gains ${s.gfac==='choose'?'the faction type of your choice':'the '+(s.gfac||'Fascist')+' faction type'}${s.dur==='perm'?' while in play':' until end of turn'}${s.asPlayed?' (chosen before it is played)':''}`;break;
     case 'manual':t=`(by hand) ${(s.text||'').replace(/\.$/,'')}`;break;
     case 'playFromHand':t=s.n===99?'play any number of cards from your hand':`play ${n} card${n==='1'?'':'s'} from your hand`;break;
     default:{const D=actionDef(s.a);t=PRIM[s.a]&&PRIM[s.a].text?PRIM[s.a].text(s):(D?D.label:s.a)+(s.n!=null?' '+n:'')}
