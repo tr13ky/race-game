@@ -208,7 +208,7 @@ function netResolveSeat(s){
     const t=G.target;window.__fromGuest=true;
     try{
       if(t.kind==='yesno')pickTarget(false);
-      else if(t.cancel||t.optional)pickTarget(null);
+      else if(t.optional)pickTarget(null);
       else if(t.kind==='district')pickTarget(typeof aiPickDistrict==='function'?aiPickDistrict(p,t.title,[...t.ok],null):[...t.ok][0]);
       else if(t.kind==='player'){const i=[...t.okP][0];pickTarget(G.players[i])}
       else if(t.kind==='corp'){const k=Object.keys(t.okC)[0];pickTarget(t.okC[k])}
@@ -409,7 +409,8 @@ function netHostActRun(mem,m){
       if(typeof a[1]!=='string'||!NET_ACT_TOOL.test(a[1]))return;const v=a[1];run=()=>busy(()=>applyTool(c,v));break}
     case 'corpClick':{if(!netStepOf(seat,'activate')||G.busy||G.target)return;if(!intIn(a[0],0,G.districts.length-1)||!intIn(a[1],0,5))return;run=()=>corpClick(a[0],a[1],!!a[2]);break}
     case 'pickTarget':{const t=netTargetOf(seat);if(!t)return;const v=a[0];
-      if(v===null){if(!(t.cancel||t.optional))return;run=()=>pickTarget(null);break}
+      if(v===null){if(!t.optional)return;run=()=>pickTarget(null);break}
+      if(v===BACK){if(!t.back)return;run=()=>pickTarget(BACK);break}
       if(typeof v==='boolean'){if(t.kind!=='yesno')return;run=()=>pickTarget(v);break}
       if(typeof v==='number'){if(t.kind!=='district'||!t.ok.has(v))return;run=()=>pickTarget(v);break}
       const c=cardArg(v);if(!c||t.kind!=='card'||!t.ok.has(c.uid))return;run=()=>pickTarget(c);break}

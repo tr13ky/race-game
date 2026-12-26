@@ -88,7 +88,8 @@ R['R16 zoneAct legality']=[
   t('Migrant Worker in the discard, no District has a corporation: cannot activate, not used up',{me:{discard:['Migrant Worker']},d0:[V('v')]},[['zact','S'],['probe','z','(A.tags.S.zaRound||0)'],['probe','can','canZoneAct(A.tags.S,G.players[0])']],{loc:{S:'me.discard'},probe:{z:0,can:false}},{subject:'Migrant Worker'}),
   t('Migrant Worker with a corporation: played into that District',{me:{discard:['Migrant Worker']},corps:{d1:[['me',1]]},d0:[V('v')]},[['zact','S']],{loc:{S:'d1'}},{subject:'Migrant Worker'}),
   t('Ghosts in the purge pile, no card has a vote: cannot activate, stays purged, not used up',{me:{purged:['Ghosts']},d0:[{c:'Rally',tag:'r'}]},[['zact','S'],['probe','z','(A.tags.S.zaRound||0)']],{loc:{S:'me.purged'},probe:{z:0}},{subject:'Ghosts'}),
-  t('Ghosts: cancelling the target changes nothing and keeps the once-per-turn use',{me:{purged:['Ghosts'],deck:['Voter']},d0:[OV('o',{votes:1})]},[['zact','S'],['probe','z','(A.tags.S.zaRound||0)']],{loc:{S:'me.purged',o:'d0'},probe:{z:0}},{subject:'Ghosts',picks:['none']}),
+  t('Ghosts: cancelling the target changes nothing and keeps the once-per-turn use',{me:{purged:['Ghosts'],deck:['Voter']},d0:[OV('o',{votes:1})]},[['zact','S'],['probe','z','(A.tags.S.zaRound||0)']],{loc:{S:'me.purged',o:'d0'},probe:{z:0}},{subject:'Ghosts',picks:['cancel']}),
+  t('Ghosts: None on the target: it is shuffled in, nothing is purged, the once-per-turn use is spent',{me:{purged:['Ghosts'],deck:['Voter']},d0:[OV('o',{votes:1})]},[['zact','S'],['probe','z','(A.tags.S.zaRound||0)']],{loc:{S:'me.deck',o:'d0'},probe:{z:3}},{subject:'Ghosts',picks:['none']}),
 ];
 
 // ---- R21 the Classified limit applies to every effect that classifies a card ----

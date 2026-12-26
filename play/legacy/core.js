@@ -419,8 +419,12 @@ function drawTgtArrow(){
   p.setAttribute('d',`M${a[0]},${a[1]} Q${mx},${my} ${b[0]},${b[1]}`);
   const tx=svg.querySelector('text');if(tx)tx.textContent=''}
 document.addEventListener('mousemove',e=>{TMX=e.clientX;TMY=e.clientY;if(G&&G.target&&G.target.src!=null)drawTgtArrow()});
-document.addEventListener('contextmenu',e=>{if(G&&!G.sim&&G.target&&G.target.src!=null&&tgtMine()){e.preventDefault();if(G.target.cancel)pickTarget(null)}},true);
-function pickTarget(v){const t=G.target;if(!t)return;if(!tgtAllowed())return;if(v==null&&!(t.cancel||t.optional))return;/* a required prompt can't be declined */G.target=null;hidePview();render();drawTgtArrow();t.res(v)}
+document.addEventListener('contextmenu',e=>{if(G&&!G.sim&&G.target&&G.target.src!=null&&tgtMine()){e.preventDefault();tgtDismiss()}},true);
+// A target prompt may offer None (t.optional: answer null) and, separately, Cancel (t.back: answer BACK, takes the Activate back). t.cancel = it offers either one.
+const BACK='__back';
+function tgtDismiss(){const t=G&&G.target;if(t&&t.cancel)pickTarget(t.back?BACK:null)} // Esc / right-click: Cancel when offered, otherwise None
+function tgtButtons(t){return (t.optional?`<button onclick="pickTarget(null)"${t.back?'':' title="Esc"'}>${esc(t.noneLabel||'None')}</button>`:'')+(t.back?`<button onclick="pickTarget('__back')" title="Esc">Cancel</button>`:'')}
+function pickTarget(v){const t=G.target;if(!t)return;if(!tgtAllowed())return;if((v==null&&!t.optional)||(v===BACK&&!t.back))return;/* a required prompt can't be declined */G.target=null;hidePview();render();drawTgtArrow();t.res(v)}
 // Who may answer the open target prompt: everyone in hot-seat; online, the host does not click for a guest's seat.
 function tgtAllowed(){if(typeof NET!=='undefined'&&NET.role==='host'&&typeof isRemote==='function'&&typeof decider==='function'&&isRemote(decider())&&!window.__fromGuest)return false;return true}
 // The target prompt is shown to the player who has to answer it (guests only see it on their own turn).
@@ -445,8 +449,9 @@ function pickPrompt(title,options,pick,o){
     if(!G||G.over){res(null);return}
     if(G.target||!$('#modal').hidden){setTimeout(go,60);return}
     const none=options.find(x=>!x.disabled&&x.value==null);
-    const t={kind:'card',title,ok:new Set(),okP:new Set(),okC:{},cancel:!!none,optional:!!none&&!pick.undo,noneLabel:none?String(none.label).replace(/<[^>]*>/g,''):'None',list:true,res,__list:{title,options,o}};
-    if(pick.yesno){t.kind='yesno';t.cancel=false;t.optional=false;t.hint=pick.hint||''}
+    const back=options.some(x=>x.value===BACK);
+    const t={kind:'card',title,ok:new Set(),okP:new Set(),okC:{},cancel:!!none||back,optional:!!none,back,noneLabel:none?String(none.label).replace(/<[^>]*>/g,''):'None',list:true,res,__list:{title,options,o}};
+    if(pick.yesno){t.kind='yesno';t.cancel=false;t.optional=false;t.back=false;t.hint=pick.hint||''}
     else if(pick.districts){t.kind='district';pick.districts.forEach(i=>t.ok.add(i));t.cancel=false;t.optional=true;t.noneLabel='Discard it';t.polPick=pick.policy;t.title='Choose a District for this policy'}
     else if(pick.players)t.kind='player',pick.players.forEach(q=>t.okP.add(q.idx));
     else if(pick.corps&&pick.cards){pick.cards.forEach(c=>t.ok.add(c.uid));pick.corps.forEach(([d,k],i)=>t.okC[d+','+k]=i);t.corpVals=pick.corpVals||null}   // units and corporations both clickable (Adderall)
@@ -462,13 +467,13 @@ function chooseDistrict(t,f=()=>true,ai=null){// ai: {kind:'district',harm,auto}
   if(ai&&ai.auto&&ok.size===1)return Promise.resolve([...ok][0]);
   const src=window.CURSRC!=null?window.CURSRC:null;return new Promise(res=>{G.target={kind:'district',title:t,ok,cancel:false,res,src,bare:src!=null,kw:src!=null?(window.CURKW||null):null};hideZoom();render()});
 }
-async function choosePlayer(t,f=()=>true,ai=null,back=false){const ps=G.players.filter(f);if(!ps.length)return null;return choose(t,ps.map(p=>({label:esc(p.name),value:p})).concat(back?[{label:'Cancel',value:null}]:[]),{ai:ai||{kind:'player',harm:0},pick:{players:ps,undo:back}})}
-async function chooseCard(t,f,{classified=false,optional=false,ai=null,auto=false,bare=false,district=null,src=null,kw=null,cancel=false}={}){// ai: {kind:'target',harm,verb} for AI players; auto: a single valid card is taken without asking
+async function choosePlayer(t,f=()=>true,ai=null,extra=[]){const ps=G.players.filter(f);if(!ps.length)return null;return choose(t,ps.map(p=>({label:esc(p.name),value:p})).concat(extra),{ai:ai||{kind:'player',harm:0},pick:{players:ps,undo:extra.some(o=>o.value===BACK)}})}
+async function chooseCard(t,f,{classified=false,optional=false,ai=null,auto=false,bare=false,district=null,src=null,kw=null,cancel=false,noneLabel=null}={}){// ai: {kind:'target',harm,verb} for AI players; auto: a single valid card is taken without asking
   let cs=G.districts.flatMap(d=>d.cards);if(classified)G.players.forEach(p=>cs.push(...p.classified));
   {const hid=noChoose();cs=cs.filter(c=>!hid(c))}cs=cs.filter(f);if(!cs.length){log('No valid target.');return null}
   if(auto&&cs.length===1&&!optional)return cs[0];
   if(src==null&&district==null&&window.CURSRC!=null)src=window.CURSRC;if(src!=null)bare=true;
-  return new Promise(res=>{G.target={kind:'card',title:t,ok:new Set(cs.map(c=>c.uid)),cancel:!!(optional||cancel),optional,bare,src,dist:district,kw:kw||(src!=null?window.CURKW:null)||null,tok:src!=null?(window.CURTOK||null):null,res};hideZoom();render()});
+  return new Promise(res=>{G.target={kind:'card',title:t,ok:new Set(cs.map(c=>c.uid)),cancel:!!(optional||cancel),optional,back:!!cancel,...(noneLabel?{noneLabel}:{}),bare,src,dist:district,kw:kw||(src!=null?window.CURKW:null)||null,tok:src!=null?(window.CURTOK||null):null,res};hideZoom();render()});
 }
 function polGlow(d,ms=1200){if(!G||G.sim)return;G.polfx={d,until:Date.now()+ms};render();setTimeout(()=>{if(G&&G.polfx&&Date.now()>=G.polfx.until-20)render()},ms+40)}
 const polActive=i=>{if(!G)return false;const t=G.target;if(t&&t.dist===i&&tgtMine())return true;return !!(G.polfx&&G.polfx.d===i&&Date.now()<G.polfx.until)};
@@ -544,7 +549,7 @@ async function chooseDistrictCard(c,t,f=()=>true,ai=null){
 }
 async function kill(p,filter=()=>true){
   const t=await chooseCard('Kill: choose a unit in play to put in its owner\'s discard pile.',c=>isUnit(c)&&c.faceUp&&filter(c),{ai:{kind:'target',harm:1,verb:'discard'},cancel:true});   // manual tool: can be closed
-  if(!t)return null;
+  if(!t||t===BACK)return null;
   log(`${p.name} kills ${cardLabel(t)}.`);await toDiscardByEffect(t,true);
   return t;
 }
@@ -1083,15 +1088,15 @@ function renderBanner(){
   if(t.tok&&tgtMine()){b.hidden=true;return}
   b.classList.remove('compact');b.classList.remove('polpick');
   if(t.bare&&tgtMine()){
-    if(t.kw&&t.src!=null){b.hidden=false;dockPos();b.classList.add('compact');b.innerHTML=`<b class="kw">${esc(t.kw)}</b>${t.cancel?`<button onclick="pickTarget(null)" title="Esc">${t.optional?esc(t.noneLabel||'None'):'Cancel'}</button>`:''}`;return}
+    if(t.kw&&t.src!=null){b.hidden=false;dockPos();b.classList.add('compact');b.innerHTML=`<b class="kw">${esc(t.kw)}</b>${tgtButtons(t)}`;return}
     b.hidden=true;return}
   b.hidden=false;dockPos();
   if(t.polPick&&tgtMine()){b.classList.add('compact','polpick');const one=t.ok.size===1?G.districts[[...t.ok][0]].name:null;b.innerHTML=`<div class="pph"><b>${one?`Click ${esc(one)} to enact this policy`:'Choose a District for this policy'}</b></div>${policyHTML(t.polPick)}<button class="pdisc" onclick="pickTarget(null)" title="Discard the policy (${t.ok.size+1})">Discard it</button>`;return}
   b.classList.remove('polpick');
   if(!tgtMine()){b.innerHTML=`<span>🎯 ${t.title} <span class="muted">Waiting for the player to choose…</span></span>`;return}
-  if(!/commit Classified/i.test(String(t.title||''))){b.classList.add('compact');b.innerHTML=`<b class="kw">${esc(t.kw||promptWord(t))}</b>${t.cancel?`<button onclick="pickTarget(null)" title="Esc">${t.optional?esc(t.noneLabel||'None'):'Cancel'}</button>`:''}`;return}   // the Classified commit prompt keeps its text until the Classified rework
+  if(!/commit Classified/i.test(String(t.title||''))){b.classList.add('compact');b.innerHTML=`<b class="kw">${esc(t.kw||promptWord(t))}</b>${tgtButtons(t)}`;return}   // the Classified commit prompt keeps its text until the Classified rework
   const how={card:'Click a highlighted card or pile (Discard, Purged, Classified, Deck).',district:'Click a highlighted District.',player:'Click a highlighted player.',corp:'Click a highlighted corporation.'}[t.kind]||'';
-  b.innerHTML=`<span>🎯 ${t.title} <span class="muted">${how} <span class="kbd">Tab cycles, Enter picks</span></span></span>${t.list?`<button onclick="tgtList()" title="Pick from a list instead">List</button>`:''}${t.cancel?`<button onclick="pickTarget(null)" title="Esc">${t.optional?esc(t.noneLabel||'None'):'Cancel'}</button>`:''}`;
+  b.innerHTML=`<span>🎯 ${t.title} <span class="muted">${how} <span class="kbd">Tab cycles, Enter picks</span></span></span>${t.list?`<button onclick="tgtList()" title="Pick from a list instead">List</button>`:''}${tgtButtons(t)}`;
 }
 /* Auto-pass Classified: per local human seat, session (single-player: also localStorage). Hotkey P. */
 const AUTOPASS={};const AP_KEY='race.autopassCls';
@@ -1628,9 +1633,9 @@ function escClose(){
   if(!$('#editor').hidden)return;
   if(respMine()&&G.resp.armed!=null){respArm(G.resp.armed);return}   // B: Esc un-arms the armed Classified card
   const m=$('#modal');
-  if(!m.hidden){const b=[...m.querySelectorAll('.opts button')].find(b=>/^(close|cancel|keep activating)$/i.test(b.textContent.trim()));if(b)b.click();return}
+  if(!m.hidden){const bs=[...m.querySelectorAll('.opts button')],b=bs.find(b=>/^(close|cancel|keep activating)$/i.test(b.textContent.trim()))||bs.find(b=>/^(none|done picking)$/i.test(b.textContent.trim()));if(b)b.click();return}
   if(!G||G.sim||$('#game').hidden)return;
-  if(G.target){if(G.target.kind==='yesno')pickTarget(false);else if(G.target.cancel)pickTarget(null);return}
+  if(G.target){if(G.target.kind==='yesno')pickTarget(false);else tgtDismiss();return}
   const open=['logDrawer','shopDrawer'].filter(id=>$('#'+id).classList.contains('open'));
   if(open.length){open.forEach(id=>toggleDrawer(id,false));return}
   if(G.ui&&G.ui.mode==='lay'&&G.ui.sel!=null)laySelect(G.ui.sel)}

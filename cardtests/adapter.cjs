@@ -48,12 +48,13 @@ function install(){
       res(options[idx].value);
     });
   };
-  window.chooseCard=async function(t,f,{classified=false,optional=false}={}){
+  window.chooseCard=async function(t,f,{classified=false,optional=false,cancel=false}={}){
     let cs=G.districts.flatMap(d=>d.cards);if(classified)G.players.forEach(p=>cs.push(...p.classified));
     {const hid=typeof noChoose==='function'?noChoose():(c=>{const d=districtOf(c);return d>=0&&typeof polOf==='function'&&polOf(d).untargetable});cs=cs.filter(c=>!hid(c))}cs=cs.filter(f);
     if(!cs.length){log('No valid target.');A.trace.push(`chooseCard: ${strip(t).slice(0,80)} -> (no valid target)`);return null}
     const e=nextPick();let r=null,how='default';
     if(e!==undefined){
+      if(e==='cancel'&&cancel){A.trace.push(`chooseCard: ${strip(t).slice(0,80)} -> Cancel`);return '__back'}
       if(e==='none'||e===null){r=null;how='none'}
       else if(typeof e==='number'){r=cs[e]||null;how='script'}
       else{const cd=resolveCard(e);if(cd&&cs.includes(cd)){r=cd;how='script'}else{const byName=cs.find(c=>def(c).name===e);if(byName){r=byName;how='script'}else miss('chooseCard',e,t)}}

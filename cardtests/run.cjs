@@ -10,7 +10,7 @@ const arg=k=>{const i=args.indexOf(k);return i>=0?args[i+1]:null};
 const outFile=arg('--out'),only=arg('--only')?arg('--only').split(','):null,verbose=args.includes('--verbose');
 if(!fs.existsSync(path.join(codeDir,"core.js"))){console.error('usage: run.cjs <codeDir> [--out file.json]');process.exit(2)}
 const CASES=require('./cases.cjs');
-const OWN=['fixes-a.cjs']; // needs the real prompts, so it is its own runner (started at the end of a full run)
+const OWN=['fixes-a.cjs','fixes-e.cjs']; // need the real prompts, so they are their own runners (started at the end of a full run)
 for(const f of fs.readdirSync(__dirname).filter(f=>/^fixes-\w+\.cjs$/.test(f)&&!OWN.includes(f)).sort())for(const [n,v] of Object.entries(require('./'+f))){const b=CASES[n];CASES[n]=[].concat((b&&(b.cases||(b.skip||b.manualOnly?[]:b)))||[],v.cases||v)} // regression cases added with fixes
 const CASE_TIMEOUT=7000;
 

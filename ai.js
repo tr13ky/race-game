@@ -191,10 +191,11 @@ function oppPow(d,pi){return Math.max(0,...G.players.filter(q=>q.idx!==pi).map(q
 
 /* ---------- hooks into the game's decision points ---------- */
 const _choose=choose;
-choose=function(title,options,opts){const p=decider();const desc=opts&&opts.ai;if(isAI(p)&&!(desc&&desc.kind==='human')){let v=aiChoose(p,title,options,desc);if(v==null&&!options.some(o=>o.value==null)){const o=options.find(o=>!o.disabled);if(o)v=o.value}return Promise.resolve(v)}   // required prompt (no None option): a legal answer, always
+choose=function(title,options,opts){const p=decider();const desc=opts&&opts.ai;if(isAI(p)&&!(desc&&desc.kind==='human')){options=options.filter(o=>o.value!==BACK); // bots never take an Activate back
+  let v=aiChoose(p,title,options,desc);if(v==null&&!options.some(o=>o.value==null)){const o=options.find(o=>!o.disabled);if(o)v=o.value}return Promise.resolve(v)}   // required prompt (no None option): a legal answer, always
   return _choose(title,options,opts)};
 const _chooseCard=chooseCard;
-chooseCard=async function(t,f,o){const p=decider();const pr=_chooseCard(t,f,o);if(isAI(p)&&G.target&&G.target.kind==='card'){const ok=[...G.target.ok].map(findCard).filter(Boolean);let v=aiPickCard(p,t,ok,G.target.optional,o&&o.ai);if(v==null&&!G.target.cancel)v=ok[0];pickTarget(v)}return pr};
+chooseCard=async function(t,f,o){const p=decider();const pr=_chooseCard(t,f,o);if(isAI(p)&&G.target&&G.target.kind==='card'){const ok=[...G.target.ok].map(findCard).filter(Boolean);let v=aiPickCard(p,t,ok,G.target.optional,o&&o.ai);if(v==null&&!G.target.optional)v=ok[0];pickTarget(v)}return pr};
 const _chooseDistrict=chooseDistrict;
 chooseDistrict=function(t,f,ai){const p=decider();const pr=_chooseDistrict(t,f,ai);if(isAI(p)&&G.target&&G.target.kind==='district'){pickTarget(aiPickDistrict(p,t,[...G.target.ok],ai))}return pr};
 const _handoff=handoff;
@@ -227,7 +228,7 @@ function aiChoose(p,title,options,desc){
   if(kind==='wager'){ // an auction: offer what the card is worth to the bot (at most 5), without going below its popularity floor
     const have=desc.res==='money'?p.money:p.pop-Math.max(w.popFloor??-6,-7);const worth=desc.card?Math.floor(cardValue(desc.card.id,p)-(w.layMin??0.7)):0;
     const n=Math.max(0,Math.min(Math.floor(have),worth,5,ok.length-1))||0;return ok[n].value}
-  if(kind==='shopPlay'){let best=ok[0].value,bs=-1e9;ok.forEach(o=>{const sc=cardValue(G.shop[o.value],p);if(sc>bs){bs=sc;best=o.value}});return best}
+  if(kind==='shopPlay'){let best=ok[0].value,bs=-1e9;ok.filter(o=>o.value!=null).forEach(o=>{const sc=cardValue(G.shop[o.value],p);if(sc>bs){bs=sc;best=o.value}});return best}
   if(kind==='activateWhich'){ // R10: which Activate of a card (played from another zone): the same step weights / target value the bots use to decide whether to activate
     let best=ok[0].value,bs=-1e9;ok.forEach((o,k)=>{const ab=desc.acts[k];const sc=aiAbilityScore(desc.card,ab,p);if(sc>bs){bs=sc;best=o.value}});return best}
   if(kind==='chooseOne'){
@@ -252,7 +253,7 @@ function aiChoose(p,title,options,desc){
     return ds[0];
   }
   if(kind==='buy'){const m=sMods(p);const must=!vals.includes(null);const bc=p._buyR===G.round?p._buyN:0;if(!must&&(bc>=Math.round(m.buyMax)||Math.random()>m.buyRate))return null;let best=null,bs=-1e9;ok.forEach(o=>{if(o.value==null)return;const id=G.shop[o.value];const s=cardValue(id,p)-w.cost*C(id).cost;if(s>bs){bs=s;best=o.value}});if(must||bs>=m.buyMin){p._buyN=(p._buyR===G.round?p._buyN:0)+1;p._buyR=G.round;return best}return null}
-  if(kind==='refresh'){let worst=null,ws=1e9;ok.forEach(o=>{const s=cardValue(G.shop[o.value],p);if(s<ws){ws=s;worst=o.value}});return worst}
+  if(kind==='refresh'){let worst=null,ws=1e9;ok.filter(o=>o.value!=null).forEach(o=>{const s=cardValue(G.shop[o.value],p);if(s<ws){ws=s;worst=o.value}});return worst}
   // players: pick the leader when the effect hurts, ourselves otherwise
   if(kind==='player'||vals.some(v=>v&&v.hand&&v.idx!=null)){const ps=vals.filter(v=>v&&v.idx!=null);if(desc&&desc.harm){const o=ps.filter(q=>q!==p).sort((a,b)=>b.vp-a.vp);return o[0]||ps[0]}return ps.find(q=>q===p)||ps[0]}
   // cards in a list
@@ -263,7 +264,7 @@ function aiChoose(p,title,options,desc){
     return aiPickCard(p,title,cards,vals.includes(null),desc);
   }
   if(vals.every(v=>typeof v==='boolean'))return Math.random()<w.yes;
-  const prim=ok.find(o=>o.primary);return (prim||rand(ok)).value;
+  const prim=ok.find(o=>o.primary),some=ok.filter(o=>o.value!=null);return (prim||rand(some.length?some:ok)).value;
 }
 const _dis={};
 // A card disrupts when one of its steps hurts a card or player (silence, kill, purge, move, take control...): any primitive with harm metadata that is not an area effect.

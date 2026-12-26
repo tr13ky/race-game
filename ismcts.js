@@ -64,8 +64,14 @@ const RL_SEARCH = {
 
 let _ismInSearch = false;
 
-function _ismRecordLedgerGain(pi, id, n = 1) {
-  if (_ismInSearch || typeof G === 'undefined' || !G || pi == null || !id) return;
+/* ---------- public card ledger ---------- */
+// G.__pubLedger[pi] = {id: count} of the card instances whose original owner (retTo ?? owner) is player pi. Null until it first differs from the starter decks.
+// c.__led = the player whose ledger holds the instance. Absent = its original owner's (dealt cards, search stand-ins); -1 = made during play and in
+// nobody's ledger yet (or no longer: back in the shop); -2 = secret, never recorded.
+// Credits move only on the events that place, transfer or remove a card: hidden zones are never recounted when the ledger is read.
+let _ismDealing = false, _ismSecret = false;
+
+function _ismLedgerBump(pi, id, n) {
   if (!G.__pubLedger) {
     G.__pubLedger = {};
     const base = {};
@@ -73,59 +79,88 @@ function _ismRecordLedgerGain(pi, id, n = 1) {
     if (G.players) for (const q of G.players) G.__pubLedger[q.idx] = { ...base };
   }
   const mp = G.__pubLedger[pi] || (G.__pubLedger[pi] = {});
-  mp[id] = (mp[id] || 0) + n;
+  const v = (mp[id] || 0) + n;
+  if (v > 0) mp[id] = v; else delete mp[id];
+}
+
+// no credits move in a search's copy of the game (it shares the real ledger), however the search was entered
+const _ismNoLedger = () => _ismInSearch || typeof G === 'undefined' || !G || !G.players || !!G.__search;
+
+// Move c's credit to its original owner. enter: c has just arrived in a zone, so a new instance is counted now.
+function _ismLedgerSync(c, enter) {
+  if (_ismNoLedger() || !c) return;
+  const from = c.__led, to = c.retTo != null ? c.retTo : c.owner;
+  if (from == null || from === to || from === -2 || (from === -1 && !enter)) return;
+  if (from >= 0) _ismLedgerBump(from, c.id, -1);
+  _ismLedgerBump(to, c.id, 1);
+  c.__led = to;
+}
+
+// call before an owner / retTo change, so the sync after it knows who held the credit
+function _ismLedgerTag(c) {
+  if (!_ismInSearch && c && c.__led == null) c.__led = c.retTo != null ? c.retTo : c.owner;
+}
+
+// the instance is about to become a shop id again
+function _ismLedgerDrop(c) {
+  if (_ismNoLedger() || !c || c.__led === -2) return;
+  _ismLedgerTag(c);
+  if (c.__led >= 0) _ismLedgerBump(c.__led, c.id, -1);
+  c.__led = -1;
+}
+
+// new cards put straight into a zone, without zoneMoved (createCard to hand / deck / discard, the manual tools)
+function _ismLedgerSettle() {
+  if (_ismNoLedger() || !G.districts) return;
+  const settle = c => { if (c.__led === -1) _ismLedgerSync(c, true); };
+  for (const q of G.players) for (const z of [q.hand, q.deck, q.discard, q.classified, q.purged]) if (z) z.forEach(settle);
+  for (const d of G.districts) d.cards.forEach(settle);
 }
 
 (function _ismInstallLedgerHooks() {
   if (typeof globalThis !== 'undefined' && globalThis.__ismLedgerHooked) return;
   if (typeof globalThis !== 'undefined') globalThis.__ismLedgerHooked = true;
-  if (typeof placeBought === 'function') {
-    const _origPB = placeBought;
-    placeBought = function(p, c) {
-      if (!_ismInSearch && p && c) _ismRecordLedgerGain(p.idx, c.id, 1);
-      return _origPB.apply(this, arguments);
+  if (typeof newGame === 'function') { // the starting decks are dealt in here; they are not gains
+    const _ng = newGame;
+    newGame = function () { _ismDealing = true; try { return _ng.apply(this, arguments); } finally { _ismDealing = false; } };
+  }
+  if (typeof mk === 'function') {
+    const _mk = mk;
+    mk = function () {
+      const c = _mk.apply(this, arguments);
+      if (!_ismDealing && !_ismInSearch) c.__led = _ismSecret ? -2 : -1;
+      return c;
     };
   }
-  if (typeof PILE !== 'undefined' && PILE) {
-    for (const pk of ['shop>discard', 'shop>play']) {
-      const op = PILE[pk];
-      if (op && typeof op.run === 'function') {
-        const _origOp = op.run;
-        op.run = async function(x, s, q) {
-          if (_ismInSearch || typeof G === 'undefined' || !G || !q) return _origOp.apply(this, arguments);
-          const beforeDisc = q.discard ? q.discard.length : 0;
-          const beforePlay = G.districts ? G.districts.reduce((acc, d) => acc + d.cards.length, 0) : 0;
-          const res = await _origOp.apply(this, arguments);
-          if (pk === 'shop>discard' && q.discard) {
-            for (let i = beforeDisc; i < q.discard.length; i++) _ismRecordLedgerGain(q.idx, q.discard[i].id, 1);
-          } else if (pk === 'shop>play' && G.districts) {
-            let total = 0;
-            for (const d of G.districts) total += d.cards.length;
-            if (total > beforePlay && x && x.last) _ismRecordLedgerGain(q.idx, x.last.id, 1);
-          }
-          return res;
-        };
-      }
-    }
+  if (typeof zoneMoved === 'function') { // every card that arrives in a zone by buying, playing or an effect
+    const _zm = zoneMoved;
+    zoneMoved = function (c) { _ismLedgerSync(c, true); return _zm.apply(this, arguments); };
+  }
+  if (typeof takeControl === 'function') {
+    const _tc = takeControl;
+    takeControl = function (t) { _ismLedgerTag(t); const r = _tc.apply(this, arguments); _ismLedgerSync(t); return r; };
+  }
+  if (typeof resetCard === 'function') { // a turn-controlled card that leaves play stays with its controller
+    const _rc = resetCard;
+    resetCard = function (c) { _ismLedgerTag(c); const r = _rc.apply(this, arguments); _ismLedgerSync(c); return r; };
+  }
+  if (typeof moveTo === 'function') {
+    const _mt = moveTo;
+    moveTo = function (c, z) { if (z === 'shop') _ismLedgerDrop(c); return _mt.apply(this, arguments); };
+  }
+  if (typeof flushPending === 'function') {
+    const _fp = flushPending;
+    flushPending = function () { _ismLedgerSettle(); return _fp.apply(this, arguments); };
   }
   if (typeof PRIM !== 'undefined' && PRIM.createCard && typeof PRIM.createCard.run === 'function') {
     const _origCC = PRIM.createCard.run;
-    PRIM.createCard.run = async function(x, s) {
-      if (_ismInSearch || typeof G === 'undefined' || !G || !G.players || (s && s.secret)) return _origCC.apply(this, arguments);
-      const seenUids = new Set();
-      for (const pl of G.players) {
-        for (const z of [pl.hand, pl.deck, pl.discard, pl.classified, pl.purged]) {
-          for (const c of z) seenUids.add(c.uid);
-        }
+    PRIM.createCard.run = async function (x, s) {
+      if (s && s.secret) {
+        _ismSecret = true;
+        try { return await _origCC.apply(this, arguments); } finally { _ismSecret = false; }
       }
-      for (const d of G.districts) for (const c of d.cards) seenUids.add(c.uid);
       const res = await _origCC.apply(this, arguments);
-      for (const pl of G.players) {
-        for (const z of [pl.hand, pl.deck, pl.discard, pl.classified, pl.purged]) {
-          for (const c of z) if (!seenUids.has(c.uid)) { seenUids.add(c.uid); _ismRecordLedgerGain(pl.idx, c.id, 1); }
-        }
-      }
-      for (const d of G.districts) for (const c of d.cards) if (!seenUids.has(c.uid)) { seenUids.add(c.uid); _ismRecordLedgerGain(c.owner, c.id, 1); }
+      _ismLedgerSettle();
       return res;
     };
   }
@@ -154,6 +189,7 @@ function _cloneCard(c) {
     entGiven: !!c.entGiven,
   };
   if (c.retTo != null) o.retTo = c.retTo;
+  if (c.__led != null) o.__led = c.__led;
   if (c.__clsR != null) o.__clsR = c.__clsR;
   if (c.__revR != null) { o.__revR = c.__revR; o.__revN = c.__revN; }
   if (c.__clsAt != null) { o.__clsAt = c.__clsAt; o.__clsZ = c.__clsZ; }
@@ -241,6 +277,7 @@ function cloneSearchState(g) {
     over: !!g.over,
     winner: g.winner != null ? g.winner : null,
     ctlTurn: g.ctlTurn ? g.ctlTurn.slice() : null,
+    __search: true,
     __pubLedger: g.__pubLedger || null, // read-only inside search (ledger hooks skip while searching)
     __vpH: g.__vpH ? { ...g.__vpH } : null,
     __hist: g.__hist || null, // read-only inside search (history hooks skip while searching)
@@ -402,7 +439,7 @@ function determinize(state, observerPlayerId) {
         const cs = d.districts[di].cards;
         for (let i = 0; i < cs.length; i++) {
           const c = cs[i];
-          if (c.owner !== pi) continue;
+          if ((c.retTo ?? c.owner) !== pi) continue;
           if (c.faceUp || seen(c)) addVis(c.id);
           else distUnk.push([di, i, c.played || d.round]);
         }
@@ -433,7 +470,11 @@ function determinize(state, observerPlayerId) {
           q.classified[i] = c;
         }
         for (const i of deckUnk) q.deck[i] = _ismMkDetCard(dealtIds[k++], pi, detUid--, 0);
-        for (const [di, i, pl] of distUnk) d.districts[di].cards[i] = _ismMkDetCard(dealtIds[k++], pi, detUid--, pl);
+        for (const [di, i, pl] of distUnk) { // the slot keeps its controller and who gets it back
+          const was = d.districts[di].cards[i], c = _ismMkDetCard(dealtIds[k++], was.owner, detUid--, pl);
+          if (was.retTo != null) c.retTo = was.retTo;
+          d.districts[di].cards[i] = c;
+        }
       }
     }
 
