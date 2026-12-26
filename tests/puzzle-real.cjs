@@ -173,7 +173,7 @@ async function main() {
     // the date that picks puzzle i: that many days after 1 January 2026
     await pg.clock.setFixedTime(new Date(2026, 0, 1 + i, 12))
     await pg.goto(`http://127.0.0.1:${server.address().port}/`); await pg.waitForFunction('window.__ready', null, { timeout: 90000 })
-    await pg.click('.dp-entry button')
+    await pg.click('#ui-tab-puzzles'); await pg.click('.dp-entry button')
     await pg.waitForFunction(() => RACE.G && RACE.G.ui.mode === 'activate' && !RACE.G.busy, null, { timeout: 60000 })
     const problems = []
     if (await pg.evaluate(() => RACE.G.puzzle) !== id) problems.push('another puzzle was loaded')

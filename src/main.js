@@ -59,7 +59,7 @@ async function boot() {
   const resumed = joinParam == null && resumePuzzle(RACE, onStart)
   if (resumed === true) { /* Start over / Try again in a puzzle */ }
   else if (joinParam == null) {
-    showSetup(RACE, onStart)
+    showSetup(RACE, onStart, resumed?.open || puzzleParam != null ? 'puzzles' : undefined)   // Back from the list or creator
     if (resumed?.open === 'editor') openEditor(RACE, onStart, { publish: resumed.publish })   // Leave / Publish after a test
     else if (resumed?.open === 'list') openList(RACE, onStart, { tab: resumed.tab })
     else if (puzzleParam != null) openList(RACE, onStart, { link: puzzleParam })   // a shared puzzle link

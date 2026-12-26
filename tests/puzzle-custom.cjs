@@ -87,6 +87,8 @@ async function buildBoard() {
   await addCards('d1', ['voter'])
   await addCards('d2', ['voter'], true)
 }
+// the start screen's Puzzles tab (already on it after coming back from the list or the creator)
+const puzzles = touch => pg[touch ? 'tap' : 'click']('#ui-tab-puzzles')
 const overflow = () => pg.evaluate(() => {
   const root = document.querySelector('#pe .pe-scroll') || document.getElementById('pl') || document.documentElement, W = root.clientWidth, out = []
   if (root.scrollWidth > W + 1) out.push('scrolls sideways by ' + (root.scrollWidth - W))
@@ -105,6 +107,7 @@ async function main() {
   await go('A')
   check('start screen: Player puzzles box with Browse and Create', await pg.locator('.pp-entry .pp-browse').count() === 1 && await pg.locator('.pp-entry .pp-create').count() === 1)
   await shot('start.png')
+  await puzzles()
   await pg.click('.pp-browse')
   await pg.waitForSelector('#pl .pl-state:text("No puzzles yet")')
   check('empty list says so', true)
@@ -154,7 +157,7 @@ async function main() {
   check('Escape closes the picker', await pg.locator('#pe .pe-modal').count() === 0)
 
   // reload: the draft is still there
-  await go('A'); await pg.click('.pp-create')
+  await go('A'); await puzzles(); await pg.click('.pp-create')
   check('draft survives a reload', (await pg.inputValue('#pe .pe-title')) === 'Silence the voter' && await pg.locator('#pe .pe-district .pe-card').count() === 3)
   await shot('creator.png')
 
@@ -199,9 +202,27 @@ async function main() {
   await pg.click('#pe .pe-clear'); await pg.click('#pe .pe-clear-yes')
   check('Clear board keeps the title and empties the board', await pg.locator('#pe .pe-card').count() === 0 && (await pg.inputValue('#pe .pe-title')) === 'Second try')
 
+  // ---------- deck, discard and shop: open zones, and their order reaches the game ----------
+  check('creator: deck, discard and shop are shown, purge and next in shop are folded', await pg.isVisible('#pe [data-key="k-add"]') && await pg.isVisible('#pe [data-key="x-add"]') && await pg.isVisible('#pe [data-key="s-add"]') && !(await pg.isVisible('#pe [data-key="p-add"]')) && !(await pg.isVisible('#pe [data-key="n-add"]')))
+  await buildBoard()
+  await addCards('k', ['hawk', 'dove']); await addCards('x', ['voter']); await addCards('s', ['blonde'])
+  await pg.click('#pe .pe-more summary'); await addCards('n', ['hawk', 'dove'])
+  await pg.click('#pe [data-key="k-1"]'); await pg.click('#pe .pe-menu .pe-left'); await pg.click('#pe .pe-menu .pe-done')
+  await pg.click('#pe [data-key="n-0"]'); await pg.click('#pe .pe-menu .pe-right'); await pg.click('#pe .pe-menu .pe-done')
+  check('deck cards are numbered in draw order', (await pg.locator('#pe [data-zone="deck"] .pe-order').allTextContents()).join() === '1,2' && (await pg.getAttribute('#pe [data-key="k-0"]', 'data-card')) === 'dove')
+  await shot('zones-order.png')
+  await pg.click('#pe .pe-test'); await puzzleReady()
+  // the game draws from the end of its lists
+  const zones = await G(`[[...G.players[0].deck].reverse().map(c=>c.id), G.players[0].discard.map(c=>c.id), G.shop, [...G.shopDeck].reverse()]`)
+  check('the test game has the deck, discard, shop and next in shop in order', JSON.stringify(zones) === JSON.stringify([['dove', 'hawk'], ['voter'], ['blonde'], ['dove', 'hawk']]), zones)
+  await reloading(() => pg.click('#dp-panel .dp-quit'))
+  await pg.waitForSelector('#pe')
+  await pg.click('#pe .pe-back')
+  check('Back from the creator returns to the Puzzles tab', await pg.isVisible('.pp-create') && !(await pg.isVisible('#ui-start')))
+
   // ---------- user B: find, lose, solve, rate ----------
   await go('B')
-  await pg.click('.pp-browse'); await pg.waitForSelector('#pl .pl-row')
+  await puzzles(); await pg.click('.pp-browse'); await pg.waitForSelector('#pl .pl-row')
   check('B sees both, unrated, newest first among equals', (await pg.locator('#pl .pl-title').allTextContents()).join() === 'Second try,Silence the voter' && (await pg.locator('#pl .pl-rating').allTextContents()).join() === 'New,New')
   const rowOf = t => pg.locator('#pl .pl-row', { hasText: t })
   await rowOf('Silence the voter').locator('.pl-play').click(); await puzzleReady()
@@ -266,7 +287,7 @@ async function main() {
   check('a dead link says the puzzle was not found', true)
 
   // ---------- A: own puzzle has no stars; delete ----------
-  await go('A'); await pg.click('.pp-browse'); await pg.waitForSelector('#pl .pl-row')
+  await go('A'); await puzzles(); await pg.click('.pp-browse'); await pg.waitForSelector('#pl .pl-row')
   await rowOf('Second try').locator('.pl-play').click(); await puzzleReady(); await loseTurn()
   await pg.waitForTimeout(500)
   check('no stars or Report on your own puzzle', await pg.locator('#dp-over .dp-rate').count() === 0)
@@ -292,7 +313,7 @@ async function main() {
     for (let i = 0; i < 25; i++) db.puzzles['p' + i] = { ...good, title: 'Filler ' + i, uid: 'local:filler', created: i + 1, score: 2 }
     localStorage.setItem('race.puzzleDb', JSON.stringify(db))
   }, evil)
-  await go('C'); await pg.click('.pp-browse'); await pg.waitForSelector('#pl .pl-row')
+  await go('C'); await puzzles(); await pg.click('.pp-browse'); await pg.waitForSelector('#pl .pl-row')
   const titles = await pg.locator('#pl .pl-title').allTextContents()
   check('hostile rows: bad ones are skipped', !titles.some(t => ['unknown card', 'proto card', 'broken'].includes(t)), titles)
   check('a markup title is shown as text', titles.includes(evil.slice(0, 40)) && await pg.locator('#pl img').count() === 0, titles)
@@ -321,13 +342,13 @@ async function main() {
   check('unseeded (daily and all other play) stays random', !c.on && c.out !== e.out, [c.on])
 
   // ---------- the daily puzzle still starts ----------
-  await pg.click('.dp-entry button'); await puzzleReady()
+  await puzzles(); await pg.click('.dp-entry button'); await puzzleReady()
   check('the daily puzzle still starts', (await pg.textContent('#dp-panel .dp-head b')) === 'Daily puzzle' && await G('globalThis.RACE_RND===undefined'))
 
   // ---------- no database set up (firebase-config.js is null; skipped once it is filled in) ----------
   if (/FIREBASE_CONFIG\s*=\s*null/.test(fs.readFileSync(path.join(UI, 'src/firebase-config.js'), 'utf8'))) {
     await pg.goto(base); await ready()
-    await pg.click('.pp-browse')
+    await puzzles(); await pg.click('.pp-browse')
     check('no database: the list says sharing is not switched on', (await pg.textContent('#pl .pl-rows')) === 'Sharing is not switched on yet. You can still build and test puzzles.' && await pg.isHidden('#pl .pl-tabs'))
     await pg.click('#pl .pl-back'); await pg.click('.pp-create')
     await pg.waitForSelector('#pe .pe-status:has-text("Sharing is not switched on yet")')
@@ -340,7 +361,7 @@ async function main() {
     await go('P')
     await shot(label + '-start.png')
     check(label + ': start screen fits', await pg.evaluate(() => document.getElementById('ui-setup').scrollWidth <= innerWidth + 1))
-    await pg.tap('.pp-create')
+    await puzzles(true); await pg.tap('.pp-create')
     await buildBoard()
     await pg.fill('#pe .pe-title', 'A rather long puzzle title here')
     await pg.selectOption('#pe [data-key="policy1"]', { index: 3 })

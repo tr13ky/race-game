@@ -69,12 +69,14 @@ function render() {
   page.append(row)
 
   const mine = side(0, 'You')
-  mine.append(zone('Hand', you.hand, 'hand', LIMITS.cards.hand, 'h'), zone('Classified', you.classified, 'classified', LIMITS.cards.classified, 'c'))
+  mine.append(zone('Hand', you.hand, 'hand', LIMITS.cards.hand, 'h'), zone('Classified', you.classified, 'classified', LIMITS.cards.classified, 'c'),
+    zone('Deck (top card first)', you.deck, 'deck', LIMITS.cards.deck, 'k'), zone('Discard', you.discard, 'discard', LIMITS.cards.discard, 'x'),
+    zone('Shop', pos.shop, 'shop', LIMITS.cards.shop, 's'))
   page.append(mine)
 
-  const more = fold('more', 'More zones: deck, discard, purge, shop', 'pe-panel pe-more')
-  more.append(zone('Deck (top card first)', you.deck, 'deck', LIMITS.cards.deck, 'k'), zone('Discard', you.discard, 'discard', LIMITS.cards.discard, 'x'),
-    zone('Purge', you.purged, 'purged', LIMITS.cards.purged, 'p'), zone('Shop', pos.shop, 'shop', LIMITS.cards.shop, 's'))
+  const more = fold('more', 'More zones: purge, next in the shop', 'pe-panel pe-more')
+  more.append(zone('Purge', you.purged, 'purged', LIMITS.cards.purged, 'p'),
+    zone('Next in the shop (next card first)', pos.shopDeck, 'shopDeck', LIMITS.cards.shopDeck, 'n'))
   page.append(more)
 
   root.replaceChildren(main)
@@ -232,6 +234,7 @@ function zone(title, cards, name, max, key, di) {
     const b = button(null, 'pe-card' + (di == null ? '' : o.owner ? ' rival' : ' mine'), () => cardMenu(cards, n, di))
     b.dataset.key = `${key}-${n}`; b.dataset.card = o.id
     b.append(cardImg(o.id), el('span', 'pe-name', def.name))
+    if (name === 'deck' || name === 'shopDeck') b.append(el('span', 'pe-order', String(n + 1)))   // draw order
     if (di != null) b.append(el('span', 'pe-owner', o.owner ? 'Rival\u2019s' : 'Yours'))
     const marks = el('span', 'pe-marks')
     const mark = (...parts) => { const m = el('span', 'pe-mark'); m.append(...parts); marks.append(m) }

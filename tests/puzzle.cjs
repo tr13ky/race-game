@@ -46,7 +46,7 @@ const G = expr => pg.evaluate(`(()=>{const G=RACE.G;return ${expr}})()`)
 const mode = m => pg.waitForFunction(m => RACE.G && RACE.G.ui.mode === m && RACE.G.ui.p === 0 && !RACE.G.busy, m, { timeout: 60000 })
 const settle = () => pg.waitForTimeout(900)
 const puzzleReady = async () => { await mode('activate'); await settle() }
-const play = async () => { await pg.click('.dp-entry button'); await puzzleReady() }
+const play = async () => { await pg.click('#ui-tab-puzzles'); await pg.click('.dp-entry button'); await puzzleReady() }
 const entryText = () => pg.textContent('.dp-entry span')
 const store = () => pg.evaluate(() => JSON.parse(localStorage.getItem('race.puzzle') || 'null'))
 const tries = async (day = '2026-12-25') => ((await store())?.days[day]?.tries) || 0
@@ -286,7 +286,7 @@ async function main() {
   // ---------- layout ----------
   for (const [w, h] of [[1600, 900], [1280, 720], [1920, 1080], [1024, 640], [800, 600]]) {
     await open({ size: { width: w, height: h } })
-    const box = await pg.evaluate(() => { const u = document.getElementById('ui-setup'), out = []; for (const sel of ['#ui-setup h1', '.dp-entry button', '#ui-start']) { const e = document.querySelector(sel); e.scrollIntoView({ block: 'nearest' }); const r = e.getBoundingClientRect(); if (r.top < 0 || r.bottom > innerHeight) out.push(sel) } u.scrollTop = 0; return out })
+    const box = await pg.evaluate(() => { const u = document.getElementById('ui-setup'), out = []; for (const sel of ['#ui-setup h1', '.dp-entry button', '#ui-start']) { document.querySelector(sel === '.dp-entry button' ? '#ui-tab-puzzles' : '#ui-tab-play').click(); const e = document.querySelector(sel); e.scrollIntoView({ block: 'nearest' }); const r = e.getBoundingClientRect(); if (r.top < 0 || r.bottom > innerHeight) out.push(sel) } document.querySelector('#ui-tab-play').click(); u.scrollTop = 0; return out })
     check(`${w}x${h}: start screen all reachable`, !box.length, box)
     await play()
     const folded = await pg.locator('#dp-panel.dp-fold').count()

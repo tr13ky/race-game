@@ -77,13 +77,13 @@ function takeResume() {
 
 // ---------- start screen ----------
 export function puzzleEntry(el, RACE, onStart) {
-  const list = puzzles(), sub = el.querySelector('.box .sub')
-  if (!list.length || !sub) return
+  const list = puzzles(), pane = el.querySelector('[data-pane="puzzles"]')
+  if (!list.length || !pane) return
   const k = keyOf(new Date()), box = document.createElement('div')
   box.className = 'dp-entry'
   box.innerHTML = `<div><b>Daily puzzle</b><span>${nice(k)} \u00B7 ${record(k).solved ? 'Solved' : 'Not solved yet'}</span></div><button type="button">Play</button>`
   box.querySelector('button').onclick = () => startPuzzle(RACE, onStart, k)
-  sub.after(box)
+  pane.prepend(box)
 }
 
 // Called at boot: true when the last page asked for a puzzle to be started again; { open, tab, publish } when it asked

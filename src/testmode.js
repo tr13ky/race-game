@@ -1,6 +1,6 @@
-// Testing mode + card pool + card editor entry for the main screen, and the in-game test panel (F2 / backtick).
-// Nothing here runs in a normal game: the bar, the panel and the hotkeys only exist when G.testMode is set (see setupExtras().after).
-// Shared-file hooks are tiny: setup.js calls setupExtras(); main.js calls installTestMode(). Game logic is reused from core.js / engine.js
+// Testing mode + card pool + card editor entry for the next game (in the Debug menu), and the in-game test panel (F2 / backtick).
+// Nothing here runs in a normal game: the bar, the panel and the hotkeys only exist when G.testMode is set (see nextGame.after).
+// Shared-file hooks are tiny: setup.js uses nextGame; main.js calls installTestMode(). Game logic is reused from core.js / engine.js
 // (mk, moveTo, removeCard, onPlayed, addPop, discardCard, zoneMoved, log, openEditor ...), all reachable as globals.
 import './testmode.css'
 import recent from '../../data/recent-cards.json'
@@ -22,11 +22,13 @@ const saveHand = a => { try { localStorage.setItem(HAND_KEY, JSON.stringify(a)) 
 // ids for the opening hand: names -> ids, only cards that run automatically unless nonAuto is on
 export function idsFor(names, nonAuto) { return names.map(idOfName).filter(id => id && (nonAuto || isAuto(id))) }
 
-// ---------- main screen ----------
-export function setupExtras(el, RACE) {
-  const box = el.querySelector('.box'), start = el.querySelector('#ui-start')
+// ---------- the choices for the next game ----------
+// Shown in the Debug menu (debug.js), built once so they are kept while the page is open. setup.js reads them on Start game.
+export let nextGame
+function buildNextGame() {
   const sec = document.createElement('div'); sec.className = 'tm-setup'
   sec.innerHTML = `
+    <h4>New game</h4>
     <div class="row"><label for="ui-pool">Cards</label><select id="ui-pool"><option value="auto" selected>Automatic cards only</option><option value="all">Include non-automatic cards</option></select></div>
     <div class="row"><label class="tm-ck"><input type="checkbox" id="ui-tm"> Testing mode</label><span class="tm-hint">for trying out cards; off for normal games</span></div>
     <div id="ui-tmopts" class="tm-opts" hidden>
@@ -36,20 +38,26 @@ export function setupExtras(el, RACE) {
       <div class="tm-hint">In the game: Test panel button or F2 / backtick (add any card to any zone), Debug button or Ctrl+Shift+D.</div>
     </div>
     <div class="row"><button type="button" class="tm-btn" id="ui-editor">Card editor</button><span class="tm-hint">edits save in this browser and apply to the next game and to a running one</span></div>`
-  box.insertBefore(sec, start)
   const q = s => sec.querySelector(s)
+  let hand = 'recent'
   const refresh = () => {
     const na = q('#ui-tmna').checked, rc = idsFor(recentNames(), na).length, sv = idsFor(savedHand(), na).length
     q('#ui-tmhand').innerHTML = `<option value="recent">Recently changed cards (${rc})</option><option value="saved">My chosen hand (${sv})</option><option value="normal">Normal 5-card hand</option>`
+    q('#ui-tmhand').value = hand
     q('#ui-tminfo').textContent = `${recentNames().length} recently changed cards listed in data/recent-cards.json` + (na ? '' : '; only those that run automatically are dealt.')
   }
-  const cur = () => q('#ui-tmhand').value
-  let sel = 'recent'; refresh()
-  q('#ui-tmhand').onchange = () => { sel = cur() }
-  q('#ui-tmna').onchange = () => { refresh(); q('#ui-tmhand').value = sel }
+  const note = () => {   // the start screen says so when the next game is not a normal one
+    const n = document.getElementById('ui-note'); if (!n) return
+    const t = [q('#ui-tm').checked && 'Testing mode is on', q('#ui-pool').value === 'all' && 'Non-automatic cards are included'].filter(Boolean)
+    n.textContent = t.join('. '); n.hidden = !t.length
+  }
+  q('#ui-tmhand').onchange = () => { hand = q('#ui-tmhand').value }
+  q('#ui-tmna').onchange = refresh
   q('#ui-tm').onchange = e => { q('#ui-tmopts').hidden = !e.target.checked }
   q('#ui-editor').onclick = () => { if (W.openEditor) W.openEditor() }
+  sec.addEventListener('change', note)
   return {
+    sec, refresh, note,
     pool: () => q('#ui-pool').value,
     after(G) {                                          // called right after RACE.newGame, before the first Lay step
       if (!q('#ui-tm').checked || !G) return
@@ -172,7 +180,7 @@ async function onPanelClick(e) {
 }
 
 export function installTestMode() {
-  build(); installDebug()
+  build(); nextGame = buildNextGame(); installDebug()
   // keep the table's 1-4 / C hotkeys quiet while the card editor is open on top of it
   window.addEventListener('keydown', e => { const ed = document.getElementById('editor'); if (ed && !ed.hidden && !/^(INPUT|TEXTAREA|SELECT)$/.test((e.target || {}).tagName)) e.stopImmediatePropagation() }, true)
   window.addEventListener('keydown', e => {

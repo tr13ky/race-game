@@ -14,7 +14,10 @@ const CSS = `
 #st-ovl select{background:#2d2217;color:#f0e6d2;border:1px solid #8a6a32;border-radius:6px;padding:3px 6px;max-width:240px}
 #st-ovl .st-val{min-width:44px;text-align:right;color:#e8c46a}
 #st-ovl hr{border:0;border-top:1px solid #4a3920;margin:8px 0}
-#st-ovl .st-done{margin-top:12px;background:#d9a93a;color:#1b1206;border:1px solid #f6dd9a;border-radius:6px;font-weight:700;padding:6px 18px;font-size:14px;cursor:pointer}`
+#st-ovl .st-foot{display:flex;justify-content:space-between;align-items:center;margin-top:12px}
+#st-ovl .st-dbg{background:#2d2217;color:#f0e6d2;border:1px solid #8a6a32;border-radius:6px;padding:5px 12px;font-size:13px;cursor:pointer}
+#st-ovl .st-dbg[hidden]{visibility:hidden;display:block}
+#st-ovl .st-done{background:#d9a93a;color:#1b1206;border:1px solid #f6dd9a;border-radius:6px;font-weight:700;padding:6px 18px;font-size:14px;cursor:pointer}`
 const CHECKS = [
   ['hover', 'Hover previews (cards, corporations, opponents)'],
   ['warn', 'Warn about unused activations when ending the Activate step'],
@@ -46,11 +49,15 @@ export function installSettings(R) {
       <label class="st-row">Music volume <input type="range" min="0" max="100" step="1" value="${P.bgmVol ?? 20}" data-r="bgmVol" aria-label="Music volume"><span class="st-val" data-v="bgmVol">${pct(P.bgmVol ?? 20)}</span></label>
       <label class="st-row">Sound effects volume <input type="range" min="0" max="100" step="1" value="${P.vol ?? 40}" data-r="vol" aria-label="Sound effects volume"><span class="st-val" data-v="vol">${pct(P.vol ?? 40)}</span></label>
       <label class="st-row">Music track <select data-s="bgmTrack" aria-label="Music track"><option value="auto" ${sel === 'auto' ? 'selected' : ''}>Auto (rotate)</option>${tracks().map(t => `<option value="${R.esc(t.file)}" ${sel === t.file ? 'selected' : ''}>${R.esc(t.name)}</option>`).join('')}</select></label>
-      <div style="text-align:right"><button class="st-done">Done</button></div></div>`
+      <div class="st-foot"><button class="st-dbg">Debug menu</button><button class="st-done">Done</button></div></div>`
     document.body.appendChild(ovl)
     ovl.addEventListener('mousedown', e => { if (e.target === ovl) close() })
     ovl.querySelector('.st-x').onclick = close
     ovl.querySelector('.st-done').onclick = close
+    // phones have no Ctrl+Shift+D; not offered in online games, puzzles and the tutorial
+    const dbg = ovl.querySelector('.st-dbg')
+    dbg.hidden = !!(window.NETSTATE?.role || document.body.classList.contains('dp-on') || R.G?.tutorial)
+    dbg.onclick = () => { close(); R.debug.open() }
     ovl.querySelectorAll('input[data-k]').forEach(el => el.onchange = () => R.setPref(el.dataset.k, el.checked))
     ovl.querySelectorAll('input[data-look]').forEach(el => el.onchange = () => setLook(el.dataset.look, el.checked))
     ovl.querySelector('select').onchange = e => R.setPref('bgmTrack', e.target.value)

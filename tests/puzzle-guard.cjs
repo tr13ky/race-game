@@ -92,7 +92,7 @@ async function main() {
   await Promise.all([pg.waitForEvent('load'), pg.click('.dp-quit')]); await t.ready()
   const newGame = async testing => {
     await pg.goto(t.base); await t.ready()
-    await pg.evaluate(testing => { const c = [...document.querySelectorAll('#ui-setup label')].find(l => /Testing mode/.test(l.textContent))?.querySelector('input'); if (c && c.checked !== testing) c.click() }, testing)
+    await pg.evaluate(testing => { const c = document.querySelector('#ui-tm'); if (c.checked !== testing) c.click() }, testing)
     await pg.evaluate(() => { let n = 7; Math.random = () => { n = (n * 48271) % 2147483647; return n / 2147483647 } })   // the same deal every run
     await pg.click('#ui-start')
     await pg.waitForFunction(() => RACE.G && RACE.G.ui.mode === 'lay' && RACE.G.ui.p === 0 && !RACE.G.busy, null, { timeout: 90000 }).catch(async e => {
