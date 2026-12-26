@@ -30,8 +30,8 @@ export function showSetup(RACE, onStart, startTab) {
     <div class="row"><label for="ui-vp">Points to win</label><input id="ui-vp" type="number" min="1" max="99" value="${RACE.VP_DEFAULT || 12}" style="width:70px"></div>
     <div id="ui-note" class="ui-note" hidden></div>
     <button class="start" id="ui-start">Start game</button></div>
-    <div data-pane="puzzles"></div>
-    <div class="ol-start ui-foot"><button type="button" class="ol-btn" id="ui-settings">Settings</button></div></div>`
+    <div data-pane="puzzles"></div></div>
+    <button type="button" class="ol-btn" id="ui-settings">Settings</button>`
   const pane = k => el.querySelector(`[data-pane="${k}"]`)
   const showTab = k => {
     tab = k

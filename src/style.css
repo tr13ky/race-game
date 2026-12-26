@@ -128,8 +128,6 @@ body.manip-on #modal{visibility:hidden}
 #ui-setup .ui-tabs button[aria-selected="true"]{color:#1b1206;background:#d9a93a;border-color:#f6dd9a}
 #ui-setup [data-pane="puzzles"]>:last-child{margin-bottom:0}
 #ui-setup .ui-note{margin-top:10px;font-size:12px;color:#ffd25a;text-align:center}
-#ui-setup .ui-foot{justify-content:flex-end;margin-top:14px;padding-top:10px;border-top:1px solid #4a3a22}
-#ui-setup .ui-foot .ol-btn{flex:none;padding:5px 16px;font-size:13px}
 
 /* ---- online play (online.js) ---- */
 #ui-setup .ol-start{display:flex;gap:10px;margin-top:10px;flex-wrap:wrap;align-items:center}
@@ -164,3 +162,5 @@ body.manip-on #modal{visibility:hidden}
 /* inline resource icons (richtext.js) */
 img.ric{width:1.15em;height:1.15em;vertical-align:-.22em;margin:0 .08em}
 #ui-loading { position: fixed; inset: 0; display: grid; place-items: center; color: #e6c36a; background: #0b0907; font: 700 20px 'Segoe UI', sans-serif; letter-spacing: 1px; z-index: 50 }
+#ui-setup #ui-settings{position:fixed;left:12px;top:10px;width:auto;flex:none;padding:7px 16px}
+@media(max-width:600px){#ui-setup:has(#ui-settings){box-sizing:border-box;padding:54px 0 12px}}
