@@ -17,6 +17,7 @@ import { loadJson, loadScript, showLoading, showBootError } from './loader.js'
 import { installRichDom } from './richtext.js'
 import { installTutorial, startTutorial, tutorialWanted } from './tutorial.js'
 import { resumePuzzle, installShopBlock } from './puzzle.js'
+import { installBotWorker } from './botworker.js'
 
 async function boot() {
   const loaded = showLoading()
@@ -34,6 +35,7 @@ async function boot() {
   installSettings(RACE)
   installSeatGuard(RACE)   // after the bridge and net.js, before the tutorial wraps these
   installShopBlock(RACE)   // no free take from the shop outside testing mode (flag in puzzle.js)
+  installBotWorker(RACE)   // the strongest bots search in a Web Worker (switch: BOT_WORKER in botworker.js)
   // 3) Pixi
   const app = new Application()
   await app.init({ resizeTo: window, antialias: true, autoDensity: true, resolution: window.devicePixelRatio || 1, background: '#0b0907' })
