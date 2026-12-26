@@ -1,0 +1,1925 @@
+{
+ "version": 1,
+ "puzzles": [
+  {
+   "id": "second-act",
+   "title": "Second Act",
+   "goal": "Win this turn: you need 2 more points, and the President gets 2.",
+   "hint": "The star may need to make two entrances.",
+   "difficulty": 1,
+   "requires": [
+    "handPlay"
+   ],
+   "position": {
+    "phase": "Activate",
+    "round": 5,
+    "president": 0,
+    "vpTarget": 12,
+    "players": [
+     {
+      "vp": 10,
+      "pop": 2,
+      "money": 0,
+      "net": 2,
+      "hand": [
+       "popstar",
+       "fox",
+       "blonde"
+      ]
+     },
+     {
+      "vp": 0,
+      "pop": 7,
+      "money": 0,
+      "net": 7,
+      "upHit": true
+     }
+    ],
+    "districts": [
+     {
+      "cards": [
+       "moon",
+       "feminist"
+      ]
+     },
+     {
+      "cards": []
+     },
+     {
+      "cards": [
+       {
+        "id": "voter",
+        "votes": 1,
+        "owner": 1
+       },
+       {
+        "id": "voter",
+        "owner": 1
+       },
+       {
+        "id": "voter",
+        "owner": 1
+       },
+       {
+        "id": "voter",
+        "owner": 1
+       },
+       {
+        "id": "freedom-fighter",
+        "owner": 1
+       }
+      ]
+     }
+    ]
+   },
+   "solution": [
+    "activate Moon (Capital)",
+    "from hand, play Popstar",
+    "to Heartland",
+    "target: Moon (Capital)",
+    "activate Feminist (Capital)",
+    "done activating",
+    "vote: 0 for President, local election in Capital and Heartland"
+   ]
+  },
+  {
+   "id": "moving-day",
+   "title": "Moving Day",
+   "goal": "Win this turn: you need 1 more point.",
+   "hint": "One card too many can be just as bad as one too few.",
+   "difficulty": 2,
+   "position": {
+    "phase": "Activate",
+    "round": 5,
+    "president": 0,
+    "vpTarget": 12,
+    "players": [
+     {
+      "vp": 11,
+      "pop": 3,
+      "money": 0,
+      "net": 3,
+      "upHit": true,
+      "classified": [
+       "prophecy"
+      ]
+     },
+     {
+      "vp": 0,
+      "pop": 9,
+      "money": 0,
+      "net": 9,
+      "upHit": true
+     }
+    ],
+    "districts": [
+     {
+      "cards": [
+       {
+        "id": "hawk",
+        "votes": 1,
+        "entX": 1
+       },
+       "blonde",
+       "blonde",
+       "blonde"
+      ]
+     },
+     {
+      "cards": [
+       "hoa"
+      ]
+     },
+     {
+      "cards": [
+       {
+        "id": "voter",
+        "votes": 1,
+        "owner": 1
+       },
+       {
+        "id": "voter",
+        "owner": 1
+       },
+       {
+        "id": "voter",
+        "owner": 1
+       },
+       {
+        "id": "voter",
+        "owner": 1
+       },
+       {
+        "id": "voter",
+        "owner": 1
+       },
+       {
+        "id": "voter",
+        "owner": 1
+       },
+       {
+        "id": "freedom-fighter",
+        "owner": 1
+       }
+      ]
+     }
+    ]
+   },
+   "solution": [
+    "activate Hawk (Capital, 1 vote) [Activate: move this card to another District.]",
+    "pass",
+    "to Heartland",
+    "activate HOA (Heartland)",
+    "choose: Blonde (Capital)",
+    "play Classified Prophecy to Capital"
+   ]
+  },
+  {
+   "id": "encore",
+   "title": "Encore",
+   "goal": "Win this turn: you need 2 more points, and the President gets 2.",
+   "hint": "Sometimes you have to take your own card away to use it again.",
+   "difficulty": 3,
+   "requires": [
+    "handPlay"
+   ],
+   "position": {
+    "phase": "Activate",
+    "round": 5,
+    "president": 0,
+    "vpTarget": 12,
+    "players": [
+     {
+      "vp": 10,
+      "pop": -2,
+      "money": 0,
+      "net": -2
+     },
+     {
+      "vp": 0,
+      "pop": 6,
+      "money": 0,
+      "net": 6,
+      "upHit": true
+     }
+    ],
+    "districts": [
+     {
+      "cards": [
+       {
+        "id": "popstar",
+        "votes": 1,
+        "acts": 1
+       },
+       "ufo",
+       "moon",
+       {
+        "id": "feminist",
+        "votes": 1
+       }
+      ]
+     },
+     {
+      "cards": []
+     },
+     {
+      "cards": [
+       {
+        "id": "voter",
+        "votes": 1,
+        "owner": 1
+       },
+       {
+        "id": "voter",
+        "owner": 1
+       },
+       {
+        "id": "voter",
+        "owner": 1
+       },
+       {
+        "id": "freedom-fighter",
+        "owner": 1
+       }
+      ]
+     }
+    ]
+   },
+   "solution": [
+    "activate UFO (Capital)",
+    "target: Popstar (Capital, 1 vote)",
+    "activate Moon (Capital)",
+    "from hand, play Popstar",
+    "to Heartland",
+    "target: UFO (Capital)",
+    "target: UFO (Capital, +1 attack)",
+    "activate Feminist (Capital, 1 vote)",
+    "done activating",
+    "vote: 0 for President, local election in Capital and Heartland"
+   ]
+  },
+  {
+   "id": "missing-third",
+   "title": "The Missing Third",
+   "goal": "Win this turn: you need 1 more point.",
+   "hint": "Bring someone in, and keep a reason to speak afterwards.",
+   "difficulty": 2,
+   "requires": [
+    "handPlay"
+   ],
+   "position": {
+    "phase": "Activate",
+    "round": 5,
+    "president": 0,
+    "vpTarget": 12,
+    "players": [
+     {
+      "vp": 11,
+      "pop": 3,
+      "money": 0,
+      "net": 3,
+      "upHit": true,
+      "hand": [
+       "fox"
+      ],
+      "classified": [
+       "prophecy"
+      ]
+     },
+     {
+      "vp": 0,
+      "pop": 10,
+      "money": 0,
+      "net": 12,
+      "popStart": 0,
+      "upHit": true
+     }
+    ],
+    "districts": [
+     {
+      "cards": [
+       {
+        "id": "blonde",
+        "votes": 1
+       },
+       "blonde"
+      ]
+     },
+     {
+      "cards": [
+       "wiki-leaks",
+       "dark-money"
+      ]
+     },
+     {
+      "cards": [
+       {
+        "id": "freedom-fighter",
+        "votes": 1,
+        "owner": 1
+       },
+       {
+        "id": "freedom-fighter",
+        "owner": 1
+       },
+       {
+        "id": "freedom-fighter",
+        "owner": 1
+       },
+       {
+        "id": "freedom-fighter",
+        "owner": 1
+       }
+      ]
+     }
+    ]
+   },
+   "solution": [
+    "activate Wiki Leaks (Heartland)",
+    "pass",
+    "from hand, play FOX",
+    "to Capital",
+    "choose: Not now",
+    "activate Dark Money (Heartland)",
+    "play Classified Prophecy to Capital"
+   ]
+  },
+  {
+   "id": "hired-and-fired",
+   "title": "Hired and Fired",
+   "goal": "Win this turn: you need 2 more points, and the President gets 2.",
+   "hint": "What you buy goes straight to your hand, so who can use it there?",
+   "difficulty": 3,
+   "requires": [
+    "shopBuy",
+    "handPlay"
+   ],
+   "position": {
+    "phase": "Activate",
+    "round": 5,
+    "president": 0,
+    "vpTarget": 12,
+    "players": [
+     {
+      "vp": 10,
+      "pop": 5,
+      "money": 0,
+      "net": 5,
+      "upHit": true,
+      "hand": [
+       "assassination-attempt"
+      ]
+     },
+     {
+      "vp": 0,
+      "pop": 3,
+      "money": 0,
+      "net": 3,
+      "upHit": true
+     }
+    ],
+    "districts": [
+     {
+      "cards": [
+       {
+        "id": "intern",
+        "votes": 1
+       },
+       "rust-belt-worker"
+      ]
+     },
+     {
+      "cards": [
+       "wiki-leaks",
+       "inside-trader"
+      ]
+     },
+     {
+      "cards": [
+       {
+        "id": "voter",
+        "votes": 1,
+        "owner": 1
+       },
+       {
+        "id": "voter",
+        "owner": 1
+       },
+       {
+        "id": "voter",
+        "owner": 1
+       }
+      ]
+     }
+    ],
+    "shop": [
+     "fox",
+     "tv-ad"
+    ]
+   },
+   "solution": [
+    "activate Rust Belt Worker (Capital)",
+    "choose: Intern (Capital, 1 vote)",
+    "choose: Buy a card from the shop",
+    "buy FOX ($1)",
+    "activate Wiki Leaks (Heartland)",
+    "from hand, play Assassination Attempt",
+    "to Coast",
+    "from hand, play FOX",
+    "to Coast",
+    "choose: Not now",
+    "done activating"
+   ]
+  },
+  {
+   "id": "unpaid-intern",
+   "title": "Unpaid Intern",
+   "goal": "Win this turn: you need 2 more points, and the President gets 2.",
+   "hint": "Losing a worker can be a way to hire a better one.",
+   "difficulty": 2,
+   "requires": [
+    "shopBuy"
+   ],
+   "position": {
+    "phase": "Activate",
+    "round": 5,
+    "president": 0,
+    "vpTarget": 12,
+    "players": [
+     {
+      "vp": 10,
+      "pop": -1,
+      "money": 0,
+      "net": -1
+     },
+     {
+      "vp": 0,
+      "pop": 3,
+      "money": 0,
+      "net": 3,
+      "upHit": true
+     }
+    ],
+    "districts": [
+     {
+      "cards": [
+       "intern",
+       "hoa",
+       "dark-money"
+      ]
+     },
+     {
+      "cards": [
+       "state-assigned-body"
+      ]
+     },
+     {
+      "cards": [
+       {
+        "id": "voter",
+        "votes": 1,
+        "owner": 1
+       },
+       {
+        "id": "voter",
+        "owner": 1
+       },
+       {
+        "id": "voter",
+        "owner": 1
+       }
+      ]
+     }
+    ],
+    "shop": [
+     "freedom-fighter",
+     "blonde",
+     "tv-ad"
+    ]
+   },
+   "solution": [
+    "activate Dark Money (Capital)",
+    "activate HOA (Capital)",
+    "choose: Intern (Capital)",
+    "choose: Buy a card from the shop",
+    "buy Freedom Fighter ($3)",
+    "activate State-Assigned Body (Heartland)",
+    "to Coast",
+    "choose: Not now",
+    "done activating"
+   ]
+  },
+  {
+   "id": "one-more-round",
+   "title": "One More Round",
+   "goal": "Win this turn: you need 2 more points.",
+   "hint": "One good thing can be done twice, if you do it in the right order.",
+   "difficulty": 3,
+   "position": {
+    "phase": "Activate",
+    "round": 5,
+    "president": 0,
+    "vpTarget": 12,
+    "players": [
+     {
+      "vp": 10,
+      "pop": 10,
+      "money": 0,
+      "net": 11,
+      "popStart": 0,
+      "upHit": true,
+      "classified": [
+       "prophecy"
+      ]
+     },
+     {
+      "vp": 0,
+      "pop": 7,
+      "money": 0,
+      "net": 7,
+      "upHit": true
+     }
+    ],
+    "districts": [
+     {
+      "cards": [
+       {
+        "id": "blonde",
+        "votes": 1
+       },
+       "blonde",
+       "blonde",
+       "blonde"
+      ]
+     },
+     {
+      "cards": [
+       "rust-belt-worker",
+       "alcohol"
+      ]
+     },
+     {
+      "cards": [
+       {
+        "id": "voter",
+        "votes": 1,
+        "owner": 1
+       },
+       {
+        "id": "voter",
+        "owner": 1
+       },
+       {
+        "id": "voter",
+        "owner": 1
+       },
+       {
+        "id": "voter",
+        "owner": 1
+       },
+       {
+        "id": "freedom-fighter",
+        "owner": 1
+       }
+      ]
+     }
+    ]
+   },
+   "solution": [
+    "activate Rust Belt Worker (Heartland)",
+    "play Classified Prophecy to Capital",
+    "choose: Blonde (Capital)",
+    "activate Alcohol (Heartland)",
+    "target: Prophecy (Capital)",
+    "done activating",
+    "vote: 0 for President, local election in Capital"
+   ]
+  },
+  {
+   "id": "open-mic",
+   "title": "Open Mic",
+   "goal": "Win this turn: you need 2 more points.",
+   "hint": "Everyone gets one say, so think about who speaks last.",
+   "difficulty": 2,
+   "position": {
+    "phase": "Activate",
+    "round": 5,
+    "president": 0,
+    "vpTarget": 12,
+    "players": [
+     {
+      "vp": 10,
+      "pop": 3,
+      "money": 0,
+      "net": 3,
+      "upHit": true
+     },
+     {
+      "vp": 0,
+      "pop": 3,
+      "money": 0,
+      "net": 3,
+      "upHit": true
+     }
+    ],
+    "districts": [
+     {
+      "cards": [
+       {
+        "id": "dove",
+        "votes": 1
+       },
+       {
+        "id": "hawk",
+        "votes": 1,
+        "entX": 1,
+        "owner": 1
+       },
+       {
+        "id": "voter",
+        "owner": 1
+       }
+      ]
+     },
+     {
+      "cards": [
+       "voter",
+       {
+        "id": "voter",
+        "owner": 1
+       },
+       {
+        "id": "voter",
+        "owner": 1
+       }
+      ]
+     },
+     {
+      "cards": [
+       "student-activist",
+       "feminist",
+       {
+        "id": "fox",
+        "owner": 1
+       }
+      ]
+     }
+    ]
+   },
+   "solution": [
+    "activate Dove (Capital, 1 vote) using Student Activist",
+    "activate Student Activist (Coast) using Student Activist",
+    "activate Feminist (Coast)",
+    "done activating",
+    "vote: 4 for President"
+   ]
+  },
+  {
+   "id": "world-tour",
+   "title": "World Tour",
+   "goal": "Win this turn: you need 2 more points, and the President gets 2.",
+   "hint": "Shop for talent, then give the crowd time to grow.",
+   "difficulty": 3,
+   "requires": [
+    "shopBuy",
+    "handPlay"
+   ],
+   "position": {
+    "phase": "Activate",
+    "round": 5,
+    "president": 0,
+    "vpTarget": 12,
+    "players": [
+     {
+      "vp": 10,
+      "pop": -1,
+      "money": 2,
+      "net": -1
+     },
+     {
+      "vp": 0,
+      "pop": 5,
+      "money": 0,
+      "net": 5,
+      "upHit": true
+     }
+    ],
+    "districts": [
+     {
+      "cards": [
+       "intern",
+       "hoa",
+       "dark-money"
+      ]
+     },
+     {
+      "cards": [
+       "moon",
+       "feminist",
+       "inside-trader"
+      ]
+     },
+     {
+      "cards": [
+       {
+        "id": "voter",
+        "votes": 1,
+        "owner": 1
+       },
+       {
+        "id": "voter",
+        "owner": 1
+       },
+       {
+        "id": "freedom-fighter",
+        "owner": 1
+       }
+      ]
+     }
+    ],
+    "shop": [
+     "popstar",
+     "fox"
+    ]
+   },
+   "solution": [
+    "activate Dark Money (Capital)",
+    "activate HOA (Capital)",
+    "choose: Intern (Capital)",
+    "choose: Buy a card from the shop",
+    "buy Popstar ($4)",
+    "activate Moon (Heartland)",
+    "from hand, play Popstar",
+    "to Heartland",
+    "target: HOA (Capital)",
+    "target: HOA (Capital, +1 attack)",
+    "activate Feminist (Heartland)",
+    "done activating",
+    "vote: 3 for President"
+   ]
+  },
+  {
+   "id": "next-day-delivery",
+   "title": "Next Day Delivery",
+   "goal": "Win this turn: you need 1 more point.",
+   "hint": "Where does a new purchase go, and who can fetch it from there?",
+   "difficulty": 2,
+   "requires": [
+    "shopBuy"
+   ],
+   "position": {
+    "phase": "Activate",
+    "round": 5,
+    "president": 0,
+    "vpTarget": 12,
+    "players": [
+     {
+      "vp": 11,
+      "pop": 6,
+      "money": 0,
+      "net": 6,
+      "upHit": true
+     },
+     {
+      "vp": 0,
+      "pop": 9,
+      "money": 0,
+      "net": 9,
+      "upHit": true
+     }
+    ],
+    "districts": [
+     {
+      "cards": [
+       {
+        "id": "prophecy",
+        "votes": 1
+       },
+       "blonde",
+       "blonde"
+      ]
+     },
+     {
+      "cards": [
+       "intern",
+       "state-assigned-body",
+       "hoa",
+       "dark-money"
+      ]
+     },
+     {
+      "cards": [
+       {
+        "id": "voter",
+        "votes": 1,
+        "owner": 1
+       },
+       {
+        "id": "voter",
+        "owner": 1
+       },
+       {
+        "id": "voter",
+        "owner": 1
+       },
+       {
+        "id": "voter",
+        "owner": 1
+       },
+       {
+        "id": "voter",
+        "owner": 1
+       },
+       {
+        "id": "voter",
+        "owner": 1
+       },
+       {
+        "id": "freedom-fighter",
+        "owner": 1
+       }
+      ]
+     }
+    ],
+    "shop": [
+     "freedom-fighter",
+     "prophecy",
+     "tv-ad"
+    ]
+   },
+   "solution": [
+    "activate Dark Money (Heartland)",
+    "activate HOA (Heartland)",
+    "choose: Intern (Heartland)",
+    "choose: Buy a card from the shop",
+    "buy Freedom Fighter ($3)",
+    "activate State-Assigned Body (Heartland)",
+    "to Capital",
+    "choose: Not now",
+    "activate Prophecy (Capital, 1 vote)"
+   ]
+  },
+  {
+   "id": "landing-party",
+   "title": "Landing Party",
+   "goal": "Win this turn: you need 2 more points.",
+   "hint": "Some visitors only arrive when the room holds the right number.",
+   "difficulty": 3,
+   "position": {
+    "phase": "Activate",
+    "round": 5,
+    "president": 0,
+    "vpTarget": 12,
+    "players": [
+     {
+      "vp": 10,
+      "pop": -2,
+      "money": 0,
+      "net": -2
+     },
+     {
+      "vp": 0,
+      "pop": 1,
+      "money": 0,
+      "net": 1
+     }
+    ],
+    "districts": [
+     {
+      "cards": [
+       {
+        "id": "hawk",
+        "entX": 1,
+        "owner": 1
+       },
+       {
+        "id": "voter",
+        "owner": 1
+       }
+      ]
+     },
+     {
+      "cards": [
+       "anunnaki",
+       {
+        "id": "voter",
+        "owner": 1
+       }
+      ]
+     },
+     {
+      "cards": [
+       "blonde",
+       {
+        "id": "hawk",
+        "entX": 1
+       },
+       "voter",
+       {
+        "id": "voter",
+        "owner": 1
+       }
+      ]
+     }
+    ]
+   },
+   "solution": [
+    "activate Hawk (Coast) [Activate: remove 1 vote(s) from target card here.]",
+    "target: Rival's Voter (Coast)",
+    "activate Hawk (Coast) [Activate: move this card to another District.]",
+    "to Heartland",
+    "activate Anunnaki (Heartland)",
+    "target: Rival's Voter (Heartland)",
+    "done activating",
+    "vote: 2 for President"
+   ]
+  },
+  {
+   "id": "three-is-company",
+   "title": "Three Is Company",
+   "goal": "Win this turn: you need 1 more point.",
+   "hint": "Count the units, then think about when you are allowed to answer.",
+   "difficulty": 1,
+   "position": {
+    "phase": "Activate",
+    "round": 5,
+    "president": 0,
+    "vpTarget": 12,
+    "players": [
+     {
+      "vp": 11,
+      "pop": 7,
+      "money": 0,
+      "net": 7,
+      "upHit": true,
+      "classified": [
+       "prophecy"
+      ]
+     },
+     {
+      "vp": 0,
+      "pop": 10,
+      "money": 0,
+      "net": 12,
+      "popStart": 0,
+      "upHit": true
+     }
+    ],
+    "districts": [
+     {
+      "cards": [
+       {
+        "id": "blonde",
+        "votes": 1
+       },
+       "blonde",
+       "blonde",
+       "blonde"
+      ]
+     },
+     {
+      "cards": [
+       "rust-belt-worker",
+       "dark-money"
+      ]
+     },
+     {
+      "cards": [
+       {
+        "id": "freedom-fighter",
+        "votes": 1,
+        "owner": 1
+       },
+       {
+        "id": "freedom-fighter",
+        "owner": 1
+       },
+       {
+        "id": "freedom-fighter",
+        "owner": 1
+       },
+       {
+        "id": "freedom-fighter",
+        "owner": 1
+       }
+      ]
+     }
+    ]
+   },
+   "solution": [
+    "activate Rust Belt Worker (Heartland)",
+    "pass",
+    "choose: Blonde (Capital, 1 vote)",
+    "activate Dark Money (Heartland)",
+    "play Classified Prophecy to Capital"
+   ]
+  },
+  {
+   "id": "clear-shot",
+   "title": "Clear Shot",
+   "goal": "Win this turn: you need 2 more points.",
+   "hint": "Use the ground you hold before you leave it.",
+   "difficulty": 2,
+   "position": {
+    "phase": "Activate",
+    "round": 5,
+    "president": 0,
+    "vpTarget": 12,
+    "players": [
+     {
+      "vp": 10,
+      "pop": -3,
+      "money": 0,
+      "net": -3,
+      "downHit": true
+     },
+     {
+      "vp": 0,
+      "pop": 6,
+      "money": 0,
+      "net": 6,
+      "upHit": true
+     }
+    ],
+    "districts": [
+     {
+      "cards": [
+       {
+        "id": "voter",
+        "votes": 1,
+        "owner": 1
+       },
+       {
+        "id": "freedom-fighter",
+        "owner": 1
+       }
+      ]
+     },
+     {
+      "cards": [
+       "semi-auto-assault-rifle",
+       {
+        "id": "hawk",
+        "atkMod": 2,
+        "entX": 1
+       }
+      ]
+     },
+     {
+      "cards": [
+       "fox",
+       {
+        "id": "fox",
+        "owner": 1
+       }
+      ]
+     }
+    ]
+   },
+   "solution": [
+    "activate Semi-Auto Assault Rifle (Heartland)",
+    "target: Rival's FOX (Coast)",
+    "activate Hawk (Heartland, +2 attack) [Activate: move this card to another District.]",
+    "to Capital",
+    "activate FOX (Coast)",
+    "choose: Yes",
+    "target: Hawk (Capital, +2 attack)",
+    "choose: Yes",
+    "done activating"
+   ]
+  },
+  {
+   "id": "night-flight",
+   "title": "Night Flight",
+   "goal": "Win this turn: you need 2 more points.",
+   "hint": "The newcomer has a job to do before the fraud does.",
+   "difficulty": 3,
+   "requires": [
+    "handPlay"
+   ],
+   "position": {
+    "phase": "Activate",
+    "round": 5,
+    "president": 0,
+    "vpTarget": 12,
+    "players": [
+     {
+      "vp": 10,
+      "pop": 2,
+      "money": 0,
+      "net": 2,
+      "hand": [
+       "hawk",
+       "fox",
+       "blonde"
+      ]
+     },
+     {
+      "vp": 0,
+      "pop": 10,
+      "money": 0,
+      "net": 10,
+      "upHit": true
+     }
+    ],
+    "districts": [
+     {
+      "cards": [
+       "voter-fraud",
+       {
+        "id": "fox",
+        "votes": 1,
+        "owner": 1
+       }
+      ]
+     },
+     {
+      "cards": [
+       "moon",
+       "voter",
+       {
+        "id": "voter",
+        "owner": 1
+       },
+       {
+        "id": "freedom-fighter",
+        "owner": 1
+       }
+      ]
+     },
+     {
+      "cards": [
+       {
+        "id": "voter",
+        "owner": 1
+       },
+       {
+        "id": "freedom-fighter",
+        "owner": 1
+       }
+      ]
+     }
+    ]
+   },
+   "solution": [
+    "activate Moon (Heartland)",
+    "from hand, play Hawk",
+    "to Capital",
+    "choose: Activate",
+    "choose: Activate: remove 1 vote(s) from target card here.",
+    "target: Rival's FOX (Capital, 1 vote)",
+    "activate Voter Fraud (Capital)",
+    "target: Rival's Voter (Heartland)",
+    "done activating",
+    "vote: 2 for President"
+   ]
+  },
+  {
+   "id": "who-goes-first",
+   "title": "Who Goes First",
+   "goal": "Win this turn: you need 2 more points, and the President gets 2.",
+   "hint": "Some cards help only the friends who arrive after them.",
+   "difficulty": 1,
+   "requires": [
+    "handPlay"
+   ],
+   "position": {
+    "phase": "Activate",
+    "round": 5,
+    "president": 0,
+    "vpTarget": 12,
+    "players": [
+     {
+      "vp": 10,
+      "pop": 4,
+      "money": 0,
+      "net": 4,
+      "upHit": true,
+      "hand": [
+       "fox",
+       "assassination-attempt"
+      ]
+     },
+     {
+      "vp": 0,
+      "pop": 3,
+      "money": 0,
+      "net": 3,
+      "upHit": true
+     }
+    ],
+    "districts": [
+     {
+      "cards": [
+       {
+        "id": "wiki-leaks",
+        "votes": 1
+       }
+      ]
+     },
+     {
+      "cards": [
+       "rust-belt-worker"
+      ]
+     },
+     {
+      "cards": [
+       {
+        "id": "voter",
+        "votes": 1,
+        "owner": 1
+       },
+       {
+        "id": "voter",
+        "owner": 1
+       },
+       {
+        "id": "voter",
+        "owner": 1
+       }
+      ]
+     }
+    ]
+   },
+   "solution": [
+    "activate Wiki Leaks (Capital, 1 vote)",
+    "from hand, play Assassination Attempt",
+    "to Coast",
+    "from hand, play FOX",
+    "to Coast",
+    "choose: Not now",
+    "done activating"
+   ]
+  },
+  {
+   "id": "recount",
+   "title": "Recount",
+   "goal": "Win this turn: you need 1 more point.",
+   "hint": "Own the room before any ballot goes missing.",
+   "difficulty": 3,
+   "position": {
+    "phase": "Activate",
+    "round": 5,
+    "president": 0,
+    "vpTarget": 12,
+    "players": [
+     {
+      "vp": 11,
+      "pop": 0,
+      "money": 0
+     },
+     {
+      "vp": 0,
+      "pop": 4,
+      "money": 0,
+      "net": 7,
+      "upHit": true
+     }
+    ],
+    "districts": [
+     {
+      "cards": [
+       "voter-fraud",
+       "voter",
+       {
+        "id": "voter",
+        "votes": 1,
+        "owner": 1
+       },
+       {
+        "id": "voter",
+        "owner": 1
+       },
+       {
+        "id": "voter",
+        "owner": 1
+       },
+       {
+        "id": "voter",
+        "owner": 1
+       }
+      ]
+     },
+     {
+      "cards": [
+       {
+        "id": "hawk",
+        "entX": 1
+       }
+      ]
+     },
+     {
+      "cards": [
+       "fox",
+       {
+        "id": "voter",
+        "owner": 1
+       },
+       {
+        "id": "voter",
+        "owner": 1
+       },
+       {
+        "id": "voter",
+        "owner": 1
+       }
+      ]
+     }
+    ]
+   },
+   "solution": [
+    "activate Hawk (Heartland) [Activate: move this card to another District.]",
+    "to Capital",
+    "activate FOX (Coast)",
+    "choose: Yes",
+    "target: Hawk (Capital)",
+    "choose: Yes",
+    "activate Voter Fraud (Capital)",
+    "target: Rival's Voter (Capital, 1 vote)",
+    "done activating",
+    "vote: 0 for President, local election in Capital"
+   ]
+  },
+  {
+   "id": "business-trip",
+   "title": "Business Trip",
+   "goal": "Win this turn: you need 2 more points.",
+   "hint": "Silence one ballot, then make room for the next step.",
+   "difficulty": 2,
+   "position": {
+    "phase": "Activate",
+    "round": 5,
+    "president": 0,
+    "vpTarget": 12,
+    "players": [
+     {
+      "vp": 10,
+      "pop": 1,
+      "money": 0,
+      "net": 1,
+      "classified": [
+       "chinese-businessman"
+      ]
+     },
+     {
+      "vp": 0,
+      "pop": 8,
+      "money": 0,
+      "net": 8,
+      "upHit": true
+     }
+    ],
+    "districts": [
+     {
+      "cards": [
+       "dd",
+       {
+        "id": "hawk",
+        "entX": 1
+       },
+       "voter",
+       {
+        "id": "voter",
+        "votes": 1,
+        "owner": 1
+       },
+       {
+        "id": "freedom-fighter",
+        "owner": 1
+       },
+       {
+        "id": "voter",
+        "owner": 1
+       }
+      ]
+     },
+     {
+      "cards": [
+       {
+        "id": "fox",
+        "owner": 1
+       }
+      ]
+     },
+     {
+      "cards": [
+       {
+        "id": "voter",
+        "owner": 1
+       }
+      ]
+     }
+    ]
+   },
+   "solution": [
+    "activate Hawk (Capital) [Activate: remove 1 vote(s) from target card here.]",
+    "target: Rival's Voter (Capital, 1 vote)",
+    "play Classified Chinese Businessman to Capital",
+    "activate DD (Capital)",
+    "target: Rival's Voter (Capital)",
+    "done activating",
+    "vote: 3 for President"
+   ]
+  },
+  {
+   "id": "reinforcements",
+   "title": "Reinforcements",
+   "goal": "Win this turn: you need 2 more points.",
+   "hint": "One more body in the right place changes what you may do.",
+   "difficulty": 1,
+   "requires": [
+    "handPlay"
+   ],
+   "position": {
+    "phase": "Activate",
+    "round": 5,
+    "president": 0,
+    "vpTarget": 12,
+    "players": [
+     {
+      "vp": 10,
+      "pop": 0,
+      "money": 0,
+      "hand": [
+       "blonde",
+       "hawk"
+      ]
+     },
+     {
+      "vp": 0,
+      "pop": 4,
+      "money": 0,
+      "net": 7,
+      "upHit": true
+     }
+    ],
+    "districts": [
+     {
+      "cards": [
+       "moon",
+       {
+        "id": "voter",
+        "votes": 1,
+        "owner": 1
+       },
+       {
+        "id": "freedom-fighter",
+        "owner": 1
+       }
+      ]
+     },
+     {
+      "cards": [
+       "voter",
+       {
+        "id": "freedom-fighter",
+        "owner": 1
+       }
+      ]
+     },
+     {
+      "cards": [
+       "semi-auto-assault-rifle"
+      ]
+     }
+    ]
+   },
+   "solution": [
+    "activate Moon (Capital)",
+    "from hand, play Blonde",
+    "to Coast",
+    "activate Semi-Auto Assault Rifle (Coast)",
+    "target: Rival's Voter (Capital, 1 vote)",
+    "done activating",
+    "vote: 1 for President"
+   ]
+  },
+  {
+   "id": "temp-agency",
+   "title": "Temp Agency",
+   "goal": "Win this turn: you need 2 more points.",
+   "hint": "Hire first, and hand out the raise only when everyone has shown up.",
+   "difficulty": 3,
+   "requires": [
+    "shopBuy"
+   ],
+   "position": {
+    "phase": "Activate",
+    "round": 5,
+    "president": 0,
+    "vpTarget": 12,
+    "players": [
+     {
+      "vp": 10,
+      "pop": 7,
+      "money": 0,
+      "net": 7,
+      "upHit": true
+     },
+     {
+      "vp": 0,
+      "pop": 3,
+      "money": 0,
+      "net": 6,
+      "upHit": true
+     }
+    ],
+    "districts": [
+     {
+      "cards": [
+       {
+        "id": "intern",
+        "votes": 1
+       },
+       "state-assigned-body",
+       "fox",
+       {
+        "id": "freedom-fighter",
+        "votes": 1,
+        "owner": 1
+       }
+      ]
+     },
+     {
+      "cards": [
+       "rust-belt-worker"
+      ]
+     },
+     {
+      "cards": [
+       {
+        "id": "voter",
+        "owner": 1
+       },
+       {
+        "id": "voter",
+        "owner": 1
+       },
+       {
+        "id": "voter",
+        "owner": 1
+       }
+      ]
+     }
+    ],
+    "shop": [
+     "hawk",
+     "blonde"
+    ]
+   },
+   "solution": [
+    "activate Rust Belt Worker (Heartland)",
+    "choose: Intern (Capital, 1 vote)",
+    "choose: Buy a card from the shop",
+    "buy Hawk ($2)",
+    "activate State-Assigned Body (Capital)",
+    "to Coast",
+    "choose: Not now",
+    "activate FOX (Capital)",
+    "choose: Yes",
+    "target: State-Assigned Body (Capital)",
+    "choose: Yes",
+    "target: Hawk (Coast)",
+    "done activating"
+   ]
+  },
+  {
+   "id": "way-back-in",
+   "title": "The Way Back In",
+   "goal": "Win this turn: you need 2 more points.",
+   "hint": "The discard pile is not the end of the road.",
+   "difficulty": 2,
+   "position": {
+    "phase": "Activate",
+    "round": 5,
+    "president": 0,
+    "vpTarget": 12,
+    "players": [
+     {
+      "vp": 10,
+      "pop": 5,
+      "money": 0,
+      "net": 5,
+      "upHit": true,
+      "discard": [
+       "migrant-worker"
+      ]
+     },
+     {
+      "vp": 0,
+      "pop": 1,
+      "money": 0,
+      "net": 1
+     }
+    ],
+    "districts": [
+     {
+      "cards": []
+     },
+     {
+      "cards": [
+       {
+        "id": "rust-belt-worker",
+        "votes": 1
+       },
+       {
+        "id": "hawk",
+        "entX": 1,
+        "owner": 1
+       },
+       {
+        "id": "voter",
+        "owner": 1
+       }
+      ]
+     },
+     {
+      "cards": [
+       "dd",
+       "seeing-stone",
+       {
+        "id": "voter",
+        "owner": 1
+       },
+       {
+        "id": "voter",
+        "owner": 1
+       }
+      ]
+     }
+    ]
+   },
+   "solution": [
+    "activate Seeing Stone (Coast)",
+    "activate Migrant Worker (discard)",
+    "to Coast",
+    "choose: Activate",
+    "activate DD (Coast)",
+    "target: Rival's Voter (Coast)",
+    "done activating",
+    "vote: 3 for President"
+   ]
+  },
+  {
+   "id": "cash-up-front",
+   "title": "Cash Up Front",
+   "goal": "Win this turn: you need 1 more point.",
+   "hint": "Nobody lobbies for free.",
+   "difficulty": 1,
+   "position": {
+    "phase": "Activate",
+    "round": 5,
+    "president": 0,
+    "vpTarget": 12,
+    "players": [
+     {
+      "vp": 11,
+      "pop": 2,
+      "money": 0,
+      "net": 2,
+      "classified": [
+       "lobbyist"
+      ]
+     },
+     {
+      "vp": 0,
+      "pop": 5,
+      "money": 0,
+      "net": 5,
+      "upHit": true
+     }
+    ],
+    "districts": [
+     {
+      "cards": [
+       {
+        "id": "voter",
+        "votes": 1,
+        "owner": 1
+       },
+       {
+        "id": "voter",
+        "owner": 1
+       }
+      ]
+     },
+     {
+      "cards": [
+       "blonde",
+       "voter",
+       {
+        "id": "hawk",
+        "entX": 1,
+        "owner": 1
+       },
+       {
+        "id": "voter",
+        "owner": 1
+       }
+      ]
+     },
+     {
+      "cards": [
+       "dark-money",
+       "fox",
+       {
+        "id": "fox",
+        "owner": 1
+       },
+       {
+        "id": "voter",
+        "owner": 1
+       },
+       {
+        "id": "voter",
+        "owner": 1
+       }
+      ]
+     }
+    ]
+   },
+   "solution": [
+    "activate Dark Money (Coast)",
+    "pass",
+    "activate FOX (Coast)",
+    "choose: Yes",
+    "target: Blonde (Heartland)",
+    "choose: No",
+    "play Classified Lobbyist to Heartland",
+    "done activating",
+    "vote: 0 for President, local election in Heartland"
+   ]
+  },
+  {
+   "id": "street-theatre",
+   "title": "Street Theatre",
+   "goal": "Win this turn: you need 2 more points.",
+   "hint": "A late arrival can still change who is in charge.",
+   "difficulty": 3,
+   "position": {
+    "phase": "Activate",
+    "round": 5,
+    "president": 0,
+    "vpTarget": 12,
+    "players": [
+     {
+      "vp": 10,
+      "pop": -2,
+      "money": 0,
+      "net": -2,
+      "classified": [
+       "protestor"
+      ]
+     },
+     {
+      "vp": 0,
+      "pop": 7,
+      "money": 0,
+      "net": 7,
+      "upHit": true
+     }
+    ],
+    "districts": [
+     {
+      "cards": [
+       {
+        "id": "hawk",
+        "entX": 1
+       },
+       "voter"
+      ]
+     },
+     {
+      "cards": [
+       "molotov-cocktail",
+       "voter",
+       {
+        "id": "voter",
+        "votes": 1,
+        "owner": 1
+       }
+      ]
+     },
+     {
+      "cards": [
+       {
+        "id": "freedom-fighter",
+        "owner": 1
+       },
+       {
+        "id": "voter",
+        "owner": 1
+       },
+       {
+        "id": "voter",
+        "owner": 1
+       },
+       {
+        "id": "voter",
+        "owner": 1
+       }
+      ]
+     }
+    ]
+   },
+   "solution": [
+    "activate Hawk (Capital) [Activate: move this card to another District.]",
+    "play Classified Protestor to Capital",
+    "to Coast",
+    "activate Molotov Cocktail (Heartland)",
+    "target: Rival's Voter (Heartland, 1 vote)",
+    "activate Hawk (Coast) [Activate: remove 1 vote(s) from target card here.]",
+    "target: Rival's Voter (Coast)",
+    "done activating",
+    "vote: 3 for President"
+   ]
+  },
+  {
+   "id": "night-shift",
+   "title": "Clockwork Lobby",
+   "goal": "Win this turn: you need 1 more point.",
+   "hint": "Make sure the newcomer can afford to speak.",
+   "difficulty": 2,
+   "requires": [
+    "handPlay"
+   ],
+   "position": {
+    "phase": "Activate",
+    "round": 5,
+    "president": 0,
+    "vpTarget": 12,
+    "players": [
+     {
+      "vp": 11,
+      "pop": -5,
+      "money": 0,
+      "net": -5,
+      "downHit": true,
+      "hand": [
+       "lobbyist",
+       "blonde"
+      ]
+     },
+     {
+      "vp": 0,
+      "pop": 3,
+      "money": 0,
+      "net": 3,
+      "upHit": true
+     }
+    ],
+    "districts": [
+     {
+      "cards": [
+       "dark-money",
+       {
+        "id": "hawk",
+        "votes": 1,
+        "entX": 1,
+        "owner": 1
+       },
+       {
+        "id": "voter",
+        "owner": 1
+       }
+      ]
+     },
+     {
+      "cards": []
+     },
+     {
+      "cards": [
+       {
+        "id": "clockwork-elves",
+        "atkMod": 1
+       },
+       {
+        "id": "fox",
+        "owner": 1
+       },
+       {
+        "id": "voter",
+        "owner": 1
+       },
+       {
+        "id": "voter",
+        "owner": 1
+       }
+      ]
+     }
+    ]
+   },
+   "solution": [
+    "activate Dark Money (Capital)",
+    "activate Clockwork Elves (Coast, +1 attack)",
+    "from hand, play Lobbyist",
+    "to Heartland",
+    "choose: Activate",
+    "choose: None",
+    "activate Lobbyist (Heartland, 1 vote)",
+    "done activating",
+    "vote: 0 for President, local election in Heartland"
+   ]
+  }
+ ]
+}

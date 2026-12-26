@@ -1,0 +1,46 @@
+/* Daily puzzle (puzzle.js). Look approved as reports/daily-puzzle/mock.css. */
+#ui-setup .dp-entry{display:flex;align-items:center;justify-content:space-between;gap:16px;margin:0 0 14px;padding:10px 12px 10px 14px;background:#241a10;border:2px solid #b98b3c;border-radius:12px}
+.dp-entry b{display:block;font-size:18px;color:#ffd25a}
+.dp-entry span{display:block;font-size:13px;color:#cdbb97;margin-top:2px}
+.dp-entry button{background:#d9a93a;color:#1b1206;border:1px solid #f6dd9a;border-radius:18px;font:700 15px system-ui,Segoe UI,sans-serif;padding:7px 28px;cursor:pointer}
+#dp-panel{position:fixed;right:8px;top:8px;width:156px;box-sizing:border-box;z-index:40;background:#1d150e;border:2px solid #b98b3c;border-radius:12px;box-shadow:0 12px 40px #000c;overflow:hidden;font:14px/1.4 system-ui,Segoe UI,sans-serif;color:#f0e6d2}
+#dp-panel .dp-head{padding:7px 12px;background:#241a10;border-bottom:1px solid #8a6a32}
+#dp-panel .dp-head b{display:block;font-size:16px;color:#ffd25a}
+#dp-panel .dp-head span{font-size:12px;color:#b8a888}
+#dp-panel .dp-goal{padding:9px 12px 8px;font-size:18px;font-weight:700}
+#dp-panel .dp-target{margin-top:-6px;padding:0 12px 8px;font-size:13px;color:#e6d7b0}
+#dp-panel .dp-btns{display:flex;flex-direction:column;gap:6px;padding:0 10px 11px}
+#dp-panel button{background:#2d2217;color:#f0e6d2;border:1px solid #8a6a32;border-radius:6px;font:600 14px system-ui,Segoe UI,sans-serif;padding:6px 8px;cursor:pointer}
+#dp-over{position:fixed;inset:0;z-index:60;display:grid;place-items:center;background:rgba(4,3,2,.7);font:15px/1.45 system-ui,Segoe UI,sans-serif;color:#f0e6d2}
+#dp-over .dp-box{width:460px;box-sizing:border-box;background:#1d150e;border:2px solid #b98b3c;border-radius:14px;padding:24px 30px 18px;box-shadow:0 20px 60px #000c;text-align:center}
+#dp-over h2{margin:0 0 6px;color:#ffd25a;font-size:34px}
+#dp-over p{margin:0 0 18px;font-size:17px;color:#cdbb97}
+#dp-over .dp-stats{display:flex;gap:12px;margin:14px 0 18px}
+#dp-over .dp-stat{flex:1;background:#241a10;border:1px solid #6b5230;border-radius:8px;padding:8px}
+#dp-over .dp-stat b{display:block;font-size:32px;color:#ffd25a;line-height:1.2}
+#dp-over .dp-stat span{font-size:13px;color:#b8a888}
+#dp-over .dp-btns{display:flex;gap:12px;justify-content:center}
+#dp-over button{background:#2d2217;color:#f0e6d2;border:1px solid #8a6a32;border-radius:20px;font:700 16px system-ui,Segoe UI,sans-serif;padding:8px 28px;cursor:pointer}
+#dp-over button.go{background:#d9a93a;color:#1b1206;border-color:#f6dd9a}
+#dp-over .dp-next{margin:16px 0 0;font-size:15px}
+#dp-over .dp-next b{color:#ffd25a;font-variant-numeric:tabular-nums}
+#dp-over .dp-leave{display:inline-block;margin-top:10px;background:none;border:0;padding:2px 8px;color:#b8a888;font:13px system-ui,Segoe UI,sans-serif;text-decoration:underline}
+/* the start screen scrolls when the extra box makes it taller than the window */
+#ui-setup:has(.dp-entry){overflow:auto}
+/* below the drawers (36), vote panel (35) and prompts (30), so it never covers them */
+#dp-panel{z-index:29;display:flex;flex-direction:column}
+#dp-panel .dp-head,#dp-panel .dp-goal,#dp-panel .dp-target,#dp-panel .dp-btns{flex:none}
+#dp-panel button:hover,#dp-over button:hover{border-color:#f6dd9a}
+#dp-panel .dp-hint{min-height:0;overflow:auto;margin:0 10px 11px;padding-top:8px;border-top:1px solid #4a3a22;font-size:13px;color:#e6d7b0}
+#dp-panel .dp-hint[hidden]{display:none}
+#dp-over .dp-box{width:min(460px,94vw);max-height:94vh;overflow:auto}
+#dp-over .dp-steps{text-align:left;margin:10px 0 18px;padding-left:28px;font-size:15px}
+#dp-over .dp-steps li{margin:3px 0}
+#dp-over .dp-text{width:100%;box-sizing:border-box;margin-top:10px;background:#120c07;color:#f0e6d2;border:1px solid #6b5230;border-radius:5px;padding:5px 8px;font:13px system-ui,Segoe UI,sans-serif}
+/* small windows: where even the scaled panel would sit on the Districts it folds to its title; a click opens it */
+#dp-panel.dp-fold .dp-head{cursor:pointer}
+#dp-panel.dp-fold .dp-head b::after{content:" \25BE"}
+#dp-panel.dp-fold:not(.dp-open) .dp-head{border-bottom:0}
+#dp-panel.dp-fold:not(.dp-open) .dp-head span,#dp-panel.dp-fold:not(.dp-open) .dp-goal,#dp-panel.dp-fold:not(.dp-open) .dp-target,#dp-panel.dp-fold:not(.dp-open) .dp-btns,#dp-panel.dp-fold:not(.dp-open) .dp-hint{display:none}
+/* testing tools change the game by hand: not available while a puzzle runs */
+body.dp-on #dbg-panel,body.dp-on #tm-panel,body.dp-on #tm-bar,body.dp-on #editor{display:none!important}

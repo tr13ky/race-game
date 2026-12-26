@@ -34,21 +34,23 @@ export function installAim() {
   installAimState()
   installBoardPick()
   const R = () => window.RACE
-  // No action + Cancel bar while picking a target (right-click or Esc cancel). Prompts whose button is a real choice (None / Done) keep
-  // it, without the action word: that is already on the arrow.
-  const barless = () => { const t = R().G && R().G.target; return !!(t && t.kind !== 'yesno' && !t.polPick && !t.optional && R().tgtMine()) }
+  // No floating None / Cancel box while picking a target: those buttons are in the bottom bar (hud.js), and right-click or Esc cancel.
+  // A shop pick keeps its buttons in this bar, moved to the bottom corner over the drawer (style.css), which covers the table's own.
   const banner = window.renderBanner
   window.renderBanner = function () {
     const out = banner.apply(this, arguments), b = document.getElementById('tbanner')
-    if (!b || !b.classList.contains('compact')) return out
-    if (barless()) b.hidden = true
-    else { const t = R().G?.target; if (t && t.optional && t.src != null && !t.polPick && t.kind !== 'yesno') b.querySelector('.kw')?.remove() }
+    b?.classList.remove('shoppick')
+    const t = R().G?.target
+    if (!b || !t || t.polPick || t.kind === 'yesno' || !R().tgtMine()) return out
+    if (!b.classList.contains('compact')) b.querySelectorAll('button[onclick^="pickTarget"]').forEach(x => x.remove())   // a bar with a text of its own keeps the text
+    else if (t.okShop && t.cancel) { b.classList.add('shoppick'); b.querySelector('.kw')?.remove() }
+    else b.hidden = true
     return out
   }
   // core.js right-click-cancels card abilities only; policy abilities and choices made ahead of time have no source card
   document.addEventListener('contextmenu', e => {
     const G = R().G, t = G && !G.sim && G.target
-    if (t && t.src == null && t.cancel && !t.polPick && R().tgtMine()) { e.preventDefault(); R().pickTarget(null) }
+    if (t && t.src == null && t.cancel && !t.polPick && R().tgtMine()) { e.preventDefault(); R().pickTarget(t.back ? '__back' : null) }
   }, true)
 }
 
@@ -69,6 +71,25 @@ export class Aim {
     this.echo = null; this.echoSeen = ''
     this.lastPt = new Map()     // where each card in play was last seen
     this.top = null; this.order = []; this.grow = null
+    // a District prompt takes a click anywhere in the District: on a card, a corporation slot or the policy bar too. Caught on the way
+    // down, so whatever was under the pointer does not also act on it.
+    stage.addEventListener('pointertap', e => this.tapDistrict(e), { capture: true })
+  }
+  // the District of a card view, else of a screen point (-1: neither)
+  districtOf(card, p) {
+    const m = this.t.m, i = card ? this.t.R.G.districts.findIndex(d => d.cards.includes(card)) : -1
+    if (i >= 0 || !m || p.y < m.laneTop || p.y > m.laneBottom) return i
+    return [0, 1, 2].find(k => p.x >= m.laneL(k, p.y) && p.x <= m.laneR(k, p.y)) ?? -1
+  }
+  tapDistrict(e) {
+    const t = this.t, R = t.R, G = R.G, T = G && !G.sim && G.target
+    if (!T || T.kind !== 'district' || !R.tgtMine() || e.button > 0) return
+    let o = e.target
+    while (o && !o.card && o !== t.layers.lanes && o !== t.layers.cards) o = o.parent
+    if (!o) return                  // not on the table: hand, buttons, piles, ...
+    const i = this.districtOf(o.card, e.global)
+    if (!T.ok.has(i)) return
+    e.stopPropagation(); t.hideTip(); R.pickTarget(i)
   }
 
   // ---------- what is pending, in resolve order ----------
@@ -154,7 +175,7 @@ export class Aim {
 
   // the valid target under the pointer while choosing (the same things a click would pick): where the arrow snaps to
   hoverTarget(G) {
-    const t = this.t, R = t.R, T = G.target, p = t.pointer, m = t.m
+    const t = this.t, R = t.R, T = G.target, p = t.pointer
     if (!T || !p || !R.tgtMine()) return null
     const inside = o => !!o && !o.destroyed && o.getBounds().containsPoint(p.x, p.y)
     const near = q => !!q && Math.hypot(p.x - q.x, p.y - q.y) <= q.r
@@ -171,7 +192,11 @@ export class Aim {
       const q = t.targetPoint('z' + pl.idx + ',' + (z === 'purged' ? 'purge' : z))
       if (near(q) && R.tgtInPile(pl, z).length) return q
     }
-    if (T.kind === 'district' && p.y >= m.laneTop && p.y <= m.laneBottom) for (const i of T.ok) if (p.x >= m.laneL(i, p.y) && p.x <= m.laneR(i, p.y)) return t.targetPoint('d' + i)
+    if (T.kind === 'district') {
+      const v = [...t.views.values()].filter(v => v.card && v.visible && inside(v)).sort((a, b) => b.zIndex - a.zIndex)[0]
+      const i = this.districtOf(v?.card, p)
+      if (T.ok.has(i)) return t.targetPoint('d' + i)
+    }
     return null
   }
 

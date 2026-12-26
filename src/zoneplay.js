@@ -60,5 +60,5 @@ export function installZonePlay(RACE) {
 @keyframes zpGlow{50%{box-shadow:0 0 0 3px #fff0b8,0 0 52px 16px rgba(255,210,90,.9)}}`
   document.head.appendChild(st)
   window.addEventListener('resize', () => { key = ''; syncZonePlay() })
-  window.addEventListener('keydown', e => { const t = cur(); if (t && t.cancel && e.key === 'Escape') { e.preventDefault(); R.pickTarget(null) } }, true)
+  window.addEventListener('keydown', e => { const t = cur(); if (t && t.cancel && e.key === 'Escape') { e.preventDefault(); R.pickTarget(t.back ? '__back' : null) } }, true)
 }

@@ -1,0 +1,13 @@
+{ "version": 1, "puzzles": [
+  { "id": "fixture-a", "title": "Fixture A", "hint": "Their voter is in the way. (fixture A)", "difficulty": 1,
+    "position": { "phase": "Activate", "round": 5, "president": 1, "vpTarget": 12,
+      "players": [ { "vp": 10, "pop": 0, "money": 1, "hand": ["adderall", "hawk"], "classified": ["rally"] }, { "vp": 9, "pop": 4, "money": 0 } ],
+      "districts": [ { "cards": ["assassinate"] }, { "cards": [ { "id": "voter" } ] }, { "cards": [ { "id": "voter", "owner": 1 } ] } ],
+      "shop": ["hawk", "dove"] },
+    "solution": ["activate Assassinate (Capital)", "target: Rival's Voter (Coast)", "done activating", "vote: 1 for President"] },
+  { "id": "fixture-b", "title": "Fixture B", "hint": "Their voter is in the way. (fixture B)", "difficulty": 1,
+    "position": { "phase": "Activate", "round": 6, "president": 1, "vpTarget": 12,
+      "players": [ { "vp": 10, "pop": 0, "money": 0 }, { "vp": 9, "pop": 4, "money": 0 } ],
+      "districts": [ { "cards": ["assassinate"] }, { "cards": ["voter"] }, { "cards": [ { "id": "voter", "owner": 1 } ] } ] },
+    "solution": ["activate Assassinate (Capital)", "target: Rival's Voter (Coast)", "done activating", "vote: 1 for President"] }
+] }

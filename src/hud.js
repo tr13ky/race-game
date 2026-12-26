@@ -35,7 +35,7 @@ export class Hud {
     }
     const votesOn = p => G.districts.reduce((s, d) => s + d.cards.filter(c => c.owner === p.idx && c.faceUp).reduce((a, c) => a + R.votesOn(c), 0), 0) + ((G.fist && G.fist[p.idx]) || 0)
     const canClass = u.mode === 'lay' && ctx.active && !u.classifiedPlayed && me.classified.length < 2
-    const tg = ctx.tgt ? { k: ctx.tgt.kind, ok: [...(ctx.tgt.ok || [])], p: [...(ctx.tgt.okP || [])], c: Object.keys(ctx.tgt.okC || {}), cancel: !!ctx.tgt.cancel, opt: !!ctx.tgt.optional, nl: ctx.tgt.noneLabel, d: ctx.tgt.dist, h: ctx.tgt.hint, kw: ctx.tgt.kw } : null
+    const tg = ctx.tgt ? { k: ctx.tgt.kind, ok: [...(ctx.tgt.ok || [])], p: [...(ctx.tgt.okP || [])], c: Object.keys(ctx.tgt.okC || {}), cancel: !!ctx.tgt.cancel, back: !!ctx.tgt.back, opt: !!ctx.tgt.optional, nl: ctx.tgt.noneLabel, d: ctx.tgt.dist, h: ctx.tgt.hint, kw: ctx.tgt.kw } : null
     // zoneAct cards (Ghosts in the purge pile, Migrant Worker in the discard pile, ...) that the engine says can activate right now
     const modalOpen = !!(document.getElementById('modal') && !document.getElementById('modal').hidden)
     const zq = { discard: [], purged: [] }
@@ -53,7 +53,7 @@ export class Hud {
     this.drawPlayers(m, ctx, votesOn)
     this.drawPiles(m, ctx, canClass)
     this.drawControls(m, ctx)
-    if (G.over) this.drawOver(m, G)
+    if (G.over && G.puzzle == null) this.drawOver(m, G)   // a puzzle has its own end box (puzzle.js)
   }
 
   // Cards in my discard / purged pile with a zoneAct ability that is legal now (the engine's own canZoneAct, then zoneActOK per ability: condition, cost and something to do, e.g. Migrant Worker needs a District with a corporation).
@@ -436,7 +436,7 @@ export class Hud {
       pc.on('pointerover', () => { g.alpha = 0.88; t.showTip(`Activate from your ${z === 'purged' ? 'purge' : 'discard'} pile`, pc) }); pc.on('pointerout', () => { g.alpha = 1; t.hideTip() })
       L.addChild(pc)
     }
-    if (R.clsAutoPass && !me.ai) {
+    if (R.clsAutoPass && !me.ai && G.puzzle == null) {   // a puzzle never auto-passes
       const on = R.clsAutoPass(me), r0 = t.classRects[0]
       const ap = this.btn(`Auto-pass ${on ? 'ON' : 'OFF'} (P)`, r0.w, 26 * s, { fill: on ? 0x2f7d4a : 0x3a2c1a, text: 0xf3e8cc, size: Math.round(13 * s), onTap: () => { R.toggleAutoPass(me.idx); t.invalidate() } })
       ap.position.set(r0.x, r0.y - 34 * s); L.addChild(ap)
@@ -463,8 +463,9 @@ export class Hud {
     const lb = this.btn('Log', 60 * s, 30 * s, { fill: 0x3a2c1a, text: 0xf3e8cc, size: Math.round(14 * s), onTap: () => R.toggleDrawer('logDrawer') }); lb.position.set(124 * s, 10 * s)
     const online = !!(R.net && R.net.role)   // online game: nobody can start a new game over the others; "Leave" goes back to the start page
     const nb = this.btn(online ? 'Leave' : 'New game', 90 * s, 30 * s, { fill: 0x2a1c14, text: 0xd8c8a8, size: Math.round(13 * s), onTap: () => leaveGame(online) }); nb.position.set(192 * s, 10 * s)
-    const gb = this.btn('Settings', 84 * s, 30 * s, { fill: 0x2a1c14, text: 0xd8c8a8, size: Math.round(13 * s), onTap: () => R.openSettings() }); gb.position.set(290 * s, 10 * s)
-    L.addChild(sb, lb, nb, gb)
+    const gb = this.btn('Settings', 84 * s, 30 * s, { fill: 0x2a1c14, text: 0xd8c8a8, size: Math.round(13 * s), onTap: () => R.openSettings() }); gb.position.set((G.puzzle == null ? 290 : 192) * s, 10 * s)
+    L.addChild(sb, lb, gb)
+    if (G.puzzle == null) L.addChild(nb); else nb.destroy({ children: true })   // no New game during a Daily puzzle
     const bw = 270 * s, bh = 62 * s, bx = m.W - bw - 6 * s, by = m.H - bh - 6 * s
     let label, onTap, on = ctx.myTurn && !G.busy
     const mode = u.mode
@@ -480,8 +481,13 @@ export class Hud {
     const pr = G.players[G.president]
     const info = mkText(ctx.resp ? `Respond to ${ctx.resp.src}? Click a Classified card, then a District` : `Turn ${G.round}  \u00B7  ${G.phase || ''}  \u00B7  \u2605 ${pr ? pr.name : ''}`, Math.round(18 * s), 0xe9d7a6, '700')
     info.anchor.set(1, 1); info.position.set(m.W - 12 * s, by - 8 * s); L.addChild(info)
-    if (ctx.tgt && ctx.tgt.cancel) {
-      const sk = this.btn(ctx.tgt.noneLabel || (ctx.tgt.optional ? 'Skip' : 'Cancel'), 130 * s, 40 * s, { fill: 0x5a3a2a, text: 0xfff0d8, size: Math.round(16 * s), onTap: () => R.pickTarget(null) }); sk.position.set(bx - 140 * s, by + (bh - 40 * s) / 2); L.addChild(sk)
+    // (not for a shop pick: the drawer covers this corner, so aim.js moves the prompt's own bar down here, on top of the drawer)
+    if (ctx.tgt && ctx.tgt.cancel && !ctx.tgt.okShop) {
+      // None and Cancel are separate answers: both get a button, side by side
+      const bs = []
+      if (ctx.tgt.optional) bs.push([ctx.tgt.noneLabel || 'Skip', null])
+      if (ctx.tgt.back) bs.push(['Cancel', '__back'])
+      bs.forEach(([lb, v], k) => { const sk = this.btn(lb, 130 * s, 40 * s, { fill: 0x5a3a2a, text: 0xfff0d8, size: Math.round(16 * s), onTap: () => R.pickTarget(v) }); sk.position.set(bx - (bs.length - k) * 140 * s, by + (bh - 40 * s) / 2); L.addChild(sk) })
     }
   }
 

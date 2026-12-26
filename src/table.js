@@ -425,9 +425,10 @@ export class Table {
     if (v.spec.hidden) return
     const url = v.spec.url, pw = 250 * m.s, ph = pw * 1.4
     const p = this.pointer || v.getGlobalPosition()
-    let px = p.x + 40 * m.s; if (px + pw > m.W - 8) px = p.x - 40 * m.s - pw
-    px = Math.max(8, Math.min(m.W - pw - 8, px))
     const py = Math.max(8, Math.min(m.H - ph - 8, p.y - ph * 0.45))
+    const dp = document.getElementById('dp-panel')?.getBoundingClientRect(), edge = dp && py < dp.bottom ? dp.left : m.W   // stay clear of the Daily puzzle panel
+    let px = p.x + 40 * m.s; if (px + pw > edge - 8) px = p.x - 40 * m.s - pw
+    px = Math.max(8, Math.min(edge - pw - 8, px))
     const cont = new Container(); const g = new Graphics().roundRect(px - 3, py - 3, pw + 6, ph + 6, 12).fill({ color: 0x000000, alpha: 0.75 }).stroke({ color: 0xb98b3c, width: 2 }); cont.addChild(g)
     const sp = new Sprite(Texture.EMPTY); sp.position.set(px, py); cont.addChild(sp)
     const apply = t => { if (cont.destroyed) return; sp.texture = t; sp.width = pw; sp.height = ph }

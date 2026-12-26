@@ -2,6 +2,7 @@ import { setupExtras } from './testmode.js'
 import { onlineButtons } from './online.js'
 import { LEVELS, botName } from './bots.js'
 import { TUT_LEVEL, TUT_LABEL, startTutorial } from './tutorial.js'
+import { puzzleEntry } from './puzzle.js'
 // Start-game screen (DOM overlay, dark/brass themed). Calls RACE.newGame; the Pixi table takes over on the first render().
 let listeners = null
 export function showSetup(RACE, onStart) {
@@ -21,6 +22,7 @@ export function showSetup(RACE, onStart) {
   }
   el.querySelector('#ui-np').onchange = draw; draw()
   el.hidden = false
+  puzzleEntry(el, RACE, onStart)   // Daily puzzle box (puzzle.js)
   const ex = setupExtras(el, RACE)   // card pool, testing mode, card editor button (testmode.js)
   onlineButtons(el.querySelector('.box'), RACE, { back: () => showSetup(RACE, onStart), onStart })   // Play online / Join with a code (online.js)
   // The tutorial is a fixed two-player game to 5 points: lock those choices while it is selected, and put them back after.

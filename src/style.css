@@ -23,6 +23,10 @@ body.vp-over #modal{visibility:hidden}
 #game #me .votepanel *{pointer-events:auto}
 #game #me .votepanel .primary{display:none}
 #tbanner{bottom:auto!important;top:150px!important;font-size:15px;background:#1d150e!important;border:1px solid #8a6a32!important;color:#f0e6d2}
+/* a shop pick's None / Cancel: the bottom corner, above the drawer (--u = one table unit, as in table.js) */
+#tbanner.shoppick{--u:max(.7px,min(calc(100vw / 1920),calc(100vh / 1080)));top:auto!important;bottom:calc(17 * var(--u))!important;left:auto;right:calc(282 * var(--u));transform:none;z-index:37}
+body:has(#shopDrawer.open) #tbanner.shoppick{right:12px}
+body:has(#shopDrawer.open) #shopDrawer .body{padding-bottom:64px}
 #modal,#pview,#tbanner{font-size:15px;color:#f0e6d2}
 #modal .box,#pview .box{background:#1d150e!important;border:1px solid #8a6a32!important;color:#f0e6d2;font-size:15px}
 #modal:not(.opaque){place-items:end center;padding-bottom:var(--dock,190px)!important}

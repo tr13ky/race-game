@@ -16,6 +16,7 @@ import { installAim } from './aim.js'
 import { loadJson, loadScript, showLoading, showBootError } from './loader.js'
 import { installRichDom } from './richtext.js'
 import { installTutorial, startTutorial, tutorialWanted } from './tutorial.js'
+import { resumePuzzle, installShopBlock } from './puzzle.js'
 
 async function boot() {
   const loaded = showLoading()
@@ -32,6 +33,7 @@ async function boot() {
   installRichDom()
   installSettings(RACE)
   installSeatGuard(RACE)   // after the bridge and net.js, before the tutorial wraps these
+  installShopBlock(RACE)   // no free take from the shop outside testing mode (flag in puzzle.js)
   // 3) Pixi
   const app = new Application()
   await app.init({ resizeTo: window, antialias: true, autoDensity: true, resolution: window.devicePixelRatio || 1, background: '#0b0907' })
@@ -49,7 +51,8 @@ async function boot() {
   const onStart = () => table.invalidate()
   loaded()
   const joinParam = new URLSearchParams(location.search).get('join')
-  if (joinParam == null) {
+  if (joinParam == null && resumePuzzle(RACE, onStart)) { /* Start over / Try again in the Daily puzzle */ }
+  else if (joinParam == null) {
     showSetup(RACE, onStart)
     if (tutorialWanted()) startTutorial(onStart)   // "Replay tutorial"
   }

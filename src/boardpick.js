@@ -50,7 +50,7 @@ function multiTargets(title, options) {
   const cards = [], corps = [], vals = []
   items.forEach((it, i) => { if (it.c) cards.push(it.c); else { corps.push([it.o.di, it.o.D.corps.indexOf(it.o.k)]); vals.push(i) } })
   const answer = v => {
-    if (v == null || (typeof v === 'number' && !vals.includes(v))) return v
+    if (v == null || v === '__back' || (typeof v === 'number' && !vals.includes(v))) return v   // None, or Cancel ('__back')
     const i = typeof v === 'number' ? v : items.findIndex(it => it.c === v)
     done.add(items[i].c || items[i].o.k)
     return i
@@ -79,7 +79,7 @@ export function installBoardPick() {
   const found = new WeakMap()      // options list -> shop indexes, until its prompt is on the table
   const choose = W.choose
   W.choose = function (title, options, o = {}) {
-    const g = G(), live = g && !g.sim && !o.pick
+    const g = G(), live = g && !g.sim && !g.tutorial && !o.pick   // the tutorial's steps expect the lists
     const at = live && (multiTargets(title, options) || targetsOf(title, options, o))
     if (!at) return choose.apply(this, arguments)
     if (at.shop.length) found.set(options, at.shop)
@@ -112,6 +112,7 @@ export function installBoardPick() {
     if (list && found.has(list.options)) {      // shop cards also count among the prompt's cards, so whatever answers a card prompt can answer this one
       const at = found.get(list.options); found.delete(list.options)
       g.target.okShop = Object.fromEntries(at.map(i => [i, 1])); for (const i of at) g.target.ok.add(SHOP + i)
+      W.renderBanner()      // it was drawn before the prompt was known to be a shop pick
     }
     const out = renderShop.apply(this, arguments), t = prompt()
     if (held && !stillBuying()) { held = false; toggle('shopDrawer', false) }
