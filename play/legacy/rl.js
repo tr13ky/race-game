@@ -670,7 +670,7 @@ function _rlTgtEff(title,desc){
   if(pr==='modify')return desc.harm?'debuff':(/vote/i.test(desc.what||'')?'vote':'buff');
   if(pr==='play')return 'play';return 'other';
 }
-const _RL_TE_BAD=new Set(['kill','silence','debuff']); // effects that only hurt the target's owner (classify/purge/move/top of your own card can be a good play)
+const _RL_TE_BAD=new Set(['kill','silence','debuff','hand','top']); // hand/top added Dec 25 (UFO, Battle Droid aimed at own cards); // effects that only hurt the target's owner (classify/purge/move/top of your own card can be a good play)
 // appended target-effect features (RL_TA_NAMES); teff={title,desc} only for 'target' decisions, zeros otherwise. Hidden enemy cards show only owner/zone bits.
 function rlTgtOpt(a,p,teff,c){
   const b=a.length;for(let i=0;i<RL_TA;i++)a.push(0);if(!teff)return;
@@ -1403,7 +1403,11 @@ const RL_PERSONAS={
   political:{votes:0.8,pop:0.22,flip:0.5,keep:0.5,beat:1.0,k:6},
   opportunistic:{flip:0.7,weak:0.9,harm:0.5,expose:0.9,adapt:0.5,k:4},
   combo:{syn:1.6,base:0.35,k:10},
+  // Dec 25 league step: forced-removal opponents (AlphaStar-style forced strategy). Heavy bonus to buying/activating disrupting cards and aiming harm at enemies.
+  removal:{rem:5,disrupt:0.6,harm:1.2,buyNone:-0.4,k:5},
+  removal2:{rem:2.5,disrupt:0.5,harm:0.9,atk:0.15,buyAtk:0.3,flip:0.6,k:4},
 };
+const RL_REMOVAL_IDS=new Set(["redact", "assassinate", "semi-auto-assault-rifle", "molotov-cocktail", "baby-rattler", "transition", "space-laser", "unalive-vest", "alien", "pride-boys", "private-island-manager", "deep-state", "voter-id", "voter-fraud", "ufo"]); // 'rem' persona weight: true removal cards (kill / silence / steal / purge an enemy card)
 let _rlSyn=null; // {cards:{id:value}, pairs:{"a|b":interaction}} (ids sorted) built by rl/eval/synergy.py --export; optional (without it "combo" adds nothing)
 function rlSetSynergy(t){_rlSyn=t&&t.pairs&&t.cards?t:null;return !!_rlSyn}
 function rlSynergySum(id,owned){
@@ -1436,6 +1440,7 @@ function _rlPersonaAdjust(p,type,opts,z,name){
           x+=half*((w.atk||0)*atk+(w.votes||0)*votes+(w.pop||0)*pop);
           if(type==='buy')x+=(w.cost||0)*cost+(w.buyAtk||0)*(atk-1.5);
           if(tg){if(tg.moneyGain||tg.corp||tg.extraBuy)x+=w.money||0;if(tg.draw)x+=w.draw||0;if(tg.disrupt)x+=w.disrupt||0}
+          if(w.rem&&RL_REMOVAL_IDS.has(op.id))x+=w.rem;
           if(w.syn&&_rlSyn){const s=Math.max(-2,Math.min(2,rlSynergySum(op.id,owned)));x+=(type==='buy'?1:0.5)*(w.syn*s+(w.base||0)*(_rlSyn.cards[op.id]||0))}
           if(type==='lay'&&D){
             if(flips){x+=(w.flip||0)*(overthrowNext?1.5:1);if(w.weak)x+=w.weak*Math.max(0,1-Math.max(0,opp-my)/5)}
@@ -1450,7 +1455,7 @@ function _rlPersonaAdjust(p,type,opts,z,name){
         if(a[35]===1)x+=(w.harm||0)*Math.max(-1,Math.min(1,(opp-my)/5));
         else if(flips)x+=w.flip||0;else if(!mine&&opp>0)x+=w.contest||0;
       }else if(type==='activate'&&a[33]===1&&tg){
-        if(tg.disrupt)x+=w.disrupt||0;if(tg.moneyGain||tg.corp)x+=w.money||0;
+        if(tg.disrupt)x+=w.disrupt||0;if(tg.moneyGain||tg.corp)x+=w.money||0;if(w.rem&&op.id&&RL_REMOVAL_IDS.has(op.id))x+=w.rem;
       }else if(type==='vote'&&w.beat){
         x+=a[45]>0?w.beat*(a[45]-0.8*a[44]):-0.5*w.beat*a[44];
       }
@@ -1772,7 +1777,13 @@ async function rlRollout({games=32,mix={self:0.5,hard:0.35,medium:0.05,snap:0.1}
     const useExtra=!!(gList&&extraRate>0&&Math.random()<extraRate);
     const useSearch=!!(searchRate>0&&(searchRate>=1||Math.random()<searchRate)&&typeof ismctsPick==='function');
     // Personality opponent (training games only): the other seat is the current net with a random persona. It is not recorded and does not search; the learner never has one.
-    const persona=(personas&&personas.rate>0&&n===2&&!mSpec&&!logConfidence&&!(Array.isArray(seeds)&&seeds[g]!=null)&&Math.random()<personas.rate)?pNames[Math.floor(Math.random()*pNames.length)]:null;
+    // Puzzle practice (Dec 25): replay a saved "win this turn" position (seeded game, frozen puzzle net at temp 0, nothing recorded) up to round pz.r,
+    // then both seats switch to the learner (temp, recorded) for the rest of the game. Puzzles come from RL.puzzles (weights w), prefix net RL.puzNet.
+    const pzc=personas&&personas.puzzles;let pz=null;
+    if(pzc&&pzc.rate>0&&RL.puzzles&&RL.puzzles.length&&RL.puzNet&&n===2&&!mSpec&&!logConfidence&&!(Array.isArray(seeds)&&seeds[g]!=null)&&Math.random()<pzc.rate){
+      let tot=0;for(const q of RL.puzzles)tot+=q.w||1;let r=Math.random()*tot;for(const q of RL.puzzles){r-=q.w||1;if(r<=0){pz=q;break}}if(!pz)pz=RL.puzzles[RL.puzzles.length-1];
+    }
+    const persona=(!pz&&personas&&personas.rate>0&&n===2&&!mSpec&&!logConfidence&&!(Array.isArray(seeds)&&seeds[g]!=null)&&Math.random()<personas.rate)?pNames[Math.floor(Math.random()*pNames.length)]:null;
     if(useSearch)st.searchGames++;
     const activeGene=useExtra?gList[Math.floor(Math.random()*gList.length)]:null;
     const seats=Array.from({length:n},(_,i)=>{
@@ -1784,6 +1795,7 @@ async function rlRollout({games=32,mix={self:0.5,hard:0.35,medium:0.05,snap:0.1}
         if(role==='snap'){const a=rlAgent(snap,temp,true,null);a.search=sSeat;a.logSearch=lSeat;return a}
         return makeAI(role||'hard');
       }
+      if(pz)return rlAgent(net,temp,true,null);
       if(i===me){const a=rlAgent(net,temp,true,activeGene);if(useSearch){a.search=true;if(logSearch)a.logSearch=true}else a.search=false;return a}
       if(persona){const a=rlAgent(net,temp,false,null);a.persona=persona;a.search=false;return a}
       if(kind==='self'){const a=rlAgent(net,temp,true,null);if(logSearch&&searchRate>=1){a.search=true;a.logSearch=true}else a.search=false;return a}
@@ -1793,11 +1805,19 @@ async function rlRollout({games=32,mix={self:0.5,hard:0.35,medium:0.05,snap:0.1}
     });
     if(logConfidence&&n===2)_rlConfLog=[];
     // Free-card augmentation (training games only: never seeded/matchup/confidence games): both players get one same-cost shop card shuffled into their starting deck.
-    const fcPick=(freeCard&&freeCard.rate>0&&n===2&&!mSpec&&!logConfidence&&!(Array.isArray(seeds)&&seeds[g]!=null)&&Math.random()<freeCard.rate)?(freeCard.mode==='pair'?_rlFreePickPair(freeCard,pool):_rlFreePick(freeCard,pool)):null;
+    const fcPick=(!pz&&freeCard&&freeCard.rate>0&&n===2&&!mSpec&&!logConfidence&&!(Array.isArray(seeds)&&seeds[g]!=null)&&Math.random()<freeCard.rate)?(freeCard.mode==='pair'?_rlFreePickPair(freeCard,pool):_rlFreePick(freeCard,pool)):null;
+    if(fcPick&&freeCard.midRate>0&&Math.random()<freeCard.midRate){const mr=freeCard.midRounds||[2,5];fcPick.mid=mr[0]+Math.floor(Math.random()*(mr[1]-mr[0]+1))} // step 3: free card arrives in hand at round `mid` instead of in the starting deck
     const fcChk={};let fcVp=0;
     let out;
     try{
-      if(Array.isArray(seeds)&&seeds[g]!=null){out=await rlPlaySeeded(seats,gameSeed,{pool,vpRange})}
+      if(pz){
+        for(let i=0;i<2;i++){const a=seats[i];a.__pzLearn={net:a.net,temp:a.temp,rec:a.rec,gene:a.gene};a.net=RL.puzNet;a.temp=0;a.rec=false;a.gene=null;a.search=false}
+        _rlPzSwitch={r:pz.r,seats,done:false};st.puzzles=(st.puzzles||0)+1;
+        try{out=await rlPlaySeeded(seats,pz.seed>>>0,{pool})}finally{_rlPzSwitch=null}
+        for(const a of seats)if(!a.rec){a.buf=[]} // switch never happened (game ended earlier): record nothing
+        if(out.winner===pz.s&&out.rounds===pz.r)st.puzzleSolved=(st.puzzleSolved||0)+1;
+      }
+      else if(Array.isArray(seeds)&&seeds[g]!=null){out=await rlPlaySeeded(seats,gameSeed,{pool,vpRange})}
       else if(fcPick){const vpT=_rlPickVp(vpRange);fcVp=vpT||(typeof VP_DEFAULT!=='undefined'?VP_DEFAULT:12);out=await _rlSimGameFree(seats,pool,vpT,fcPick,fcChk)}
       else{out=await simGame(seats,pool,_rlPickVp(vpRange))}
     }finally{
@@ -2074,9 +2094,19 @@ function _rlFreePickPair(fc,pool){
 // simGame variant that injects the free cards at deck creation: newGame builds each deck as shuffle(STARTER.map(id=>mk(id,i))) and starts drawing synchronously, so sentinel
 // entries (one per free card per player) are appended to STARTER and mk (the game's own card factory: same uid counter) maps the k-th sentinel built for a seat to that seat's k-th free card. Both are restored as soon as the decks exist.
 // pick: single mode {a,b,seatA} (seatA gets a); pair mode {mode:'pair',P,Q,seatA} (seatA gets P=[X,Y], other seat gets Q).
+let _rlPzSwitch=null;
+{ // step 3 hook: hand the mid-game free card(s) out right after the Upkeep draw of round G.__midFree.r (public: added to the card ledger like a buy)
+  const _dc=drawCards;
+  drawCards=function(p,n){const r=_dc(p,n);try{const z=_rlPzSwitch;if(z&&!z.done&&G&&G.round===z.r){z.done=true;for(const a of z.seats){const L=a.__pzLearn;if(L){a.net=L.net;a.temp=L.temp;a.rec=L.rec;a.gene=L.gene;a.buf=[]}}}}catch(e){}try{const m=G&&G.__midFree;if(m&&p&&G.round===m.r&&!m.given[p.idx]){m.given[p.idx]=true;for(const id of m.free[p.idx]){p.hand.push(mk(id,p.idx));const l=G.__pubLedger&&G.__pubLedger[p.idx];if(l)l[id]=(l[id]||0)+1}}}catch(e){}return r};
+}
 function _rlSimGameFree(seats,pool,vp,pick,chk){
   const SEN='__free_card__';
   const free=pick.mode==='pair'?(pick.seatA===0?[pick.P,pick.Q]:[pick.Q,pick.P]):(pick.seatA===0?[[pick.a],[pick.b]]:[[pick.b],[pick.a]]);
+  if(pick.mid>0){ // mid-game mode: no change to the starting deck; each seat gets its free card(s) in hand at the start of round pick.mid (see drawCards hook)
+    const pr=simGame(seats,pool,vp);
+    try{G.__midFree={r:pick.mid,free,given:G.players.map(()=>false)};chk.ok=true;chk.mid=pick.mid;chk.sizes=G.players.map(q=>q.deck.length+q.hand.length+q.discard.length)}catch(e){chk.err=String(e)}
+    return pr;
+  }
   const k=free[0].length,origMk=mk;let done=false;const seen=[0,0];
   const restore=()=>{if(done)return;done=true;mk=origMk;for(let t=0;t<k;t++){const i=STARTER.lastIndexOf(SEN);if(i>=0)STARTER.splice(i,1)}};
   for(let t=0;t<k;t++)STARTER.push(SEN);

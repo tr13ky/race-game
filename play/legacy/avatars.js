@@ -11,7 +11,8 @@ const AVATAR_LIST = [
   { id: 'techbro',  name: 'Tech Bro',   role: 'AR Visor' },
   { id: 'tinfoil',  name: 'Truther',    role: 'Tinfoil Hat' },
   { id: 'bot',      name: 'Deep Bot',   role: 'Cyber Agent' },
-  { id: 'rebel',    name: 'Rebel',      role: 'Street Beanie' }
+  { id: 'rebel',    name: 'Rebel',      role: 'Street Beanie' },
+  { id: 'lincoln',  name: 'Honest Abe', role: 'Stovepipe Hat' }
 ];
 
 const AVATAR_PALETTE = {
@@ -39,6 +40,32 @@ const AVATAR_PALETTE = {
 
 // 24x24 base pixel maps (top 18 rows head/face, bottom 6 rows shoulders/collar)
 const AVATAR_GRIDS = {
+  lincoln: [
+    '......kkkkkkkkkkkk......',
+    '......kbbbbbbbbbbk......',
+    '......kbbbbbbbbbbk......',
+    '......kbbbbbbbbbbk......',
+    '....kkkkkkkkkkkkkkkk....',
+    '.....kbbssssssssbbk.....',
+    '.....kbssssssssssbk.....',
+    '.....ksskkssssskksk.....',
+    '.....ksswkssssskwsk.....',
+    '.....ksssssddssssssk....',
+    '.....kbsssssdsssssbk....',
+    '.....kbbsskkkkssbbbk....',
+    '.....kbbbbbbbbbbbbbk....',
+    '......kbbbbbbbbbbbk.....',
+    '.......kbbbbbbbbbk......',
+    '........kkkkkkkkk.......',
+    '.....kkbbbwwwwbbbkk.....',
+    '....kbbbbbwkkwbbbbbk....',
+    '...kbbbbbbwkkwbbbbbbk...',
+    '..kbbbbbbbwwwwbbbbbbbk..',
+    '..kbbbbbbbbbbbbbbbbbbk..',
+    '..kbbbbbbbbbbbbbbbbbbk..',
+    '..kkkkkkkkkkkkkkkkkkkk..',
+    '........................'
+  ],
   obama: [
     '........................',
     '........kkkkkkkk........',
@@ -279,6 +306,7 @@ function avatarStateFor(p) {
 }
 
 const AVATAR_QUIPS = {
+  lincoln: ["Four score and seven votes ago…", "A house divided cannot stand.", "Honest odds, friend."],
   obama:   ["Let me be clear…", "Don't boo—vote!", "Fired up, ready to go!"],
   trump:   ["Tremendous play. Huge!", "Nobody wins like me.", "Stop the count!"],
   biden:   ["Here's the deal, folks.", "No malarkey!", "We own the finish line."],
@@ -306,6 +334,7 @@ function triggerAvatarElectionWin(p, kind) {
 function defaultAvatarFor(aiOrKind, idx) {
   const lvl = typeof aiOrKind === 'string' ? aiOrKind : (aiOrKind && aiOrKind.level);
   if (lvl === 'rl') return 'obama';
+  if (lvl === 'lincoln') return 'lincoln';
   if (lvl === 'hard') return 'trump';
   if (lvl === 'overthrow') return 'rebel';
   if (lvl === 'medium') return 'bernie';
