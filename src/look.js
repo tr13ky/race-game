@@ -3,7 +3,7 @@
 
 // The portraits, one still image per person, used for every mood. To try another set, change the names here (files in public/).
 const DIR = 'portraits/'
-const PORTRAITS = { obama: 'obama-a.webp', trump: 'trump-a.webp', bernie: 'bernie-a.webp', biden: 'biden-a.webp', desantis: 'desantis-a.webp' }
+const PORTRAITS = { obama: 'obama-a.webp', trump: 'trump-a.webp', bernie: 'bernie-a.webp', biden: 'biden-a.webp', desantis: 'desantis-a.webp', lincoln: 'lincoln-a.webp' }
 
 export const LOOKS = [['battlefield', 'New battlefield'], ['portraits', 'New president icons']]
 const KEY = k => 'race.look.' + k

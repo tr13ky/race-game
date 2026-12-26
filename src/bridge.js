@@ -2,6 +2,17 @@
 // 1) renders go through Pixi, 2) exposes what the ES-module UI needs as window.RACE.
 (function () {
   try { if (typeof RL_SYNERGY !== 'undefined' && typeof rlSetSynergy === 'function') rlSetSynergy(RL_SYNERGY) } catch (e) { console.error('synergy', e) }
+  // ABE LINCOLN: a second trained bot (ui/bot/rl-weights.js, RL_WEIGHTS_LINCOLN). Same as the 'rl' bot, but with its own net and best gene.
+  try {
+    if (typeof RL_WEIGHTS_LINCOLN !== 'undefined' && typeof rlLoad === 'function') {
+      var lincolnNet = rlLoad(RL_WEIGHTS_LINCOLN), lincolnGene = RL_WEIGHTS_LINCOLN.meta && RL_WEIGHTS_LINCOLN.meta.bestGene && RL_WEIGHTS_LINCOLN.meta.bestGene.apply ? RL_WEIGHTS_LINCOLN.meta.bestGene : null
+      var mkBeforeLincoln = makeAI
+      makeAI = function (level, w) {
+        if (level !== 'lincoln' || !lincolnNet) return mkBeforeLincoln(level, w)
+        var a = mkBeforeLincoln('rl', w); a.level = 'lincoln'; a.net = lincolnNet; a.gene = lincolnGene; return a
+      }
+    }
+  } catch (e) { console.error('lincoln bot', e) }
   var legacyRenderFn = render
   window.legacyRender = legacyRenderFn
   var names = ['newGame', 'makeAI', 'laySelect', 'layTo', 'layUndo', 'endStep', 'quickAct', 'actEntries', 'corpClick', 'corpReady', 'doneActivating',

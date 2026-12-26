@@ -5,7 +5,8 @@ export const BOTS = [
   { level: 'overthrow', name: 'DESANTIS', elo: 920, note: 'Overthrow' },
   { level: 'medium', name: 'BERNIE', elo: 950, note: 'Medium' },
   { level: 'hard', name: 'TRUMP', elo: 1000, note: 'Hard' },
-  { level: 'rl', name: 'OBAMA', elo: 1230, note: 'Strongest' },
+  { level: 'rl', name: 'OBAMA', elo: 1230, note: 'Champion' },
+  { level: 'lincoln', name: 'ABE LINCOLN', elo: 1260, note: 'Strongest' }, // RL_WEIGHTS_LINCOLN in ui/bot/rl-weights.js (cf5 Gen 135, 2026-12-26)
 ]
 export const LEVELS = BOTS.map(b => [b.level, `${b.name} ${b.elo} (${b.note})`])
 // "TRUMP 1000"; a second copy of the same bot in one game is "TRUMP 1000 #2"
