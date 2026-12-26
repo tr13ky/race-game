@@ -9,3 +9,4 @@ rl/data/search_buffer*.npz
 __pycache__/
 *.pyc
 ui/
+rl/runs*

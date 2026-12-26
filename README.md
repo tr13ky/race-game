@@ -12,7 +12,10 @@ Play it at the GitHub Pages address for this repository (Settings → Pages).
 Online play connects browsers directly (WebRTC via the free PeerJS server). Add `?net=local` to the URL to test online play with two tabs of one browser.
 
 ## Files
-- `index.html`: the game (rules, board, UI)
+- `core.js`: the game (turn flow, rules, prompts)
+- `ui/` (the `ui` branch, checked out inside this folder): the table you see; built into `play/`, the live site
+- `index.html`: redirects to `play/`
+- `tools/check.cjs`: tests (see `CLAUDE.md`)
 - `engine.js`: card ability engine and card editor
 - `ai.js`: AI players and self-play training lab
 - `net.js`: online play
