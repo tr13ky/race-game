@@ -204,7 +204,7 @@ function factionsOf(c){if(hasAllTypes(c))return ALL_TYPES.slice();const f=[...de
    ============================================================ */
 let G=null,UID=0;
 const $=s=>document.querySelector(s);
-const rnd=n=>Math.floor(Math.random()*n);
+const rnd=n=>Math.floor((globalThis.RACE_RND||Math.random)()*n); // RACE_RND: seeded, only while a player-made puzzle runs
 function shuffle(a){for(let i=a.length-1;i>0;i--){const j=rnd(i+1);[a[i],a[j]]=[a[j],a[i]]}return a}
 function esc(s){return String(s).replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]))}
 function mk(id,owner){return {uid:++UID,id,owner,atkMod:0,votes:0,silenced:false,activated:false,faceUp:false,fresh:false,keep:false}}
