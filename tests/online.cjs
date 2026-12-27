@@ -834,8 +834,8 @@ async function testL(browser) {
     await shot(page, `iframe-${block ? 'blocked' : 'ok'}`)
     await fr.click('.start#ui-start')
     await fr.waitForFunction(() => window.RACE && window.RACE.G && window.RACE.G.round >= 1, null, { timeout: 30000 }).then(() => check(`L (${tag}): a vs-bots game still starts`, true)).catch(() => check(`L (${tag}): a vs-bots game still starts`, false))
-    await sleep(1500)
-    check(`L (${tag}): the game is playable (own lay step)`, await fr.evaluate(() => RACE.G.ui.mode === 'lay' && RACE.G.ui.p === 0 && RACE.G.players[0].hand.length > 0).catch(() => false))
+    // a bot may go first (random), so wait for our own turn
+    check(`L (${tag}): the game is playable (own lay step)`, await fr.waitForFunction(() => RACE.G.ui.mode === 'lay' && RACE.G.ui.p === 0 && RACE.G.players[0].hand.length > 0, null, { timeout: 20000 }).then(() => true, () => false))
     // join link inside the frame: no dead screen
     const p2 = await ctx.newPage(); watch(p2, 'L2')
     await p2.goto(outer.replace(/\/$/, '/') + '?x=1')   // same holder page; the frame URL itself has no join
