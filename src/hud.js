@@ -3,11 +3,30 @@ import { mkText } from './card.js'
 import { tex, avatarTex } from './assets.js'
 import { commitVote } from './votepanel.js'
 import { richText } from './richtext.js'
+import { coins, PACK_COST } from './collection.js'
 
 const hex = c => parseInt(String(c).replace('#', ''), 16)
 const poss = n => (n === 'You' ? 'Your' : n + "'s")
 // New game = a fresh page. Online, leaving goes to the plain start page (no ?join), so a friend cannot start a new game over the host's.
 function leaveGame(online) { if (online) location.href = location.href.split(/[?#]/)[0] + (/[?&]net=local\b/.test(location.search) ? '?net=local' : ''); else location.reload() }
+// The coins won, inside the engine's "You win RACE!" box (it lies on top of the table's own game-over screen).
+function coinLine() {
+  const G = window.RACE?.G
+  if (!G?.over || G.winner !== 0 || !G.coinsWon) return
+  const box = document.querySelector('#modal:not([hidden]) .box')
+  if (!box || box.querySelector('.coin-won') || !/wins? RACE/.test(box.querySelector('h3')?.textContent || '')) return
+  const line = document.createElement('div'); line.className = 'coin-won'
+  const balance = coins()
+  line.innerHTML = `<div><i class="coin-ico" aria-hidden="true"></i><b>+${Number(G.coinsWon)} coins</b></div><span>You have ${balance}</span>`
+  if (balance >= PACK_COST) {
+    const b = document.createElement('button'); b.type = 'button'; b.className = 'coin-pac'; b.textContent = 'Open a Super PAC'
+    // leaving a game is a page reload; setup.js then shows the Packs tab
+    b.onclick = () => { try { sessionStorage.setItem('race.openPacks', '1') } catch (e) { /* lands on the menu */ } leaveGame(false) }
+    line.append(b)
+  }
+  box.append(line)
+}
+
 // Online: the phase button says whose move everyone is waiting for.
 function waitLabel(R, G, u, me) {
   const nm = i => (G.players[i] ? G.players[i].name : 'a player')
@@ -24,6 +43,8 @@ function waitLabel(R, G, u, me) {
 export class Hud {
   constructor(table) {
     this.t = table; this.sig = ''; this.force = false; this.buyKey = null; this.drawerOpen = false; this.voteAt = 0
+    const modal = document.getElementById('modal')
+    if (modal) new MutationObserver(coinLine).observe(modal, { childList: true, attributes: true, attributeFilter: ['hidden'] })
     // Space / Enter click the hidden legacy button
     document.addEventListener('click', e => { if (e.target.id === 'mainBtn' && this.voteEarly()) e.stopPropagation() }, true)
   }
@@ -502,8 +523,14 @@ export class Hud {
     const L = this.t.layers.over, s = m.s
     L.addChild(new Graphics().rect(0, 0, m.W, m.H).fill({ color: 0x000000, alpha: 0.6 }))
     const w = typeof G.winner === 'number' ? G.players[G.winner] : G.winner
-    const tx = mkText(w && w.name ? `${w.name} wins!` : 'Game over', Math.round(44 * s), 0xffe39a); tx.anchor.set(0.5); tx.position.set(m.W / 2, m.H / 2 - 20 * s); L.addChild(tx)
+    const tx = mkText(w && w.name ? (w.name === 'You' ? 'You win!' : `${w.name} wins!`) : 'Game over', Math.round(44 * s), 0xffe39a); tx.anchor.set(0.5); tx.position.set(m.W / 2, m.H / 2 - 20 * s); L.addChild(tx)
     const online = !!(this.t.R.net && this.t.R.net.role)
     const b = this.btn(online ? 'Back to start' : 'New game', 180 * s, 46 * s, { onTap: () => leaveGame(online) }); b.position.set(m.W / 2 - 90 * s, m.H / 2 + 24 * s); L.addChild(b)
+    // seen when no box lies on top (a game lost to a card's effect has none)
+    if (G.winner === 0 && G.coinsWon) {
+      const c = mkText(`+${G.coinsWon} coins  \u00B7  You have ${coins()}`, Math.round(24 * s), 0xffe39a); c.anchor.set(0.5); c.position.set(m.W / 2 + 14 * s, m.H / 2 + 100 * s); L.addChild(c)
+      const x = c.x - c.width / 2 - 18 * s
+      L.addChild(new Graphics().circle(x, c.y, 12 * s).fill(0xe8b830).stroke({ width: 2 * s, color: 0xffe9a8 }).star(x, c.y, 5, 8 * s).fill(0x7a5200))
+    }
   }
 }

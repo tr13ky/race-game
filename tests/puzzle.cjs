@@ -204,7 +204,7 @@ async function main() {
   check('copy result', clip === `RACE daily puzzle, December 25: solved in ${tb + 1} tries`, clip)
   const keysAfter = await pg.evaluate(() => Object.keys(localStorage))
   const added = keysAfter.filter(k => !keysBefore.includes(k))
-  check('nothing but race.puzzle is written (no learning, stats or saved game)', added.every(k => k === 'race.puzzle'), added)
+  check('nothing but race.puzzle and the coins are written (no learning, stats or saved game)', added.every(k => k === 'race.puzzle' || k === 'race.collection'), added)
 
   await reloading(() => pg.click('#dp-over .dp-leave'))
   check('leave: normal start screen', await pg.isVisible('#ui-start') && !(await pg.locator('#dp-panel, #dp-over').count()))

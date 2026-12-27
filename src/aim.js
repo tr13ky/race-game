@@ -8,9 +8,11 @@ import { tex } from './assets.js'
 import { tokenize, iconSprite } from './richtext.js'
 import { installAimState, textOf } from './aimstate.js'
 import { installBoardPick } from './boardpick.js'
+import { FinishLayer, finishFor } from './foil-fx.js'
 
 export const TONE = { bad: 0xff3b30, good: 0x2fc6f0 }
 const BOXBG = 0x231b1b
+const BLACKBG = 0x0b0812      // the text box of a Black Budget card
 const ECHO_MS = 2200      // how long another player's targeting stays up after it has resolved
 const flat = (str, size, fill, weight) => { const n = mkText(str, size, fill, weight); n.style.stroke = { color: 0, width: 0 }; return n }
 const hexOf = c => parseInt(String(c).slice(1), 16)
@@ -162,6 +164,7 @@ export class Aim {
     })
     arrows.sort((a, b) => (a.n === focus) - (b.n === focus))      // the bright arrows are drawn last, on top
     this.updateCard(dt, G, list, focus, arrows, s)
+    if (this.cardFx && !this.cardFx.destroyed) this.cardFx.tick()
     // #1's arrows (or the previewed card's) leave from the boxed words
     for (const a of arrows) {
       if (a.n !== focus || !this.anchors.size) continue
@@ -286,7 +289,9 @@ export class Aim {
     // an ability granted by another card is read on that card
     const d = name === own ? R.def(c) : Object.values((0, eval)('CARDS')).find(v => v.name === name)
     if (!d) return null
-    return { src, title: name, sub: name === own ? null : 'used by ' + own, text, url: d.img, refs }
+    // cosmetic finish: only on the source card's own picture, never while it lies face down in a District
+    const finish = name === own && !(R.inPlay(c) && !c.faceUp) ? finishFor(R, c) : null
+    return { src, title: name, sub: name === own ? null : 'used by ' + own, text, url: d.img, refs, finish }
   }
 
   // rectangles the big card must stay off (hard) and would rather stay off (soft)
@@ -388,7 +393,7 @@ export class Aim {
       want = 1
       const no = list.length > 1 ? focus + 1 : 0, rowH = Math.round(36 * Math.max(0.85, s))
       const P = this.layout(md.url ? 1.4 : 0.8, list.length - 1, rowH, arrows)
-      const sig = JSON.stringify([md.title, md.sub, md.text, md.refs.map(r => [r.m, r.tone, r.state]), P.x, P.y, P.w, no, s])
+      const sig = JSON.stringify([md.title, md.sub, md.text, md.refs.map(r => [r.m, r.tone, r.state]), P.x, P.y, P.w, no, s, md.finish])
       if (sig !== this.sig) {
         this.sig = sig
         clear(this.card); this.anchors.clear()
@@ -463,16 +468,19 @@ export class Aim {
     this.frame(md, P, h)
     const size = Math.max(13, Math.round(w * 0.052))
     const bx = x + Math.round(w * 0.035), bw = w - 2 * (bx - x), pad = Math.round(w * 0.03)
-    const body = this.text(md, bw - 2 * pad, size)
+    const bg = md.finish === 'black' ? BLACKBG : BOXBG
+    const body = this.text(md, bw - 2 * pad, size, bg)
     const head = md.sub ? flat(md.title, size, 0xf6dd9a, '800') : null
     const headH = head ? head.height : 0
     const boxBot = y + Math.round(h * 0.885)
     const boxTop = Math.min(y + Math.round(h * 0.645), boxBot - body.th - headH - 2 * pad)      // long text grows up over the art, never shrinks
     const sp = new Sprite(Texture.EMPTY), mk = new Graphics().roundRect(x, y, w, h, w * 0.05).fill(0xffffff)
     sp.mask = mk; sp.position.set(x, y); C.addChild(sp, mk)
-    const apply = tx => { if (sp.destroyed) return; sp.texture = tx; sp.width = w; sp.height = h }
+    const fx = md.finish ? new FinishLayer(md.src) : null
+    if (fx) { this.cardFx = fx; fx.position.set(x, y); fx.set(md.finish, w, h, true); C.addChild(fx) }
+    const apply = tx => { if (sp.destroyed) return; sp.texture = tx; sp.width = w; sp.height = h; if (fx && !fx.destroyed) fx.paint(tx) }
     const tx = tex(md.url, apply); if (tx) apply(tx)
-    C.addChild(new Graphics().roundRect(bx, boxTop, bw, boxBot - boxTop, 6).fill(BOXBG))
+    C.addChild(new Graphics().roundRect(bx, boxTop, bw, boxBot - boxTop, 6).fill(bg))
     if (head) { head.position.set(bx + pad, boxTop + pad / 2); C.addChild(head) }
     const oy = boxTop + headH + Math.max(pad, Math.round((boxBot - boxTop - headH - body.th) / 2))
     this.addText(body, bx + pad, oy)
@@ -499,7 +507,7 @@ export class Aim {
     for (const r of new Set(body.rects.map(q => q.r))) this.anchors.set(r.m || '', body.rects.filter(q => q.r === r).map(q => ({ x: ox + q.x - 1.5, y: oy + q.y - 1, w: q.w + 3, h: q.h + 2 })))
   }
   // the printed text with a glowing box round the targeted words; words that can't be placed box the whole text
-  text(md, width, size) {
+  text(md, width, size, bg = BOXBG) {
     const str = md.text, marks = new Array(str.length).fill(null)
     const rank = { done: 1, now: 2 }
     let all = null
@@ -541,7 +549,7 @@ export class Aim {
     for (const r of new Set(rects.map(q => q.r))) {
       const own = rects.filter(q => q.r === r), col = TONE[r.tone] || TONE.bad, al = r.state === 'now' ? 1 : 0.35
       for (const [wd, a] of [[9, 0.28], [3.5, 1]]) for (const q of own) back.roundRect(q.x - 1.5, q.y - 1, q.w + 3, q.h + 2, 5).stroke({ width: wd, color: col, alpha: a * al })
-      for (const q of own) back.roundRect(q.x, q.y, q.w, q.h, 3).fill(BOXBG)
+      for (const q of own) back.roundRect(q.x, q.y, q.w, q.h, 3).fill(bg)
       for (const q of own) back.roundRect(q.x, q.y, q.w, q.h, 3).fill({ color: col, alpha: 0.14 * al })
     }
     c.th = y + lh; c.rects = rects

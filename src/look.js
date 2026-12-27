@@ -1,11 +1,11 @@
-// Visual switches kept in this browser: the city battlefield and the new president portraits, both on unless switched off.
+// Visual switches kept in this browser: the city battlefield, the new president portraits and foil / special cards, all on unless switched off.
 // They only change what is drawn, so they also work in online games. Shown in the Debug panel and in Settings.
 
 // The portraits, one still image per person, used for every mood. To try another set, change the names here (files in public/).
 const DIR = 'portraits/'
 const PORTRAITS = { obama: 'obama-a.webp', trump: 'trump-a.webp', bernie: 'bernie-a.webp', biden: 'biden-a.webp', desantis: 'desantis-a.webp', lincoln: 'lincoln-a.webp' }
 
-export const LOOKS = [['battlefield', 'New battlefield'], ['portraits', 'New president icons']]
+export const LOOKS = [['battlefield', 'New battlefield'], ['portraits', 'New president icons'], ['finishes', 'Foil and special cards']]
 const KEY = k => 'race.look.' + k
 const state = {}, listeners = []
 for (const [k] of LOOKS) { try { state[k] = localStorage.getItem(KEY(k)) !== 'off' } catch (e) { state[k] = true } }

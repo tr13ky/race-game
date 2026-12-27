@@ -1,6 +1,7 @@
 import { Assets, Container, Graphics, NineSliceSprite, Sprite, Text, Texture, Rectangle, ColorMatrixFilter, FillGradient } from 'pixi.js'
 import { tex, crop } from './assets.js'
 import { look } from './look.js'
+import { FinishLayer } from './foil-fx.js'
 
 const ts = (size, fill, weight = '700') => ({ fontFamily: 'system-ui, Segoe UI, sans-serif', fontSize: size, fill, fontWeight: weight, stroke: { color: 0x000000, width: Math.max(2, size / 4), join: 'round' } })
 export const mkText = (str, size, fill = 0xffffff, weight = '700') => { const t = new Text({ text: String(str), style: ts(size, fill, weight), resolution: Math.max(2, window.devicePixelRatio || 1) }); return t }
@@ -83,7 +84,8 @@ export class CardView extends Container {
     this.shadow = new Container(); this.shadow.eventMode = 'none'; this.shadow.boundsArea = new Rectangle(); this.body = new Container(); this.addChild(this.shadow, this.body)
     this.art = new Sprite(Texture.EMPTY); this.maskG = new Graphics(); this.dim = new Graphics(); this.frame = new Graphics(); this.states = new Graphics(); this.fx = new Graphics(); this.over = new Container()
     this.strip = new Container(); this.stripMask = new Graphics()
-    this.body.addChild(this.art, this.dim, this.frame, this.states, this.strip, this.fx, this.maskG, this.stripMask, this.over)
+    this.finish = new FinishLayer(uid.length > 1 ? +uid.slice(1) || 0 : 0)
+    this.body.addChild(this.art, this.finish, this.dim, this.frame, this.states, this.strip, this.fx, this.maskG, this.stripMask, this.over)
     this.strip.mask = this.stripMask
     this.art.mask = this.maskG
     this.tx = 0; this.ty = 0; this.trot = 0; this.tscale = 1; this.hovered = false; this.spec = null; this.sig = ''; this.hoverTarget = null
@@ -96,6 +98,7 @@ export class CardView extends Container {
   }
   tick(dt) {
     if (this.destroyed || !this.scale) return
+    this.finish.tick()
     const k = 1 - Math.exp(-dt * 16)
     let x = this.tx, y = this.ty, r = this.trot, s = this.tscale
     const h = this.spec && this.spec.hover
@@ -106,7 +109,7 @@ export class CardView extends Container {
   update(sp) {
     this.spec = sp
     const actSig = (sp.acts || []).map(a => a.key + ':' + (a.used ? 1 : 0)).join(',')
-    const sig = [sp.mode, sp.w, sp.url, sp.hidden, sp.fd, sp.atk, sp.atkTone, sp.votes, sp.entr, sp.entN, sp.sil, sp.rt, actSig, sp.tgt, sp.sel, sp.res, sp.color, sp.fresh, sp.resp, sp.actMulti, sp.showStats, sp.types && sp.types.join(' '), look('battlefield')].join('|')
+    const sig = [sp.mode, sp.w, sp.url, sp.hidden, sp.fd, sp.atk, sp.atkTone, sp.votes, sp.entr, sp.entN, sp.sil, sp.rt, actSig, sp.tgt, sp.sel, sp.res, sp.color, sp.fresh, sp.resp, sp.actMulti, sp.showStats, sp.types && sp.types.join(' '), look('battlefield'), sp.finish].join('|')
     if (sig === this.sig) return
     this.sig = sig
     const w = sp.w, hand = sp.mode === 'hand'
@@ -123,9 +126,11 @@ export class CardView extends Container {
     // art
     const url = sp.hidden ? 'cards/card-back.webp' : sp.url
     this.url = url
+    // foil / special look (table.js gives none for hidden, face-down or other players' cards); a silenced card keeps only a faint border
+    this.finish.set(sp.hidden ? null : sp.finish, w, h, hand, !!sp.sil, !hand && sp.entr ? 7 * k : 0)
     const aurl = hand || sp.hidden ? null : artUrl(url)
     if (aurl && !artMissing.has(aurl)) {
-      const applyA = t => { if (this.url !== url || this.destroyed || this.art.destroyed) return; this.art.texture = artCrop(aurl, t, w / h); this.art.width = w; this.art.height = h }
+      const applyA = t => { if (this.url !== url || this.destroyed || this.art.destroyed) return; this.art.texture = artCrop(aurl, t, w / h); this.art.width = w; this.art.height = h; this.finish.paint(this.art.texture) }
       const ta = tex(aurl, applyA)
       if (ta) applyA(ta)
       else {
@@ -133,7 +138,7 @@ export class CardView extends Container {
         Assets.load(aurl).catch(() => { artMissing.add(aurl); if (this.url === url && this.spec) { this.sig = ''; this.update(this.spec) } })
       }
     } else {
-      const apply = t => { if (this.url !== url || this.destroyed || this.art.destroyed) return; this.art.texture = hand ? t : crop(url, t); this.art.width = w; this.art.height = h }
+      const apply = t => { if (this.url !== url || this.destroyed || this.art.destroyed) return; this.art.texture = hand ? t : crop(url, t); this.art.width = w; this.art.height = h; this.finish.paint(this.art.texture) }
       const t = tex(url, apply); if (t) apply(t); else this.art.texture = Texture.EMPTY
     }
     this.maskG.clear().roundRect(0, 0, w, h, rad).fill(0xffffff)

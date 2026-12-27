@@ -1,0 +1,32 @@
+/* Coins and the Packs tab (collection.js). The coin is gold with a star, so it is not mistaken for in-game money. */
+.coin-ico{display:inline-block;width:1.15em;height:1.15em;margin:0 .3em;vertical-align:-.2em;background:url('data:image/svg+xml,%3Csvg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24"%3E%3Ccircle cx="12" cy="12" r="11" fill="%23e8b830" stroke="%23ffe9a8" stroke-width="2"/%3E%3Cpath d="M12 4.5l2.2 4.8 5.2.6-3.9 3.5 1.1 5.2-4.6-2.7-4.6 2.7 1.1-5.2-3.9-3.5 5.2-.6z" fill="%237a5200"/%3E%3C/svg%3E') center/contain no-repeat}
+
+/* the win box and the daily puzzle's solved box */
+.coin-won{color:#ffd25a;text-align:center;font-weight:700}
+#modal .coin-won{margin-top:10px;padding-top:10px;border-top:1px solid #4a3a22}
+#modal .coin-won b{font-size:22px}
+#modal .coin-won span{display:block;font-weight:400;font-size:13px;color:#b8a888;margin-top:2px}
+#modal .coin-won button{margin-top:8px}
+#dp-over p.coin-won{margin:4px 0 0;font-size:22px;color:#ffd25a}
+
+/* start screen */
+#ui-setup:has([data-pane="packs"]){overflow:auto}
+#ui-setup .pk-mini{display:flex;align-items:center;margin:-6px 0 0 auto;padding:2px 10px 2px 4px;font:700 13px system-ui,Segoe UI,sans-serif;color:#ffd25a;background:#241a10;border:1px solid #6b5230;border-radius:12px;cursor:pointer}
+.pk-sr{position:absolute;width:1px;height:1px;overflow:hidden;clip-path:inset(50%)}
+#ui-setup [data-pane="packs"]{text-align:center}
+#ui-setup .pk-balance{font-size:18px;color:#cdbb97}
+#ui-setup .pk-balance b{font-size:30px;color:#ffd25a;margin-right:6px}
+#ui-setup .pk-progress{font-size:13px;color:#b8a888;margin-top:2px}
+#ui-setup .pk-short{font-size:12px;color:#ffd25a;margin-top:6px}
+#ui-setup .pk-collection{display:block;width:100%;margin-top:10px}
+#ui-setup .pk-earn{text-align:left;margin-top:16px;padding:10px 12px;background:#241a10;border:1px solid #6b5230;border-radius:10px;font-size:13px}
+#ui-setup .pk-earn b{color:#e8c46a}
+#ui-setup .pk-earn ul{margin:6px 0;padding-left:18px}
+#ui-setup .pk-earn p{margin:0;font-size:12px;color:#a89878}
+#ui-setup .pk-odds{text-align:left;margin-top:10px;font-size:12px;color:#cdbb97}
+#ui-setup .pk-odds summary{cursor:pointer;color:#b8a888}
+#ui-setup .pk-odds table{width:100%;border-collapse:collapse}
+#ui-setup .pk-odds th,#ui-setup .pk-odds td{padding:3px 4px;text-align:right;font-weight:400;border-bottom:1px solid #4a3a22}
+#ui-setup .pk-odds th:first-child{text-align:left}
+.pk-dot{display:inline-block;width:8px;height:8px;border-radius:50%;margin-right:6px}
+#ui-setup button:focus-visible,#modal button:focus-visible{outline:2px solid #fff;outline-offset:2px}

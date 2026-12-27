@@ -1,0 +1,95 @@
+/* The collection view (collection-view.js). Above the start menu (50), below settings (60). */
+.cv{position:fixed;inset:0;z-index:55;display:flex;flex-direction:column;overflow:hidden;color:#f0e6d2;font:14px system-ui,Segoe UI,sans-serif;
+  background:radial-gradient(ellipse 90% 70% at 50% 30%,#261b10,#100c08 65%,#080605);user-select:none}
+.cv *{box-sizing:border-box}
+.cv [hidden]{display:none!important}
+.cv button{font:inherit;color:inherit;cursor:pointer}
+.cv button:focus-visible,.cv select:focus-visible,.cv input:focus-visible{outline:3px solid #fff3b8;outline-offset:2px}
+.cv-head{display:flex;align-items:center;gap:12px;padding:10px 12px;border-bottom:1px solid #6b5230}
+.cv-head h2{flex:1;margin:0;font-size:22px;letter-spacing:4px;text-transform:uppercase;color:#e8c46a}
+.cv-chip{display:flex;align-items:center;gap:5px;padding:5px 14px 5px 10px;border-radius:20px;background:#1d150e;border:1px solid #8a6a32;font-size:17px}
+.cv-x{width:38px;height:38px;border-radius:50%;background:#2d2217;border:1px solid #8a6a32;font-size:22px!important;line-height:1;padding:0}
+.cv-scroll{flex:1;min-height:0;overflow:auto;overscroll-behavior:contain;padding:0 12px 30px}
+.cv-progress,.cv-bar,.cv-grid{max-width:1480px;margin:0 auto}
+
+.cv-progress{display:flex;flex-wrap:wrap;gap:8px;padding:12px 0 4px}
+.cv-total,.cv-stat{background:linear-gradient(#241b12,#17110b);border:1px solid #6b5230;border-radius:12px;padding:8px 14px}
+.cv-total{flex:2 1 320px}
+.cv-total b{font-size:22px;color:#e8c46a}
+.cv-meter{height:7px;border-radius:4px;background:#0006;margin:4px 0;overflow:hidden}
+.cv-meter span{display:block;height:100%;background:linear-gradient(90deg,#c99a37,#f0cd73)}
+.cv-packs{font-size:12px;color:#b8a888}
+.cv-stat{flex:1 1 150px;display:grid;grid-template-columns:auto 1fr;align-content:center;align-items:center;column-gap:8px}
+.cv-stat b{grid-column:2;font-size:19px}
+.cv-stat span{color:#cdbb97;white-space:nowrap}
+
+.cv-bar{position:sticky;top:0;z-index:3;display:flex;flex-wrap:wrap;align-items:center;gap:8px;padding:10px 0;background:#130e09f5}
+.cv-seg{display:flex}
+.cv-seg button{padding:7px 16px;background:#2d2217;border:1px solid #8a6a32;border-right-width:0;font-weight:700}
+.cv-seg button:first-child{border-radius:18px 0 0 18px}
+.cv-seg button:last-child{border-radius:0 18px 18px 0;border-right-width:1px}
+.cv-seg button[aria-pressed="true"]{color:#1b1206;background:#d9a93a}
+.cv-finish,.cv-search{background:#2a2016;color:#f0e6d2;border:1px solid #6b5230;border-radius:18px;padding:7px 12px;font:inherit;min-height:35px}
+.cv-search{flex:1 1 180px;min-width:0;max-width:340px}
+.cv-count{margin-left:auto;color:#b8a888;font-size:12px}
+
+.cv-grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(150px,1fr));gap:4px 6px}
+.cv-cell{display:flex;flex-direction:column;align-items:center;gap:5px;min-width:0;padding:10px 8px 6px;background:none;border:0;border-radius:12px;content-visibility:auto;contain-intrinsic-size:auto 260px}
+.cv-cell:hover{background:#ffffff0d}
+.cv-cell:hover .cv-card{translate:0 -3px}
+.cv-card{width:100%;max-width:190px;transition:translate .15s}
+.cv-cell.none .cv-card{filter:grayscale(1) brightness(.42)}
+.cv-cell.none .cv-name{color:#7d705a}
+.cv-marks{display:flex;gap:7px;height:12px;align-items:center}
+.cv-name{width:100%;font-size:12px;text-align:center;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.cv-empty{text-align:center;color:#b8a888;margin:40px 0}
+
+/* finish markers: hollow when missing */
+.cv-m{display:inline-block;width:10px;height:10px;flex:none;border-radius:50%;border:1.5px solid #6d604c;background:none;font-style:normal}
+.cv-m.on.cv-m-foil{border-color:#fff;background:conic-gradient(#ff4d8d,#ffb340,#43ffb4,#3cc9ff,#8e6bff,#ff4d8d)}
+.cv-m.on.cv-m-poster{border-color:#f3e3bd;background:#c62530}
+.cv-m.on.cv-m-gold{border-color:#fff1ae;background:#e8ac1e;box-shadow:0 0 5px #ffcf4a}
+.cv-m.on.cv-m-black{border-color:#b06cff;background:#000;box-shadow:0 0 6px 1px #8b3dff}
+
+.cv-detail{position:absolute;inset:0;z-index:5;overflow:auto;background:#060504f0;display:flex}
+.cv-panel{margin:auto;display:flex;align-items:center;justify-content:center;gap:40px;padding:24px;width:100%}
+.cv-big{width:min(440px,42vw,calc((100vh - 60px) * .714));flex:none}
+.cv-big.none{filter:grayscale(1) brightness(.5)}
+.cv-side{width:320px;max-width:100%}
+.cv-side h3{margin:0;font-size:26px;color:#e8c46a}
+.cv-side h4{margin:18px 0 8px;font-size:12px;letter-spacing:2px;text-transform:uppercase;color:#b8a888}
+.cv-caption{font-weight:800;font-size:15px;color:#cdbb97}
+.cv-chips{display:flex;flex-wrap:wrap;gap:6px}
+.cv-pick{display:inline-flex;align-items:center;gap:6px;padding:7px 13px;min-height:34px;border-radius:18px;background:#2d2217;border:1px solid #8a6a32}
+.cv-pick[aria-pressed="true"]{color:#1b1206;background:linear-gradient(#f0cd73,#c99a37);border-color:#fff1c0;font-weight:700}
+.cv-pick[aria-pressed="true"] .cv-m{border-color:#1b1206}
+.cv-pick.locked{color:#8b7d65;background:#1a130c;border-style:dashed;cursor:not-allowed}
+.cv-pick.locked::after{content:"";width:9px;height:7px;border-radius:2px;background:currentColor;box-shadow:0 -4px 0 -2.5px #1a130c,0 -4px 0 -1px currentColor;margin-top:3px}
+.cv-pick.locked .cv-m{display:none}
+.cv-note{color:#b8a888;font-size:13px;min-height:18px}
+.cv-back{width:100%;padding:10px;border-radius:22px;background:#2d2217;border:1px solid #8a6a32;font-weight:700!important}
+
+@media (max-width:760px){
+  .cv-head h2{font-size:17px;letter-spacing:2px}
+  .cv-scroll{padding:0 6px 24px}
+  .cv-progress{gap:6px;padding-top:8px}
+  .cv-total{flex-basis:100%}
+  .cv-stat{flex:1 1 40%;padding:5px 10px}
+  .cv-stat b{font-size:15px}
+  .cv-seg button{padding:7px 11px}
+  .cv-search{flex-basis:100%;max-width:none;order:3}
+  .cv-count{order:4;flex-basis:100%;text-align:right}
+  .cv-grid{grid-template-columns:repeat(auto-fill,minmax(98px,1fr));gap:2px}
+  .cv-cell{padding:8px 5px 4px;contain-intrinsic-size:auto 180px}
+  .cv-name{font-size:11px}
+  .cv-panel{flex-direction:column;gap:12px;padding:16px 12px}
+  .cv-big{width:min(330px,82vw,calc((100vh - 270px) * .714));min-width:200px}
+  .cv-side{width:100%;max-width:420px;text-align:center}
+  .cv-side h3{font-size:21px}
+  .cv-side h4{margin:10px 0 6px}
+  .cv-chips{justify-content:center}
+  .cv-pick{padding:5px 10px;min-height:32px;font-size:13px!important}
+}
+@media (prefers-reduced-motion:reduce){.cv *{transition:none!important}}
+/* the game canvas is fully covered: not drawing it keeps this view smooth */
+body:has(>.cv) #pixi{visibility:hidden}

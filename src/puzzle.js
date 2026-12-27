@@ -4,6 +4,8 @@
 // Kinds: 'daily', 'custom' (a player's puzzle from the community list) and 'draft' (the author testing their own).
 import '../tools/puzzle/position.js'
 import './puzzle.css'
+import './coins.css'
+import { awardDaily } from './collection.js'
 import { cleanPosition, positionKey } from './puzzle-data.js'
 import { getStore } from './puzzle-store.js'
 import { loadDraft, saveDraft, draftForReload, restoreDraft } from './puzzle-draft.js'
@@ -301,10 +303,12 @@ function finish(won) {
   if (!cur || cur.done) return
   cur.done = true
   if (cur.kind === 'draft' && won) markSolved(window.RACE.G.log)
+  const before = cur.kind === 'daily' && record(cur.key).solved   // replaying a solved day pays nothing
   const rec = note(r => { r.tries++; if (won) r.solved = true })
+  const earned = won && cur.kind === 'daily' && !before ? awardDaily(cur.key, rec.shown) : 0
   if (won && window.sfxPlay) window.sfxPlay('win')
   // a moment to see the board first
-  setTimeout(() => (cur.kind === 'draft' ? draftBox(won) : won ? (cur.kind === 'daily' ? solvedBox(rec) : customSolvedBox(rec)) : failBox()), 700)
+  setTimeout(() => (cur.kind === 'draft' ? draftBox(won) : won ? (cur.kind === 'daily' ? solvedBox(rec, earned) : customSolvedBox(rec)) : failBox()), 700)
 }
 
 // ---------- the author's winning line, from the game log ----------
@@ -415,8 +419,9 @@ function untilMidnight() {
   const min = Math.max(0, Math.ceil((next - now) / 60000))
   return `${two(Math.floor(min / 60))}:${two(min % 60)}`
 }
-function solvedBox(rec) {
-  const d = overlay(`<h2>Solved!</h2><div class="dp-stats"><div class="dp-stat"><b class="dp-tries">${rec.tries}</b><span>${rec.tries === 1 ? 'try' : 'tries'}</span></div><div class="dp-stat"><b class="dp-streak">${streak(cur.key)}</b><span>day streak</span></div></div><div class="dp-btns"><button type="button" class="go dp-copy">Copy result</button></div><p class="dp-next">Next puzzle in <b>${untilMidnight()}</b></p><button type="button" class="dp-leave">Leave</button>`)
+function solvedBox(rec, earned) {
+  const coins = earned ? `<p class="coin-won"><i class="coin-ico" aria-hidden="true"></i>+${earned} coins</p>` : ''
+  const d = overlay(`<h2>Solved!</h2>${coins}<div class="dp-stats"><div class="dp-stat"><b class="dp-tries">${rec.tries}</b><span>${rec.tries === 1 ? 'try' : 'tries'}</span></div><div class="dp-stat"><b class="dp-streak">${streak(cur.key)}</b><span>day streak</span></div></div><div class="dp-btns"><button type="button" class="go dp-copy">Copy result</button></div><p class="dp-next">Next puzzle in <b>${untilMidnight()}</b></p><button type="button" class="dp-leave">Leave</button>`)
   const timer = setInterval(() => { if (!d.isConnected) return clearInterval(timer); d.querySelector('.dp-next b').textContent = untilMidnight() }, 5000)
   const text = `RACE daily puzzle, ${nice(cur.key)}: solved in ${rec.tries} ${rec.tries === 1 ? 'try' : 'tries'}`
   const btn = d.querySelector('.dp-copy')

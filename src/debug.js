@@ -32,6 +32,7 @@ export function toggleDebug(on) {
 async function act(fn) {
   const g = G(); if (!g) return
   if (g.busy || g.target) { msg('Finish the current prompt first.'); return }
+  g.debugChanged = true   // no coins for this game (collection.js)
   try { await W.RACE.busy(fn) } catch (e) { console.error(e); msg('Error: ' + e.message) }
   draw()
 }
@@ -100,7 +101,7 @@ async function onClick(e) {
   if (a === 'close') return toggleDebug(false)
   if (a && a.startsWith('look:')) { const k = a.slice(5); setLook(k, !look(k)); return draw() }
   if (!g) return
-  if (t.id === 'dbg-see') { g.dbgSee = t.checked; dlog(`opponents' hidden cards are ${t.checked ? 'shown' : 'hidden'}.`); W.render(); draw(); return }
+  if (t.id === 'dbg-see') { g.dbgSee = t.checked; if (t.checked) g.debugChanged = true; dlog(`opponents' hidden cards are ${t.checked ? 'shown' : 'hidden'}.`); W.render(); draw(); return }
   if (!a) return
   const p = P(), c = pick()
   if (a === 'ap') { R.toggleAutoPass(seat); dlog(`auto-pass toggled for ${p.name}.`); return draw() }
@@ -108,6 +109,7 @@ async function onClick(e) {
   if (a === 'next') {
     if (g.target || g.busy) return msg('Finish the current prompt first.')
     dlog('jump to the next phase.')
+    g.debugChanged = true
     asTester(() => { if (g.resp) R.respPass(); else if (g.ui.mode === 'buy') W.doneBuying(); else if (g.ui.mode === 'lay' || g.ui.mode === 'activate') R.endStep() })
     return
   }

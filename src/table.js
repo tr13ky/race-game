@@ -8,6 +8,7 @@ import { syncVotePanel } from './votepanel.js'
 import { richText } from './richtext.js'
 import { Aim } from './aim.js'
 import { look, onLook } from './look.js'
+import { FinishLayer, finishFor, watchFinishes } from './foil-fx.js'
 
 const hex = c => parseInt(String(c).replace('#', ''), 16)
 
@@ -23,7 +24,8 @@ export class Table {
     this.layers.arrows.eventMode = 'none'; this.arrowG = new Graphics(); this.layers.arrows.addChild(this.arrowG); this.layers.preview.eventMode = 'none'; this.layers.tip.eventMode = 'none'; this.layers.toast.eventMode = 'none'; this.layers.bg.eventMode = 'none'; this.layers.drag.eventMode = 'none'; this.layers.preview.interactiveChildren = false; this.layers.tip.interactiveChildren = false; this.layers.bg.interactiveChildren = false
     this.hud = new Hud(this)
     this.aim = new Aim(this)
-    onLook(() => { this.hud.sig = ''; this.invalidate() })      // redraw live when a visual switch is flipped
+    onLook(() => { this.hud.sig = ''; this.hoverEnd(); this.invalidate() })      // redraw live when a visual switch is flipped
+    watchFinishes(() => { this.hoverEnd(); this.invalidate() })       // and when the collection changes
     this.size = { w: 0, h: 0 }
     window.addEventListener('keydown', e => this.onKey(e))
     st.on('globalpointermove', e => this.onMove(e)); st.on('pointerup', e => this.onUp(e)); st.on('pointerupoutside', e => this.onUp(e))
@@ -32,8 +34,9 @@ export class Table {
     app.ticker.add(t => {
       if (this.dirty) { this.dirty = false; try { this.render() } catch (e) { console.error('render failed', e) } }
       const dt = Math.min(0.05, t.deltaMS / 1000)
-      for (const [k, v] of this.views) { if (v.destroyed) { this.views.delete(k); continue } if (!v.dragging) v.tick(dt) }   // a view destroyed elsewhere (a layer cleared mid-frame) has no position/scale left: never tick it
+      for (const [k, v] of this.views) { if (v.destroyed) { this.views.delete(k); continue } if (!v.dragging) v.tick(dt); else v.finish.tick() }   // a view destroyed elsewhere (a layer cleared mid-frame) has no position/scale left: never tick it
       this.hud.tickPreview(dt)
+      if (this.previewFx && !this.previewFx.destroyed) this.previewFx.tick()
       this.aim.tick(dt)
       const pt = this.pointer
       for (const v of this.views.values()) if (v.hovered && !v.dragging && !v.destroyed && !(pt && v.getBounds().containsPoint(pt.x, pt.y))) { v.hovered = false; this.hoverEnd(); this.hideTip(); this.updatePreview() }
@@ -206,6 +209,7 @@ export class Table {
       sp.entN = sp.entr && c.entX > 0 && !c.silenced ? c.entX : 0
     }
     if (mode === 'small') sp.hover = { scale: 1.12, y: -4 }
+    sp.finish = hidden || sp.fd ? null : finishFor(R, c)      // cosmetic: never on a card shown face down
     if (sp.showStats) {
       if (R.isUnit(c)) { const a = R.atkOf(c); sp.atk = a; sp.atkTone = Math.sign(a - R.baseAtk(c)) } else sp.atk = null
       const v = R.votesOn(c); sp.votes = v > 0 ? v : 0
@@ -434,6 +438,10 @@ export class Table {
     const apply = t => { if (cont.destroyed) return; sp.texture = t; sp.width = pw; sp.height = ph }
     const t = tex(url, apply); if (t) apply(t)
     const mk = new Graphics().roundRect(px, py, pw, ph, 10).fill(0xffffff); cont.addChild(mk); sp.mask = mk
+    if (v.spec.finish) {
+      const fx = this.previewFx = new FinishLayer(c.uid); fx.position.set(px, py); fx.set(v.spec.finish, pw, ph, true); cont.addChild(fx)
+      const ft = tex(url, t => { if (!fx.destroyed) fx.paint(t) }); if (ft) fx.paint(ft)
+    }
     this.layers.preview.addChild(cont)
   }
   showTip(text, anchor) {

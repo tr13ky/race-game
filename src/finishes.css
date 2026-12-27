@@ -1,0 +1,107 @@
+/* The four card finishes (finishes.js). Sizes are in cqw = 1% of the card's width. */
+.fin{display:block;position:relative;flex:none;width:var(--w,100%);aspect-ratio:5/7;container-type:inline-size;perspective:900px;--mx:.5;--my:.5}
+.fin.fin-artonly{aspect-ratio:360/312}
+.fin-tilt{position:absolute;inset:0;border-radius:4.6cqw;overflow:hidden;isolation:isolate;background:#17110b;transition:transform .18s ease-out,box-shadow .2s;box-shadow:0 2cqw 6cqw #000a}
+.fin.tilting .fin-tilt{transition:none;transform:rotateX(calc((.5 - var(--my)) * 20deg)) rotateY(calc((var(--mx) - .5) * 20deg))}
+.fin-tilt *{pointer-events:none}
+.fin-card{position:absolute;inset:0;isolation:isolate}
+.fin-artonly .fin-card{left:-5.556%;width:111.111%;top:-6.41%;height:179.49%}
+.fin-card>*,.fin-edge,.fin-glare{position:absolute;inset:0}
+.fin img{display:block;width:100%;height:100%;max-width:none;user-select:none}
+.fin-art,.fin-a,.fin-b{-webkit-mask:var(--m-art) 0 0/100% 100% no-repeat;mask:var(--m-art) 0 0/100% 100% no-repeat}
+.fin-art{isolation:isolate}
+.fin-edge{padding:var(--edge-top,var(--edge,3cqw)) var(--edge,3cqw) var(--edge,3cqw);border-radius:4.6cqw;-webkit-mask:linear-gradient(#000 0 0) content-box,linear-gradient(#000 0 0);-webkit-mask-composite:xor;mask:linear-gradient(#000 0 0) content-box exclude,linear-gradient(#000 0 0)}
+.fin-glare{background:radial-gradient(circle at calc(var(--mx) * 100%) calc(var(--my) * 100%),#fff9,#fff2 28%,transparent 55%);mix-blend-mode:soft-light;opacity:0;transition:opacity .2s}
+.fin.tilting .fin-glare{opacity:.9}
+
+/* ---- Foil: a rainbow hologram sliding diagonally over everything; strong on the art, faint over the text ---- */
+.fin-foil{--rainbow:#ff4d8d 0,#ffb340 11cqw,#fbff6a 22cqw,#43ffb4 33cqw,#3cc9ff 44cqw,#8e6bff 55cqw,#ff57d0 66cqw,#ff4d8d 77cqw;--edge:2.8cqw}
+.fin-foil .fin-tilt{box-shadow:0 0 5cqw #6fe6ff66,0 0 11cqw #d36bff40,0 2cqw 6cqw #000a}
+.fin-foil .fin-art img{filter:saturate(1.15) brightness(1.04)}
+.fin-foil .fin-a{background:repeating-linear-gradient(115deg,var(--rainbow));background-size:220% 220%;mix-blend-mode:color;opacity:.5;animation:fin-foil 4s ease-in-out infinite alternate}
+.fin-foil .fin-b{background:
+  linear-gradient(115deg,transparent 36%,#fffd 44%,transparent 52%,#bff8 60%,transparent 68%),
+  repeating-linear-gradient(58deg,transparent 0 1.6cqw,#ffffff55 1.6cqw 2.1cqw,transparent 2.1cqw 3.8cqw),
+  repeating-linear-gradient(115deg,var(--rainbow));
+  background-size:250% 250%,100% 100%,220% 220%;mix-blend-mode:color-dodge;opacity:.42;animation:fin-foil3 3.6s ease-in-out infinite alternate}
+.fin-foil .fin-c{background:linear-gradient(115deg,transparent 40%,#fff9 50%,transparent 60%),repeating-linear-gradient(115deg,var(--rainbow));background-size:250% 250%,220% 220%;mix-blend-mode:screen;opacity:.19;animation:fin-foil 3.6s ease-in-out infinite alternate}
+.fin-foil .fin-edge{background:repeating-linear-gradient(115deg,var(--rainbow));background-size:220% 220%;animation:fin-foil 4s ease-in-out infinite alternate}
+.fin-foil.tilting .fin-a,.fin-foil.tilting .fin-c,.fin-foil.tilting .fin-edge{animation:none;background-position:calc(var(--mx) * 100%) calc(var(--my) * 100%)}
+@keyframes fin-slide{from{background-position:100% 100%}to{background-position:-66.6% -66.6%}}
+@keyframes fin-foil{from{background-position:0 0}to{background-position:100% 100%}}
+@keyframes fin-foil3{from{background-position:100% 100%,0 0,0 0}to{background-position:0 0,0 0,100% 100%}}
+
+/* ---- Propaganda: the art printed as a red / cream / navy poster, sunburst and halftone, red border ---- */
+.fin-poster{--edge:3.4cqw;--edge-top:1.8cqw}
+.fin-poster .fin-tilt{box-shadow:0 0 0 .6cqw #f3e3bd,0 0 7cqw #e0343455,0 2cqw 6cqw #000a}
+.fin-poster .fin-art img{filter:brightness(1.12) url(#fin-poster)}
+.fin-poster .fin-art::before{content:"";position:absolute;left:0;right:0;top:0;height:60%;mix-blend-mode:overlay;opacity:.8;
+  background:repeating-conic-gradient(from 3deg at 50% 54%,#ffe9a8 0 7deg,#5c0a12 7deg 15deg);
+  -webkit-mask:radial-gradient(circle at 50% 54%,#0002 8%,#000 45%);mask:radial-gradient(circle at 50% 54%,#0002 8%,#000 45%)}
+.fin-poster .fin-art::after{content:"";position:absolute;inset:0;mix-blend-mode:multiply;opacity:.55;
+  background:radial-gradient(circle,#7d86b4 34%,#fff 44%) 0 0/2.4cqw 2.4cqw;
+  -webkit-mask:linear-gradient(160deg,#000 0%,#0002 45%,#000 75%);mask:linear-gradient(160deg,#000 0%,#0002 45%,#000 75%)}
+.fin-poster .fin-tint{-webkit-mask:var(--m-tint) 0 0/100% 100% no-repeat;mask:var(--m-tint) 0 0/100% 100% no-repeat;background:#27458f;mix-blend-mode:color;opacity:.7}
+.fin-poster .fin-a{background:linear-gradient(105deg,transparent 40%,#fff3d255 50%,transparent 60%);background-size:300% 100%;mix-blend-mode:screen;animation:fin-sweep 6s ease-in-out infinite}
+.fin-poster .fin-c{background:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='120' height='120'%3E%3Cfilter id='n'%3E%3CfeTurbulence baseFrequency='.8' numOctaves='2' stitchTiles='stitch'/%3E%3CfeColorMatrix values='0 0 0 0 .96 0 0 0 0 .9 0 0 0 0 .74 0 0 0 .55 0'/%3E%3C/filter%3E%3Crect width='120' height='120' filter='url(%23n)'/%3E%3C/svg%3E");opacity:.16}
+.fin-poster .fin-b{display:none}
+.fin-poster .fin-edge{background:#b51e27}
+.fin-poster .fin-edge::after{content:"";position:absolute;inset:calc(var(--edge-top) - .9cqw) calc(var(--edge) - .9cqw) calc(var(--edge) - .9cqw);border:.9cqw solid #f3e3bd;border-radius:2cqw}
+
+/* ---- Gold: gilded art and frame, bright metal edge, a slow sweep and sparkles ---- */
+.fin-gold{--edge:4cqw;--edge-top:1.9cqw}
+.fin-gold .fin-tilt{box-shadow:0 0 0 .5cqw #5c3d08,0 0 7cqw #ffcf4a8c,0 0 16cqw #ffb52a40,0 2cqw 6cqw #000a}
+.fin-gold .fin-art img{filter:url(#fin-gold);opacity:.9}
+.fin-gold .fin-art{background:#8a5c10}
+.fin-gold .fin-tint{-webkit-mask:var(--m-tint) 0 0/100% 100% no-repeat;mask:var(--m-tint) 0 0/100% 100% no-repeat;background:linear-gradient(160deg,#f0b21c,#d79a12 45%,#ffce45 70%,#b87f0c);mix-blend-mode:color;opacity:.92}
+.fin-gold .fin-a{background:linear-gradient(105deg,transparent 36%,#fff3b0cc 47%,#fff 50%,#fff3b0cc 53%,transparent 64%);background-size:300% 100%;mix-blend-mode:overlay;animation:fin-sweep 4.2s ease-in-out infinite}
+.fin-gold .fin-b{background:radial-gradient(ellipse at 50% 0%,#ffe9a066,transparent 62%);mix-blend-mode:screen}
+.fin-gold .fin-c{-webkit-mask:var(--m-tint) 0 0/100% 100% no-repeat;mask:var(--m-tint) 0 0/100% 100% no-repeat;
+  background:linear-gradient(105deg,transparent 40%,#ffd96b 50%,transparent 60%) 0 0/300% 100%,radial-gradient(ellipse at 50% 108%,#a8741466,transparent 55%);mix-blend-mode:screen;opacity:.24;animation:fin-sweep2 4.2s ease-in-out infinite}
+.fin-gold .fin-edge{background:linear-gradient(135deg,#8a5f12 0%,#ffeb9c 12%,#c8921f 24%,#fff8d8 38%,#b27d18 52%,#f7d46b 66%,#fffbe6 76%,#a97414 88%,#f0cb5c 100%)}
+.fin-gold .fin-edge::after{content:"";position:absolute;inset:calc(var(--edge-top) - .7cqw) calc(var(--edge) - .7cqw) calc(var(--edge) - .7cqw);border:.7cqw solid #6e4a09;border-radius:2cqw}
+@keyframes fin-sweep{0%,12%{background-position:100% 0}72%,100%{background-position:0% 0}}
+@keyframes fin-sweep2{0%,12%{background-position:100% 0,0 0}72%,100%{background-position:0% 0,0 0}}
+
+/* ---- Black Budget: a true black card with white print, the art in its own colours, a violet / cyan prism edge and drifting glints ---- */
+.fin-black{--edge:2.6cqw;--prism:#8b3dff,#21e6ff 16%,#f2eaff 22%,#21e6ff 28%,#5a1fd0 46%,#ff52d9 62%,#f2eaff 68%,#21e6ff 82%,#8b3dff}
+.fin-black .fin-tilt{background:#000;box-shadow:0 0 0 .5cqw #06030c,0 0 6cqw #8b3dffcc,0 0 14cqw #21c8ff66,0 2cqw 6cqw #000a}
+.fin-black .fin-face{filter:brightness(.93) contrast(1.85) saturate(.55)}
+.fin-black .fin-tint{background:radial-gradient(ellipse at 50% 100%,#3a1670,transparent 62%),linear-gradient(200deg,#0a2a3a,transparent 40%);mix-blend-mode:screen;opacity:.62}
+.fin-black .fin-art img{filter:saturate(1.2) contrast(1.08)}
+.fin-black .fin-a{background:linear-gradient(115deg,transparent 35%,#8b3dff66 46%,#21e6ff55 54%,transparent 65%);background-size:300% 300%;mix-blend-mode:screen;animation:fin-slide 7s linear infinite}
+.fin-black .fin-b{display:none}
+.fin-black .fin-c{-webkit-mask:var(--m-line) 0 0/100% 100% no-repeat;mask:var(--m-line) 0 0/100% 100% no-repeat;background:linear-gradient(115deg,var(--prism));background-size:200% 200%;animation:fin-prism 6s ease-in-out infinite alternate}
+.fin-black .fin-edge{background:conic-gradient(from var(--fin-angle),var(--prism));animation:fin-turn 7s linear infinite}
+@property --fin-angle{syntax:'<angle>';inherits:false;initial-value:35deg}
+@keyframes fin-turn{from{--fin-angle:35deg}to{--fin-angle:395deg}}
+@keyframes fin-prism{from{background-position:0 0}to{background-position:100% 100%}}
+
+/* ---- sparkles (gold: four-point stars that twinkle; black: glints that drift) ---- */
+.fin-sparks i{position:absolute;width:var(--s);height:var(--s);margin:calc(var(--s) / -2) 0 0 calc(var(--s) / -2);background:#fffbe0;
+  clip-path:polygon(50% 0,58% 42%,100% 50%,58% 58%,50% 100%,42% 58%,0 50%,42% 42%);animation:fin-twinkle var(--t) ease-in-out var(--d) infinite}
+.fin-black .fin-sparks i{background:radial-gradient(#fff,#a5f3ff 40%,#b78bff)}
+.fin-black .fin-sparks i:nth-child(even){background:#c9a8ff}
+.fin-black .fin-sparks i{animation-name:fin-drift;animation-duration:calc(var(--t) * 2)}
+@keyframes fin-twinkle{0%,100%{transform:scale(.15) rotate(0);opacity:0}50%{transform:scale(1.15) rotate(45deg);opacity:1}}
+@keyframes fin-drift{0%{transform:translate(0,4cqw) scale(.3);opacity:0}35%{opacity:.95}70%{opacity:.6}100%{transform:translate(2.5cqw,-7cqw) scale(1);opacity:0}}
+
+/* grids: a fixed, flattering frame of each effect */
+.fin.still *{animation:none!important;transition:none!important}
+.fin.still .fin-a,.fin.still .fin-c{background-position:42% 42%}
+.fin-foil.still .fin-b{background-position:42% 42%,0 0,42% 42%}
+.fin-gold.still .fin-a{background-position:62% 0}
+.fin-gold.still .fin-c{background-position:62% 0,0 0}
+.fin.still .fin-sparks i{transform:scale(.85);opacity:.95}
+.fin.still .fin-sparks i:nth-child(n+6){display:none}
+
+.fin-coin{width:1.15em;height:1.15em;vertical-align:-.22em;flex:none;display:inline-block}
+
+@media (prefers-reduced-motion:reduce){
+  .fin *{animation:none!important;transition:none!important}
+  .fin .fin-a,.fin .fin-c{background-position:42% 42%}
+  .fin-foil .fin-b{background-position:42% 42%,0 0,42% 42%}
+  .fin-gold .fin-a{background-position:62% 0}
+  .fin-gold .fin-c{background-position:62% 0,0 0}
+  .fin-sparks i{transform:scale(.85);opacity:.9}
+}
