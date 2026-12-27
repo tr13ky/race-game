@@ -81,7 +81,12 @@ async function main() {
   // The hand is set in the Activate step: ending the Lay step discards the hand.
   const newGame = async ({ testing = false, mine = [], hand, shop } = {}) => {
     await pg.goto(t.base); await t.ready()
-    await pg.evaluate(testing => { const c = [...document.querySelectorAll('#ui-setup label')].find(l => /Testing mode/.test(l.textContent))?.querySelector('input'); if (c && c.checked !== testing) c.click() }, testing)
+    // "Testing mode" is in the Debug menu (Ctrl+Shift+D on the start screen); it is closed again, so it cannot be what offers the take
+    if (testing) {
+      await pg.keyboard.press('Control+Shift+D')
+      await pg.locator('#dbg-panel').getByLabel('Testing mode').check({ timeout: 8000 })
+      await pg.keyboard.press('Control+Shift+D'); await pg.locator('#dbg-panel').waitFor({ state: 'hidden', timeout: 8000 })
+    }
     await pg.evaluate(() => { let n = 7; Math.random = () => { n = (n * 48271) % 2147483647; return n / 2147483647 } })
     await pg.click('#ui-start')
     await pg.waitForFunction(() => RACE.G && RACE.G.ui.mode === 'lay' && RACE.G.ui.p === 0 && !RACE.G.busy, null, { timeout: 90000 })

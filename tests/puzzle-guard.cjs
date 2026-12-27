@@ -90,7 +90,7 @@ async function main() {
 
   // ---------- the same things in a normal game (after leaving the puzzle) ----------
   await Promise.all([pg.waitForEvent('load'), pg.click('.dp-quit')]); await t.ready()
-  const newGame = async testing => {
+  const newGame = async (testing, frozen) => {   // frozen: the table stops redrawing before "Done laying"
     await pg.goto(t.base); await t.ready()
     await pg.evaluate(testing => { const c = document.querySelector('#ui-tm'); if (c.checked !== testing) c.click() }, testing)
     await pg.evaluate(() => { let n = 7; Math.random = () => { n = (n * 48271) % 2147483647; return n / 2147483647 } })   // the same deal every run
@@ -102,7 +102,7 @@ async function main() {
     await wait(1500)
     // two cards of mine on the table, one with no Activate and one with, then on to the Activate step
     const uids = await find(() => ['intern', 'hoa'].map(id => { const c = (0, eval)('mk')(id, 0); c.faceUp = true; RACE.G.districts[0].cards.push(c); return c.uid }))
-    await find(() => { render(); RACE.endStep() })
+    await find(frozen => { render(); if (frozen) __table.app.ticker.stop(); RACE.endStep() }, !!frozen)
     await pg.waitForFunction(() => RACE.G.ui.mode === 'activate' && RACE.G.ui.p === 0 && !RACE.G.busy && !RACE.G.target, null, { timeout: 60000 })
     await wait(1500)
     return uids
@@ -138,6 +138,29 @@ async function main() {
   const hand = await find(() => RACE.G.players[0].hand.length)
   await pg.click('#modal button:text-is("Hand")'); await wait(1200)
   check('normal game in testing mode: and it moves the card', await find(() => RACE.G.players[0].hand.length) === hand + 1)
+
+
+  // ---------- a phase button that is not redrawn yet (slow computer) ----------
+  // The engine ends the Activate step by itself (auto-pass) and the vote starts before the table draws its next frame: a click on the
+  // old "Done activating" must not end the vote step with no votes (it crashed the count and froze the game).
+  await t.openPuzzle(PUZZLES.findIndex(p => p.id === 'second-act'))
+  await wait(1500)
+  const done = await textAt(pg, '^Done activating$')
+  // auto-pass only fires with nothing left to activate, so no "unused activations" question: turn that question off here
+  await find(() => { (0, eval)('setPref')('warn', false); __table.app.ticker.stop(); (0, eval)('endStep')() })   // endStep(): what auto-pass calls
+  await pg.waitForFunction(() => RACE.G.ui.mode === 'vote' && !RACE.G.busy, null, { timeout: 30000 })
+  const errs = errors.length
+  await click(done)
+  check('stale "Done activating": the vote step is still open', await find(() => RACE.G.ui.mode === 'vote') && errors.length === errs, [await find(() => [RACE.G.phase, RACE.G.ui.mode]), errors.slice(errs)])
+  await find(() => __table.app.ticker.start()); await wait()
+  await click(await textAt(pg, '^Commit votes$'))
+  check('stale "Done activating": then "Commit votes" finishes the puzzle', !!await pg.waitForSelector('#dp-over h2', { timeout: 30000 }).catch(() => null), errors.slice(errs))
+
+  // the same with "Done laying" (a double click): the second click must not end the Activate step that has just started
+  await newGame(false, true)
+  const laid = errors.length
+  await click(await textAt(pg, '^Done laying$'))
+  check('stale "Done laying": the Activate step is still open', await find(() => RACE.G.ui.mode === 'activate' && RACE.G.ui.p === 0) && errors.length === laid, [await find(() => [RACE.G.phase, RACE.G.ui.mode]), errors.slice(laid)])
 
   check('no other console errors', errors.length === 0, errors)
   console.log(`\n${pass} passed, ${fail} failed`); await t.close(); process.exitCode = fail ? 1 : 0

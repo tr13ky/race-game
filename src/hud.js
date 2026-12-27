@@ -470,7 +470,7 @@ export class Hud {
     let label, onTap, on = ctx.myTurn && !G.busy
     const mode = u.mode
     if (ctx.myTurn) {
-      if (mode === 'lay') { label = 'Done laying'; onTap = () => R.endStep() }
+      if (mode === 'lay') { label = 'Done laying'; onTap = () => { if (R.G.ui.mode === 'lay') R.endStep() } }   // not on a button from an earlier step
       else if (mode === 'activate') { label = 'Done activating'; onTap = () => R.doneActivating() }
       else if (mode === 'vote') { label = 'Commit votes'; onTap = () => commitVote() }
       else if (mode === 'buy') { label = 'Done buying'; onTap = () => R.doneBuying() }

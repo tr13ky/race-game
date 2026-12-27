@@ -69,8 +69,10 @@ const find = label => {
     if (armed && def(armed).name === m[1]) return at(lane(dist(m[2])))
     const u = G.resp.ids.find(u => def(g('findCard')(u)).name === m[1]); return u == null ? null : at(card(g('findCard')(u)), true)
   }
-  // with nothing left to activate the engine ends the step by itself, and the election may be asking already
+  // with nothing left to activate the engine ends the step by itself (auto-pass, a moment later), and the election may be asking already.
+  // Never click then: the button may have turned into "Commit votes" by the time the mouse gets there.
   if (label === 'done activating' && G.phase !== 'Activate') return { skip: true }
+  if (label === 'done activating' && !G.resp && !G.target && G.ui?.mode === 'activate' && !g('hasActsLeft')(me)) return null
   // DOM prompts (modal, banner) and the shop drawer
   const n = label.startsWith('buy ') ? label.slice(4) : label.startsWith('from hand, play ') ? label.slice(16) : rest.replace(/ \([^)]*\)$/, '')
   for (const sel of ['#modal button', '#tbanner button']) {

@@ -11,6 +11,13 @@ const F = require(TOOLS + 'firebase/firestore')
 const { loadGame } = require('./puzzle-data.cjs')
 
 const PROJECT = 'demo-race'
+
+// Nothing here may reach the live database: the store code is given the real config, so refuse every request that is not local.
+const realFetch = globalThis.fetch
+globalThis.fetch = (input, ...rest) => {
+  const url = new URL(input?.url || input)
+  return url.hostname === '127.0.0.1' || url.hostname === 'localhost' ? realFetch(input, ...rest) : Promise.reject(new TypeError('the test refuses to contact ' + url.host))
+}
 const results = { allowed: 0, denied: 0, store: 0, failed: 0 }
 let env
 
@@ -221,7 +228,14 @@ async function store() {
   await test('getStore uses the emulator named by window.__PUZZLE_EMULATOR', async () => {
     globalThis.window = { __PUZZLE_EMULATOR: emulator }; globalThis.CARDS = game.cards; globalThis.POLICIES = game.policies
     assert.equal(S.storeReason(), null)
-    assert.ok((await (await S.getStore()).get(one)).title)
+    // getStore() takes the project from src/firebase-config.js, so in the emulator it has its own data, apart from demo-race above
+    const { FIREBASE_CONFIG } = await import('../src/firebase-config.js')
+    const project = FIREBASE_CONFIG?.projectId || PROJECT
+    const s = await S.getStore(), id = await s.publish(puzzle('Through getStore'))
+    assert.equal((await s.get(id))?.title, 'Through getStore')
+    // and it really is the emulator that holds it
+    const r = await fetch(`http://127.0.0.1:8080/v1/projects/${project}/databases/(default)/documents/puzzles/${id}`, { headers: { Authorization: 'Bearer owner' } })
+    assert.equal((await r.json()).fields?.title?.stringValue, 'Through getStore')
     delete globalThis.window
   })
   await test('no connection gives a readable message', async () => {
