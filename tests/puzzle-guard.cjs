@@ -152,8 +152,13 @@ async function main() {
   const errs = errors.length
   await click(done)
   check('stale "Done activating": the vote step is still open', await find(() => RACE.G.ui.mode === 'vote') && errors.length === errs, [await find(() => [RACE.G.phase, RACE.G.ui.mode]), errors.slice(errs)])
-  await find(() => __table.app.ticker.start()); await wait()
-  await click(await textAt(pg, '^Commit votes$'))
+  await find(() => __table.app.ticker.start())
+  let commit; while (!(commit = await textAt(pg, '^Commit votes$'))) await wait(20)
+  // a press that was meant for "Done activating" lands just as the button changes: nothing is committed
+  await pg.mouse.click(commit.x, commit.y); await pg.keyboard.press('Space'); await wait(100)
+  check('"Commit votes" just drawn: a click and Space commit nothing', await find(() => RACE.G.ui.mode === 'vote') && errors.length === errs, await find(() => [RACE.G.phase, RACE.G.ui.mode]))
+  await wait(700)
+  await click(commit)
   check('stale "Done activating": then "Commit votes" finishes the puzzle', !!await pg.waitForSelector('#dp-over h2', { timeout: 30000 }).catch(() => null), errors.slice(errs))
 
   // the same with "Done laying" (a double click): the second click must not end the Activate step that has just started

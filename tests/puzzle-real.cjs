@@ -143,7 +143,7 @@ const find = label => {
     if (amt > want) return { sel: '#vote-panel button[data-adj="-1"]', nth: 0, more: true }
     const add = locs.find(d => !on.includes(d)); if (add != null) return { sel: `#vote-panel .vp-tile[data-loc="${add}"]`, nth: 0, more: true }
     if (amt < want) return { sel: '#vote-panel button[data-adj="1"]', nth: 0, more: true }
-    return phase()
+    return { ...phase(), commit: true }
   }
   return null
 }
@@ -191,6 +191,7 @@ async function main() {
         // click only what has stopped moving
         const now = JSON.stringify([hit.sel, hit.nth, Math.round(hit.x), Math.round(hit.y)])
         if (now !== last) { last = now; continue }
+        if (hit.commit) await pg.waitForTimeout(600)   // "Commit votes" ignores a press while it is new
         if (hit.sel) await pg.locator(hit.sel).nth(hit.nth).click({ timeout: 5000 })
         else await pg.mouse.click(hit.x, hit.y)
         done = !hit.more; last = ''

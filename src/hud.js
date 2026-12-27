@@ -22,7 +22,13 @@ function waitLabel(R, G, u, me) {
 
 // Everything that is not a card view: lanes, strips, portraits, resource chips, piles, phase button. Rebuilt only when its signature changes.
 export class Hud {
-  constructor(table) { this.t = table; this.sig = ''; this.force = false; this.buyKey = null; this.drawerOpen = false }
+  constructor(table) {
+    this.t = table; this.sig = ''; this.force = false; this.buyKey = null; this.drawerOpen = false; this.voteAt = 0
+    // Space / Enter click the hidden legacy button
+    document.addEventListener('click', e => { if (e.target.id === 'mainBtn' && this.voteEarly()) e.stopPropagation() }, true)
+  }
+  // a press aimed at "Done activating" (the step ended by itself) must not commit zero votes: ignored until "Commit votes" has been up 600 ms
+  voteEarly() { return this.t.R.G?.ui?.mode === 'vote' && !(this.voteAt && performance.now() - this.voteAt >= 600) }
   clear() { this.t.hideTip(); for (const k of ['lanes', 'hud', 'over']) this.t.layers[k].removeChildren().forEach(c => c.destroy({ children: true })); this.sig = '' }
 
   update(m, ctx, lanes) {
@@ -469,10 +475,11 @@ export class Hud {
     const bw = 270 * s, bh = 62 * s, bx = m.W - bw - 6 * s, by = m.H - bh - 6 * s
     let label, onTap, on = ctx.myTurn && !G.busy
     const mode = u.mode
+    this.voteAt = ctx.myTurn && mode === 'vote' ? this.voteAt || performance.now() : 0
     if (ctx.myTurn) {
       if (mode === 'lay') { label = 'Done laying'; onTap = () => { if (R.G.ui.mode === 'lay') R.endStep() } }   // not on a button from an earlier step
       else if (mode === 'activate') { label = 'Done activating'; onTap = () => R.doneActivating() }
-      else if (mode === 'vote') { label = 'Commit votes'; onTap = () => commitVote() }
+      else if (mode === 'vote') { label = 'Commit votes'; onTap = () => { if (!this.voteEarly()) commitVote() } }
       else if (mode === 'buy') { label = 'Done buying'; onTap = () => R.doneBuying() }
     }
     if (ctx.resp) { label = 'Pass (Space)'; onTap = () => R.respPass(); on = true }
