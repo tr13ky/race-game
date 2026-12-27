@@ -64,6 +64,8 @@ function toDoc(puzzle, uid, game) {
 }
 const newId = now => String(now).padStart(13, '0') + '-' + Array.from(crypto.getRandomValues(new Uint8Array(8)), b => 'abcdefghijklmnopqrstuvwxyz0123456789'[b % 36]).join('')
 function checkStars(stars) { if (!Number.isInteger(stars) || stars < 1 || stars > 5) fail('Pick 1 to 5 stars.') }
+// Fewest 5-star ratings that can give these totals: every rating below 5 is at most 4.
+export const fewestFives = (sum, count) => Math.max(0, sum - 4 * count)
 const isSort = sort => { if (!['top', 'new', 'mine'].includes(sort)) fail('Unknown list.') }
 
 // ---------- the local copy ----------
@@ -131,6 +133,12 @@ export function localStore({ storage, user, game = gameData, now = Date.now } = 
       if (d.uid !== uid) fail('You can only delete your own puzzles.')
       delete db.puzzles[id]
       write(db)
+    },
+    // [{ id, n }]: how many players gave each of my puzzles 5 stars
+    async fives() {
+      const db = read()
+      return Object.keys(db.puzzles).filter(id => docOf(db, id)?.uid === uid)
+        .map(id => ({ id, n: Object.values(obj(db.ratings[id])).filter(s => s === 5).length }))
     },
   }
 }
@@ -263,6 +271,22 @@ export function firestoreStore(config, { emulator = null, game = gameData, now =
       if (!s.exists()) return
       if (s.data().uid !== uid) fail('You can only delete your own puzzles.')
       await F.deleteDoc(ref)
+    },
+    // As in the local copy, for coins. Never signs anyone in: a player without an account has no puzzles.
+    // paid: { id: n } already counted. Until the rules let a creator read the ratings, the totals give a safe minimum.
+    async fives(paid = {}) {
+      const uid = await knownUid()
+      if (!uid) return []
+      const { F, d } = await db(), col = F.collection(d, 'puzzles')
+      const snap = await F.getDocs(F.query(col, F.where('uid', '==', uid), F.limit(MINE_MAX)))
+      return Promise.all(snap.docs.map(async s => {
+        const p = s.data(), done = paid[s.id] || 0
+        let n = fewestFives(p.sum, p.count)
+        if (p.count > done && p.sum >= 5 && n < p.count) {
+          try { n = (await F.getDocs(F.query(F.collection(d, 'puzzles', s.id, 'ratings'), F.where('stars', '==', 5)))).size } catch (e) { /* older rules */ }
+        }
+        return { id: s.id, n }
+      }))
     },
   }
   return Object.fromEntries(Object.entries(methods).map(([k, fn]) => [k, async (...a) => { try { return await fn(...a) } catch (e) { throw friendly(e) } }]))

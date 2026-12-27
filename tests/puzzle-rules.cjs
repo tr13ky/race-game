@@ -104,6 +104,9 @@ async function rules() {
   await deny('deleting a rating', () => F.deleteDoc(ref(as('carol'), P2, 'ratings', 'carol')))
   await deny("reading someone else's rating", () => F.getDoc(ref(as('bob'), P2, 'ratings', 'carol')))
   await deny('listing ratings', () => F.getDocs(F.collection(as('bob'), 'puzzles', P2, 'ratings')))
+  await allow("the creator reading a rating of their puzzle", () => F.getDoc(ref(as('alice'), P2, 'ratings', 'carol')))
+  await allow('the creator listing the 5-star ratings', () => F.getDocs(F.query(F.collection(as('alice'), 'puzzles', P2, 'ratings'), F.where('stars', '==', 5))))
+  await deny('listing ratings without signing in', () => F.getDocs(F.collection(as(null), 'puzzles', P2, 'ratings')))
   await deny('a rating for a puzzle that does not exist', () => F.setDoc(ref(as('bob'), newId(), 'ratings', 'bob'), { stars: 5 }))
   await deny("editing the title of another's puzzle", () => F.updateDoc(ref(as('bob'), P1), { title: 'mine now' }))
   await deny('editing your own title', () => F.updateDoc(ref(as('alice'), P1), { title: 'new' }))
@@ -190,6 +193,12 @@ async function store() {
     for (const [i, s] of others.entries()) { sum += i + 1; count++; assert.deepEqual(await s.rate(one, i + 1), { sum, count, score: (sum + 9) / (count + 3) }) }
     for (const [i, s] of others.entries()) { const stars = 5 - i; sum += stars - (i + 1); assert.deepEqual(await s.rate(one, stars), { sum, count, score: (sum + 9) / (count + 3) }) }
     const d = await raw(one); assert.deepEqual([d.sum, d.count], [sum, count])
+  })
+  await test('the creator counts 5-star ratings', async () => {
+    const a = open(), b = open(), c = open(), id = await a.publish(puzzle('Five'))
+    await b.rate(id, 5); await c.rate(id, 1)
+    assert.equal((await a.fives()).find(x => x.id === id).n, 1); assert.deepEqual(await open().fives(), [])
+    await a.remove(id)
   })
   await test('ratings sent at the same moment are all counted', async () => {
     await Promise.all(others.map(s => s.rate(three, 5)))

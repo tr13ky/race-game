@@ -29,7 +29,7 @@ const game = (levels, more = {}) => ({ over: true, winner: 0, vpWin: 12, players
 
 async function main() {
   let C = await fresh()
-  check('exports', ['FINISHES', 'PACK_COST', 'PACK_SIZE', 'coins', 'addCoins', 'buyPack', 'owned', 'shownFinish', 'setShown', 'totals', 'onChange', 'rewardForGame', 'awardGame', 'awardDaily'].every(k => C[k] !== undefined) && Object.keys(C).length === 14, Object.keys(C))
+  check('exports', ['FINISHES', 'PACK_COST', 'PACK_SIZE', 'coins', 'addCoins', 'buyPack', 'owned', 'shownFinish', 'setShown', 'totals', 'onChange', 'rewardForGame', 'awardGame', 'awardDaily', 'awardFives', 'fivesPaid'].every(k => C[k] !== undefined) && Object.keys(C).length === 16, Object.keys(C))
   check('finishes', C.FINISHES.map(f => f.key + ':' + f.dup).join() === 'foil:5,poster:15,gold:40,black:100' && C.FINISHES.every(f => /^#[0-9a-f]{6}$/i.test(f.color)) && C.PACK_COST === 100 && C.PACK_SIZE === 5)
   check('a new player has 100 coins and nothing', C.coins() === 100 && C.totals().have === 0 && C.totals().all === 588 && writes === 0, C.totals())
 
@@ -127,6 +127,11 @@ async function main() {
   C = await import(`${URL_}?${++n}`)
   check('no storage at all', C.coins() === 100 && C.addCoins(1) === 101)
   globalThis.localStorage = real
+
+  // 5-star ratings
+  C = await fresh()
+  check('5 stars: 1 coin each, once', C.awardFives([{ id: 'a', n: 2 }, { id: 'b', n: 1 }]) === 3 && C.awardFives([{ id: 'a', n: 2 }, { id: 'b', n: 0 }]) === 0 && C.awardFives([{ id: 'a', n: 3 }]) === 1 && C.coins() === 104)
+  check('5 stars: remembered beside other writes', (C.addCoins(1), saved().fives.a === 3 && saved().fives.b === 1))
 
   // no card table yet
   C = await fresh()

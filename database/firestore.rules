@@ -61,7 +61,8 @@ service cloud.firestore {
 
       // One rating per player and puzzle, only together with the matching change of the totals. Never deleted.
       match /ratings/{user} {
-        allow read: if request.auth != null && request.auth.uid == user;
+        // The puzzle's creator may read them too: each 5-star rating earns them a coin.
+        allow read: if request.auth != null && (request.auth.uid == user || get(puzzle()).data.uid == request.auth.uid);
         allow create: if request.auth != null && request.auth.uid == user && goodStars()
           && counted(0);
         allow update: if request.auth != null && request.auth.uid == user && goodStars()

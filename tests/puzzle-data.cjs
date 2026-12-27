@@ -191,6 +191,13 @@ async function main() {
     assert.equal(await b.myStars(one), 1); assert.equal(await b.myStars(three), 0)
     await rejects(a.rate(one, 5), /your own/); await rejects(b.rate(one, 0), /1 to 5/); await rejects(b.rate(one, 2.5), /1 to 5/); await rejects(b.rate('gone', 3), /gone/)
   })
+  test('local: 5-star ratings on my puzzles', async () => {
+    const st = memory(), a = open(st, 'A'), b = open(st, 'B'), c = open(st, 'C')
+    const one = await a.publish(puzzle({})), two = await a.publish(puzzle({}))
+    await b.rate(one, 5); await c.rate(one, 5); await b.rate(two, 4)
+    assert.deepEqual(await a.fives(), [{ id: one, n: 2 }, { id: two, n: 0 }]); assert.deepEqual(await b.fives(), [])
+    assert.deepEqual([[5, 1], [4, 1], [9, 2], [8, 2], [10, 2], [0, 0]].map(([s, n]) => S.fewestFives(s, n)), [1, 0, 1, 0, 2, 0])
+  })
   test('local: report once, remove own only', async () => {
     const st = memory(), a = open(st, 'A'), b = open(st, 'B'), id = await a.publish(puzzle({}))
     await b.report(id); await b.report(id)

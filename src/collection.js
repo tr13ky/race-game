@@ -26,14 +26,15 @@ const has = (o, k) => Object.prototype.hasOwnProperty.call(o, k)
 const obj = v => (v && typeof v === 'object' && !Array.isArray(v) ? v : {})
 const count = v => (Number.isFinite(v) && v > 0 ? Math.floor(v) : 0)
 function clean(v) {
-  if (!v || typeof v !== 'object' || Array.isArray(v)) return { v: 1, coins: START, packs: 0, cards: {}, show: {}, daily: {} }
-  const out = { v: 1, coins: count(v.coins), packs: count(v.packs), cards: {}, show: {}, daily: {} }
+  if (!v || typeof v !== 'object' || Array.isArray(v)) return { v: 1, coins: START, packs: 0, cards: {}, show: {}, daily: {}, fives: {} }
+  const out = { v: 1, coins: count(v.coins), packs: count(v.packs), cards: {}, show: {}, daily: {}, fives: {} }
   for (const [id, f] of Object.entries(obj(v.cards))) {
     const got = KEYS.filter(k => obj(f)[k])
     if (got.length) out.cards[id] = Object.fromEntries(got.map(k => [k, 1]))
   }
   for (const [id, k] of Object.entries(obj(v.show))) if (k === 'none' || KEYS.includes(k)) out.show[id] = k
   for (const d of Object.keys(obj(v.daily))) out.daily[d] = 1
+  for (const [id, n] of Object.entries(obj(v.fives))) if (count(n)) out.fives[id] = count(n)
   return out
 }
 
@@ -167,4 +168,16 @@ export function awardDaily(dateKey, shown) {
   s.coins += n
   write(s)
   return n
+}
+// 1 coin for each player who gave one of my puzzles 5 stars. list = [{ id, n }] from the puzzle store; n already paid is remembered.
+export function fivesPaid() { return read().fives }
+export function awardFives(list) {
+  const s = read()
+  let won = 0
+  for (const { id, n } of list) {
+    const more = count(n) - (has(s.fives, id) ? s.fives[id] : 0)
+    if (more > 0) { won += more; s.fives[id] = count(n) }
+  }
+  if (won) { s.coins += won; write(s) }
+  return won
 }

@@ -3,10 +3,11 @@ import { onlineButtons } from './online.js'
 import { LEVELS, botName } from './bots.js'
 import { TUT_LEVEL, TUT_LABEL, startTutorial } from './tutorial.js'
 import { puzzleEntry } from './puzzle.js'
+import { getStore } from './puzzle-store.js'
 import { openList } from './puzzle-list.js'
 import { openEditor } from './puzzle-editor.js'
 import './coins.css'
-import { FINISHES, PACK_COST, PACK_SIZE, coins, totals, onChange, awardGame } from './collection.js'
+import { FINISHES, PACK_COST, PACK_SIZE, coins, totals, onChange, awardGame, awardFives, fivesPaid } from './collection.js'
 import { openPack } from './pack-open.js'
 import { openCollection } from './collection-view.js'
 // Start-game screen (DOM overlay, dark/brass themed). Calls RACE.newGame; the Pixi table takes over on the first render().
@@ -56,6 +57,7 @@ export function showSetup(RACE, onStart, startTab) {
   const pane = k => el.querySelector(`[data-pane="${k}"]`)
   const showTab = k => {
     tab = k
+    if (k !== 'play') checkFives(el)
     for (const b of el.querySelectorAll('.ui-tabs button')) { b.setAttribute('aria-selected', String(b.dataset.tab === k)); pane(b.dataset.tab).hidden = b.dataset.tab !== k }
   }
   for (const b of el.querySelectorAll('.ui-tabs button')) b.onclick = () => showTab(b.dataset.tab)
@@ -107,19 +109,30 @@ export function showSetup(RACE, onStart, startTab) {
   }
 }
 
+// 5-star ratings on my own puzzles: looked up once per page load, when the Puzzles or Packs tab is first opened.
+let fives = null, fivesWon = 0
+function checkFives(el) {
+  const show = () => { const b = el.querySelector('.pk-fives'); if (b && fivesWon) { b.hidden = false; b.textContent = `+${fivesWon} ${fivesWon === 1 ? 'coin' : 'coins'} from 5-star ratings on your puzzles` } }
+  fives ||= (async () => { const s = await getStore(); if (s) fivesWon = awardFives(await s.fives(fivesPaid())) })()
+    .catch(() => { fives = null })   // offline: try again next time
+  fives.then(show)
+}
+
 // ---------- the Packs tab ----------
 function packsPane() {
   const odds = [['foil', '80%', ''], ['poster', '15%', '75%'], ['gold', '4.2%', '21%'], ['black', '0.8%', '4%']]
   const rows = odds.map(([k, a, b]) => { const f = FINISHES.find(x => x.key === k); return `<tr><th><i class="pk-dot" style="background:${f.color}"></i>${f.name}</th><td>${a}</td><td>${b || '-'}</td><td>${f.dup}</td></tr>` }).join('')
   return `<div class="pk-balance">${coin}<b class="pk-coins"></b> coins</div>
     <div class="pk-progress"></div>
+    <div class="pk-fives" role="status" hidden></div>
     <button type="button" class="start pk-open">Open a Super PAC ${coin}${PACK_COST}</button>
     <div class="pk-short" hidden></div>
     <button type="button" class="ol-btn pk-collection">My collection</button>
     <div class="pk-earn"><b>Earn coins</b><ul>
       <li>Beat a bot: 40 to 130. Stronger bots pay more.</li>
       <li>Each extra bot: 20 more.</li>
-      <li>Daily puzzle: 100. Only 25 after Show solution.</li></ul>
+      <li>Daily puzzle: 100. Only 25 after Show solution.</li>
+      <li>Another player gives your puzzle 5 stars: 1.</li></ul>
       <p>Games to under 12 points pay less. Online games, the tutorial, testing and Debug games pay nothing.</p></div>
     <details class="pk-odds"><summary>Odds</summary>
       <p>A Super PAC has ${PACK_SIZE} different cards. A card you already own in that finish turns into coins.</p>
