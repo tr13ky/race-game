@@ -1582,7 +1582,8 @@ function countActsLeft(p){let n=0;
   n+=[...p.hand,...p.discard,...p.purged,...p.classified].filter(c=>canZoneAct(c,p)).length;
   n+=G.districts.reduce((s,D)=>s+D.corps.filter(k=>k.owner===p.idx&&!k.used).length,0);return n}
 async function doneActivating(){
-  if(!G||G.busy)return;const p=curP();const ui=G.ui;
+  // mode check: a "Done activating" button not redrawn yet (auto-pass just ended the step) must not end the vote step with no votes
+  if(!G||G.busy||!G.ui||G.ui.mode!=='activate')return;const p=curP();const ui=G.ui;
   const n=PREF.warn&&!(typeof NET!=='undefined'&&NET&&NET.role==='guest')?countActsLeft(p):0;
   if(n>0){window.__dw=false;
     const v=await choose(`You have ${n} unused activation${n>1?'s':''}. End step anyway?`,[{label:'End step',value:true,primary:true},{label:'Keep activating',value:false}],{html:`<label class="ck"><input type="checkbox" onchange="window.__dw=this.checked"> Don't warn me again</label>`});
