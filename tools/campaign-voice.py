@@ -8,7 +8,7 @@ Setup (once; needs ffmpeg on PATH; nothing is added to the repo):
   B=https://github.com/thewh1teagle/kokoro-onnx/releases/download/model-files-v1.0
   curl -LO $B/kokoro-v1.0.onnx -LO $B/voices-v1.0.bin      (or kokoro-v1.0.int8.onnx, 92 MB)
 Run (from anywhere):
-  /tmp/kokoro-venv/bin/python tools/campaign-voice.py [--voice af_heart] [--speed 1.0]
+  /tmp/kokoro-venv/bin/python tools/campaign-voice.py [--voice am_michael] [--speed 1.05]
       [--models /tmp/kokoro] [--force] [--dry-run]
 
 Reads every non-empty story.opening page and rounds[].lines string from ui/src/campaign/rounds.json and writes
@@ -16,8 +16,8 @@ audio/campaign/<key>.mp3 (mono 64 kbps, -16 LUFS) plus index.json, where key is 
 12 hex of sha256 of the exact line text. Existing files are kept and files for lines that
 no longer exist are deleted. After changing --voice or --speed (or how spoken() reads
 a word, for lines that hold it), add --force or delete those files first.
-Default voice: af_heart (American English, female; Kokoro's top-graded voice). Other
-American choices: af_bella, am_michael, am_fenrir, am_puck.
+Default voice: am_michael at speed 1.05 (American English, male): the narrator is a casual guy
+talking to his computer. Other American choices: af_heart, af_bella, am_fenrir, am_puck.
 Licence: the Kokoro-82M model and voices are Apache-2.0 (hexgrad/Kokoro-82M);
 kokoro-onnx is MIT. The espeak-ng phonemiser it installs is GPL-3.0; it is only used here
 to make the audio and is not shipped with the game.
@@ -49,6 +49,8 @@ def spoken(text):
     t = re.sub(r'\b1 VP\b', '1 victory point', t)
     t = re.sub(r'\bVP\b', 'victory points', t)
     t = re.sub(r'\$(\d+)', lambda m: f'{m.group(1)} dollar{"" if m.group(1) == "1" else "s"}', t)
+    # years are said in two halves: "1837" -> "18 37". "1,200" has a comma and is left alone
+    t = re.sub(r'\b(1[5-9])([1-9]\d)\b', r'\1 \2', t)
     left = re.findall(r'\{\w*\}', t)
     if left:
         sys.exit(f'Unknown symbol {left[0]} in line: {text}')
@@ -74,8 +76,8 @@ def encode(wav, mp3):
 
 def main():
     ap = argparse.ArgumentParser(description=__doc__.split('\n')[0])
-    ap.add_argument('--voice', default='af_heart')
-    ap.add_argument('--speed', type=float, default=1.0)
+    ap.add_argument('--voice', default='am_michael')
+    ap.add_argument('--speed', type=float, default=1.05)
     ap.add_argument('--models', default='/tmp/kokoro')
     ap.add_argument('--force', action='store_true', help='record every line again')
     ap.add_argument('--dry-run', action='store_true', help='print what would be said, write nothing')
