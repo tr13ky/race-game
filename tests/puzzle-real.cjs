@@ -73,6 +73,12 @@ const find = label => {
   // Never click then: the button may have turned into "Commit votes" by the time the mouse gets there.
   if (label === 'done activating' && G.phase !== 'Activate') return { skip: true }
   if (label === 'done activating' && !G.resp && !G.target && G.ui?.mode === 'activate' && !g('hasActsLeft')(me)) return null
+  // held votes after an overthrow: the vote panel mirrors the engine's prompt, which it hides
+  const held = /^choose: Local election in (.+?) \(/.exec(label)
+  if (held) {
+    const tile = document.querySelector(`#vote-panel.over .vp-tile[data-loc="${dist(held[1])}"]`)
+    if (tile) return { sel: `#vote-panel .vp-tile[data-loc="${tile.dataset.loc}"]`, nth: 0 }
+  }
   // DOM prompts (modal, banner) and the shop drawer
   const n = label.startsWith('buy ') ? label.slice(4) : label.startsWith('from hand, play ') ? label.slice(16) : rest.replace(/ \([^)]*\)$/, '')
   for (const sel of ['#modal button', '#tbanner button']) {

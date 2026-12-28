@@ -3,6 +3,8 @@
 for (const k of ['raceCardStyle', 'raceCardStyle2', 'raceLayout']) { try { localStorage.removeItem(k) } catch (e) { /* ignore */ } }
 
 let R = null, el = null
+// The price of a local election comes from the rules (core.js), so the panel cannot disagree with them.
+const cost = () => (0, eval)('localCost')()
 const esc = s => String(s).replace(/[&<>"]/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]))
 const LET = 'ABC'
 
@@ -16,15 +18,14 @@ function state() {
       const a = document.getElementById('amt'); if (a) a.value = 0
       document.querySelectorAll('.vloc').forEach(x => { x.checked = false }); try { R.voteUpd() } catch (e) { /* ignore */ }
     }
-    const plan = u.plan || [], rem = u.fist - u.amt - 2 * plan.length
+    const plan = u.plan || [], rem = u.fist - u.amt - cost() * plan.length
     return { kind: 'vote', total: u.fist, amt: u.amt, cand: u.cand, two: G.players.length === 2, locs: u.locs || [], plan, rem, canStore: !!u.canStore }
   }
   // Overthrown election: the original has no commit step; the held votes are spent through prompts (local elections first). Mirror those prompts.
   const m = document.getElementById('modal')
   if (G.overthrew && G.overthrew.round === G.round && m && !m.hidden && G.actor === G.seat && G.fist) {
-    const btns = [...m.querySelectorAll('.opts button')].map(b => ({ b, mm: /^Local election in (.+?) \(2 votes/.exec(b.textContent.trim()) })).filter(x => x.mm)
-    if (btns.length) {
-      const locs = btns.map(x => ({ i: G.districts.findIndex(d => d.name === x.mm[1]), btn: x.b })).filter(x => x.i >= 0)
+    const locs = [...m.querySelectorAll('.opts button[data-loc]')].map(b => ({ i: +b.dataset.loc, btn: b }))   // choose() marks them
+    if (locs.length) {
       const total = G.fist[G.seat]
       return { kind: 'over', total, locs: locs.map(x => x.i), btnFor: Object.fromEntries(locs.map(x => [x.i, x.btn])), plan: [], rem: total, canStore: true, overBy: G.players[G.overthrew.p].name }
     }
@@ -36,9 +37,9 @@ function html(s) {
   const G = R.G
   const tile = i => {
     const elig = s.locs.includes(i), on = s.plan.includes(i), cb = s.kind === 'vote' ? document.querySelector(`.vloc[value="${i}"]`) : null
-    const dis = s.kind === 'vote' ? (!elig || (!on && (!cb || cb.disabled))) : !elig || s.total < 2
+    const dis = s.kind === 'vote' ? (!elig || (!on && (!cb || cb.disabled))) : !elig || s.total < cost()
     const nm = esc(G.districts[i].name)
-    return `<button class="vp-tile${on ? ' on' : ''}${dis ? ' dis' : ''}" data-loc="${i}" ${dis ? 'disabled' : ''} title="Local election in ${nm}: 2 votes, +1 VP and a policy"><b>${LET[i] || i + 1}</b><small class="nm">${nm}</small><small class="cost">2</small></button>`
+    return `<button class="vp-tile${on ? ' on' : ''}${dis ? ' dis' : ''}" data-loc="${i}" ${dis ? 'disabled' : ''} title="Local election in ${nm}: ${cost()} vote${cost() === 1 ? '' : 's'}, +1 VP and a policy"><b>${LET[i] || i + 1}</b><small class="nm">${nm}</small><small class="cost">${cost()}</small></button>`
   }
   const tiles = G.districts.map((_, i) => tile(i)).join('')
   let pres

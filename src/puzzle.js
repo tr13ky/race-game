@@ -235,7 +235,7 @@ function run(RACE, onStart, what) {
 
 function buildPanel() {
   const el = document.createElement('div'); el.id = 'dp-panel'
-  el.innerHTML = `<div class="dp-head"><b>Daily puzzle</b><span>${cur.kind === 'daily' ? nice(cur.key) : ''}</span></div><div class="dp-goal">Win this turn</div>${cur.puzzle.position.vpTarget ? `<div class="dp-target">First to ${Number(cur.puzzle.position.vpTarget)} points</div>` : ''}
+  el.innerHTML = `<div class="dp-head"><b>Daily puzzle</b><span>${cur.kind === 'daily' ? nice(cur.key) : ''}</span></div><div class="dp-goal">Win this turn</div>${cur.puzzle.position.rules === 1 ? '<div class="dp-target dp-oldrules">Uses the old rules: local elections cost 2 votes, and an overthrow needs 2 more Districts than the rival.</div>' : ''}${cur.puzzle.position.vpTarget ? `<div class="dp-target">First to ${Number(cur.puzzle.position.vpTarget)} points</div>` : ''}
     <div class="dp-btns"><button type="button" class="dp-again">Start over</button><button type="button" class="dp-hintbtn">Hint</button><button type="button" class="dp-quit">Leave</button></div>
     <div class="dp-hint" hidden></div>`
   if (cur.kind !== 'daily') {

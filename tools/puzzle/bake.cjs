@@ -48,7 +48,7 @@ async function bake(q) {
     if (D.corps.length) o.corps = D.corps.map(k => k.owner)
     return o
   })
-  const out = { phase: 'Activate', round: G.round, president: G.president, vpTarget: G.vpWin, players, districts }
+  const out = { phase: 'Activate', rules: 2, round: G.round, president: G.president, vpTarget: G.vpWin, players, districts }
   if (G.shop.length) out.shop = G.shop.slice()
   if (q.shopDeck) out.shopDeck = q.shopDeck
   return out

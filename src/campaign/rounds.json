@@ -19,13 +19,13 @@
         "lay": "Click a card, then a District. Cards are played face down. Attack wins Districts, votes win elections. Where they go is up to you.",
         "reveal": "Cards flip together. Count the Attack in each District. That decides who runs the place.",
         "activate": "Most Attack in a District controls it. A tie controls nothing. A Protestor can Activate for 1 more Attack.",
-        "election": "Most votes for President wins 2 VP. Or spend 2 votes in a District you control to win 1 VP there.",
+        "election": "Most votes for President wins 2 VP. Or spend 1 vote in a District you control to win 1 VP there.",
         "buy": "",
         "turn2": "Attack takes Districts and votes cash them in. You need both. Washington would call this teamwork, not a party.",
         "turn3": "President is worth 2 VP, each local election 1. Count his votes before you spend yours.",
         "bonus": "",
         "win": "You beat George Washington. He gave up power voluntarily anyway, but still. Nicely done.",
-        "lose": "Washington wins. Try again: get some Attack into one District, then spend 2 votes there."
+        "lose": "Washington wins. Try again: get some Attack into one District, then spend 1 vote there."
       }
     },
     {
@@ -71,7 +71,7 @@
         "lay": "Cards still in your hand at the end of a turn are discarded for 1 money each. Sometimes waiting pays.",
         "reveal": "His policy sits in one District. Whoever controls it when the turn ends gains 1 money.",
         "activate": "Dark Money, if you took it, can Activate to give any player 3 money. Choose yourself. Generosity is optional.",
-        "election": "Elections work as before: most votes for President, or 2 votes in a District you control.",
+        "election": "Elections work as before: most votes for President, or 1 vote in a District you control.",
         "buy": "Buy with your money. Bought cards go on top of your deck. Foreigners, like the Intern, go to your discard pile.",
         "turn2": "Cards you buy, except Foreigners, go on top of your deck, so you draw them next turn. Plan ahead.",
         "turn3": "Your money, new cards and purged cards all follow you to the next election. Shop wisely.",
@@ -251,14 +251,14 @@
         "intro": "William Henry Harrison gave the longest inaugural speech ever, then served just 31 days. Today's lesson is overthrow.",
         "lay": "",
         "reveal": "",
-        "activate": "Control 2 more Districts than your opponent and you overthrow: President and 2 VP, with no vote at all.",
+        "activate": "Control all 3 Districts and you overthrow: President and 2 VP, with no vote at all.",
         "election": "No overthrow this time? Then votes decide as usual. Watch his Districts, because he can overthrow too.",
         "buy": "",
         "turn2": "Kill puts a unit in its owner's discard pile, so it can come back. Purge is far more permanent.",
         "turn3": "",
         "bonus": "",
         "win": "You beat Harrison. It took you less than 31 days, so you were both brief.",
-        "lose": "Harrison wins. Try again, and never let him get 2 Districts ahead of you."
+        "lose": "Harrison wins. Try again, and never let him hold all 3 Districts."
       }
     },
     {

@@ -8,6 +8,7 @@ export const LIMITS = {
   cards: { hand: 20, deck: 20, discard: 20, purged: 20, classified: 2, district: 20, shop: 8, shopDeck: 20 },
   corps: 4,
 }
+export const RULES = 2   // raise it (and keep the old one playable) when a rule change could alter a puzzle's answer
 const ZONES = ['hand', 'deck', 'discard', 'purged', 'classified']
 const ZONE_NAME = { hand: 'the hand', deck: 'the deck', discard: 'the discard pile', purged: 'the purge pile', classified: 'Classified', district: 'a District', shop: 'the shop', shopDeck: 'the shop deck' }
 
@@ -78,6 +79,8 @@ export function cleanPosition(raw, cards, policies) {
   if (!Array.isArray(districts) || districts.length > 3) fail('A puzzle has three Districts.')
   const pos = {
     phase: 'Activate',
+    // Which rules the puzzle was made and solved with. Published before the tag existed = the old ones (1).
+    rules: own(raw, 'rules') === RULES ? RULES : 1,
     round: int(own(raw, 'round'), 1, 99, 5),
     president: int(own(raw, 'president'), 0, 1, 0),
     vpTarget: int(own(raw, 'vpTarget'), 1, 99, 12),
@@ -139,7 +142,7 @@ export function blankDraft() {
   return {
     title: '', author: '', hint: '',
     position: {
-      phase: 'Activate', round: 5, president: 0, vpTarget: 12, seed: 1,
+      phase: 'Activate', rules: RULES, round: 5, president: 0, vpTarget: 12, seed: 1,
       players: [side(10), side(0)],
       districts: [0, 1, 2].map(() => ({ policy: 0, corps: [], cards: [] })),
       shop: [], shopDeck: [],

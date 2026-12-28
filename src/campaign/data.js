@@ -26,6 +26,25 @@ export const policyFaction = id => POLICY_FAC[id - 1] || null
 export const POLICY_IDS = POLICY_FAC.map((_, i) => i + 1).filter(id => !REMOVED_POLICIES.includes(id))
 
 export const clone = v => JSON.parse(JSON.stringify(v))
+// Shipped lines that stated an old rule. A save and an editor's copy keep the text as it was, so it is swapped when read.
+const RETOLD = new Map([
+  ["Most votes for President wins 2 VP. Or spend 2 votes in a District you control to win 1 VP there.",
+    "Most votes for President wins 2 VP. Or spend 1 vote in a District you control to win 1 VP there."],
+  ["Washington wins. Try again: get some Attack into one District, then spend 2 votes there.",
+    "Washington wins. Try again: get some Attack into one District, then spend 1 vote there."],
+  ["Elections work as before: most votes for President, or 2 votes in a District you control.",
+    "Elections work as before: most votes for President, or 1 vote in a District you control."],
+  ["Control 2 more Districts than your opponent and you overthrow: President and 2 VP, with no vote at all.",
+    "Control all 3 Districts and you overthrow: President and 2 VP, with no vote at all."],
+  ["Harrison wins. Try again, and never let him get 2 Districts ahead of you.",
+    "Harrison wins. Try again, and never let him hold all 3 Districts."],
+])
+export function retell(rounds) {
+  for (const r of Array.isArray(rounds) ? rounds : []) {
+    const l = r && r.lines
+    if (l && typeof l === 'object') for (const k of Object.keys(l)) if (RETOLD.has(l[k])) l[k] = RETOLD.get(l[k])
+  }
+}
 const isObj = v => !!v && typeof v === 'object' && !Array.isArray(v)
 export const isRandom = e => isObj(e) && isObj(e.random)
 const isEntry = e => typeof e === 'string' || isRandom(e)
@@ -77,7 +96,9 @@ export const setShipped = data => { base = clone(data) }   // after "Save to gam
 function readEdit() {
   try {
     const d = JSON.parse(globalThis.localStorage.getItem(KEY))
-    return d && !shapeError(d) ? d : null
+    if (!d || shapeError(d)) return null
+    retell(d.rounds)
+    return d
   } catch (e) { return null }   // blocked storage or not JSON
 }
 export const hasEdit = () => !!readEdit()

@@ -299,6 +299,23 @@ async function main() {
   await pg.waitForFunction(() => document.querySelectorAll('#pl .pl-row').length === 1)
   check('delete own puzzle', Object.keys((await db()).puzzles).length === 1)
 
+  // ---------- a puzzle published before the 1-vote local election keeps the rules it was solved with ----------
+  const noteOf = () => pg.evaluate(() => [document.querySelector('#dp-panel .dp-oldrules')?.textContent || '', localCost(), !!RACE.G.oldRules])
+  const playFirst = async user => { await go(user); await puzzles(); await pg.click('.pp-browse'); await pg.waitForSelector('#pl .pl-row'); await pg.locator('#pl .pl-play').first().click(); await puzzleReady() }
+  await playFirst('C')
+  check('a new puzzle plays under the current rules, with no note', String(await noteOf()) === ',1,false', await noteOf())
+  const kept = await pg.evaluate(() => localStorage.getItem('race.puzzleDb'))
+  await pg.evaluate(() => {
+    const db = JSON.parse(localStorage.getItem('race.puzzleDb'))
+    for (const row of Object.values(db.puzzles)) { const d = JSON.parse(row.data); delete d.position.rules; row.data = JSON.stringify(d) }
+    localStorage.setItem('race.puzzleDb', JSON.stringify(db))
+  })
+  await playFirst('C')
+  const old = await noteOf()
+  check('an untagged puzzle says it uses the old rules, and does', /old rules: local elections cost 2 votes/.test(old[0]) && old[1] === 2 && old[2], old)
+  await shot('old-rules.png')
+  await pg.evaluate(v => localStorage.setItem('race.puzzleDb', v), kept)
+
   // ---------- hostile rows, paging ----------
   const evil = '<img src=x onerror="window.__pwned=1">'
   await pg.evaluate(evil => {

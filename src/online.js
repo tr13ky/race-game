@@ -170,6 +170,7 @@ const FAIL = {
   started: ['That game has already started', 'Ask the host to start a new game, or use the same browser tab you first joined with.'],
   full: ['That game is full', 'All the seats are taken. Ask the host to make room.'],
   failed: ['Could not connect', 'Online play connects browsers directly, and some networks (school, work, some phones and VPNs) block that. Try another network, or ask the host to try again.'],
+  version: ['Different game versions', 'You and the host are on different versions of the game. Both of you: reload the page, then the host starts a new game.'],
   hostleft: ['The host left the game', 'The game ended because the host closed it or lost their connection.'],
 }
 function guestFlow(RACE, ctx, code, name) {

@@ -38,7 +38,9 @@ export function load(slot = 'real') {
   try {
     const raw = store(slot).getItem(slot === 'test' ? TEST : KEY)
     const s = raw == null ? memory[slot] : JSON.parse(raw)
-    return s && valid(s) ? s : null
+    if (!s || !valid(s)) return null
+    D.retell(s.data.rounds)
+    return s
   } catch (e) { return memory[slot] && valid(memory[slot]) ? memory[slot] : null }
 }
 export function write(slot, save) {
