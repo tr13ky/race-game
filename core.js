@@ -150,7 +150,8 @@ Prophecy|3||3|Conspiracy
 Wall Street Wolf|-4|4|2|Corporate
 Luigi|2|3|2|Child
 Paranoia|1||3|Cabal Parasite
-Insurance CEO|-3|1|2|Corporate`;
+Insurance CEO|-3|1|2|Corporate
+Militia|-1|2|0|Citizen|campaign=1`;
 
 const PCOLORS=['#e5533d','#3d8fe5','#3fc46c','#e5c33d'];
 const DISTRICT_NAMES=['Capital','Heartland','Coast']; // GUESS
@@ -171,9 +172,9 @@ const C=id=>CARDS[id];
 const STARTER_IDS=Object.keys(CARDS).filter(k=>CARDS[k].starter).sort((a,b)=>CARDS[a].starterPos-CARDS[b].starterPos);
 const STARTER=STARTER_IDS.flatMap(k=>Array(CARDS[k].starter).fill(k)); // from Colin
 const TOKEN_IDS=Object.keys(CARDS).filter(k=>CARDS[k].token);const TOKEN_ID=TOKEN_IDS[0]; // default token created by createCard
-const ALL_IDS=Object.keys(CARDS).filter(k=>!/back/i.test(k));
-const shopCost=id=>G&&G.sandbox?0:C(id).cost;
-const SHOP_POOL=Object.keys(CARDS).filter(k=>!CARDS[k].starter&&!CARDS[k].token);
+const ALL_IDS=Object.keys(CARDS).filter(k=>!/back/i.test(k)&&!CARDS[k].campaign); // campaign: cards only the campaign uses (Militia)
+const shopCost=(id,i)=>G&&G.sandbox?0:G&&G.campaign?campaignPrice(id,i):C(id).cost; // i = index in G.shop (campaign: each slot has its own price)
+const SHOP_POOL=Object.keys(CARDS).filter(k=>!CARDS[k].starter&&!CARDS[k].token&&!CARDS[k].campaign);
 
 // The 28 real policies (from Colin's Canva). Colour = faction; colour sets what a sold corporation yields.
 const ICON={money:'icons/money.png',vote:'icons/vote.png',pop:'icons/pop.png',atk:'icons/atk.png',corp:'icons/corp.png'};
@@ -240,7 +241,7 @@ function power(d,pi){let v=cardsAt(d).filter(c=>c.owner===pi&&c.faceUp&&!atkElse
 // Popularity control: total printed popularity of a player's face-up cards in this District.
 function popAt(d,pi){return cardsAt(d).filter(c=>c.owner===pi&&c.faceUp).reduce((s,c)=>s+(def(c).pop||0),0)}
 // Overthrow: control 2+ more Districts than anyone else, unless something says you can't (mod noOverthrow).
-function canOverthrow(p){return !allInPlay().some(c=>c.owner===p.idx&&selfHook(c,'canOverthrow'))}
+function canOverthrow(p){if(G.campaign&&!G.campaign.features.overthrow)return false;return !allInPlay().some(c=>c.owner===p.idx&&selfHook(c,'canOverthrow'))}
 function wouldOverthrow(p){const cnt=q=>G.districts.filter((_,i)=>controller(i)===q.idx).length;const mine=cnt(p);const others=Math.max(0,...G.players.filter(q=>q!==p).map(cnt));return mine>=others+2&&canOverthrow(p)}
 function controller(d){
   if(controlRule(d)==='pop'){
@@ -251,7 +252,7 @@ function order(start){const n=G.players.length;return Array.from({length:n},(_,i
 // the local player is named "You": "You wins" -> "You win"
 const YOU_V={wins:'win',loses:'lose',plays:'play',gains:'gain',takes:'take',draws:'draw',pays:'pay',buys:'buy',discards:'discard',keeps:'keep',reveals:'reveal',activates:'activate',uses:'use',puts:'put',kills:'kill',passes:'pass',becomes:'become',controls:'control',places:'place',shuffles:'shuffle',swaps:'swap',wagers:'wager',gets:'get',moves:'move',returns:'return',concedes:'concede',has:'have',is:'are',steals:'steal',loots:'loot',bribes:'bribe',spends:'spend',sells:'sell',votes:'vote',elects:'elect'};
 function youv(s){return typeof s==='string'?s.replace(/\bYou (\w+)\b([^.;]*?) and (\w+)\b/g,(m,v,mid,v2)=>'You '+(YOU_V[v]||v)+mid+' and '+(YOU_V[v2]||v2)).replace(/\bYou (\w+)\b/g,(m,v)=>YOU_V[v]?'You '+YOU_V[v]:m):s}
-function log(m){if(!G.sim)m=youv(m);G.log.unshift(m);if(G.sim){if(G.log.length>400)G.log.length=200;return}sfxLog(m);renderLog()}
+function log(m){if(!G.sim)m=youv(m);if(G.campaign){m=m.replace(/\bYou's\b/g,'Your');if(m.startsWith('You '))m=m.replace(/\btheir (discard|deck)\b/g,'your $1')}G.log.unshift(m);if(G.sim){if(G.log.length>400)G.log.length=200;return}sfxLog(m);renderLog()}
 function cardLabel(c){const p=G.players[c.owner];const d=districtOf(c);
   if(!c.faceUp&&d>=0)return `${p.name}'s face-down card in ${G.districts[d].name}`;
   if(p.classified.includes(c))return `${p.name}'s Classified card`;
@@ -272,7 +273,6 @@ function removeCard(c){c.zgen=(c.zgen||0)+1;c.__from=zoneKey(c);c.rev=null;delet
 function resetCard(c){delete c.retTo;delete c.__publicTop;delete c.__knownTop;delete c.__knownTopBy;Object.assign(c,{vSpent:false,entGiven:false,entGrant:null,vars:{},cants:{},extraFac:[],extraFacTurn:[],atkMod:0,votes:0,vLost:0,campVotes:0,campGot:0,silenced:false,activated:false,usedAct:null,exclUsed:false,grantUsed:false,grantRound:0,faceUp:false,fresh:false,keep:false,entX:0,acts:0,played:0})}
 function onPlayed(c,d){
   c.played=G.round;
-  if(G.campaign&&c.up)campApplyUp(c); // CAMPAIGN HOOK: card upgrades apply when a card enters play
   const ex=entXOf(def(c).rule);if(ex)c.entX=Math.max(c.entX||0,ex);if(typeof applyEntrenchGrants==='function')applyEntrenchGrants();
   SFX_CARD=c;try{fireEvent('played',{card:c,by:c.owner})}finally{SFX_CARD=null}
   if(c.__from==null)c.__from='hand';zoneMoved(c,'play');
@@ -308,8 +308,10 @@ async function flushPending(){
     break;
   }
 }
+// campaign flag popularity off: it never changes for anyone (addPop does nothing), so no bonuses and no -10 lock; bots give it no weight
+const popOff=()=>!!(G&&G.campaign&&!G.campaign.features.popularity);
 function addPop(p,n){
-  if(!n)return;
+  if(!n||popOff())return;
   if(p.popStart==null){p.popStart=p.pop;p.upop=p.pop}
   p.pop=Math.max(-10,Math.min(10,p.pop+n));p.net+=n;if(p.pop<=-10)p.hit10=true;   // R12: reaching -10 at any moment locks this turn's vote pickup (reset at Upkeep)
   // Bonuses compare the NET change this turn (uncapped running value minus the start-of-turn baseline, so they still work at the
@@ -371,8 +373,8 @@ function drawShop(){if(!G.shopDeck.length){if(!G.shopDiscard.length)return null;
 const costIs=(c,k)=>k>=3?c>=3:c===k;
 function drawShopCost(cost){const f=()=>{for(let i=G.shopDeck.length-1;i>=0;i--)if(costIs(C(G.shopDeck[i]).cost,cost))return G.shopDeck.splice(i,1)[0];return null};let c=f();if(c==null&&G.shopDiscard.some(id=>costIs(C(id).cost,cost))){G.shopDeck=shuffle([...G.shopDeck,...G.shopDiscard]);G.shopDiscard=[];c=f()}return c}
 // The shop always has a $1, a $2 and a $3+ card (when any are left); the other slots are random.
-function refillShop(){G.shopDiscard.push(...G.shop);G.shop=[];const n=2*G.players.length;for(const k of [1,2,3]){const c=drawShopCost(k);if(c!=null)G.shop.push(c)}while(G.shop.length<n){const c=drawShop();if(!c)break;G.shop.push(c)}fillSlots()}
-function fillSlots(){if(!G.districts)return;G.districts.forEach(d=>{const h=slotRule(d.idx).n;d.slot=d.slot||[];while(d.slot.length>h)G.shopDiscard.push(d.slot.pop());while(d.slot.length<h){const c=drawShop();if(!c)break;d.slot.push(c)}})}
+function refillShop(){if(G.campaign)return;G.shopDiscard.push(...G.shop);G.shop=[];const n=2*G.players.length;for(const k of [1,2,3]){const c=drawShopCost(k);if(c!=null)G.shop.push(c)}while(G.shop.length<n){const c=drawShop();if(!c)break;G.shop.push(c)}fillSlots()}
+function fillSlots(){if(!G.districts||G.campaign)return;G.districts.forEach(d=>{const h=slotRule(d.idx).n;d.slot=d.slot||[];while(d.slot.length>h)G.shopDiscard.push(d.slot.pop());while(d.slot.length<h){const c=drawShop();if(!c)break;d.slot.push(c)}})}
 // Who may buy from a District's held shop cards: its controller at the END OF THE PLAY PHASE (R14; snapshot G.ctlTurn taken when the Phase end starts).
 function slotCtl(d){return G.ctlTurn&&G.ctlTurn[d]!==undefined?G.ctlTurn[d]:controller(d)}
 function slotClick(d,i){const D=G.districts[d];const id=D.slot[i];
@@ -381,7 +383,7 @@ function slotClick(d,i){const D=G.districts[d];const id=D.slot[i];
 function buyDest(c){return def(c).factions.includes('Foreigner')?'discard':'top'}// printed Foreigner only; cards that merely count as Foreigner (all-types, gained factions) go on top of the deck
 function placeBought(p,c){const z=buyDest(c);if(z==='discard')p.discard.push(c);else{c.__publicTop=G.round;p.deck.push(c)}c.__from='shop';zoneMoved(c,z);return z}
 async function buyCard(p,i){const fx0=G.__fx;G.__fx=null;try{return await buyCardNow(p,i)}finally{G.__fx=fx0}} // buying (and its costs) is not a card effect that moves cards
-async function buyCardNow(p,i){const id=G.shop[i];const c=mk(id,p.idx);if(!G.sandbox&&!(await payBuyCost(p,c)))return false;if(!G.sandbox){G.shop.splice(G.shop.indexOf(id),1);p.money-=C(id).cost}const z=placeBought(p,c);log(`${p.name} buys ${C(id).name} for $${shopCost(id)} (${z==='discard'?'into discard':'on top of deck'}).`);await afterBuy(p,c);fireEvent('bought',{card:c,by:p.idx});return true}
+async function buyCardNow(p,i){const id=G.shop[i];const price=shopCost(id,i);if(G.campaign&&(!campaignCanBuy(p)||!id||p.money<price))return false;const c=mk(id,p.idx);if(!G.sandbox&&!(await payBuyCost(p,c)))return false;if(!G.sandbox){if(G.campaign){campaignTake(i);campaignTag(c,p)}else G.shop.splice(G.shop.indexOf(id),1);p.money-=G.campaign?price:C(id).cost}const z=placeBought(p,c);log(`${p.name} buys ${C(id).name} for $${price} (${z==='discard'?'into discard':'on top of deck'}).`);await afterBuy(p,c);fireEvent('bought',{card:c,by:p.idx});return true}
 const bigImg=id=>`<div class="insp"><div class="big" style="background-image:url('${C(id).img}')"></div></div>`;
 
 /* ---------- modal helpers ---------- */
@@ -390,6 +392,7 @@ function choose(title,options,{html='',opaque=false,pos='',ai=null,pick=null,aut
   // (e.g. clicking a card to look at it while "Activate / Not now" is up). Wait until the open one is closed.
   // auto: a prompt with a single option is not shown (nothing to decide). pick: click the answer on the table (see pickPrompt).
   if(auto&&options.length===1&&!options[0].disabled)return Promise.resolve(options[0].value);
+  if(G&&G.campaign)title=youv(title); // the player is "You": "You draws a policy" -> "You draw a policy"
   if(pick&&G&&!G.sim&&G.players&&$('#game')&&!$('#game').hidden)return pickPrompt(title,options,pick,{html,opaque,pos,ai});
   return new Promise(res=>{const open=()=>{const m=$('#modal');if(m&&!m.hidden){setTimeout(open,60);return}show(res)};open()});
   function show(res){
@@ -468,7 +471,7 @@ function chooseDistrict(t,f=()=>true,ai=null){// ai: {kind:'district',harm,auto}
   const src=window.CURSRC!=null?window.CURSRC:null;return new Promise(res=>{G.target={kind:'district',title:t,ok,cancel:false,res,src,bare:src!=null,kw:src!=null?(window.CURKW||null):null};hideZoom();render()});
 }
 async function choosePlayer(t,f=()=>true,ai=null,extra=[]){const ps=G.players.filter(f);if(!ps.length)return null;return choose(t,ps.map(p=>({label:esc(p.name),value:p})).concat(extra),{ai:ai||{kind:'player',harm:0},pick:{players:ps,undo:extra.some(o=>o.value===BACK)}})}
-async function chooseCard(t,f,{classified=false,optional=false,ai=null,auto=false,bare=false,district=null,src=null,kw=null,cancel=false,noneLabel=null}={}){// ai: {kind:'target',harm,verb} for AI players; auto: a single valid card is taken without asking
+async function chooseCard(t,f,{classified=false,optional=false,ai=null,auto=false,bare=false,district=null,src=null,kw=null,cancel=false,noneLabel=null}={}){if(G&&G.campaign)t=youv(t);// ai: {kind:'target',harm,verb} for AI players; auto: a single valid card is taken without asking
   let cs=G.districts.flatMap(d=>d.cards);if(classified)G.players.forEach(p=>cs.push(...p.classified));
   {const hid=noChoose();cs=cs.filter(c=>!hid(c))}cs=cs.filter(f);if(!cs.length){log('No valid target.');return null}
   if(auto&&cs.length===1&&!optional)return cs[0];
@@ -594,9 +597,9 @@ function newGame(names,handoffOn,cfg={}){
   {const one=rnd(G.districts.length);G.districts.forEach((d,i)=>d.policy=i===one?drawPolicy():{...NO_POLICY})}
   if(G.sandbox)G.shop=[...ALL_IDS];else refillShop();
   (cfg.ai||[]).forEach((a,i)=>{if(a)G.players[i].ai=a});
-  if(cfg.campaign){G.campaign=cfg.campaign;campaignInit(G,cfg)} // CAMPAIGN HOOK: run decks, start popularity, flags (noShop, faceUp)
+  if(cfg.campaign)campaignInit(G,cfg); // campaign.js: decks, policies, fixed shop, feature flags
   if(!G.sim){$('#setup').hidden=true;$('#game').hidden=false}
-  log(`${G.players[G.president].name} is the first President (random).`);
+  log(`${G.players[G.president].name} is the first President${G.campaign?'':' (random)'}.`);
   G.players.forEach(p=>{if(p.ai)speak(p.idx,'start')});
   loop();
 }
@@ -624,7 +627,7 @@ async function playRound(){
   G.viewer=null;
   G.phase='Reveal';
   revealAll();
-  P.forEach(p=>log(`${p.name}'s popularity: ${p.pop} (${fmtNet(p.net)} this turn).`));
+  if(!popOff())P.forEach(p=>log(`${p.name}'s popularity: ${p.pop} (${fmtNet(p.net)} this turn).`));
   render();await flushPending();if(G.over)return;
   G.phase='Activate';
   G.districts.forEach(d=>d.corps.forEach(k=>k.used=false));
@@ -644,7 +647,7 @@ async function playRound(){
   if(!G||G.over)return;
   G.phase='Clean up';render();
   await cleanUpPlay();
-  for(const p of P){const list=(p.skipDiscard||skipDiscardMod(p))&&p.hand.length?await chooseKeep(p):p.hand.slice();const n=list.length;p.money+=n;if(n)log(`${p.name} discards ${n} card(s) from hand for $${n}.`);if(p.hand.length>n)log(`${p.name} keeps ${p.hand.length-n} card(s) in hand.`);for(const c of list)await discardFromHand(c)}
+  for(const p of P){const list=(p.skipDiscard||skipDiscardMod(p))&&p.hand.length?await chooseKeep(p):p.hand.slice();const n=list.length;p.money+=n;if(n)log(`${p.name} discards ${n} card(s) from hand${G.campaign&&!G.campaign.features.money?'':` for $${n}`}.`);if(p.hand.length>n)log(`${p.name} keeps ${p.hand.length-n} card(s) in hand.`);for(const c of list)await discardFromHand(c)}
   P.forEach(p=>p.skipDiscard=false);
   await flushPending();if(G.over)return;
   P.forEach(p=>[...p.classified,...p.hand,...p.deck,...p.discard,...p.purged].forEach(c=>c.silenced=false));
@@ -703,7 +706,7 @@ async function election(){
   const fist0=fist.slice();
   log(`Votes picked up: ${P.map(p=>`${p.name} ${fist[p.idx]}`).join(', ')}.`);
   let winner=null;let commits=[];
-  if(over){winner=over;log(`${over.name} controls ${count[over.idx]} districts and OVERTHROWS the election!`);if(G.campaign&&over.idx!==0){G.over=true;G.phase='Game over';G.winner=over.idx;render();await campaignRaceOver(over);return}} // CAMPAIGN HOOK: enemy overthrow = instant loss (run over)
+  if(over){winner=over;log(`${over.name} controls ${count[over.idx]} districts and OVERTHROWS the election!`);}
   else{
     commits=[];
     for(const p of order(G.president)){
@@ -753,12 +756,12 @@ async function election(){
 // The game is won (VP target reached): at the Election, or at once when a card's VP reaches it.
 async function gameWon(best){
   const P=G.players;
-  G.over=true;G.phase='Game over';G.winner=best.idx;if(G.onOver)G.onOver(best);if(!G.sim)sfxPlay(P[best.idx].ai?'lose':'win');if(!G.sim&&typeof triggerAvatarElectionWin==='function')triggerAvatarElectionWin(best,'game');if(!G.sim)P.forEach(q=>{if(q.ai)speak(q.idx,q.idx===best.idx?'win':'lose',true)});if(G.sim)return;if(G.campaign){render();await campaignRaceOver(best);return} /* CAMPAIGN HOOK: reward / end screens instead of New game */ if(typeof learnFromGame==='function')learnFromGame(best.idx);render();
+  G.over=true;G.phase='Game over';G.winner=best.idx;if(G.onOver)G.onOver(best);if(!G.sim)sfxPlay(P[best.idx].ai?'lose':'win');if(!G.sim&&typeof triggerAvatarElectionWin==='function')triggerAvatarElectionWin(best,'game');if(!G.sim)P.forEach(q=>{if(q.ai)speak(q.idx,q.idx===best.idx?'win':'lose',true)});if(G.campaign){campaignFinish();if(!G.sim)render();return} /* no modal, no learning: cfg.onEnd takes over */ if(G.sim)return;if(typeof learnFromGame==='function')learnFromGame(best.idx);render();
   await choose(youv(`${esc(best.name)} wins RACE!`),[{label:'New game',value:1,primary:true}],{html:`<p>${P.map(p=>`${esc(p.name)}: ${p.vp} VP, ${p.pop} popularity`).join('<br>')}</p>`,ai:{kind:'human'}});
   toMain();
 }
 async function offerPolicy(p,district){
-  if(G.campaign&&G.campaign.fixedPol){log('Policies do not change during a campaign race.');return} // CAMPAIGN HOOK: fixed themed policies (President enact / local election draw disabled)
+  if(G.campaign&&!G.campaign.features.policies)return; // the round's preset policies stay; winners draw none
   const pol=drawPolicy();
   const opts=district==null?G.districts.map((d,i)=>({label:`Enact in ${d.name}`,value:i})).concat([{label:'Discard it',value:-1}]):[{label:`Enact in ${G.districts[district].name}`,value:district,primary:true},{label:'Discard it',value:-1}];
   const html=`<p>New policy:</p>${policyHTML(pol)}`;
@@ -768,15 +771,15 @@ async function offerPolicy(p,district){
   const D=G.districts[v];if(!D.policy.none)G.policyDiscard.push(D.policy);D.policy=pol;fillSlots();log(`${p.name} enacts "${policyText(pol)}" in ${D.name}.`);render();
 }
 async function buyPhase(){
-  if(G.campaign&&G.campaign.noShop)return; // CAMPAIGN HOOK: no in-race shop
+  if(G.campaign&&!G.campaign.features.shop)return;
   const seq=order((G.president+1)%G.players.length);
   let passes=0,i=0;const doneBuy=new Set(); // human players who pressed Done buying: priority stays passed, no re-prompt after others buy
   toggleDrawer('shopDrawer',true);
   while(passes<seq.length){
     const p=seq[i%seq.length];i++;
-    if(doneBuy.has(p.idx)){passes++;continue}
+    if(doneBuy.has(p.idx)||(G.campaign&&p.idx!==0)){passes++;continue} // campaign: the president never buys
     const slotOk=G.districts.some((d,di)=>slotRule(di).buy&&slotCtl(di)===p.idx&&(d.slot||[]).some(id=>C(id).cost<=p.money));
-    if(!G.shop.some(id=>shopCost(id)<=p.money)&&!slotOk){passes++;continue}
+    if(!G.shop.some((id,i)=>shopCost(id,i)<=p.money)&&!slotOk){passes++;continue}
     G.viewer=p.idx;G.seat=p.idx;
     const pick=await step('buy',p);
     if(pick==null){passes++;if(!p.ai)doneBuy.add(p.idx);log(`${p.name} passes.`);continue}
@@ -797,6 +800,7 @@ function laySelect(uid){if(G.ui.mode!=='lay')return;G.ui.sel=G.ui.sel===uid?null
 function layTo(target){if(G&&G.ui&&G.ui.mode==='lay'&&!curP().ai)setTimeout(()=>hintDone('lay'),0);
   const p=curP();const c=p.hand.find(c=>c.uid===G.ui.sel);if(!c)return;
   if(target!=='classified'&&!canPlayHere(p,target)){log(`You can't play another card in ${G.districts[target].name} (policy).`);return}
+  if(target==='classified'&&G.campaign&&!G.campaign.features.classified)return;
   if(target==='classified'&&hasCant(c,'classify')){log(`${def(c).name} can't be Classified.`);return}
   p.hand.splice(p.hand.indexOf(c),1);c.fresh=true;if(target!=='classified')c.played=G.round;
   if(target==='classified'){if(G.ui.classifiedPlayed||p.classified.length>=2){p.hand.push(c);c.fresh=false;return}p.classified.push(c);G.ui.classifiedPlayed=true}else G.districts[target].cards.push(c);
@@ -962,7 +966,7 @@ async function sellYield(p,D,val,income){if(!income)fireEvent('corpSold',{d:D.id
   if(p.corpChoice){const base=[{res:'money',n:1},{res:'pop',n:2},{res:'atk',n:1},{res:'votes',n:1}],opts=[];for(const o of [y,...base])if(o&&!opts.some(q=>q.res===o.res))opts.push(o);
     const k=await choose(`${esc(p.name)}: what does the corporation in ${esc(D.name)} give?`,opts.map((o,i)=>({label:`${o.res==='votes'?'':o.n+' '}${ic(o.res==='votes'?'vote':o.res)}`.replace(/^1 /,''),value:i})),{ai:{kind:'corpYield'}});y=opts[k==null?0:k]}
   if(!y){log(`${D.name} has no policy, so its corporations give nothing.`);return}const why=income?`${val} corporation${val>1?'s':''} in ${D.name}`:`sold a corporation in ${D.name}`;
-  if(y.res==='money'){const n=val*y.n;p.money+=n;log(`${p.name} gains $${n} (${why}).`);if(n>0)fireEvent('gainMoney',{d:D.idx,owner:p.idx,by:p.idx,amount:n})}
+  if(y.res==='money'){if(G.campaign&&!G.campaign.features.money)return;const n=val*y.n;p.money+=n;log(`${p.name} gains $${n} (${why}).`);if(n>0)fireEvent('gainMoney',{d:D.idx,owner:p.idx,by:p.idx,amount:n})}
   if(y.res==='pop'){addPop(p,y.n*val);log(`${p.name} gains ${y.n*val} popularity (${why}).`)}
   if(y.res==='atk')await placeAtk(p,val*y.n,why);
   if(y.res==='votes')await placeVotes(p,val*y.n,why,true);
@@ -981,7 +985,7 @@ function corpClick(d,i,menu){
     if(v==='act')await corpActivate(p,D,k);
   });
 }
-function shopRefreshCard(p){return allInPlay().find(c=>c.owner===p.idx&&selfHook(c,'onBuy'))}
+function shopRefreshCard(p){return G.campaign?undefined:allInPlay().find(c=>c.owner===p.idx&&selfHook(c,'onBuy'))}
 function canRefreshShop(p){return G.ui.mode==='buy'&&p&&p.shopRefreshRound!==G.round&&!!shopRefreshCard(p)}
 function shopRefreshStart(){const p=curP();if(!canRefreshShop(p))return;G.ui.rsel=new Set();renderShop()}
 function shopRefreshCancel(){delete G.ui.rsel;renderShop()}
@@ -991,8 +995,8 @@ function shopRefreshGo(){const p=curP();const sel=[...(G.ui.rsel||[])].sort((a,b
 function sandboxHand(i){if(!G.sandbox||G.ui.mode!=='buy'||G.busy)return;const p=curP();const c=mk(G.shop[i],p.idx);p.hand.push(c);c.__from='shop';zoneMoved(c,'hand');log(`${p.name} puts ${C(c.id).name} in hand (sandbox).`);render()}
 function buyClick(i){
   if(G.ui.rsel){G.ui.rsel.has(i)?G.ui.rsel.delete(i):G.ui.rsel.add(i);renderShop();return}
-  if(G.ui.mode==='buy'&&shopCost(G.shop[i])<=curP().money)endStep(i);
-  else if(G.ui.mode==='activate'&&!G.busy&&!curP().ai)busy(()=>shopMenu(i));
+  if(G.ui.mode==='buy'&&shopCost(G.shop[i],i)<=curP().money)endStep(i);
+  else if(G.ui.mode==='activate'&&!G.busy&&!curP().ai&&!G.campaign)busy(()=>shopMenu(i));
   else showCard(G.shop[i]);
 }
 function zoneName(c){const o=G.players[c.owner];
@@ -1020,7 +1024,7 @@ async function moveTo(c,z){
   if(z==='top')o.deck.push(c);
   if(z==='classified')o.classified.push(c);
   if(z==='discard'){o.discard.push(c);zoneMoved(c,'discard')}
-  if(z==='shop')G.shop.push(c.id);
+  if(z==='shop'){if(G.campaign)campaignShopBack(c.id,c);else G.shop.push(c.id)}
   log(`${o.name}'s ${nm} moves from ${from} to ${ZONES.find(x=>x[0]===z)[1]}.`);
   if(z==='hand'||z==='top'||z==='classified')zoneMoved(c,z);
 }
@@ -1054,7 +1058,7 @@ function actionable(c){
 function cardEl(c,size,{click=true,cls=''}={}){
   const owner=G.players[c.owner];const own=owner.color;
   const inHand=owner.hand.includes(c)||owner.classified.includes(c);
-  const hidden=((inHand&&!canSee(c,G.viewer))||(inPlay(c)&&!c.faceUp&&!canSee(c,G.viewer)))&&!(G.campaign&&campSee(c)); // CAMPAIGN HOOK: enemy face up
+  const hidden=(inHand&&!canSee(c,G.viewer))||(inPlay(c)&&!c.faceUp&&!canSee(c,G.viewer));
   const T=tgtOkCard(c);
   if(hidden)return `<div class="card ${size} back ${T?'tgt':''}" style="border-color:${own}" ${T?`onclick="tgtCard(${c.uid})"`:''}><span class="own" style="background:${own}"></span></div>`;
   const d=def(c);const b=[];
@@ -1124,7 +1128,7 @@ async function chooseKeep(p){
   G.viewer=p.idx;G.seat=p.idx;render();
   const m=$('#modal');hideZoom();
   return new Promise(res=>{
-    m.className=G.opts.handoff?'opaque':'';m.innerHTML=`<div class="box"><h3>${esc(p.name)}: skip discarding</h3><p class="muted">You may skip discarding this clean up. Tick the cards to discard ($1 each). The rest stay in your hand for next turn.</p>${p.hand.map(c=>`<label class="ck"><input type="checkbox" data-u="${c.uid}"> ${esc(def(c).name)}</label>`).join('')}<div class="opts"><button class="primary" id="keepOk">Done</button></div></div>`;m.hidden=false;
+    m.className=G.opts.handoff?'opaque':'';m.innerHTML=`<div class="box"><h3>${esc(p.name)}: skip discarding</h3><p class="muted">You may skip discarding this clean up. Tick the cards to discard${G.campaign&&!G.campaign.features.money?'':' ($1 each)'}. The rest stay in your hand for next turn.</p>${p.hand.map(c=>`<label class="ck"><input type="checkbox" data-u="${c.uid}"> ${esc(def(c).name)}</label>`).join('')}<div class="opts"><button class="primary" id="keepOk">Done</button></div></div>`;m.hidden=false;
     $('#keepOk').onclick=()=>{const ids=[...m.querySelectorAll('input:checked')].map(i=>+i.dataset.u);m.hidden=true;m.innerHTML='';G.viewer=null;res(p.hand.filter(c=>ids.includes(c.uid)))};
   });
 }
@@ -1139,7 +1143,7 @@ const POPLAST={};
 // Hypothetical popularity preview (UI only): the local player's own bar shows where popularity would go if the cards laid face down
 // this turn (they all reveal together) plus the hand card being hovered or dragged were played. Never touches game state.
 function popPv(p){
-  if(!G||G.sim||!G.ui||G.ui.mode!=='lay'||G.busy||G.ui.p!==p.idx||p.ai)return null;
+  if(!G||G.sim||popOff()||!G.ui||G.ui.mode!=='lay'||G.busy||G.ui.p!==p.idx||p.ai)return null;
   if(typeof NET!=='undefined'&&NET&&NET.role&&G.seat!=null&&p.idx!==G.seat)return null;
   let add=0,n=0;
   for(const d of G.districts)for(const c of d.cards)if(!c.faceUp&&c.owner===p.idx){add+=def(c).pop||0;n++}
@@ -1201,7 +1205,7 @@ function renderMe(){
   const p=G.players[G.seat];const u=G.ui;const active=u.mode!=='idle'&&u.p===p.idx;const show=G.viewer===p.idx;
   $('#me').style.borderColor=p.color;$('#me').dataset.pid=p.idx;
   {const PT=G.target&&G.target.kind==='player'&&G.target.okP.has(p.idx)&&tgtMine();const me=$('#me');me.classList.toggle('tgt',!!PT);me.onclick=PT?(e=>{if(!e.target.closest('button,.card,.pile'))tgtPlayer(p.idx)}):null;me.title=PT?`Click to choose ${p.name}`:''}
-  const canClass=u.mode==='lay'&&active&&!u.classifiedPlayed&&p.classified.length<2;
+  const canClass=u.mode==='lay'&&active&&!u.classifiedPlayed&&p.classified.length<2&&!(G.campaign&&!G.campaign.features.classified);
   let msg='',btns='';
   if(!(active&&show&&(u.mode==='lay'||u.mode==='activate')))hideHint();
   if(!active||!show){msg=G.busy?'Resolving…':`<span class="muted">${G.phase}…</span>`}
@@ -1235,7 +1239,8 @@ function renderShop(){
   const mine=buying&&viewerMayAct(p)&&!p.ai;
   const sd=G.shopDeck.length;
   $('#shopInfo').textContent=`${G.shop.length} for sale`;
-  $('#shopHead').innerHTML=`${p?`<span><b style="color:${p.color}">${esc(p.name)}</b> ${buying?'has':'have'} <span class="money" title="Money">$${p.money}</span></span>`:''}<span class="sp"></span><span class="muted" title="Cards left in the shop deck / shop discard">${G.sandbox?'Sandbox: unlimited free copies':`${sd} left in deck${G.shopDiscard.length?` · ${G.shopDiscard.length} in discard`:''}`}</span>`;
+  const camp=G.campaign;
+  $('#shopHead').innerHTML=`${p?`<span><b style="color:${p.color}">${esc(p.name)}</b> ${buying?'has':'have'} <span class="money" title="Money">$${p.money}</span></span>`:''}<span class="sp"></span><span class="muted" title="Cards left in the shop deck / shop discard">${camp?'':G.sandbox?'Sandbox: unlimited free copies':`${sd} left in deck${G.shopDiscard.length?` · ${G.shopDiscard.length} in discard`:''}`}</span>`;
   const db=$('#shopDone');if(db)db.hidden=!(buying&&mine);
   const bb=$('#shopRefreshBar');if(bb)bb.innerHTML=G.ui.rsel?`<b>Click shop cards to mark them for refresh (${G.ui.rsel.size} marked).</b><button class="primary" onclick="shopRefreshGo()">Refresh marked</button><button onclick="shopRefreshCancel()">Cancel</button>`:(buying&&canRefreshShop(p)?`<button class="primary" onclick="shopRefreshStart()">${esc(def(shopRefreshCard(p)).name)}: refresh shop cards</button>`:'');
   // District shop slots: cards held by a District; only its controller (at this turn's election) may buy them.
@@ -1246,10 +1251,12 @@ function renderShop(){
     return `<div class="shopc ${mine&&!ok?'poor':''}"><div class="card s click" data-id="${id}" data-img="${C(id).img}" style="background-image:url('${C(id).img}');${ok?'border-color:var(--gold)':''}" onclick="slotClick(${di},${si})" title="${esc(C(id).name)}"></div><span><b>${esc(D.name)}</b></span>${tag(C(id).cost,!mine||ok,mine&&may?C(id).cost-p.money:0)}<span class="muted" style="font-size:11px">${!mine?'':may?(ok?'':'too expensive'):who==null?'no controller':'only '+esc(G.players[who].name)+' can buy'}</span>${ok?`<button class="primary" onclick="slotClick(${di},${si})">Buy</button>`:''}</div>`}).join('')}</div>`:'';
   let idx=G.shop.map((id,i)=>i);
   // Display order only (idx points into G.shop, so buying / refreshing by index is unaffected): faction, then cost, then name. Sandbox keeps the full-deck order.
-  if(!G.sandbox){const fk=i=>{const f=C(G.shop[i]).factions||[];const k=ALL_TYPES.findIndex(t=>f.includes(t));return k<0?99:k};
+  if(!G.sandbox&&!camp){const fk=i=>{const f=C(G.shop[i]).factions||[];const k=ALL_TYPES.findIndex(t=>f.includes(t));return k<0?99:k};
     idx.sort((a,b)=>fk(a)-fk(b)||C(G.shop[a]).cost-C(G.shop[b]).cost||C(G.shop[a]).name.localeCompare(C(G.shop[b]).name))}
-  $('#shopGrid').innerHTML=idx.map(i=>{const id=G.shop[i];const ok=mine&&!G.ui.rsel&&shopCost(id)<=p.money;const poor=mine&&!G.ui.rsel&&!ok;
-    return `<div class="shopc ${G.ui.rsel&&G.ui.rsel.has(i)?'rsel':''} ${poor?'poor':''}"><div class="card h click" data-id="${id}" data-img="${C(id).img}" style="background-image:url('${C(id).img}');${ok?'border-color:var(--gold)':''}" onclick="buyClick(${i})" title="${poor?'Too expensive':ok?'Click to buy':esc(C(id).name)}"></div><span>${esc(C(id).name)}</span>${tag(shopCost(id),!mine||ok,poor?shopCost(id)-p.money:0)}${ok?`<button class="primary" onclick="buyClick(${i})">Buy</button>`:''}${G.sandbox&&mine?`<button onclick="sandboxHand(${i})" title="Sandbox: add a copy straight to your hand">Put in hand</button>`:''}</div>`}).join('')||'<span class="muted">The shop is empty.</span>';
+  const cardHtml=i=>{const id=G.shop[i];const ok=mine&&!G.ui.rsel&&shopCost(id,i)<=p.money;const poor=mine&&!G.ui.rsel&&!ok;
+    return `<div class="shopc ${G.ui.rsel&&G.ui.rsel.has(i)?'rsel':''} ${poor?'poor':''}"><div class="card h click" data-id="${id}" data-img="${C(id).img}" style="background-image:url('${C(id).img}');${ok?'border-color:var(--gold)':''}" onclick="buyClick(${i})" title="${poor?'Too expensive':ok?'Click to buy':esc(C(id).name)}"></div><span>${esc(C(id).name)}</span>${tag(shopCost(id,i),!mine||ok,poor?shopCost(id,i)-p.money:0)}${ok?`<button class="primary" onclick="buyClick(${i})">Buy</button>`:''}${G.sandbox&&mine?`<button onclick="sandboxHand(${i})" title="Sandbox: add a copy straight to your hand">Put in hand</button>`:''}</div>`};
+  let left=0; // campaign: every slot keeps its place, sold ones say so
+  $('#shopGrid').innerHTML=(camp?camp.slots.map(s=>s.sold?`<div class="shopc sold"><div class="card h" style="display:flex;align-items:center;justify-content:center;opacity:.45"><b>Sold</b></div><span>${esc(C(s.id).name)}</span></div>`:cardHtml(left++)):idx.map(cardHtml)).join('')||'<span class="muted">The shop is empty.</span>';
 }
 function toggleMenu(e){e.stopPropagation();const m=$('#gmenu');m.hidden=!m.hidden;$('#menuBtn').setAttribute('aria-expanded',String(!m.hidden))}
 document.addEventListener('click',()=>{const m=$('#gmenu');if(m&&!m.hidden){m.hidden=true;$('#menuBtn').setAttribute('aria-expanded','false')}});
@@ -1261,6 +1268,9 @@ async function menuGo(k){
   if(k==='help')return openHelp();
   if(k==='main'){if(!G.over&&!(await confirmBox('Leave this game and go back to the main menu? The game will be lost.')))return;return toMain()}
   if(k==='concede'){
+    if(G.campaign){ // only the player can concede; the result is a loss
+      if(G.over||!(await confirmBox('Concede this election?')))return;
+      G.over=true;G.phase='Game over';G.winner=1;G.target=null;$('#modal').hidden=true;$('#modal').innerHTML='';log(`${G.players[0].name} concedes. ${G.players[1].name} wins.`);if(G.onOver)G.onOver(G.players[1]);campaignFinish();render();return}
     const p=await choose('Who concedes?',G.players.map(p=>({label:esc(p.name),value:p})).concat([{label:'Cancel',value:null}]),{ai:{kind:'human'},html:'<p class="muted">The player who concedes loses. The leader among the others (most VP, then popularity) wins.</p>'});
     if(!p)return;const rest=G.players.filter(q=>q!==p);const best=[...rest].sort((a,b)=>b.vp-a.vp||b.pop-a.pop)[0];
     G.over=true;G.phase='Game over';log(`${p.name} concedes. ${best.name} wins.`);render();
@@ -1270,7 +1280,7 @@ async function menuGo(k){
 }
 function confirmBox(t){const m=$('#modal');const wasOpen=!m.hidden;const prev=m.innerHTML,pc=m.className;return choose(t,[{label:'Yes',value:true,primary:true},{label:'No',value:false}]).then(v=>{if(wasOpen&&!v){m.innerHTML=prev;m.className=pc;m.hidden=false}return v})}
 function toMain(){hideHint();if(G)G.over=true;G=null;$('#modal').hidden=true;$('#modal').innerHTML='';$('#tbanner').hidden=true;['shopDrawer','logDrawer'].forEach(id=>$('#'+id).classList.remove('open'));$('#game').hidden=true;$('#setup').hidden=false}
-function toggleDrawer(id,open){if(G&&G.sim)return;if(id==='shopDrawer'&&G&&G.campaign&&G.campaign.noShop)return; /* CAMPAIGN HOOK */ if(id==='logDrawer'&&!PREF.log)return;const d=$('#'+id);d.classList.toggle('open',open);if(id==='logDrawer'&&d.classList.contains('open')){renderLog();const b=$('#logBody');b.scrollTop=b.scrollHeight}}
+function toggleDrawer(id,open){if(G&&G.sim)return;if(id==='shopDrawer'&&G&&G.campaign&&!G.campaign.features.shop)return; if(id==='logDrawer'&&!PREF.log)return;const d=$('#'+id);d.classList.toggle('open',open);if(id==='logDrawer'&&d.classList.contains('open')){renderLog();const b=$('#logBody');b.scrollTop=b.scrollHeight}}
 const RULES_HTML=`<h2 class="rl-title">Rules</h2>
 <p>These are the rules from the current playtest build. They still change.</p>
 <div class="rl-stats"><div class="rl-stat"><span>Players</span><b>2-4</b></div><div class="rl-stat"><span>Play time</span><b>40-90 min</b></div><div class="rl-stat"><span>Win at</span><b>12 VP (default)</b></div></div>

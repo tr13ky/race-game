@@ -262,6 +262,8 @@ function cloneSearchState(g) {
     president: g.president,
     round: g.round,
     vpWin: g.vpWin,
+    // campaign: the feature flags hold in rollouts; the shop slots are copied because simulated buys sell them
+    campaign: g.campaign ? { ...g.campaign, slots: g.campaign.slots.map(s => ({ ...s })), cards: g.campaign.cards.slice() } : undefined,
     sim: true,
     pool: g.pool || 'auto',
     sandbox: !!g.sandbox,
@@ -486,7 +488,7 @@ function determinize(state, observerPlayerId) {
 
 /* ---------- fast synchronous forward simulation for rollouts ---------- */
 function _simPickFastLay(p) {
-  let clsDone = p.classified.some(c => c.__clsR === G.round) || p.classified.length >= 2;
+  let clsDone = p.classified.some(c => c.__clsR === G.round) || p.classified.length >= 2 || !!(G.campaign && !G.campaign.features.classified);
   const ds = G.districts.length;
   const mineP = new Array(ds), oppP = new Array(ds), ctl = new Array(ds);
   for (let d = 0; d < ds; d++) {
@@ -510,7 +512,7 @@ function _simPickFastLay(p) {
     return vb - va;
   });
   for (const c of hand) {
-    if (c.id === 'silence' && p.idx !== G.president && !clsDone && p.classified.length < 2) {
+    if (c.id === 'silence' && p.idx !== G.president && !clsDone && p.classified.length < 2) { // clsDone is true when Classified is off
       p.hand.splice(p.hand.indexOf(c), 1); c.__clsR = G.round; p.classified.push(c); clsDone = true; continue;
     }
     const cd = def(c), atk = isUnit(c) && typeof cd.atk === 'number' ? cd.atk : 0;
@@ -826,20 +828,22 @@ function _simBuyStep(skipPlayers) {
   while (passed.size < seq.length && guard++ < 12) {
     const p = seq[(guard - 1) % seq.length];
     if (passed.has(p.idx)) continue;
+    if (G.campaign && !campaignCanBuy(p)) { passed.add(p.idx); continue; }
     const net = (p.ai && p.ai.net) || (typeof RL !== 'undefined' ? RL.net : null);
     const wpaMap = (net && net.wpaPriors && net.wpaPriors.cards) || null;
     let pick = null, bestV = 0.6;
     for (let i = 0; i < G.shop.length; i++) {
       const id = G.shop[i], cd = C(id);
-      if (!cd || cd.cost > p.money) continue;
+      if (!cd || (G.campaign ? campaignPrice(id, i) : cd.cost) > p.money) continue;
       const vts = (cd.rule && cd.rule.votes) || 0, atk = typeof cd.atk === 'number' ? cd.atk : 0;
       const wp = wpaMap && wpaMap[id] != null ? wpaMap[id] : 0;
       const sc = vts * 1.4 + atk * 0.65 + (cd.pop || 0) * 0.12 - cd.cost * 0.35 + (cd.act ? 0.5 : 0) + (cd.rule && cd.rule.entrenched ? 0.8 : 0) + wp * 2.5;
       if (sc > bestV) { bestV = sc; pick = i; }
     }
     if (pick == null) { passed.add(p.idx); continue; }
-    const id = G.shop.splice(pick, 1)[0];
-    p.money -= C(id).cost;
+    const price = G.campaign ? campaignPrice(G.shop[pick], pick) : C(G.shop[pick]).cost;
+    const id = G.campaign ? campaignTake(pick) : G.shop.splice(pick, 1)[0];
+    p.money -= price;
     const c = mk(id, p.idx);
     const z = buyDest(c);
     if (z === 'discard') p.discard.push(c);
@@ -982,9 +986,10 @@ function _applyRootAction(type, p, op) {
     }
     const shelf = op.slot ? (G.districts[op.slot.d] && G.districts[op.slot.d].slot) || [] : G.shop; // District-held card
     const si = shelf.indexOf(op.id);
-    if (si >= 0 && C(op.id).cost <= p.money) {
-      shelf.splice(si, 1);
-      p.money -= C(op.id).cost;
+    const price = G.campaign && shelf === G.shop ? campaignPrice(op.id, si) : C(op.id).cost;
+    if (si >= 0 && price <= p.money) {
+      if (G.campaign && shelf === G.shop) campaignTake(si); else shelf.splice(si, 1);
+      p.money -= price;
       const c = mk(op.id, p.idx);
       const z = buyDest(c);
       if (z === 'discard') p.discard.push(c);
@@ -1007,7 +1012,7 @@ function _ismNetLayFinish(p, net) {
   for (let guard = 0; guard < 12 && p.hand.length; guard++) {
     const s = rlState(p);
     const opts = [], acts = [];
-    const clsOk = !p.classified.some(c => c.__clsR === G.round) && p.classified.length < 2;
+    const clsOk = !p.classified.some(c => c.__clsR === G.round) && p.classified.length < 2 && !(G.campaign && !G.campaign.features.classified);
     for (const c of p.hand) {
       const add = isUnit(c) ? (+def(c).atk || 0) : 0;
       for (let d = 0; d < G.districts.length; d++) {

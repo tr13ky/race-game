@@ -1565,7 +1565,7 @@ async function rlLay(p){
     _rlDSnap=_rlBuildDSnap(p);
     let act;
     try{
-      const opts=[],acts=[];const clsOk=!G.ui.classifiedPlayed&&p.classified.length<2;
+      const opts=[],acts=[];const clsOk=!G.ui.classifiedPlayed&&p.classified.length<2&&!(G.campaign&&!G.campaign.features.classified);
       for(const c of p.hand){const add=isUnit(c)?rlNum(def(c).atk):0;
         for(let d=0;d<G.districts.length;d++){if(!_rlDSnap[d][3])continue;opts.push(rlOpt('lay',p,{id:c.id,c,d,add}));acts.push([c,d])}
         if(clsOk){opts.push(rlOpt('lay',p,{id:c.id,c,cls:1}));acts.push([c,'classified'])}}
@@ -1580,7 +1580,7 @@ async function rlLay(p){
 function rlBuyFrom(p,idxs,slots=[]){
   _rlDSnap=_rlBuildDSnap(p);
   try{const add=id=>(C(id).cost||0)/Math.max(1,p.money);
-    const opts=idxs.map(i=>rlOpt('buy',p,{id:G.shop[i],add:add(G.shop[i])}));
+    const opts=idxs.map(i=>rlOpt('buy',p,{id:G.shop[i],add:G.campaign?campaignPrice(G.shop[i],i)/Math.max(1,p.money):add(G.shop[i])}));
     for(const x of slots)opts.push(rlOpt('buy',p,{id:x.id,add:add(x.id),slot:{d:x.d,i:x.i}}));
     opts.push(rlOpt('buy',p,{none:1}));const k=rlPick(p,'buy',opts);
     if(k<idxs.length)return idxs[k];const x=slots[k-idxs.length];return x?{d:x.d,i:x.i}:null}finally{_rlDSnap=null}
@@ -1593,7 +1593,7 @@ function rlSlotCands(p){
   return out;
 }
 function rlBuy(p){
-  const idxs=[];G.shop.forEach((id,i)=>{if(C(id).cost<=p.money&&!(p._nbR===G.round&&(p._noBuy||[]).includes(id)))idxs.push(i)});
+  const idxs=[];G.shop.forEach((id,i)=>{if((G.campaign?campaignPrice(id,i):C(id).cost)<=p.money&&!(p._nbR===G.round&&(p._noBuy||[]).includes(id)))idxs.push(i)});
   const net=(p.ai&&p.ai.net)||RL.net,slots=net&&net.slotBuys?rlSlotCands(p):[]; // only nets saved with the idea inputs
   return idxs.length||slots.length?rlBuyFrom(p,idxs,slots):null;
 }
@@ -1737,7 +1737,7 @@ if(typeof RL_WEIGHTS!=='undefined')RL.net=rlLoad(RL_WEIGHTS);
 if(RL.net&&typeof drawNames==='function')try{drawNames()}catch(e){}
 
 /* ---------- training support (used by rl/rollout.cjs in a headless browser) ---------- */
-function rlCardList(){return Object.keys(CARDS).filter(k=>k!=='card-back').sort()}
+function rlCardList(){return Object.keys(CARDS).filter(k=>k!=='card-back'&&!CARDS[k].campaign).sort()} // campaign-only cards stay out, so nets keep their card table
 function rlAgent(net,temp,rec,gene=null){const a=_rlHard();a.level='rl';a.rl=true;a.net=net;a.temp=temp;a.rec=rec;a.gene=gene;a.buf=[];return a}
 function _rlHard(){return makeAI('hard')}
 // Play `games` games and return the recorded decisions of every RL seat that has rec:true.
