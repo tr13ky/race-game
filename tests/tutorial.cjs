@@ -129,7 +129,7 @@ const TESTS = {
         Object.assign(s, await pg.evaluate(() => {
           const m = __table.m, box = el => [el.style.left, el.style.top, el.style.width, el.style.height].map(v => Math.round(parseFloat(v)))
           const strip = i => { const x = m.laneL(i, m.stripY) + 4; return [x - 5, m.stripY - 5, m.laneR(i, m.stripY) - m.laneL(i, m.stripY) - 8 + 10, m.stripH + 10].map(Math.round) }
-          return { rings: [...document.querySelectorAll('#tut-rings > *')].map(box).sort((a, b) => a[0] - b[0]), strips: [strip(0), strip(1)].sort((a, b) => a[0] - b[0]) }
+          return { rings: [...document.querySelectorAll('#tut-rings > *')].map(box).sort((a, b) => a[0] - b[0]), strips: [strip(0), strip(1), strip(2)].sort((a, b) => a[0] - b[0]) }
         }))
         const bad = await overlaps(pg)
         check(`${tag} panel clear at step ${s.step} "${s.title}"`, !bad.length, bad)
@@ -168,16 +168,16 @@ const TESTS = {
     check(tag + ' Blonde still has her vote in turn 3', has(t3, 1, 'blonde')?.votes === 1 && t3.money === 0 && t3.mine[1].length === 2, t3.mine[1])
     check(tag + ' Fast Food was drawn', T(3, 'Fast Food').hand.includes('fast-food'), T(3, 'Fast Food').hand)
     const w = T(3, 'They are about to win')
-    check(tag + ' turn 3 board: VP 3-3, votes 3 to 4, 1-2 Capital, 2-1 Heartland', String(w.vp) === '3,3' && String(w.votes) === '3,4' && String(w.atk?.[0]) === '1,2' && String(w.atk?.[1]) === '2,1' && String(w.atk?.[2]) === '0,0', [w.vp, w.votes, w.atk])
+    check(tag + ' turn 3 board: VP 3-3, votes 3 to 4, 1-2 Capital, 2-1 Heartland', String(w.vp) === '3,3' && String(w.votes) === '3,4' && String(w.atk?.[0]) === '1,2' && String(w.atk?.[1]) === '2,1' && String(w.atk?.[2]) === '1,0', [w.vp, w.votes, w.atk])
     check(tag + ' popularity 6', w.pop === 6, w.pop)
-    ctlAt(3, 'They are about to win', [1, 0, null]); ctlAt(3, 'Your way out', [1, 0, null]); ctlAt(3, 'Catch up', [1, 0, null])
-    ctlAt(3, 'Start a corporation', [null, 0, null]); ctlAt(3, 'Use the corporation', [null, 0, null]); ctlAt(3, 'Take the Capital', [null, 0, null])
-    ctlAt(3, 'You control both', [0, 0, null]); ctlAt(3, "Their votes don't matter", [0, 0, null]); ctlAt(3, 'Overthrow the election', [0, 0, null])
-    const k = T(3, 'You control both')
+    ctlAt(3, 'They are about to win', [1, 0, 0]); ctlAt(3, 'Your way out', [1, 0, 0]); ctlAt(3, 'Catch up', [1, 0, 0])
+    ctlAt(3, 'Start a corporation', [null, 0, 0]); ctlAt(3, 'Use the corporation', [null, 0, 0]); ctlAt(3, 'Take the Capital', [null, 0, 0])
+    ctlAt(3, 'You control all 3', [0, 0, 0]); ctlAt(3, "Their votes don't matter", [0, 0, 0]); ctlAt(3, 'Overthrow the election', [0, 0, 0])
+    const k = T(3, 'You control all 3')
     check(tag + ' the corporation Attack wins the Capital 3-2, used once', String(k.atk?.[0]) === '3,2' && String(k.corps) === 'true' && String(k.wo) === 'true,false', [k.atk, k.corps, k.wo])
-    for (const title of ['You control both', "Their votes don't matter"]) {
+    for (const title of ['You control all 3', "Their votes don't matter"]) {
       const b = T(3, title)
-      check(`${tag} "${title}" rings only the Capital and Heartland strips`, b.rings?.length === 2 && JSON.stringify(b.rings) === JSON.stringify(b.strips) && b.next, [b.rings, b.strips])
+      check(`${tag} "${title}" rings the three District strips`, b.rings?.length === 3 && JSON.stringify(b.rings) === JSON.stringify(b.strips) && b.next, [b.rings, b.strips])
     }
     check(tag + ' the votes are 3 to 4 when the overthrow is explained', String(T(3, "Their votes don't matter").votes) === '3,4', T(3, "Their votes don't matter").votes)
     const o = T(3, 'Overthrow!')

@@ -95,6 +95,7 @@ function steps(dist, png) {
   // run.cjs exits 0 when a card case fails, so its summary line decides (it also runs fixes-a and fixes-e)
   add('cards', [path.join('cardtests', 'run.cjs'), '.'], { quick: true, ok: out => /^cards: .* fail 0 /m.test(out) })
   add('campaign', [path.join('cardtests', 'campaign.cjs'), '.'], { quick: true })
+  add('election-rules', [path.join('cardtests', 'election-rules.cjs'), '.'], { quick: true })
   add('campaign-data', [ui('campaign-data.cjs')], { cwd: UI, quick: true })
   add('smoke', [__filename, '--smoke', dist, png], { dist: true, ui: true })
   // the rest runs only with --full / --only; longest first, so the slots stay busy
@@ -107,6 +108,7 @@ function steps(dist, png) {
   add('packs', [ui('packs.cjs'), dist], { cwd: UI, dist: true })
   add('seatguard', [ui('seatguard.cjs')], { cwd: UI, server: true })
   add('puzzle-guard', [ui('puzzle-guard.cjs'), dist], { cwd: UI, dist: true })
+  add('votepanel', [ui('votepanel.cjs'), dist], { cwd: UI, dist: true })
   add('campaign-ui', [ui('campaign.cjs'), dist], { cwd: UI, dist: true })
   add('load-retry', [main('load-retry.cjs'), dist], { dist: true })
   add('puzzle-cancel', [tool('cancel.cjs')], { cwd: UI })

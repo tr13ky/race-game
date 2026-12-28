@@ -451,10 +451,10 @@ function rlIdeaCard(id){
 function _rlHyper(N,K,n){if(n<=0||K<=0||N<=0)return 0;let none=1;for(let i=0;i<n&&none>0;i++)none*=Math.max(0,N-K-i)/Math.max(1,N-i);return 1-none}
 function _rlElecOutcome(E,votes,ctl){ // votes: [me,opp]; ctl: per District. -> RL_EL values (raw) plus gains
   const P=G.players,cnt=P.map(q=>{let n=0;for(const c of ctl)if(c===q.idx)n++;return n});
-  const over=q=>{if(!q)return 0;let o=0;for(const z of P)if(z!==q)o=Math.max(o,cnt[z.idx]);return cnt[q.idx]>=o+2&&E.can[q.idx]?1:0};
+  const over=q=>{if(!q)return 0;let o=0;for(const z of P)if(z!==q)o=Math.max(o,cnt[z.idx]);return cnt[q.idx]>=overthrowNeed(o)&&E.can[q.idx]?1:0};
   const me=E.me,opp=E.opp,mo=over(me),oo=over(opp);
   let pres=0;if(mo)pres=1;else if(oo)pres=-1;else{const m=votes[0]-votes[1]||me.pop-(opp?opp.pop:0);pres=m>0?1:m<0?-1:0}
-  const loc=(q,v)=>q?Math.min(cnt[q.idx],Math.floor(v/2)):0;
+  const loc=(q,v)=>q?Math.min(cnt[q.idx],Math.floor(v/(localCost()))):0;
   const ml=loc(me,votes[0]),ol=loc(opp,votes[1]),mg=(pres>0?2:0)+ml,og=(pres<0?2:0)+ol,VW=E.VW;
   return {cnt,pres,ml,ol,mo,oo,mg,og,iWin:me.vp+mg>=VW?1:0,oWin:opp&&opp.vp+og>=VW?1:0};
 }
@@ -545,7 +545,7 @@ function rlIdeaState(s,p){
   for(let d=0;d<3;d++){const f=x.fd[d];let o=0;for(const q of G.players)if(q!==p)o=Math.max(o,(x.pw[d][q.idx]||0)+f.by[q.idx]);
     s.push(f.n/3,f.atk/10,f.votes/5,f.n?((x.pw[d][p.idx]||0)+x.pend[d].atk-o)/5:0)}
   for(const [v,o] of [[x.vNow,x.now],[x.vProj,x.proj]])s.push(v[0]/10,v[1]/10,(v[0]-v[1])/5,o.pres>0?1:0,o.pres<0?1:0,o.ml/3,o.ol/3,o.mo,o.oo,o.iWin,o.oWin);
-  const c=x.now.cnt,away=i=>{if(i<0)return 0;let o=0;for(const q of G.players)if(q.idx!==i)o=Math.max(o,c[q.idx]);return E.can[i]&&c[i]-o===1?1:0};
+  const c=x.now.cnt,away=i=>{if(i<0)return 0;let o=0;for(const q of G.players)if(q.idx!==i)o=Math.max(o,c[q.idx]);return E.can[i]&&overthrowNeed(o)-c[i]===1?1:0};
   s.push(away(p.idx),away(oi),E.can[p.idx],oi>=0?E.can[oi]:0);
   for(const bd of x.board)for(const b of bd)for(const v of b)s.push(v/3);
   for(const k of x.corp)for(const v of k)s.push(v/3);
@@ -570,7 +570,7 @@ function rlIdeaOpt(a,type,p,{id=null,c=null,d=null,add=0,amt=null,none=0,cls=0,n
   if(type==='vote'){
     const x=rlIdeaData(p),opp=x.opp,f=(G.fist&&G.fist[p.idx])||amt||0,of=(G.fist&&opp&&G.fist[opp.idx])||0,v=amt||0;
     let ctl=0;for(const k of x.ctl)if(k===p.idx)ctl++;
-    const vp=p.vp+(v>of?2:0)+Math.min(ctl,Math.floor((f-v)/2)),exp=x.presRatio*of;
+    const vp=p.vp+(v>of?2:0)+Math.min(ctl,Math.floor((f-v)/localCost())),exp=x.presRatio*of;
     a[b+15]=vp>=x.E.VW?1:0;a[b+16]=vp/x.E.VW;a[b+53]=(v-exp)/10;a[b+54]=v>exp?1:0;return}
   if(type==='buy'){
     const x=rlIdeaData(p),opp=x.opp;
@@ -1147,7 +1147,7 @@ function _rlGeneAdjust(p,type,opts,z,gene,s,net){
       const dIdx=op.d!=null&&op.d>=0?op.d:-1,D=dIdx>=0?G.districts[dIdx]:null,P=D&&D.policy||{};
       const flips=a[23]===1&&a[27]===0&&a[30]>0;
       if(a[23]===1){
-        if(flips&&gene.flip)dz+=gene.flip*(ctx.myCtl+1>=ctx.oppMaxCtl+2?1.6:1.0);
+        if(flips&&gene.flip)dz+=gene.flip*(ctx.myCtl+1>=overthrowNeed(ctx.oppMaxCtl)?1.6:1.0);
         if(a[28]===1&&((type==='lay'&&a[30]>-0.2)||(type==='target'&&a[35]===1))&&gene.threat)dz+=gene.threat;
         if(a[27]===1&&a[26]<0.3&&type==='lay'&&gene.threat)dz+=0.5*gene.threat*(ctx.oppBuyAtk>=6?1.3:1.0);
         if(ctx.urgent&&a[28]===1&&a[30]>0&&gene.vpUrgency)dz+=gene.vpUrgency;
@@ -1421,7 +1421,7 @@ function _rlPersonaAdjust(p,type,opts,z,name){
   const parts=[[main,1]];
   if(main.adapt&&p.vp!==maxOppVp)parts.push([p.vp<maxOppVp?RL_PERSONAS.aggressive:RL_PERSONAS.political,main.adapt]);
   const ctl=G.players.map(()=>0);for(let d=0;d<G.districts.length;d++){const c=controller(d);if(c!=null)ctl[c]++}
-  const overthrowNext=ctl[p.idx]+1>=Math.max(0,...ctl.filter((_,i)=>i!==p.idx))+2;
+  const overthrowNext=ctl[p.idx]+1>=overthrowNeed(Math.max(0,...ctl.filter((_,i)=>i!==p.idx)));
   const owned=parts.some(([w])=>w.syn)?new Set(rlOwned(p).map(c=>c.id)):null;
   let unlock=false;if(type==='lay'){const max=p.money+p.hand.length;unlock=G.shop.some(id=>{const c=CARDS[id];return c&&c.cost>p.money&&c.cost<=max})}
   for(let i=0;i<opts.length;i++){
@@ -1616,7 +1616,7 @@ function rlVote(p,f){
   if(f+1<=RL_MAXOPT){amts=Array.from({length:f+1},(_,i)=>i)}
   else{
     const set=new Set([0,f,Math.min(f,maxOppFist),Math.min(f,maxOppFist+1)]);
-    for(let k=1;k<=myCtl&&2*k<=f;k++)set.add(Math.max(0,f-2*k));
+    for(let k=1;k<=myCtl&&localCost()*k<=f;k++)set.add(Math.max(0,f-localCost()*k));
     const step=Math.max(1,Math.floor(f/(RL_MAXOPT-8)));
     for(let a=0;a<=f&&set.size<RL_MAXOPT;a+=step)set.add(a);
     amts=[...set].sort((a,b)=>a-b);
@@ -1624,7 +1624,7 @@ function rlVote(p,f){
   _rlDSnap=_rlBuildDSnap(p);
   try{
   const opts=amts.map(amt=>{
-    const rem=f-amt,locs=Math.min(myCtl,Math.floor(rem/2)),bank=rem-2*locs;
+    const rem=f-amt,locs=Math.min(myCtl,Math.floor(rem/localCost())),bank=rem-localCost()*locs;
     const beats=amt>maxOppFist?1:(amt===maxOppFist&&p.pop>maxOppPop?0.8:0);
     return rlOpt('vote',p,{amt,voteF:[amt/Math.max(1,f),beats,locs/3,bank/5,maxOppFist/10]});
   });
