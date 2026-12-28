@@ -203,10 +203,10 @@ const PILE={ // moves of whole piles / the top of a deck / cards of a hand (from
   'shop>play':{run:async(x,s,q)=>{
     // R18: "the top card of any shop deck" = one of the face-up cards shown in the shop: the player picks one, it is played, and its slot stays empty until the shop is refilled at the end of the turn (exactly like a card that was bought).
     let id;if(s.pile==='choose'){if(!G.shop.length){log('The shop has no cards.');x.did=false;return}
-      const back=canBack(x);const i=chose(x,await choose(`${cn(x)}: play which card from the shop?`,G.shop.map((cid,k)=>({label:`${esc(C(cid).name)} <span class="muted">($${C(cid).cost})</span>`,value:k})).concat(declineOpts(x,back)),{ai:{kind:'shopPlay'}}));
-      if(i==null||!G.shop[i]){x.did=false;return}id=G.shop.splice(i,1)[0]}
+      const back=canBack(x);const i=chose(x,await choose(`${cn(x)}: play which card from the shop?`,G.shop.map((cid,k)=>({label:`${esc(C(cid).name)} <span class="muted">($${G.campaign?campaignPrice(cid,k):C(cid).cost})</span>`,value:k})).concat(declineOpts(x,back)),{ai:{kind:'shopPlay'}}));
+      if(i==null||!G.shop[i]){x.did=false;return}id=G.campaign?campaignTake(i):G.shop.splice(i,1)[0]}
     else{id=s.pile?drawShopCost(s.pile):drawShop();if(id==null){log('That shop deck is empty.');x.did=false;return}}
-    const c=mk(id,q.idx);const d=await chooseDistrictCard(c,`${cn(x)}: play <b>${esc(def(c).name)}</b>, the shop card, in which District?`,i=>canPlayHere(q,i));if(d==null){G.shop.push(id);x.did=false;return}c.faceUp=true;G.districts[d].cards.push(c);c.__from='shop';addPop(q,def(c).pop);onPlayed(c,d);
+    const c=mk(id,q.idx);const d=await chooseDistrictCard(c,`${cn(x)}: play <b>${esc(def(c).name)}</b>, the shop card, in which District?`,i=>canPlayHere(q,i));if(d==null){if(G.campaign)campaignShopBack(id);else G.shop.push(id);x.did=false;return}if(G.campaign)campaignTag(c,q);c.faceUp=true;G.districts[d].cards.push(c);c.__from='shop';addPop(q,def(c).pop);onPlayed(c,d);
     log(`${q.name} plays ${def(c).name} from the shop into ${G.districts[d].name} (${cn(x)}).`);x.last=c;x.did=true;await activateNow(c,q)}}
 };
 async function movePile(x,s){const op=PILE[s.from+'>'+s.to];if(!op){log(`${cn(x)}: nothing to move.`);x.did=false;return}
@@ -300,7 +300,7 @@ PRIM.gain={cat:'resource',label:'Gain a resource ($, popularity, VP, votes; nega
       if(s.res==='money'){const k=Math.min(q.money,n);q.money-=k;x.p.money+=k;log(`${x.p.name} takes $${k} from ${q.name} (${cn(x)}).`)}
       else{addPop(q,-n);addPop(x.p,n);log(`${x.p.name} takes ${n} popularity from ${q.name} (${cn(x)}).`)}}x.did=L.length>0;return}
   if(s.res==='pop'){const L=await whoList(x,s.who,(n<0?'loses ':'gains ')+Math.abs(n)+' popularity');for(const q of L){addPop(q,n);log(`${q.name} ${n<0?'loses':'gains'} ${Math.abs(n)} popularity (${cn(x)}).`)}x.did=L.length>0;return}
-  const L=await whoList(x,s.who,'gains $'+n);for(const q of L){q.money+=n;log(`${q.name} gains $${n} (${cn(x)}).`);if(n>0&&x.card.kind!=='policy'&&!(x.ab&&x.ab.event==='gainMoney'))fireEvent('gainMoney',{card:x.card,by:q.idx,amount:n})}x.did=L.length>0}};
+  const L=await whoList(x,s.who,'gains $'+n);for(const q of L){if(G.campaign&&!G.campaign.features.money)continue;q.money+=n;log(`${q.name} gains $${n} (${cn(x)}).`);if(n>0&&x.card.kind!=='policy'&&!(x.ab&&x.ab.event==='gainMoney'))fireEvent('gainMoney',{card:x.card,by:q.idx,amount:n})}x.did=L.length>0}};
 /* stat: counters on cards (Attack, votes, Entrench X) and corporation size */
 PRIM.modify={cat:'stat',label:'Change a stat (Attack, votes, Entrench X) of cards',params:[['stat','stat','Stat'],P_N,['on','onAtk','On'],P_TGT,['faction','faction','Only faction']],ai:{w:s=>s.stat==='votes'?((s.remove||s.moveTo)?1.5:2):s.stat==='atk'?0.8:s.stat==='entX'?1:0.4,
     harm:s=>(s.stat==='votes'&&(s.remove||s.moveTo))||(s.stat==='atk'&&typeof s.n==='number'&&s.n<0)?1:0,tags:s=>['stat'],make:s=>s.stat==='corp'?['corp']:[]},
@@ -406,7 +406,7 @@ PRIM.set={cat:'info',label:'Set a variable to a value (a number, an expression, 
   setVar(x,s.as||'value',v,s.scope);x.did=true}};
 PRIM.manual={cat:'info',label:'Do by hand (shows the text)',params:[['text','text','Text']],ai:{w:0,tags:['manual']},run:async(x,s)=>{await choose(`${cn(x)}: do this by hand`,[{label:'OK',value:1,primary:true}],{html:`<p>${fill(esc(s.text||''))}</p><p class="muted">The game doesn't run this part. Use the card tools and the Tools button.</p>`})}};
 /* flow */
-PRIM.chooseOne={cat:'flow',label:'Choose one of…',params:[['options','options','Options']],ai:{w:0,tags:['flow'],branch:'best'},run:async(x,s)=>{const o=s.options||[];if(!o.length)return;const pe=preTake('m');const i=pe&&o[pe.v]?pe.v:await choose(`${cn(x)}: choose one`,o.map((op,i)=>({label:esc(op.label||'Option '+(i+1)),value:i})),{ai:{kind:'chooseOne'}});await runSteps(x,o[i].do||[])}};
+PRIM.chooseOne={cat:'flow',label:'Choose one of…',params:[['options','options','Options']],ai:{w:0,tags:['flow'],branch:'best'},run:async(x,s)=>{const o=s.options||[];if(!o.length)return;const can=G.campaign?campaignOptions(x.p,o):o.map((_,i)=>i);if(!can.length){x.did=false;return}const pe=preTake('m');const i=pe&&can.includes(pe.v)?pe.v:await choose(`${cn(x)}: choose one`,can.map(i=>({label:esc(o[i].label||'Option '+(i+1)),value:i})),{ai:{kind:'chooseOne'},auto:!!G.campaign});await runSteps(x,o[i].do||[])}};
 PRIM.forEach={cat:'flow',label:'For each District (or each player): do these steps there ("here" = that District; for players, "you" = that player)',params:[['over','forOver','For each'],['who','who','Which players'],['other','check','Skip this District (the other Districts only)']],ai:{w:0,tags:['flow']},
   text:s=>s.over==='players'?`for ${whoText(s.who||'each')}: ${(s.do||[]).map(stepText).join(', then ')||'nothing'}`:`for each ${s.other?'other ':''}District: ${(s.do||[]).map(stepText).join(', then ')||'nothing'}`,
   run:async(x,s)=>{
@@ -438,7 +438,7 @@ PRIM.activate={cat:'flow',label:"Activate target card's Activate (or Phase End) 
 /* game: deck order, President, shop */
 PRIM.manipulate={cat:'game',label:'Manipulate',params:[P_N],ai:{w:0.5,tags:['deck']},run:async(x,s)=>{await manipulate(x.p,num(x,s.n));x.did=true}};
 PRIM.becomePresident={cat:'game',label:'You become President',params:[],ai:{w:1,tags:['president']},run:async(x,s)=>{G.president=x.p.idx;log(`${x.p.name} becomes President (${cn(x)}).`);fireEvent('becamePresident',{d:-1,owner:x.p.idx,by:x.p.idx});x.did=true}};
-PRIM.buy={cat:'game',label:'Buy a card from the shop',params:[],ai:{w:1,tags:['shop']},run:async(x,s)=>{const p=x.p;const ok=G.shop.some(id=>shopCost(id)<=p.money);if(!ok){log(`${p.name} can't afford anything in the shop.`);x.did=false;return}const back=canBack(x);const i=chose(x,await choose('Buy which card?',G.shop.map((id,i)=>({label:`${esc(C(id).name)} ($${C(id).cost})`,value:i,disabled:shopCost(id)>p.money})).concat(declineOpts(x,back)),{ai:{kind:'buy'}}));if(i!=null)x.did=await buyCard(p,i);else x.did=false}};
+PRIM.buy={cat:'game',label:'Buy a card from the shop',params:[],ai:{w:1,tags:['shop']},run:async(x,s)=>{const p=x.p;const ok=!(G.campaign&&!campaignCanBuy(p))&&G.shop.some((id,i)=>shopCost(id,i)<=p.money);if(!ok){log(`${p.name} can't afford anything in the shop.`);x.did=false;return}const back=canBack(x);const i=chose(x,await choose('Buy which card?',G.shop.map((id,i)=>({label:`${esc(C(id).name)} ($${G.campaign?shopCost(id,i):C(id).cost})`,value:i,disabled:shopCost(id,i)>p.money})).concat(declineOpts(x,back)),{ai:{kind:'buy'}}));if(i!=null)x.did=await buyCard(p,i);else x.did=false}};
 // loseGame: marks the player as having lost; the game ends when the ability that did it has finished resolving (endIfLost, end of runAbility).
 PRIM.loseGame={cat:'game',label:'You lose the game (when this ability has finished resolving; the leader among the other players wins)',params:[],ai:{w:-9,tags:['lose'],suicide:true},text:()=>'you lose the game',run:async(x,s)=>{x.did=true;(G.losing=G.losing||[]).push(x.p.idx);log(`${x.p.name} loses the game (${cn(x)}).`)}};
 async function endIfLost(){
@@ -446,7 +446,7 @@ async function endIfLost(){
   if(!G.over&&G.vpWinner!=null){const w=G.players[G.vpWinner];G.vpWinner=null;log(`${w.name} reaches ${vpWin()} VP and wins RACE!`);gameWon(w);return}
   if(G.over||!G.losing||!G.losing.length)return;const q=G.players[G.losing[0]];G.losing=[];
   const best=[...G.players.filter(p=>p!==q)].sort((a,b)=>b.vp-a.vp||b.pop-a.pop)[0];if(!best)return;
-  log(`${q.name} lost the game. ${best.name} wins.`);G.over=true;G.phase='Game over';G.winner=best.idx;if(G.onOver)G.onOver(best);if(G.sim)return;
+  log(`${q.name} lost the game. ${best.name} wins.`);G.over=true;G.phase='Game over';G.winner=best.idx;if(G.onOver)G.onOver(best);if(G.campaign){campaignFinish();if(!G.sim)render();return}if(G.sim)return;
   if(typeof learnFromGame==='function')learnFromGame(best.idx);render();
   const v=await choose((typeof youv==="function"?youv:x=>x)(`${esc(q.name)} loses. ${esc(best.name)} wins RACE!`),[{label:'Back to main menu',value:1,primary:true},{label:'Look at the table',value:0}],{html:`<p>${G.players.map(p=>`${esc(p.name)}: ${p.vp} VP, ${p.pop} popularity`).join('<br>')}</p>`,ai:{kind:'human'}});if(v)toMain()}
 // auction: each player (the one who does it last) wagers an amount of a resource; the highest wager wins (ties: the earliest from the player who does it); the winner pays it and runs the steps ("that card" = the target before).
@@ -458,7 +458,7 @@ PRIM.auction={cat:'game',label:'Auction: every player wagers popularity, the hig
   G.actor=a0;bids.unshift(bids.pop());let w=bids[0];for(const b of bids)if(b[1]>w[1])w=b;
   log(`${w[0].name} wins the auction with ${w[1]}.`);if(res==='money')w[0].money-=w[1];else addPop(w[0],-w[1]);
   const y=fork(x,{p:w[0]});G.actor=w[0].idx;try{await runSteps(y,s.do||[])}finally{G.actor=a0}x.did=y.did}};
-PRIM.refresh={cat:'game',label:'Refresh a card in the shop',params:[],ai:{w:0.5,tags:['shop']},run:async(x,s)=>{if(!G.shop.length)return;const back=canBack(x);const i=chose(x,await choose('Refresh which shop card?',G.shop.map((id,i)=>({label:esc(C(id).name),value:i})).concat(declineOpts(x,back)),{ai:{kind:'refresh'}}));if(i==null){x.did=false;return}const old=G.shop.splice(i,1)[0];G.shopDiscard.push(old);const n=drawShop();if(n)G.shop.splice(i,0,n);log(`${C(old).name} is replaced in the shop${n?' by '+C(n).name:''}.`);x.did=true}};
+PRIM.refresh={cat:'game',label:'Refresh a card in the shop',params:[],ai:{w:0.5,tags:['shop']},run:async(x,s)=>{if(G.campaign){x.did=false;return}if(!G.shop.length)return;const back=canBack(x);const i=chose(x,await choose('Refresh which shop card?',G.shop.map((id,i)=>({label:esc(C(id).name),value:i})).concat(declineOpts(x,back)),{ai:{kind:'refresh'}}));if(i==null){x.did=false;return}const old=G.shop.splice(i,1)[0];G.shopDiscard.push(old);const n=drawShop();if(n)G.shop.splice(i,0,n);log(`${C(old).name} is replaced in the shop${n?' by '+C(n).name:''}.`);x.did=true}};
 
 /* ---------- keywords and aliases: data (data/keywords.js) expanded into primitive steps ---------- */
 const EXP=new WeakMap();
@@ -538,8 +538,8 @@ const corpDestOK=o=>i=>i!==o.di&&G.districts[i].corps.length<corpCap(i);
 // Choose, ahead of time, the non-card choices of one step. Returns false if the ability was cancelled.
 async function preOther(x,s,rs){
   if(!rs||s.if||s.may||rs.if||rs.may)return true;const a=rs.a;
-  if(a==='chooseOne'){const o=rs.options||[];if(!o.length)return true;
-    const i=await choose(`${cn(x)}: choose one`,o.map((op,i)=>({label:esc(op.label||'Option '+(i+1)),value:i})),{ai:{kind:'chooseOne'}});if(G.over)return false;if(i==null||!o[i])return true;
+  if(a==='chooseOne'){const o=rs.options||[];if(!o.length)return true;const can=G.campaign?campaignOptions(x.p,o):o.map((_,i)=>i);if(!can.length)return true;
+    const i=await choose(`${cn(x)}: choose one`,can.map(i=>({label:esc(o[i].label||'Option '+(i+1)),value:i})),{ai:{kind:'chooseOne'},auto:!!G.campaign});if(G.over)return false;if(i==null||!o[i])return true;
     prePush(x,s,'m',i);return await preSteps(x,o[i].do||[])}
   if(a==='destroyCorp'||a==='stealCorp'||a==='moveCorp'){
     const o=await pickCorp(x,a==='stealCorp'?{where:rs.where,owner:'opp'}:rs,a==='destroyCorp'?'destroy':a==='stealCorp'?'steal':'move');if(G.over)return false;
@@ -658,7 +658,7 @@ async function pickT(x,t,what,extra,opts={}){
     if(!pool.length){log('No valid target.');return null}
     const humanPol=!!opts.force&&x.polD!=null&&!x.p.ai&&!(G.players[G.actor]&&G.players[G.actor].ai);   // a policy's choice is clicked by the human even when only one card qualifies
     if((pool.length===1&&zs.length===1&&zs[0]==='top')||(!none&&opts.force&&!humanPol&&pool.length===1)){r=pool[0][0];commit(x)}else r=chose(x,await choose(`${cn(x)}: which card ${what}?`,pool.map(([c,w])=>({label:`${esc(def(c).name)} <span class="muted">(${w})</span>`,value:c})).concat(none?[{label:'None',value:null}]:[],back?[{label:'Cancel',value:BACK}]:[]),{ai:aiDesc(x,what),...(zs.includes('shop')?{}:{pick:{cards:pool.map(e=>e[0]),undo:back,...(x.polD!=null?{pol:x.polD,kw:kwOf(x.prim)}:x.card&&x.card.kind!=='policy'&&x.card.uid!=null?{src:x.card.uid}:{})}})}));
-    if(r&&r.shopIdx!=null){G.shop.splice(G.shop.indexOf(r.id),1);delete r.shopIdx;r.fromShop=true;(G.limbo=G.limbo||[]).push(r);log(`${def(r).name} is taken from the shop.`)}
+    if(r&&r.shopIdx!=null){if(G.campaign){campaignTake(r.shopIdx);campaignTag(r,x.p)}else G.shop.splice(G.shop.indexOf(r.id),1);delete r.shopIdx;r.fromShop=true;(G.limbo=G.limbo||[]).push(r);log(`${def(r).name} is taken from the shop.`)}
   }
   if(r&&t.distinct)(x.chosenD=x.chosenD||[]).push(r);
   if(r&&x.once&&inPlay(r)&&isEverywhere(r))x.once.add(r);
@@ -689,7 +689,7 @@ function onceUsed(c,ab){const k=(def(c).rule.abilities||[]).indexOf(ab);c.onceR=
 const onceSpent=(c,ab)=>!!(c.onceR&&c.onceR[(def(c).rule.abilities||[]).indexOf(ab)]===G.round);
 const canBePurged=c=>{const z=zoneKey(c);return !!z&&z!=='purge'&&!(z==='play'&&hasCant(c,'leavePlay'))};
 // Bots' answer to an optional "purge it" that is only used up by saying yes: anyone else's card, or one of their own starters.
-const botPurges=(p,c)=>!!c&&(c.owner!==p.idx||(typeof STARTER_IDS!=='undefined'&&STARTER_IDS.includes(c.id)));
+const botPurges=(p,c)=>!!c&&(c.owner!==p.idx||(typeof STARTER_IDS!=='undefined'&&(STARTER_IDS.includes(c.id)||!!def(c).campaign)));
 /* ---------- replacement effects: {on:'replace', event, match, may, cost:{pop}, do, cancel, redirect, restrict} ----------
    A card in play changes something that would happen. Events (fixed points in the engine): killOrPurge (a unit in play would be killed or purged),
    zoneMove (a card would change zones because of a card effect), chooseTarget (candidates for a target), targeted (a card is chosen as a target).
@@ -800,9 +800,9 @@ async function moveAfter(p,w,m,z){
   }finally{G.actor=a0;G.__fx=f0}
 }
 // Classified limit (designer ruling 2026-12-20): NO effect may put a card into a Classified zone that already holds its maximum. The card stays where it was, the step counts as not done.
-function clsMax(p){return 2}
+function clsMax(p){return G&&G.campaign&&!G.campaign.features.classified?0:2}
 function clsFull(o,c){return o.classified.length>=clsMax(o)&&!o.classified.includes(c)}
-function clsBlocked(o,c,x){if(!clsFull(o,c))return false;log(`${def(c).name} stays where it is: ${o.name}'s Classified zone is full (${o.classified.length}/${clsMax(o)})${x?' ('+cn(x)+')':''}.`);return true}
+function clsBlocked(o,c,x){if(!clsFull(o,c))return false;if(!clsMax(o)){log(`${def(c).name} can't be Classified.`);return true}log(`${def(c).name} stays where it is: ${o.name}'s Classified zone is full (${o.classified.length}/${clsMax(o)})${x?' ('+cn(x)+')':''}.`);return true}
 // Move a card to a zone by a card effect (hand, top, deck = shuffle in, discard = kill if a unit in play, purge, classified).
 async function sendTo(x,t,zone,noRedirect,toCtl){
   if(inPlay(t)&&hasCant(t,'leavePlay')){log(`${cardLabel(t)} can't leave play.`);return false}
@@ -895,7 +895,7 @@ async function runAbility(c,ab,p,d,extra){
   await runSteps(x,ab.do);
   const fx=g.__fx;g.__fx=null;if(fx&&fx.m.length)await offerMoves(fx.p,fx.m);
   }catch(e){if(e!==BACK_OUT||!x.undo||x.undo.taken)throw e;x.undo.restore();log(`${x.p.name} cancels: ${cn(x)}'s Activate is taken back.`);
-  }finally{g.__fx=fx0;window.CURPRE=curPre0;if(x.stk&&G.stack){const i=G.stack.indexOf(x.stk);if(i>=0)G.stack.splice(i,1);render()}G.actor=prevActor;if(--G.abDepth<=0){G.abDepth=0;await endIfLost()}if(G.limbo&&G.limbo.length){G.limbo.forEach(c=>{G.shop.push(c.id);log(`${def(c).name} goes back to the shop.`)});G.limbo=[]}}
+  }finally{g.__fx=fx0;window.CURPRE=curPre0;if(x.stk&&G.stack){const i=G.stack.indexOf(x.stk);if(i>=0)G.stack.splice(i,1);render()}G.actor=prevActor;if(--G.abDepth<=0){G.abDepth=0;await endIfLost()}if(G.limbo&&G.limbo.length){G.limbo.forEach(c=>{if(G.campaign)campaignShopBack(c.id,c);else G.shop.push(c.id);log(`${def(c).name} goes back to the shop.`)});G.limbo=[]}}
 }
 async function runTrigger(c,on){
   if(c.silenced)return;if(on==='phaseEnd')c.peRound=G.round;
@@ -962,7 +962,7 @@ const ALL_TYPES=['Progressive','Fascist','Foreigner','Corporate','Conspiracy','C
 function grantedActs(fac,c){if(!G||!G.districts)return [];return modList('grantAbility').filter(([s,a])=>(a.do||[]).length&&(!fac||fac.includes(a.gfac||'Progressive'))&&(a.scope!=='district'||(c&&!c.silenced&&c.faceUp&&pApplies(s,a,c)))).map(([s,a])=>[s,a])}
 async function useGranted(c,s,a,p){if(c.owner!==p.idx){log(`${p.name} can't use a granted Activate on ${def(c).name}: ${G.players[c.owner].name} controls it.`);return}const u=p.ai?null:undoPoint(p,c);c.activated=true;c.acts=(c.acts||0)+1;c.grantUsed=true;if(!a.quiet)c.grantRound=G.round;log(`${p.name} uses ${def(s).name}'s granted Activate on ${def(c).name}.`);if(!a.quiet)fireEvent('activated',{card:c,by:p.idx});await runAbility(c,{on:'activate',do:a.do,quiet:a.quiet,polD:s&&s.kind==='policy'?s.district:null},p,undefined,{undo:u})}
 const CANTS={targetOpp:"Can't be targeted by opponents",targetAny:"Can't be targeted",leavePlay:"Can't leave play",classify:"Can't be Classified"};
-function hasCant(c,k){if(!c||c.silenced)return false;if(c.cants&&c.cants[k])return true;const r=def(c).rule;if(r&&(r.abilities||[]).some(a=>a.on==='persistent'&&MODS[a.mod]&&MODS[a.mod].hook==='cant'&&a.cant===k&&(a.scope||'self')==='self'&&(!a.if||(inPlay(c)&&cond(a.if,{p:G.players[c.owner],card:c,d:districtOf(c)})))))return true;
+function hasCant(c,k){if(k==='classify'&&G&&G.campaign&&!G.campaign.features.classified)return true;if(!c||c.silenced)return false;if(c.cants&&c.cants[k])return true;const r=def(c).rule;if(r&&(r.abilities||[]).some(a=>a.on==='persistent'&&MODS[a.mod]&&MODS[a.mod].hook==='cant'&&a.cant===k&&(a.scope||'self')==='self'&&(!a.if||(inPlay(c)&&cond(a.if,{p:G.players[c.owner],card:c,d:districtOf(c)})))))return true;
   if(!G||!G.districts||!inPlay(c))return false;return modList('cant').some(([s,a])=>a.cant===k&&s!==c&&pApplies(s,a,c))}
 function discardDoublers(pi){if(!G||!G.districts||pi==null)return 0;return new Set(modList('triggerTimes').filter(([s])=>s.owner===pi).map(([s])=>s)).size}
 // One event payload for every event: ev = {card|null, corp?, d, owner, by, src?, from?, to?, amount?}. (Old form fireEvent(name,card,by) is still accepted: tests/coverage.cjs uses it.)
@@ -1044,7 +1044,7 @@ async function payBuyCost(p,c){
   const abs=(def(c).rule.abilities||[]).filter(a=>a.on==='buyCost');if(!abs.length)return true;
   const x={p,card:c,d:-1,did:true,volCost:true};
   for(const ab of abs){
-    if(ab.pay&&ab.pay.money&&p.money<C(c.id).cost+ab.pay.money){log(`${p.name} can't pay the extra $${ab.pay.money} to buy ${def(c).name}.`);return false}
+    if(ab.pay&&ab.pay.money&&p.money<(G.campaign?shopCost(c.id):C(c.id).cost)+ab.pay.money){log(`${p.name} can't pay the extra $${ab.pay.money} to buy ${def(c).name}.`);return false}
     if(ab.pay&&ab.pay.pop&&!canPay(p,{pop:ab.pay.pop})){log(`${p.name} can't pay ${ab.pay.pop} popularity to buy ${def(c).name}.`);return false}
     if(!(await yesno(`Buying ${esc(def(c).name)} has an additional cost: ${esc(abilityText(ab).replace(/^[^:]*: /,''))} Pay it?`)))return false;
     if(ab.pay){if(ab.pay.money)p.money-=ab.pay.money;if(ab.pay.pop)addPop(p,-ab.pay.pop)}

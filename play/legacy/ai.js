@@ -35,7 +35,7 @@ function pickStrat(p){
             def:(w.sDef??0.4)+(opp>=vpWin()*0.6?opp/vpWin()*1.5:0)+(opp-my>=2?0.4:0),
             rush:(w.sRush??0.4)+my/vpWin()*1.2+(G.round>=6?0.4:0)+(my>=vpWin()*0.8?1:0)};
   let best='eco',bs=-1e9;for(const k in sc){const v=sc[k]+(Math.random()-0.5)*p.ai.eps*2;if(v>bs){bs=v;best=k}}
-  if(best!==p.strat&&!G.sim)log(`${p.name} plays for ${STRATS[best]} this turn.`);
+  if(best!==p.strat&&!G.sim&&!G.campaign)log(`${p.name} plays for ${STRATS[best]} this turn.`);
   p.strat=best;p.stratR=G.round;return best}
 function sMods(p){const w=p.ai.w;const m={popFloor:w.popFloor,layMin:w.layMin,cls:w.cls,gOver:w.gOver??0.5,gLocal:w.gLocal??0.5,gPres:w.gPres??0.5,buyMin:w.buyMin,buyMax:w.buyMax??3,buyRate:w.buyRate??1};
   const st=p.stratR===G.round?p.strat:null;
@@ -172,7 +172,7 @@ function cardValue(id,p){
   const d=CARDS[id];const w=p.ai.w;const r=d.rule||{abilities:[]};
   const ovr=p.ai.style==='over';const a0=typeof d.atk==='number'?d.atk:(d.atk==='*'?1.5:0);
   // Overthrow plan: popularity doesn't matter, and high-Attack cards that cost popularity are exactly what it wants
-  let v=w.atk*a0*(ovr?1.4:1)+w.vote*(r.votes||0)*(0.5+(w.gPres??0.5))+(ovr?(d.pop<0&&a0>=2?0.25*a0:0):w.pop*d.pop);
+  let v=w.atk*a0*(ovr?1.4:1)+w.vote*(r.votes||0)*(0.5+(w.gPres??0.5))+(ovr?(d.pop<0&&a0>=2?0.25*a0:0):popOff()?0:w.pop*d.pop);
   if(r.abilities.some(a=>(TRIG_AI[a.on]||{}).act))v+=w.act;
   if(r.abilities.some(a=>(TRIG_AI[a.on]||{}).passive&&!(a.on==='replace'&&a.may)))v+=w.persist;
   if(r.entrenched||r.entX)v+=0.3;
@@ -234,7 +234,7 @@ function aiChoose(p,title,options,desc){
   if(kind==='chooseOne'){
     const buyOpt=ok.find(o=>/buy a card/i.test(o.label));
     if(buyOpt){const hasRally=allInPlay().some(c=>c.owner===p.idx&&c.faceUp&&!c.activated&&!c.silenced&&c.id==='rally')||p.hand.some(c=>c.id==='rally');
-      const aff=G.shop.filter(id=>shopCost(id)<=p.money);
+      const aff=G.shop.filter((id,i)=>shopCost(id,i)<=p.money);
       if(aff.length&&(hasRally||aff.some(id=>cardValue(id,p)>=w.layMin+1)))return buyOpt.value}
   }
   if(kind==='voteSpend'){const loc=vals.find(v=>v&&v.loc!=null);if(p._locR!==G.round){p._locR=G.round;p._locN=0}
@@ -285,7 +285,7 @@ function clsCtx(c,p){let v=clsScore(c);const d0=def(c);const a=isUnit(c)&&typeof
   if(c.id==='dark-money'&&(!p.upHit||p.pop>=-1))v+=2.8;
   if(a>0&&G.districts.some((_,d)=>controller(d)!=null&&controller(d)!==p.idx&&oppPow(d,p.idx)-power(d,p.idx)<a))v+=1.5;
   if(disrupts(c)){const ab=(d0.rule.abilities||[]).find(x=>x.on==='activate');const b=ab?bestTargetValue(c,p,ab):null;if(b!=null&&b>3)v+=1}
-  if(d0.pop<0&&!p.upHit&&p.ai.style!=='over'){const st=p.popStart??p.pop;const pos=p.hand.filter(x=>x!==c&&def(x).pop>0).reduce((s2,x)=>s2+def(x).pop,0);if((p.upop??p.pop)+pos>=st+3&&(p.upop??p.pop)+pos+d0.pop<st+3)v+=2}
+  if(!popOff()&&d0.pop<0&&!p.upHit&&p.ai.style!=='over'){const st=p.popStart??p.pop;const pos=p.hand.filter(x=>x!==c&&def(x).pop>0).reduce((s2,x)=>s2+def(x).pop,0);if((p.upop??p.pop)+pos>=st+3&&(p.upop??p.pop)+pos+d0.pop<st+3)v+=2}
   {const ev=p.ai&&p.ai.gene&&p.ai.gene.exploitCls?p.ai.gene.exploitCls:0;
     if(ev>0&&typeof oppPat==='function'){const ops=G.players.filter(q=>q!==p).map(q=>oppPat(q.idx)).filter(Boolean);
       const totL=ops.reduce((s,o)=>s+(o.layTot||0),0),totA=ops.reduce((s,o)=>s+(o.layAtk||0),0);
@@ -437,7 +437,7 @@ async function aiLay(p){
   pickStrat(p);const w={...p.ai.w,...sMods(p)};const plan=G.districts.map((_,d)=>power(d,p.idx));
   const ctx=w.extraVars?extraBoardCtx(p):null;
   const hand=p.hand.slice().sort((a,b)=>cardValue(b.id,p)-cardValue(a.id,p));let pop=p.pop;
-  if(p.classified.length<2&&hand.length>2){const best=hand.slice().sort((a,b)=>clsScore(b)-clsScore(a))[0];const sc=best?clsScore(best):0;
+  if(p.classified.length<2&&hand.length>2&&!(G.campaign&&!G.campaign.features.classified)){const best=hand.slice().sort((a,b)=>clsScore(b)-clsScore(a))[0];const sc=best?clsScore(best):0;
     // high-Attack and disruption cards (kill, purge, move, silence, take control...) make the best Classified surprises
     let c=(sc>=2&&Math.random()<Math.min(0.95,w.cls+0.35))||(sc>0&&Math.random()<w.cls)?best:null;
     if(!p.ai.oldCls){const b2=hand.slice().sort((x,y)=>clsCtx(y,p)-clsCtx(x,p))[0];c=b2&&clsCtx(b2,p)>=3.2-(w.cls??0.5)*1.5?b2:null}if(c){c.__clsR=G.round;G.ui.sel=c.uid;layTo('classified');hand.splice(hand.indexOf(c),1);await pause()}}
@@ -480,11 +480,11 @@ async function aiLay(p){
     const vts=def(c).rule&&def(c).rule.votes||0;const v=cardValue(c.id,p);
     const shopHoldAdj=ctx&&w.shopLookW&&ctx.extraDrawMoney>=1.5&&v<w.layMin+1.2?0.8*w.shopLookW:0;
     if(Math.random()>=p.ai.eps&&v<w.layMin+(w.gShop??0)*1.5+shopHoldAdj-vts*(w.gPres??0)){held.push(c);continue}
-    if(def(c).pop<0&&pop+def(c).pop<w.popFloor){held.push(c);continue}
+    if(!popOff()&&def(c).pop<0&&pop+def(c).pop<w.popFloor){held.push(c);continue}
     const pk=pickD(c);if(!pk)break;want.push(pk);plan[pk.d]+=pk.a;pop+=def(c).pop}
   // 2. popularity thresholds: cards are revealed District by District in lay order, and reaching start+3 gives a vote,
   //    start-3 an Attack. Try keeping one card back or adding one held card, and keep the plan that scores best.
-  if(!p.ai.oldLay){
+  if(!p.ai.oldLay&&!popOff()){
     const st=p.popStart??p.pop;let cur=p.upop??p.pop;const VUP=3,VDN=p.ai.style==='over'?3:1.5;
     const order=l=>l.slice().sort((x,y)=>x.d-y.d||(def(y.c).pop>0)-(def(x.c).pop>0));
     const score=l=>{let u=cur,up=!!p.upHit,dn=!!p.downHit,val=0;for(const x of order(l)){u+=def(x.c).pop;val+=cardValue(x.c.id,p)-w.layMin}
@@ -535,7 +535,7 @@ function aiBuy(p){
       if(w.corpW){const t=_ruleTags({id});if(t&&t.corp&&ctx.distYields.some(d=>!d.P.noCorps&&d.corps<3&&d.y))s+=w.corpW*0.9}
     }
     return s};
-  G.shop.forEach((id,i)=>{if(shopCost(id)>p.money||(p._nbR===G.round&&(p._noBuy||[]).includes(id)))return;const s=scoreShop(id,shopCost(id));if(s>bs){bs=s;best=i}});
+  G.shop.forEach((id,i)=>{if(shopCost(id,i)>p.money||(p._nbR===G.round&&(p._noBuy||[]).includes(id)))return;const s=scoreShop(id,shopCost(id,i));if(s>bs){bs=s;best=i}});
   // held shop cards in a "Holds 2 shop cards" District this player controls
   G.districts.forEach((D,d)=>{if(!slotRule(d).buy||slotCtl(d)!==p.idx)return;(D.slot||[]).forEach((id,i)=>{if(C(id).cost>p.money||(p._nbR===G.round&&(p._noBuy||[]).includes(id)))return;const s=scoreShop(id,C(id).cost);if(s>bs){bs=s;best={d,i}}})});
   if(best!=null&&bs>=w.buyMin){const boughtId=typeof best==='number'?G.shop[best]:G.districts[best.d].slot[best.i];recordBuySit(p,boughtId);return best}
@@ -558,7 +558,7 @@ function simGame(ais,pool='auto',vp){
    don't pass on their genes. Winners breed (children mix genes from two winning parents,
    with small mutations), the best few survive unchanged, and some brand-new random
    strategies join each generation. */
-const shopIds=()=>Object.keys(CARDS).filter(k=>!STARTER_IDS.includes(k)&&k!=='card-back'&&!CARDS[k].token);
+const shopIds=()=>Object.keys(CARDS).filter(k=>!STARTER_IDS.includes(k)&&k!=='card-back'&&!CARDS[k].token&&!CARDS[k].campaign);
 const clampK=(k,v)=>{const [lo,hi]=W_RANGE[k];return Math.min(hi,Math.max(lo,v))};
 const randIn=([lo,hi])=>lo+Math.random()*(hi-lo);
 function normG(w){const o={...W_DEFAULT,...w,cv:{...(w&&w.cv||{})},fs:{...(w&&w.fs||{})},pairs:((w&&w.pairs)||[]).map(q=>q.slice())};o.extraVars=!!(w&&w.extraVars);return o}
