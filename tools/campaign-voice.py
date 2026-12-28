@@ -11,10 +11,11 @@ Run (from anywhere):
   /tmp/kokoro-venv/bin/python tools/campaign-voice.py [--voice af_heart] [--speed 1.0]
       [--models /tmp/kokoro] [--force] [--dry-run]
 
-Reads every non-empty rounds[].lines string from ui/src/campaign/rounds.json and writes
+Reads every non-empty story.opening page and rounds[].lines string from ui/src/campaign/rounds.json and writes
 audio/campaign/<key>.mp3 (mono 64 kbps, -16 LUFS) plus index.json, where key is the first
 12 hex of sha256 of the exact line text. Existing files are kept and files for lines that
-no longer exist are deleted. After changing --voice or --speed, add --force.
+no longer exist are deleted. After changing --voice or --speed (or how spoken() reads
+a word, for lines that hold it), add --force or delete those files first.
 Default voice: af_heart (American English, female; Kokoro's top-graded voice). Other
 American choices: af_bella, am_michael, am_fenrir, am_puck.
 Licence: the Kokoro-82M model and voices are Apache-2.0 (hexgrad/Kokoro-82M);
@@ -44,6 +45,9 @@ def spoken(text):
         say = {'+': 'plus ', '-': 'minus ', '−': 'minus '}.get(sign, sign or '')
         return f'{say}{num} {one if num == "1" else many}'
     t = re.sub(r'(?:(?<![\w])([+\-−]))?(?:(\d+)\s*)?\{(vote|pop|atk|money|corp)\}', token, text)
+    # "VP" is victory points. "AI" needs nothing: the phonemiser already says its two letters
+    t = re.sub(r'\b1 VP\b', '1 victory point', t)
+    t = re.sub(r'\bVP\b', 'victory points', t)
     t = re.sub(r'\$(\d+)', lambda m: f'{m.group(1)} dollar{"" if m.group(1) == "1" else "s"}', t)
     left = re.findall(r'\{\w*\}', t)
     if left:
@@ -77,12 +81,11 @@ def main():
     ap.add_argument('--dry-run', action='store_true', help='print what would be said, write nothing')
     a = ap.parse_args()
 
-    rounds = json.loads(ROUNDS.read_text(encoding='utf-8'))['rounds']
-    lines = {}
-    for r in rounds:
-        for text in (r.get('lines') or {}).values():
-            if isinstance(text, str) and text.strip():
-                lines[key(text)] = text
+    data = json.loads(ROUNDS.read_text(encoding='utf-8'))
+    texts = list((data.get('story') or {}).get('opening') or [])
+    for r in data['rounds']:
+        texts += (r.get('lines') or {}).values()
+    lines = {key(t): t for t in texts if isinstance(t, str) and t.strip()}
     if a.dry_run:
         for k, t in lines.items():
             print(k, spoken(t))
