@@ -85,6 +85,28 @@
 .cg-zoom .cg-popbox{background:none;border:0;display:flex;flex-direction:column;align-items:center;gap:10px}
 .cg-zoom img{height:min(560px,76vh);border-radius:16px}
 
+/* the opening scene */
+.cg-top .cg-link{font-size:13px}
+.cg-story{position:absolute;inset:0;z-index:3;display:grid;place-items:center;overflow:auto;background:radial-gradient(ellipse at 30% 45%,#1d3038,#0d0906 72%)}
+.cg-story::before{content:"";position:absolute;inset:0;pointer-events:none;background:repeating-linear-gradient(#0000 0 3px,#8fe0e80d 3px 4px)}
+.cg-story::after{content:"";position:absolute;left:0;right:0;top:-18%;height:18%;pointer-events:none;background:linear-gradient(#0000,#8fe0e814,#0000);animation:cg-scan 7s linear infinite}
+@keyframes cg-scan{to{top:100%}}
+.cg-stage{position:relative;z-index:1;display:grid;grid-template-columns:auto minmax(0,1fr);gap:clamp(18px,4vw,70px);align-items:center;width:min(1500px,94vw);padding:12px 0}
+.cg-bot{line-height:0}
+.cg-bot img{width:min(36vw,62vh,640px);aspect-ratio:1;border:5px solid #c9a04a;border-radius:24px;box-shadow:0 18px 50px #000c,0 0 40px #8fe0e830}
+.cg-page{display:flex;flex-direction:column;gap:clamp(8px,2.4vh,26px);min-width:0}
+.cg-page .cg-kicker{color:#8fe0e8}
+.cg-said{display:flex;gap:14px;align-items:flex-start;min-height:4.2em;font-size:clamp(17px,min(2.4vw,4.4vh),38px);color:#f7e6bd}
+.cg-said p{margin:0;line-height:1.4;max-width:24em;text-wrap:pretty}
+.cg-said .cg-speaker{font-size:14px;margin-top:.15em}
+.cg-rest{visibility:hidden}
+.cg-storyrow{display:flex;gap:12px;align-items:center}
+.cg-next{min-width:190px;font-size:18px;padding:11px 30px;border-radius:30px}
+.cg-sr{position:absolute;width:1px;height:1px;margin:0;overflow:hidden;clip-path:inset(50%);white-space:nowrap}
+@media (max-height:560px){.cg-bot img{width:min(32vw,62vh);border-width:3px;border-radius:14px}.cg-next{font-size:15px;padding:7px 22px;min-width:150px}}
+@media (orientation:portrait) and (max-width:700px){.cg-stage{grid-template-columns:1fr;justify-items:center;text-align:left}.cg-bot img{width:min(62vw,34vh)}}
+@media (prefers-reduced-motion:reduce){.cg-story::after{display:none}}
+
 /* narrow or short screens (a phone on its side) */
 @media (max-height:560px),(max-width:800px){
   .cg-top{padding:4px 10px}

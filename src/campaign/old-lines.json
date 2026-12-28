@@ -1,0 +1,52 @@
+{
+ "washington": {
+  "intro": "Meet George Washington. He won every electoral vote, twice. Your goal is smaller: be first to 5 VP, using votes and Attack.",
+  "win": "You beat George Washington. He gave up power voluntarily anyway, but still. Nicely done.",
+  "lose": "Washington wins. Try again: get some Attack into one District, then spend 2 votes there."
+ },
+ "john-adams": {
+  "intro": "John Adams got suddenly popular in 1798 by standing up to France. It did not last. Today you learn popularity.",
+  "win": "Adams is out. He left town early rather than watch Jefferson take over. You may stay.",
+  "lose": "Adams keeps the job. Try again, and remember: up 3 popularity in a turn is a free vote."
+ },
+ "jefferson": {
+  "intro": "Thomas Jefferson doubled the country with one purchase. You have smaller plans. Today you learn money and the shop.",
+  "win": "You beat Jefferson. He once received a cheese weighing over 1,200 pounds. You get a win, which keeps better.",
+  "lose": "Jefferson wins, and keeps Louisiana. Try again: your deck and money are back to how you arrived."
+ },
+ "madison": {
+  "intro": "James Madison paid 50,000 dollars for a spy's secret letters. They were a disappointment. Today's lesson is Classified cards.",
+  "win": "You beat Madison. The British only burned his house. You took his job.",
+  "lose": "Madison wins. Small man, big finish. Try again, and use what you hid. Secrets help nobody unrevealed."
+ },
+ "monroe": {
+  "intro": "James Monroe told Europe to keep its hands off. His District says the same. Today's lesson is Manipulate.",
+  "win": "You beat Monroe. The Era of Good Feelings is over, mostly for him.",
+  "lose": "Monroe wins. Try again, and throw away the cards you do not want to draw."
+ },
+ "john-quincy-adams": {
+  "intro": "John Quincy Adams wanted roads, canals and a national bank. Big projects need big companies. Meet corporations.",
+  "win": "You beat John Quincy Adams. He went on to serve 17 years in the House. Some people stay.",
+  "lose": "Adams wins. Try again, and build a corporation where it pays."
+ },
+ "jackson": {
+  "intro": "Andrew Jackson's inauguration party nearly wrecked the White House, and guests would not leave. Meet Entrenched cards.",
+  "win": "You beat Jackson. He did not take losing well, so maybe do not wait around.",
+  "lose": "Jackson wins, loudly. Try again, and get a card that sticks around."
+ },
+ "van-buren": {
+  "intro": "Martin Van Buren, known as Old Kinderhook, helped make OK popular. From now on, election winners draw new policies.",
+  "win": "You beat Van Buren. He ran again later and lost again, so he has practice.",
+  "lose": "Van Buren wins. Try again, and pick policies that help your cards, not his."
+ },
+ "william-henry-harrison": {
+  "intro": "William Henry Harrison gave the longest inaugural speech ever, then served just 31 days. Today's lesson is overthrow.",
+  "win": "You beat Harrison. It took you less than 31 days, so you were both brief.",
+  "lose": "Harrison wins. Try again, and never let him get 2 Districts ahead of you."
+ },
+ "tyler": {
+  "intro": "John Tyler took over when Harrison died. Critics called him His Accidency. He is your final test, for now.",
+  "win": "You beat John Tyler and finished the campaign so far. He had 15 children, so expect a rematch from somebody.",
+  "lose": "Tyler wins, and not by accident. Try again. You already know everything you need."
+ }
+}

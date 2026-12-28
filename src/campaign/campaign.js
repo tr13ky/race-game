@@ -9,6 +9,7 @@ import { coach } from './coach.js'
 export const KEY = 'race.campaign'
 const TEST = 'race.campaign.test'
 const GO = 'race.campaign.go'   // what the next page should do (every new election starts on a fresh page)
+export const ROBOT = 'icons/candidate-robot.svg'
 
 export const cardTable = () => (0, eval)('CARDS')
 export const president = id => D.PRESIDENTS.find(p => p.id === id) || { id, name: id, years: '', portrait: null, note: '' }
@@ -38,8 +39,13 @@ export function load(slot = 'real') {
   try {
     const raw = store(slot).getItem(slot === 'test' ? TEST : KEY)
     const s = raw == null ? memory[slot] : JSON.parse(raw)
-    return s && valid(s) ? s : null
-  } catch (e) { return memory[slot] && valid(memory[slot]) ? memory[slot] : null }
+    return upgraded(s)
+  } catch (e) { return upgraded(memory[slot]) }
+}
+function upgraded(s) {
+  if (!s || !valid(s)) return null
+  D.upgradeLines(s.data.rounds)   // campaigns begun before the story get its lines
+  return s
 }
 export function write(slot, save) {
   memory[slot] = save
@@ -112,6 +118,7 @@ export function play(slot = 'real') {
   })
   const G = RACE.G
   G.learned = true   // never train the bots from these preset decks
+  G.players[0].portrait = ROBOT   // you are the AI in training
   if (pres.portrait) G.players[1].portrait = pres.portrait
   coach.begin(RACE, round)
   onStart?.()
@@ -225,10 +232,10 @@ export function campaignEntry(el) {
   const round = save && !done ? save.data.rounds[save.current] : null
   const pres = round ? president(round.president) : null
   if (pres?.portrait) { const im = h('img', 'cg-eface'); im.src = pres.portrait; im.alt = ''; box.prepend(im) }
-  h('span', '', text, !save ? 'New here? Beat the presidents, one at a time.' : done ? `All ${n} elections won` : `Round ${save.current + 1} of ${n}: ${pres.name}`)
+  h('span', '', text, !save ? 'You are an AI training to be the first robot president. Beat the ones who came before you.' : done ? `All ${n} elections won` : `Simulation ${save.current + 1} of ${n}: ${pres.name}`)
   const btns = h('div', 'cg-ebtns', box)
   const main = h('button', 'cg-go', btns, save ? (done ? 'Open' : 'Continue') : 'New campaign'); main.type = 'button'
-  main.onclick = () => { RACE.debug?.close(); if (!save) newCampaign(); openCampaign({ slot: 'real' }) }
+  main.onclick = () => { RACE.debug?.close(); if (!save) newCampaign(); openCampaign({ slot: 'real', opening: !save }) }
   if (save) {
     const fresh = h('button', 'cg-link', text, 'New campaign'); fresh.type = 'button'
     fresh.onclick = () => { RACE.debug?.close(); openCampaign({ slot: 'real', askNew: true }) }

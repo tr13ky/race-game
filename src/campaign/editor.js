@@ -79,7 +79,9 @@ export function openEditor({ onPlayRound } = {}) {
   const setup = document.getElementById('ui-setup'), wasInert = setup?.inert
   const canWrite = !!import.meta.env?.DEV && ['127.0.0.1', 'localhost'].includes(location.hostname)
 
-  let data = D.loadRounds(), sel = 0, problems = [], modals = [], flash = null, closed = false
+  // data from before the story shows the shipped pages, and keeps them from then on
+  const withStory = d => { d.story ||= { opening: D.openingOf(d) }; return d }
+  let data = withStory(D.loadRounds()), sel = 0, problems = [], modals = [], flash = null, closed = false
   const round = () => (sel >= 0 ? data.rounds[sel] : null)
 
   const root = h('rt-x', 'ce')
@@ -129,7 +131,7 @@ export function openEditor({ onPlayRound } = {}) {
     if (redraw) drawMain()
     else drawProblems()
   }
-  function replaceData(d) { data = d; sel = Math.min(Math.max(sel, -1), data.rounds.length - 1); if (sel < 0 && data.rounds.length) sel = 0 }
+  function replaceData(d) { data = withStory(d); sel = Math.min(Math.max(sel, -1), data.rounds.length - 1); if (sel < 0 && data.rounds.length) sel = 0 }
 
   // ---------- modals ----------
   function modal(title, { wide = false, onClose } = {}) {
@@ -160,7 +162,9 @@ export function openEditor({ onPlayRound } = {}) {
   }
 
   // ---------- left: the list of rounds ----------
-  const worst = n => problems.some(p => p.round === n && p.level === 'error') ? 'error' : problems.some(p => p.round === n) ? 'warn' : ''
+  // the two items above the rounds: -2 is the opening story, -1 the starting deck. Both have problems with round null.
+  const problemsOf = n => problems.filter(p => n >= 0 ? p.round === n : p.round === null && (p.path === 'story') === (n === -2))
+  const worst = n => problemsOf(n).some(p => p.level === 'error') ? 'error' : problemsOf(n).length ? 'warn' : ''
   function drawList() {
     const scroll = list.scrollTop
     list.replaceChildren(); listTools.replaceChildren()
@@ -170,10 +174,12 @@ export function openEditor({ onPlayRound } = {}) {
       face(b)
       const t = h('span', 'ce-itext', b)
       h('b', '', t, label); h('small', '', t, sub)
-      const w = worst(n < 0 ? null : n)
+      const w = worst(n)
       if (w) h('i', 'ce-badge ' + w, b, '!').title = w === 'error' ? 'Something needs fixing' : 'Worth a look'
       return b
     }
+    const pages = data.story.opening.length
+    item(-2, 'Opening story', `${pages} ${pages === 1 ? 'page' : 'pages'}`, b => h('div', 'ce-face you', b, 'A-Z'))
     item(-1, 'Your starting deck', `${data.start.deck.length} cards, $${data.start.money}`, b => h('div', 'ce-face you', b, 'YOU'))
     data.rounds.forEach((r, n) => {
       const p = president(r.president)
@@ -235,8 +241,7 @@ export function openEditor({ onPlayRound } = {}) {
   let problemBox
   function drawProblems() {
     if (!problemBox) return
-    const n = sel < 0 ? null : sel
-    const mine = problems.filter(p => p.round === n)
+    const mine = problemsOf(sel)
     problemBox.replaceChildren(); problemBox.hidden = !mine.length
     for (const p of mine) {
       const b = btn('ce-problem ' + p.level, problemBox, null, () => {
@@ -251,11 +256,37 @@ export function openEditor({ onPlayRound } = {}) {
     main.replaceChildren()
     playBtn.disabled = sel < 0
     problemBox = h('div', 'ce-problems', main)
-    if (sel < 0) drawStart()
+    if (sel === -2) drawStory()
+    else if (sel < 0) drawStart()
     else drawRound(round())
     drawProblems()
     main.scrollTop = scroll
     flash = null
+  }
+
+  function drawStory() {
+    const s = section('Opening story', 'Shown and read out when a new campaign starts, one page at a time. No pages: no opening.', 'story')
+    const pages = data.story.opening
+    const grid = h('div', 'ce-lines', s)
+    pages.forEach((page, i) => {
+      const box = h('div', 'ce-line', grid)
+      const head = h('div', 'ce-lhead', box)
+      h('b', '', head, `Page ${i + 1}`)
+      const count = h('small', '', head)
+      const listen = btn('ce-link', head, 'Listen', () => {
+        if (!W.speechSynthesis) return say('This browser cannot read aloud.', true)
+        W.speechSynthesis.cancel(); W.speechSynthesis.speak(new SpeechSynthesisUtterance(t.value))
+      }, `Read page ${i + 1} aloud`)
+      btn('ce-link', head, 'Remove', () => { pages.splice(i, 1); changed() }, `Remove page ${i + 1}`).dataset.a = 'remove-page'
+      const t = h('textarea', '', box); t.value = page; t.rows = 4; t.dataset.page = i; t.setAttribute('aria-label', `Page ${i + 1}`)
+      const measure = () => {
+        const n = t.value.trim() ? t.value.trim().split(/\s+/).length : 0
+        count.textContent = n ? `${n} words` : 'empty'; count.classList.toggle('long', n > 40); listen.disabled = !n
+      }
+      t.oninput = () => { pages[i] = t.value; measure(); changed({ redraw: false }) }
+      measure()
+    })
+    btn('ce-btn go', s, '+ Add page', () => { pages.push(''); changed(); main.querySelector(`textarea[data-page="${pages.length - 1}"]`)?.focus() }).dataset.a = 'add-page'
   }
 
   function drawStart() {

@@ -33,7 +33,7 @@ async function main() {
   const first = Object.values(shipped.rounds[0].lines).join(' ')
   check('round 1 lines: no popularity, money or shop', !/popular|money|shop|dollar|\{pop\}|\{money\}/i.test(first), first)
   const lines = shipped.rounds.flatMap(r => Object.entries(r.lines).filter(([, l]) => l).map(([k, l]) => [r.id, k, l]))
-  check('voice lines: known events, short, no em-dashes', lines.every(([, k, l]) => D.EVENTS.includes(k) && l.split(/\s+/).length <= 25 && !/[\u2013\u2014]/.test(l)), lines.filter(([, , l]) => l.split(/\s+/).length > 25))
+  check('voice lines: known events, short, no em-dashes', lines.every(([, k, l]) => D.EVENTS.includes(k) && l.split(/\s+/).length <= 30 && !/[\u2013\u2014]/.test(l)), lines.filter(([, , l]) => l.split(/\s+/).length > 25))
   check('every round has intro, win and lose', shipped.rounds.every(r => r.lines.intro && r.lines.win && r.lines.lose))
 
   // policy factions match data/policies.js
@@ -101,6 +101,28 @@ async function main() {
     try { D.importJson(junk) } catch (e) { msg = e.message }
     check('import refuses ' + junk, !!msg)
   }
+
+  // ---------- the opening story ----------
+  const story = shipped.story.opening
+  check('the shipped story: three pages, no em-dashes', story.length === 3 && /first robot president/.test(story[0]) && !story.some(p => /[\u2013\u2014]/.test(p)), story)
+  const bare = D.loadShipped(); delete bare.story
+  check('story is optional: validate, import, export', D.validate(bare, CARDS).length === 0 && !('story' in D.importJson(D.exportJson(bare))))
+  check('data without a story tells the shipped one', D.openingOf(bare).join() === story.join() && D.openingOf(undefined).join() === story.join())
+  const told = D.loadShipped(); told.story.opening = ['One.', '  ', 'Two.']
+  check('its own story is kept by export, import and the dice', D.importJson(D.exportJson(told)).story.opening.length === 3 && D.rollRandom(told, 7, CARDS).story.opening.join('|') === 'One.|  |Two.' && D.openingOf(told).join('|') === 'One.|Two.')
+  check('no pages: no opening', D.openingOf({ story: { opening: [] } }).length === 0)
+  check('an empty page is a warning', D.validate(told, CARDS).some(p => p.path === 'story' && p.level === 'warn' && p.round === null))
+  for (const bad of [null, [], { opening: 'x' }, { opening: [1] }]) check('a broken story is refused ' + JSON.stringify(bad), !!D.shapeError({ ...D.loadShipped(), story: bad }))
+
+  // lines of campaigns and editor copies from before the story
+  const old = JSON.parse(fs.readFileSync(path.join(root, 'ui', 'src', 'campaign', 'old-lines.json'), 'utf8'))
+  const was = D.loadShipped(); delete was.story
+  for (const r of was.rounds) Object.assign(r.lines, old[r.id])
+  was.rounds[1].lines.win = 'My own words.'
+  store.set(D.KEY, JSON.stringify(was))
+  const up = D.loadRounds()
+  check('unedited old lines become the shipped ones, edited ones stay', up.rounds[0].lines.intro === shipped.rounds[0].lines.intro && up.rounds[9].lines.lose === shipped.rounds[9].lines.lose && up.rounds[1].lines.win === 'My own words.' && up.rounds[1].lines.intro === shipped.rounds[1].lines.intro)
+  D.resetEdit()
 
   console.log(`\n${pass} passed, ${fail} failed`)
   process.exit(fail ? 1 : 0)

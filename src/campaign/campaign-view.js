@@ -3,6 +3,8 @@
 import './campaign.css'
 import { load, newCampaign, replayFrom, setPick, play, clearTest, president, cardTable, refreshEntry } from './campaign.js'
 import { coach } from './coach.js'
+import { openingOf } from './data.js'
+import { showOpening } from './opening.js'
 
 const DISTRICTS = ['Capital', 'Heartland', 'Coast']
 const words = t => String(t).replace(/\{(\w+)\}/g, (_, k) => ({ money: 'money', vote: 'votes', pop: 'popularity', atk: 'Attack', corp: 'corporations' }[k] || k))
@@ -28,7 +30,7 @@ function face(parent, pres, cls) {
   return box
 }
 
-export function openCampaign({ slot = 'real', askNew = false } = {}) {
+export function openCampaign({ slot = 'real', askNew = false, opening = false } = {}) {
   current?.close(true)
   const test = slot === 'test', CARDS = cardTable()
   const setup = document.getElementById('ui-setup')
@@ -40,6 +42,7 @@ export function openCampaign({ slot = 'real', askNew = false } = {}) {
   h('h2', '', top, 'Campaign')
   if (test) h('span', 'cg-testnote', top, 'Test run. Your real campaign is not touched.')
   h('span', 'cg-sp', top)
+  const replay = test ? null : button('cg-link cg-replay', top, 'Replay the opening', () => tell(() => replay.focus({ preventScroll: true })))
   if (!test) button('cg-plain cg-new', top, 'New campaign', askRestart)
   button('cg-x', top, '\u00d7', () => close()).setAttribute('aria-label', test ? 'End test' : 'Back to start menu')
   const body = h('div', 'cg-body', root)
@@ -62,7 +65,22 @@ export function openCampaign({ slot = 'real', askNew = false } = {}) {
     const ok = button('cg-go', row, yes, () => { p.close(); run() }); ok.dataset.a = 'confirm'; ok.focus()
   }
   function askRestart() {
-    ask('Start a new campaign?', 'Your progress, deck and money are thrown away.', 'New campaign', () => { introSaid.clear(); newCampaign(); draw() })
+    ask('Start a new campaign?', 'Your progress, deck and money are thrown away.', 'New campaign', () => { introSaid.clear(); newCampaign(); tell() })
+  }
+  // The opening scene over this screen, then the ladder. Never for the editor's test run.
+  let story = null
+  function tell(after) {
+    const pages = test ? [] : openingOf(load(slot)?.data)
+    const done = () => {
+      story = null; top.inert = body.inert = false
+      draw()
+      ladder.querySelector('.now')?.scrollIntoView({ block: 'nearest' })
+      after?.()
+    }
+    if (!pages.length) return done()
+    coach.hush()
+    top.inert = body.inert = true
+    story = showOpening(root, pages, done)
   }
   function zoom(id) {
     const p = popup()
@@ -91,6 +109,7 @@ export function openCampaign({ slot = 'real', askNew = false } = {}) {
     const save = load(slot)
     if (!save) { newCampaign(); return draw() }
     const rounds = save.data.rounds, at = save.current, done = at >= rounds.length
+    if (replay) replay.hidden = !openingOf(save.data).length
     ladder.replaceChildren()
     rounds.forEach((r, i) => {
       const pres = president(r.president), state = i < at ? 'done' : i === at ? 'now' : 'locked'
@@ -101,7 +120,7 @@ export function openCampaign({ slot = 'real', askNew = false } = {}) {
       face(b, pres)
       const t = h('span', 'cg-rtext', b)
       h('b', '', t, pres.name); h('small', '', t, words(r.lesson || ''))
-      b.setAttribute('aria-label', `Round ${i + 1}, ${pres.name}, ${state === 'done' ? 'won' : state === 'now' ? 'next' : 'locked'}`)
+      b.setAttribute('aria-label', `Simulation ${i + 1}, ${pres.name}, ${state === 'done' ? 'won' : state === 'now' ? 'next' : 'locked'}`)
       if (state === 'now') li.setAttribute('aria-current', 'step')
     })
 
@@ -120,7 +139,7 @@ export function openCampaign({ slot = 'real', askNew = false } = {}) {
     const hero = h('div', 'cg-hero', scroll)
     face(hero, pres, 'big')
     const info = h('div', 'cg-info', hero)
-    h('div', 'cg-kicker', info, `Round ${at + 1} of ${rounds.length}`)
+    h('div', 'cg-kicker', info, `Simulation ${at + 1} of ${rounds.length}`)
     h('h3', '', info, pres.name)
     h('div', 'cg-years', info, pres.years)
     h('div', 'cg-concept', info, words(round.lesson || ''))
@@ -176,11 +195,16 @@ export function openCampaign({ slot = 'real', askNew = false } = {}) {
   window.addEventListener('keydown', e => {
     if (document.getElementById('ce') || document.getElementById('st-ovl')?.offsetParent) return
     if (!e.ctrlKey) e.stopPropagation()   // no game hotkeys underneath
+    if (story) {
+      if (e.key === 'Escape') { e.preventDefault(); story.skip() }
+      else if (e.key === 'ArrowRight') { e.preventDefault(); story.next() }
+      return
+    }
     if (e.key === 'Escape') { e.preventDefault(); const p = root.querySelector('.cg-pop'); if (p) p.remove(); else close() }
   }, { capture: true, signal: ac.signal })
 
   function close(toGame) {
-    ac.abort(); root.remove(); current = null
+    story?.stop(); ac.abort(); root.remove(); current = null
     if (setup) setup.inert = false
     if (toGame) return
     coach.hush()
@@ -188,7 +212,11 @@ export function openCampaign({ slot = 'real', askNew = false } = {}) {
     refreshEntry()   // the menu's Continue line may be out of date
   }
   current = { close, el: root }
-  draw()
-  ladder.querySelector('.now')?.scrollIntoView({ block: 'nearest' })
+  if (opening) tell()
+  else {
+    draw()
+    ladder.querySelector('.now')?.scrollIntoView({ block: 'nearest' })
+    if (askNew) askRestart()
+  }
   return current
 }

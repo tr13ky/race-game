@@ -108,13 +108,47 @@ const labels = () => pg.evaluate(() => {
   walk(window.__table.layers.hud); return out
 })
 const start = async () => { await pg.click('#cg .cg-start'); await inGame() }
+const PAGES = JSON.parse(fs.readFileSync(path.join(UI, 'src', 'campaign', 'rounds.json'), 'utf8')).story.opening
+const skipOpening = async () => { await pg.click('#cg .cg-skip'); await pg.waitForSelector('#cg .cg-start') }
+const robot = () => pg.evaluate(() => RACE.G.players[0].portrait === 'icons/candidate-robot.svg' && RACE.G.players[1].portrait !== RACE.G.players[0].portrait)
+// the opening, page by page: it fits the screen, is spoken from its recording, and ends on "Begin training"
+async function opening() {
+  await pg.waitForSelector('#cg .cg-story')
+  check(`${tag}: a new campaign opens on the story, the robot large`, await pg.evaluate(() => { const i = document.querySelector('.cg-bot img'); return i.complete && i.naturalWidth > 0 && i.getBoundingClientRect().width >= 150 }))
+  check(`${tag}: the ladder waits behind it`, await pg.locator('.cg-rung').count() === 0)
+  for (let i = 0; i < PAGES.length; i++) {
+    const spoken = await pg.waitForFunction(() => /audio\/campaign\/[0-9a-f]{12}\.mp3/.test(__coach.state.src || ''), null, { timeout: 15000 }).then(() => true, () => false)
+    check(`${tag}: opening page ${i + 1} has a recorded voice`, spoken, await pg.evaluate(() => __coach.state))
+    await pg.waitForFunction(t => document.querySelector('.cg-said p').textContent === t && !document.querySelector('.cg-rest')?.textContent, PAGES[i], { timeout: 15000 })
+    const off = await pg.evaluate(() => [...document.querySelectorAll('.cg-story button, .cg-said p, .cg-bot img')].filter(e => { const r = e.getBoundingClientRect(); return r.left < 0 || r.top < 0 || r.right > innerWidth || r.bottom > innerHeight }).map(e => e.className || e.tagName))
+    check(`${tag}: opening page ${i + 1} fits the screen`, !off.length, off)
+    check(`${tag}: page ${i + 1} button`, await pg.textContent('.cg-next') === (i === PAGES.length - 1 ? 'Begin training' : 'Next') && await pg.evaluate(() => document.activeElement.classList.contains('cg-next')))
+    await shot(`opening${i + 1}`)
+    await pg.keyboard.press(i === 1 ? 'ArrowRight' : 'Enter')
+  }
+  await pg.waitForSelector('#cg .cg-start')
+  check(`${tag}: after the last page, the ladder`, !(await pg.isVisible('.cg-story')) && await pg.locator('.cg-rung').count() > 0)
+}
 
 // menu -> campaign -> rounds 1..3, at one size, with screenshots
 async function journey(size, full) {
   await open(size)
   check(`${tag}: the menu offers a new campaign`, /New campaign/.test(await pg.textContent('.cg-entry')))
   await shot('menu')
-  await pg.click('.cg-entry .cg-go'); await pg.waitForSelector('#cg .cg-start'); await pg.waitForTimeout(500)
+  check(`${tag}: the menu says who you are`, /You are an AI training to be the first robot president\./.test(await pg.textContent('.cg-entry')))
+  await pg.click('.cg-entry .cg-go'); await opening(); await pg.waitForTimeout(500)
+  check(`${tag}: the ladder counts simulations`, /Simulation 1 of/.test(await pg.textContent('#cg .cg-kicker')))
+  if (full) {
+    await pg.click('.cg-replay'); await pg.waitForSelector('.cg-story')
+    check('Replay the opening starts at page 1', /1 of 3/.test(await pg.textContent('.cg-story .cg-kicker')))
+    await pg.keyboard.press('Escape'); await pg.waitForSelector('.cg-story', { state: 'detached' })
+    check('Escape skips it, back on the ladder with the campaign kept', await pg.isVisible('#cg .cg-start') && await pg.evaluate(() => document.activeElement.classList.contains('cg-replay')))
+    await pg.emulateMedia({ reducedMotion: 'reduce' })
+    await pg.click('.cg-replay')
+    check('reduced motion: the page is there at once', await pg.textContent('.cg-said p') === PAGES[0] && await pg.locator('.cg-rest').count() === 0)
+    await skipOpening()
+    await pg.emulateMedia({ reducedMotion: 'no-preference' })
+  }
   let s = await save()
   const n = s.data.rounds.length
   check(`${tag}: a ladder of ${n} presidents, round 1 next, the rest locked`, await pg.locator('.cg-rung').count() === n && await pg.locator('.cg-rung.locked').count() === n - 1)
@@ -125,6 +159,7 @@ async function journey(size, full) {
   // ---------- round 1: votes and Attack ----------
   const coins0 = await pg.evaluate(() => localStorage.getItem('race.collection'))
   await start()
+  check(`${tag}: you play as the robot`, await robot())
   check(`${tag}: you against the president, no Elo`, await pg.evaluate(() => RACE.G.players[1].name) === 'GEORGE WASHINGTON')
   const shown = new Set()
   // every caption that goes up, how long it stayed and whether it was still up when the next one took over
@@ -178,8 +213,10 @@ async function journey(size, full) {
     // reload in the middle of an election: back to the menu, the round starts again
     await playTurns(async st => st.mode === 'activate')
     await reload()
-    check('reload mid-election lands on the menu with Continue on round 2', /Round 2 of/.test(await pg.textContent('.cg-entry')), await pg.textContent('.cg-entry'))
-    await pg.click('.cg-entry .cg-go'); await start()
+    check('reload mid-election lands on the menu with Continue on round 2', /Simulation 2 of/.test(await pg.textContent('.cg-entry')), await pg.textContent('.cg-entry'))
+    await pg.click('.cg-entry .cg-go'); await pg.waitForSelector('#cg .cg-start')
+    check('a continued campaign has no opening', !(await pg.isVisible('.cg-story')))
+    await start()
     check('and the round is fresh', await pg.evaluate(() => RACE.G.round) === 1 && JSON.stringify(await owned()) === JSON.stringify(ids(s.snapshots[1].deck)))
     // the Leave campaign button on the table asks first
     await myTurn()
@@ -271,15 +308,25 @@ async function main() {
   const real = await rawSave()
   await pg.keyboard.press('Control+Shift+D')
   await pg.click('[data-a="campaign"]'); await pg.waitForSelector('#ce')
+  await pg.click('#ce .ce-item[data-round="-2"]')
+  check('the editor has the opening story, three pages', await pg.locator('#ce textarea[data-page]').count() === 3)
+  const stored = () => pg.evaluate(() => JSON.parse(localStorage.getItem('race.campaign.edit')).story.opening)
+  await pg.click('#ce [data-a="add-page"]'); await pg.fill('#ce textarea[data-page="3"]', 'A fourth page.')
+  check('a page can be added', (await stored()).length === 4 && (await stored())[3] === 'A fourth page.')
+  await pg.click('#ce [data-a="remove-page"] >> nth=0')
+  check('and removed', (await stored()).length === 3 && (await stored())[2] === 'A fourth page.')
+  await shot('editor-story')
+  await pg.click('#ce [data-a="reset"]'); await pg.click('#ce [data-a="confirm"]')
   await pg.click('#ce .ce-item[data-round="2"]')
   await pg.click('#ce button:has-text("Play this round")')
   await pg.waitForSelector('#cg .cg-testnote')
-  check('Play this round opens a marked test run on that round', /Round 3 of/.test(await pg.textContent('#cg .cg-kicker')))
+  check('Play this round opens a marked test run on that round', /Simulation 3 of/.test(await pg.textContent('#cg .cg-kicker')))
+  check('a test run has no opening and no replay link', !(await pg.isVisible('.cg-story')) && !(await pg.locator('.cg-replay').count()))
   if (await pg.locator('.cg-pick').count()) await pg.click('.cg-pick >> nth=1')
   await start(); await myTurn(); await force(0); await endBox()
   check('winning the test run leaves the real save alone', await rawSave() === real)
   await press('Campaign menu')
-  check('the test run moves on in its own slot', await pg.isVisible('#cg .cg-testnote') && /Round 4 of/.test(await pg.textContent('#cg .cg-kicker')))
+  check('the test run moves on in its own slot', await pg.isVisible('#cg .cg-testnote') && /Simulation 4 of/.test(await pg.textContent('#cg .cg-kicker')))
   await pg.click('#cg .cg-x')
   check('closing the test run returns to the menu, real save untouched', !(await pg.isVisible('#cg')) && await rawSave() === real)
 
@@ -289,11 +336,32 @@ async function main() {
     await reload()
     check(`a broken save is a fresh start (${bad.slice(0, 24)})`, /New campaign/.test(await pg.textContent('.cg-entry .cg-go')))
   }
-  await pg.click('.cg-entry .cg-go'); await pg.waitForSelector('#cg .cg-start')
+  await pg.click('.cg-entry .cg-go'); await skipOpening()
   check('and a new campaign replaces it', (await save()).current === 0)
   await pg.click('#cg button:has-text("New campaign")')
   check('New campaign asks before throwing one away', await pg.isVisible('.cg-pop [data-a="confirm"]'))
+  await pg.click('.cg-pop [data-a="confirm"]')
+  check('and starting over shows the opening again', await pg.isVisible('.cg-story'))
+  await skipOpening()
+  await reload()
+  await pg.click('.cg-entry .cg-link')
+  check("the menu's New campaign link asks too", await pg.isVisible('.cg-pop [data-a="confirm"]'))
   await pg.click('.cg-pop .cg-plain')
+
+  // ---------- a campaign begun before the story ----------
+  const OLD = JSON.parse(fs.readFileSync(path.join(UI, 'src', 'campaign', 'old-lines.json'), 'utf8'))
+  await pg.evaluate(old => {
+    const s = JSON.parse(localStorage.getItem('race.campaign'))
+    delete s.data.story
+    Object.assign(s.data.rounds[0].lines, old.washington)
+    localStorage.setItem('race.campaign', JSON.stringify(s))
+  }, OLD)
+  await reload()
+  await pg.click('.cg-entry .cg-go'); await pg.waitForSelector('#cg .cg-start')
+  check('an older save keeps working and reads the new lines', !(await pg.isVisible('.cg-story')) && /First simulation/.test(await pg.textContent('.cg-quote p')), await pg.textContent('.cg-quote p'))
+  await pg.click('.cg-replay')
+  check('and can play the shipped opening', /first robot president/.test(await pg.textContent('.cg-sr')))
+  await skipOpening()
 
   // ---------- a normal game afterwards ----------
   await start(); await reload()

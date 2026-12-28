@@ -1,5 +1,12 @@
 {
   "v": 1,
+  "story": {
+    "opening": [
+      "Hello. You are an AI. We built you to become the first robot president.",
+      "Nobody votes for a robot with no experience. So we rebuilt the old presidents as simulations, and you will run against them, one by one.",
+      "We start with George Washington and the basics. The cards you win stay in your deck. Good luck, candidate."
+    ]
+  },
   "start": {"deck":["protestor","voter","voter","militia"],"money":0},
   "rounds": [
     {
@@ -15,7 +22,7 @@
       "shop": [],
       "lesson": "Votes and Attack",
       "lines": {
-        "intro": "Meet George Washington. He won every electoral vote, twice. Your goal is smaller: be first to 5 VP, using votes and Attack.",
+        "intro": "First simulation: George Washington. He won every electoral vote, twice. You just need to reach the target first, using votes and Attack.",
         "lay": "Click a card, then a District. Cards are played face down. Attack wins Districts, votes win elections. Where they go is up to you.",
         "reveal": "Cards flip together. Count the Attack in each District. That decides who runs the place.",
         "activate": "Most Attack in a District controls it. A tie controls nothing. A Protestor can Activate for 1 more Attack.",
@@ -24,8 +31,8 @@
         "turn2": "Attack takes Districts and votes cash them in. You need both. Washington would call this teamwork, not a party.",
         "turn3": "President is worth 2 VP, each local election 1. Count his votes before you spend yours.",
         "bonus": "",
-        "win": "You beat George Washington. He gave up power voluntarily anyway, but still. Nicely done.",
-        "lose": "Washington wins. Try again: get some Attack into one District, then spend 2 votes there."
+        "win": "Washington beaten. He gave up power on his own. We did not program you to do that.",
+        "lose": "Washington wins. That is what training is for. Rebooting. Win a District with Attack, then spend votes there."
       }
     },
     {
@@ -41,7 +48,7 @@
       "shop": [],
       "lesson": "Popularity",
       "lines": {
-        "intro": "John Adams got suddenly popular in 1798 by standing up to France. It did not last. Today you learn popularity.",
+        "intro": "Next simulation: John Adams. Standing up to France made him popular in 1798, briefly. Lesson two is popularity. Robots usually struggle with it.",
         "lay": "Each card has a popularity number. Play it and your popularity moves by that much, up or down.",
         "reveal": "Up 3 popularity in one turn earns a vote. Down 3 earns 1 Attack. Cards revealed together add up.",
         "activate": "His policy sits in one District. Control it and you gain 2 popularity when the turn ends.",
@@ -50,8 +57,8 @@
         "turn2": "Protestor and two Voters make +3 together, a free vote. Add the Militia and it is only +2.",
         "turn3": "Falling on purpose is allowed. A net -3 turn hands you 1 Attack. Adams would not approve.",
         "bonus": "You earned a popularity bonus. Click one of your glowing cards to place it.",
-        "win": "Adams is out. He left town early rather than watch Jefferson take over. You may stay.",
-        "lose": "Adams keeps the job. Try again, and remember: up 3 popularity in a turn is a free vote."
+        "win": "Adams is out. He left town before Jefferson's inauguration. People like you now. Our sensors confirm it.",
+        "lose": "Adams keeps the job. Rebooting. Remember: going up 3 popularity in one turn earns a free vote."
       }
     },
     {
@@ -67,7 +74,7 @@
       "shop": [{"card":"intern"},{"card":"silence"},{"card":"patriots"},{"card":"proletariat"},{"card":"fox"},{"card":"dd"}],
       "lesson": "Money and the shop",
       "lines": {
-        "intro": "Thomas Jefferson doubled the country with one purchase. You have smaller plans. Today you learn money and the shop.",
+        "intro": "Thomas Jefferson doubled the country with one purchase. Your budget is smaller. Lesson three is money and the shop. Buy yourself some upgrades.",
         "lay": "Cards still in your hand at the end of a turn are discarded for 1 money each. Sometimes waiting pays.",
         "reveal": "His policy sits in one District. Whoever controls it when the turn ends gains 1 money.",
         "activate": "Dark Money, if you took it, can Activate to give any player 3 money. Choose yourself. Generosity is optional.",
@@ -76,8 +83,8 @@
         "turn2": "Cards you buy, except Foreigners, go on top of your deck, so you draw them next turn. Plan ahead.",
         "turn3": "Your money, new cards and purged cards all follow you to the next election. Shop wisely.",
         "bonus": "You earned a popularity bonus. Click one of your glowing cards to place it.",
-        "win": "You beat Jefferson. He once received a cheese weighing over 1,200 pounds. You get a win, which keeps better.",
-        "lose": "Jefferson wins, and keeps Louisiana. Try again: your deck and money are back to how you arrived."
+        "win": "You beat Jefferson. He once received a cheese weighing over 1,200 pounds. You cannot eat, so you get a win.",
+        "lose": "Jefferson wins, and keeps Louisiana. We restored your last backup: same deck, same money. Try again."
       }
     },
     {
@@ -101,7 +108,7 @@
       ],
       "lesson": "Classified cards",
       "lines": {
-        "intro": "James Madison paid 50,000 dollars for a spy's secret letters. They were a disappointment. Today's lesson is Classified cards.",
+        "intro": "James Madison paid 50,000 dollars for a spy's secret letters. They were a disappointment. Lesson four is Classified cards. You are already good at hiding data.",
         "lay": "Once a turn you can hide a card in Classified, which holds 2. It stays face down until you reveal it.",
         "reveal": "After an ability is used, you may reveal a Classified card into a District. Its popularity counts then.",
         "activate": "Purge removes a card for the whole campaign. HOA purges a card you control. Silence purges itself.",
@@ -111,7 +118,7 @@
         "turn3": "A hidden Militia can flip a District at the last moment. Surprise is a fine foreign policy.",
         "bonus": "",
         "win": "You beat Madison. The British only burned his house. You took his job.",
-        "lose": "Madison wins. Small man, big finish. Try again, and use what you hid. Secrets help nobody unrevealed."
+        "lose": "Madison wins. Small man, big finish. Rebooting. Reveal what you hide this time. Secret cards win nothing."
       }
     },
     {
@@ -135,7 +142,7 @@
       ],
       "lesson": "Manipulate",
       "lines": {
-        "intro": "James Monroe told Europe to keep its hands off. His District says the same. Today's lesson is Manipulate.",
+        "intro": "James Monroe told Europe to keep its hands off. You do not have hands yet. Lesson five is Manipulate: seeing your next cards early.",
         "lay": "",
         "reveal": "Cards in his Monroe Doctrine District cannot be targeted. Not yours, not his. Hands off.",
         "activate": "Manipulate 2 means look at your top 2 cards, then keep or discard each. Shadow does Manipulate 1.",
@@ -144,8 +151,8 @@
         "turn2": "Weather in the shop Manipulates 3, then draws a card. Knowing your next card beats hoping.",
         "turn3": "",
         "bonus": "",
-        "win": "You beat Monroe. The Era of Good Feelings is over, mostly for him.",
-        "lose": "Monroe wins. Try again, and throw away the cards you do not want to draw."
+        "win": "You beat Monroe. The Era of Good Feelings is over. We are told feelings come in a later update.",
+        "lose": "Monroe wins. Rebooting. Look at your top cards and throw away the ones you do not want to draw."
       }
     },
     {
@@ -161,7 +168,7 @@
       "shop": [{"card":"intern"},{"card":"silence"},{"card":"fast-food"},{"card":"tech-bro"},{"card":"union-worker"},{"card":"m-e-t-a"},{"card":"insurance-ceo"}],
       "lesson": "Corporations",
       "lines": {
-        "intro": "John Quincy Adams wanted roads, canals and a national bank. Big projects need big companies. Meet corporations.",
+        "intro": "John Quincy Adams wanted roads, canals and a national bank. Big projects need big companies. Lesson six is corporations. One of them built you.",
         "lay": "",
         "reveal": "A corporation in his District pays 2 money when you Activate it. Infrastructure, at last.",
         "activate": "Each of your corporations can Activate once a turn. It gives what its District's policy shows. No policy, no payout.",
@@ -170,8 +177,8 @@
         "turn2": "",
         "turn3": "",
         "bonus": "",
-        "win": "You beat John Quincy Adams. He went on to serve 17 years in the House. Some people stay.",
-        "lose": "Adams wins. Try again, and build a corporation where it pays."
+        "win": "You beat John Quincy Adams. He went on to serve 17 years in the House. You never sleep, so you could do more.",
+        "lose": "Adams wins. Rebooting. Build your corporation in a District where it pays."
       }
     },
     {
@@ -187,7 +194,7 @@
       "shop": [{"card":"intern"},{"card":"silence"},{"card":"blonde"},{"card":"unhoused"},{"card":"moon"},{"card":"hawk"},{"card":"panther"}],
       "lesson": "Entrenched",
       "lines": {
-        "intro": "Andrew Jackson's inauguration party nearly wrecked the White House, and guests would not leave. Meet Entrenched cards.",
+        "intro": "Andrew Jackson's inauguration crowd nearly wrecked the White House, and would not leave. Lesson seven is Entrenched cards. They do not leave either.",
         "lay": "Entrenched cards stay in play after the turn while their condition holds. Blonde has no condition. She just stays.",
         "reveal": "In his District, popularity decides control, not Attack. Your Militia will not impress anyone there.",
         "activate": "",
@@ -196,8 +203,8 @@
         "turn2": "A card that stays can Activate again next turn. Build on it.",
         "turn3": "",
         "bonus": "",
-        "win": "You beat Jackson. He did not take losing well, so maybe do not wait around.",
-        "lose": "Jackson wins, loudly. Try again, and get a card that sticks around."
+        "win": "You beat Jackson. He did not take losing well. Good thing he is only a simulation.",
+        "lose": "Jackson wins, loudly. Rebooting. Get yourself a card that sticks around."
       }
     },
     {
@@ -213,7 +220,7 @@
       "shop": [{"card":"silence"},{"card":"hoa"},{"card":"student-activist"},{"card":"feminist"},{"card":"tv-ad"},{"card":"lame-stream-media"},{"card":"popstar"}],
       "lesson": "Policies",
       "lines": {
-        "intro": "Martin Van Buren, known as Old Kinderhook, helped make OK popular. From now on, election winners draw new policies.",
+        "intro": "Martin Van Buren, Old Kinderhook, helped make OK popular. Lesson eight is policies. Now winning elections lets you change the rules. Try not to enjoy it.",
         "lay": "",
         "reveal": "",
         "activate": "His Panic of 1837 District allows no corporations, neither created nor sold. Banks were like that.",
@@ -222,8 +229,8 @@
         "turn2": "A policy stays until another replaces it. Pick ones that help your cards, not his.",
         "turn3": "",
         "bonus": "",
-        "win": "You beat Van Buren. He ran again later and lost again, so he has practice.",
-        "lose": "Van Buren wins. Try again, and pick policies that help your cards, not his."
+        "win": "You beat Van Buren. He ran again later and lost again, so he has practice. You are learning fast.",
+        "lose": "Van Buren wins. Rebooting. Pick policies that help your cards, not his."
       }
     },
     {
@@ -248,7 +255,7 @@
       ],
       "lesson": "Overthrow",
       "lines": {
-        "intro": "William Henry Harrison gave the longest inaugural speech ever, then served just 31 days. Today's lesson is overthrow.",
+        "intro": "William Henry Harrison gave the longest inaugural speech ever, then served 31 days. Your battery lasts longer. Lesson nine is overthrow.",
         "lay": "",
         "reveal": "",
         "activate": "Control 2 more Districts than your opponent and you overthrow: President and 2 VP, with no vote at all.",
@@ -257,8 +264,8 @@
         "turn2": "Kill puts a unit in its owner's discard pile, so it can come back. Purge is far more permanent.",
         "turn3": "",
         "bonus": "",
-        "win": "You beat Harrison. It took you less than 31 days, so you were both brief.",
-        "lose": "Harrison wins. Try again, and never let him get 2 Districts ahead of you."
+        "win": "You beat Harrison. He gave that long speech without a coat. You do not catch colds.",
+        "lose": "Harrison wins. Rebooting. Never let him control every District. Holding just one stops an overthrow."
       }
     },
     {
@@ -274,7 +281,7 @@
       "shop": [{"card":"panther"},{"card":"lizard"},{"card":"masons"},{"card":"ghosts"},{"card":"god"},{"card":"satan"}],
       "lesson": "Final boss: everything at once",
       "lines": {
-        "intro": "John Tyler took over when Harrison died. Critics called him His Accidency. He is your final test, for now.",
+        "intro": "John Tyler took over when Harrison died. Critics called him His Accidency. Nobody planned for him, or for you. This is your final exam, for now.",
         "lay": "",
         "reveal": "When an Election starts, each player may swap one of their cards in his District for their top deck card. Succession planning.",
         "activate": "",
@@ -283,8 +290,8 @@
         "turn2": "",
         "turn3": "",
         "bonus": "",
-        "win": "You beat John Tyler and finished the campaign so far. He had 15 children, so expect a rematch from somebody.",
-        "lose": "Tyler wins, and not by accident. Try again. You already know everything you need."
+        "win": "You beat John Tyler and finished this stage of training. More presidents are loading. The country is not ready. You nearly are.",
+        "lose": "Tyler wins, and not by accident. Rebooting. You already know everything you need."
       }
     }
   ]

@@ -1,12 +1,13 @@
 // Campaign data: the shipped rounds (rounds.json), the editor's copy in this browser, checks, and the dice for random slots.
 // No DOM. Used by the editor, the campaign screens, node tests and the dev server's "Save to game files" (vite.config.js).
 //
-// rounds data = { v:1, start:{deck:[Entry],money}, rounds:[Round] }
+// rounds data = { v:1, story?:{opening:[page]}, start:{deck:[Entry],money}, rounds:[Round] }
 // Entry       = 'card-id' | { random:{ cost?, faction? } }
 // shop slot   = { card:Entry, price? }         policy = null | 1..28 | { random:{ faction? } }
 // CARDS is the game's card table. In the browser it is found by itself; elsewhere pass it in.
 import shipped from './rounds.json' with { type: 'json' }
 import presidents from './presidents.json' with { type: 'json' }
+import oldLines from './old-lines.json' with { type: 'json' }
 
 export const PRESIDENTS = presidents
 export const KEY = 'race.campaign.edit'
@@ -55,6 +56,7 @@ export const cardName = (id, CARDS = globalCards()) => (CARDS && Object.hasOwn(C
 export function shapeError(d) {
   if (!isObj(d) || d.v !== 1) return 'This is not a campaign file (version 1).'
   if (!isObj(d.start) || !Array.isArray(d.start.deck) || !d.start.deck.every(isEntry) || !Number.isFinite(d.start.money)) return "The player's starting deck or money is missing."
+  if (d.story !== undefined && !(isObj(d.story) && Array.isArray(d.story.opening) && d.story.opening.every(p => typeof p === 'string'))) return 'The opening story is broken.'
   if (!Array.isArray(d.rounds)) return 'The list of rounds is missing.'
   for (let i = 0; i < d.rounds.length; i++) {
     const r = d.rounds[i], bad = what => `Round ${i + 1}: ${what} is missing or broken.`
@@ -74,10 +76,27 @@ export function shapeError(d) {
 let base = shipped
 export const loadShipped = () => clone(base)
 export const setShipped = data => { base = clone(data) }   // after "Save to game files"
+
+// The pages of the opening scene. Data from before there was a story (or with none of its own) tells the shipped one.
+export function openingOf(data) {
+  const own = data?.story?.opening
+  return (Array.isArray(own) ? own : base.story?.opening || []).filter(p => typeof p === 'string' && p.trim())
+}
+// Saves and editor copies hold their own copy of every line. A line still word for word what shipped before the story
+// (old-lines.json) becomes today's shipped line; anything edited is left alone.
+export function upgradeLines(rounds) {
+  for (const r of rounds) {
+    const was = Object.hasOwn(oldLines, r.id) ? oldLines[r.id] : null, now = was && base.rounds.find(x => x.id === r.id)
+    if (!now) continue
+    for (const [k, text] of Object.entries(was)) if (r.lines[k] === text && now.lines[k]) r.lines[k] = now.lines[k]
+  }
+}
 function readEdit() {
   try {
     const d = JSON.parse(globalThis.localStorage.getItem(KEY))
-    return d && !shapeError(d) ? d : null
+    if (!d || shapeError(d)) return null
+    upgradeLines(d.rounds)
+    return d
   } catch (e) { return null }   // blocked storage or not JSON
 }
 export const hasEdit = () => !!readEdit()
@@ -196,6 +215,7 @@ export function validate(data, CARDS = globalCards()) {
     if (typeof e === 'string') { if (!known(cards, e)) add(round, path, `${where}: there is no card called "${e}".`) }
     else if (!poolFor(e.random, { ...opts, CARDS: cards }).length) add(round, path, `${where}: no card matches the ${describeRandom(e.random)}. It will be left out.`, 'warn')
   }
+  data.story?.opening.forEach((p, i) => { if (!p.trim()) add(null, 'story', `Opening story: page ${i + 1} is empty. It will be skipped.`, 'warn') })
   if (!data.start.deck.length) add(null, 'start.deck', "The player's starting deck is empty.")
   data.start.deck.forEach((e, i) => check(null, e, `start.deck.${i}`, 'Your starting deck'))
   if (data.start.money < 0) add(null, 'start.money', 'Starting money cannot be below 0.')
