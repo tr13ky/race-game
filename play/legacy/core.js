@@ -1453,7 +1453,7 @@ document.addEventListener('dragend',()=>{dragBigHide();DRAG=null;popPvRefresh();
 const PREF_KEY='race-ui-v1';
 const PREF=Object.assign({hover:true,warn:true,log:true,chatter:true,sfx:true,tips:true,bgm:true,bgmTrack:'auto',vol:40,bgmVol:20},(()=>{try{return JSON.parse(localStorage.getItem(PREF_KEY)||'{}')}catch(e){return {}}})());
 delete PREF.clsCtl;   // old saved Classified A/B setting: ignored (dropped on the next save)
-/* Background music: synthesized loops (public domain / CC0), fixed low volume, only after a user gesture, never during headless sims.
+/* Background music: synthesized loops (public domain / CC0), volume = the music slider, only after a user gesture (retried on later input if blocked), never during headless sims.
    PREF.bgmTrack = 'auto' rotates to the next track when one ends; a track file name loops that one. Only the playing track is fetched. */
 const BGM_TRACKS=[
   {file:'audio/bgm/race-theme.wav',name:'Campaign Chill'},
@@ -1465,17 +1465,21 @@ const BGM_TRACKS=[
   {file:'audio/bgm/yankee-doodle-battle.wav',name:'American Heritage Medley'},
   {file:'audio/bgm/country-heartland.wav',name:'Country Heartland'},
   {file:'audio/bgm/pop-primaries.wav',name:'Pop Primaries'}];
-let BGM=null,BGM_GESTURE=false,BGM_CUR=0;
-function bgmGain(){return Math.min(1,Math.max(0,(+PREF.bgmVol||0)/100))*0.3}
+let BGM=null,BGM_GESTURE=false,BGM_CUR=0,BGM_FAILS=0;
+function bgmGain(){return Math.min(1,Math.max(0,(+PREF.bgmVol||0)/100))}
 function bgmIdxOf(f){const i=BGM_TRACKS.findIndex(t=>t.file===f);return i<0?-1:i}
 function bgmLoad(i){BGM_CUR=((i%BGM_TRACKS.length)+BGM_TRACKS.length)%BGM_TRACKS.length;
-  if(!BGM){BGM=new Audio();BGM.volume=bgmGain();BGM.addEventListener('ended',()=>{if(PREF.bgmTrack==='auto'&&PREF.bgm&&!(G&&G.sim)){bgmLoad(BGM_CUR+1);BGM.play().catch(()=>{})}})}
+  if(!BGM){BGM=new Audio();BGM.volume=bgmGain();BGM.addEventListener('ended',()=>{if(PREF.bgmTrack==='auto'&&PREF.bgm&&!(G&&G.sim)){bgmLoad(BGM_CUR+1);BGM.play().catch(()=>{})}});
+    BGM.addEventListener('playing',()=>{BGM_FAILS=0});
+    BGM.addEventListener('error',()=>{if(PREF.bgmTrack==='auto'&&++BGM_FAILS<BGM_TRACKS.length){bgmLoad(BGM_CUR+1);bgmSync()}})}   // skip a broken track; give up once all have failed
   BGM.loop=PREF.bgmTrack!=='auto';BGM.src=BGM_TRACKS[BGM_CUR].file}
 function bgmSync(){
   const want=PREF.bgm&&BGM_GESTURE&&!(typeof G!=='undefined'&&G&&G.sim);
   if(want){const sel=bgmIdxOf(PREF.bgmTrack);if(!BGM)bgmLoad(sel<0?0:sel);else if(sel>=0&&sel!==BGM_CUR)bgmLoad(sel);BGM.loop=PREF.bgmTrack!=='auto';if(BGM.paused)BGM.play().catch(()=>{})}
   else if(BGM&&!BGM.paused)BGM.pause()}
-document.addEventListener('pointerdown',()=>{if(!BGM_GESTURE){BGM_GESTURE=true;bgmSync()}},{passive:true});
+/* Any input (re)starts missing or paused music (also one that ended during a sim). Capture on window, so the UI's stopPropagation cannot hide it. */
+function bgmWake(){BGM_GESTURE=true;if(PREF.bgm&&!(typeof G!=='undefined'&&G&&G.sim)&&(!BGM||BGM.paused))bgmSync()}
+['pointerdown','pointerup','click','keydown','touchend'].forEach(ev=>window.addEventListener(ev,bgmWake,{capture:true,passive:true}));
 function setPref(k,v){PREF[k]=v;try{localStorage.setItem(PREF_KEY,JSON.stringify(PREF))}catch(e){}if(k==='bgm'||k==='bgmTrack'){bgmSync();return}if(k==='bgmVol'){if(BGM)BGM.volume=bgmGain();return}if(k==='vol')return;if(k==='hover')hideZoom();if(k==='log'&&!v)$('#logDrawer').classList.remove('open');if(G&&!G.sim)render()}
 
 
