@@ -4,9 +4,12 @@ import { tex, avatarTex } from './assets.js'
 import { commitVote } from './votepanel.js'
 import { richText } from './richtext.js'
 import { coins, PACK_COST } from './collection.js'
+import { leaveCampaign } from './campaign/campaign.js'
 
 const hex = c => parseInt(String(c).replace('#', ''), 16)
 const poss = n => (n === 'You' ? 'Your' : n + "'s")
+// What a campaign round has switched on (G.campaign.features); everything in any other game.
+export const feat = (G, k) => G?.campaign?.features?.[k] !== false
 // New game = a fresh page. Online, leaving goes to the plain start page (no ?join), so a friend cannot start a new game over the host's.
 function leaveGame(online) { if (online) location.href = location.href.split(/[?#]/)[0] + (/[?&]net=local\b/.test(location.search) ? '?net=local' : ''); else location.reload() }
 // The coins won, inside the engine's "You win RACE!" box (it lies on top of the table's own game-over screen).
@@ -80,7 +83,7 @@ export class Hud {
     this.drawPlayers(m, ctx, votesOn)
     this.drawPiles(m, ctx, canClass)
     this.drawControls(m, ctx)
-    if (G.over && G.puzzle == null) this.drawOver(m, G)   // a puzzle has its own end box (puzzle.js)
+    if (G.over && G.puzzle == null && !G.campaign) this.drawOver(m, G)   // a puzzle and the campaign have their own end boxes
   }
 
   // Cards in my discard / purged pile with a zoneAct ability that is legal now (the engine's own canZoneAct, then zoneActOK per ability: condition, cost and something to do, e.g. Migrant Worker needs a District with a corporation).
@@ -374,25 +377,25 @@ export class Hud {
     const t = this.t, R = t.R, G = ctx.G, me = ctx.me, s = m.s, L = t.layers.hud
     const cx = m.W / 2, cy = m.portCY, r = m.portR
     this.portrait(m, ctx, me, cx, cy, r, L)
-    this.bar = null; this.popBar(L, me, cx, cy + r + 34 * s, 240 * s, s, true)
+    this.bar = null; if (feat(G, 'popularity')) this.popBar(L, me, cx, cy + r + 34 * s, 240 * s, s, true)
     const nm = mkText(me.name, Math.round(16 * s), 0xf3e8cc, '700'); nm.anchor.set(0, 1); nm.position.set(cx + r + 16 * s, cy - 18 * s); L.addChild(nm)
     let x = cx + r + 16 * s
-    x += this.chipIcon('icons/money.png', me.money, s, x, cy, L) + 6 * s
+    if (feat(G, 'money')) x += this.chipIcon('icons/money.png', me.money, s, x, cy, L) + 6 * s
     this.chipIcon('icons/vote.png', votesOn(me), s, x, cy, L)
     const opps = G.players.filter(p => p.idx !== me.idx), n = opps.length
     const xs = n === 1 ? [0.5] : n === 2 ? [0.36, 0.64] : [0.24, 0.5, 0.76]
     opps.forEach((p, k) => {
       const ox = m.W * xs[k], orr = 32 * s, oy = 12 * s + orr + 4 * s
       this.portrait(m, ctx, p, ox, oy, orr, L)
-      this.popBar(L, p, ox, oy + orr + 32 * s, 200 * s, s)
+      if (feat(G, 'popularity')) this.popBar(L, p, ox, oy + orr + 32 * s, 200 * s, s)
       const nt = mkText(p.name, Math.round(15 * s), 0xf3e8cc, '700'); nt.anchor.set(0, 1); nt.position.set(ox + orr + 14 * s, oy - 12 * s); L.addChild(nt)
       let cxp = ox + orr + 14 * s
-      cxp += this.chipIcon('icons/money.png', p.money, s, cxp, oy + 4 * s, L, 0xf3e8cc, 14) + 4 * s
+      if (feat(G, 'money')) cxp += this.chipIcon('icons/money.png', p.money, s, cxp, oy + 4 * s, L, 0xf3e8cc, 14) + 4 * s
       this.chipIcon('icons/vote.png', votesOn(p), s, cxp, oy + 4 * s, L, 0xf3e8cc, 14)
       // pile group: deck / discard / purge, left of the portrait
       const pw = 44 * s, ph = 62 * s, pg = 20 * s
       const pileX0 = ox - orr - 18 * s - 4 * pw - 3 * pg
-      const pileDefs = [['deck', 'Deck', p.deck], ['discard', 'Disc', p.discard], ['classified', 'Class', p.classified], ['purged', 'Purge', p.purged]]
+      const pileDefs = [['deck', 'Deck', p.deck], ['discard', 'Disc', p.discard], ['classified', 'Class', p.classified], ['purged', 'Purge', p.purged]].filter(d => d[0] !== 'classified' || feat(G, 'classified'))
       pileDefs.forEach(([z, lb, arr], j) => {
         const x0 = pileX0 + j * (pw + pg), y0 = oy - ph / 2 - 6 * s
         ;(this.pilePos = this.pilePos || {})['z' + p.idx + ',' + (z === 'purged' ? 'purge' : z)] = { x: x0 + pw / 2, y: y0 + ph / 2, r: pw / 2 + 8 * s }
@@ -463,7 +466,7 @@ export class Hud {
       pc.on('pointerover', () => { g.alpha = 0.88; t.showTip(`Activate from your ${z === 'purged' ? 'purge' : 'discard'} pile`, pc) }); pc.on('pointerout', () => { g.alpha = 1; t.hideTip() })
       L.addChild(pc)
     }
-    if (R.clsAutoPass && !me.ai && G.puzzle == null) {   // a puzzle never auto-passes
+    if (R.clsAutoPass && !me.ai && G.puzzle == null && feat(G, 'classified')) {   // a puzzle never auto-passes
       const on = R.clsAutoPass(me), r0 = t.classRects[0]
       const ap = this.btn(`Auto-pass ${on ? 'ON' : 'OFF'} (P)`, r0.w, 26 * s, { fill: on ? 0x2f7d4a : 0x3a2c1a, text: 0xf3e8cc, size: Math.round(13 * s), onTap: () => { R.toggleAutoPass(me.idx); t.invalidate() } })
       ap.position.set(r0.x, r0.y - 34 * s); L.addChild(ap)
@@ -472,7 +475,7 @@ export class Hud {
     // Classified slots (end of the back row)
     const cg = canClass && u.sel
     const tg = ctx.tgt && R.tgtInPile(me, 'classified').length > 0
-    t.classRects.forEach((r, k) => {
+    if (feat(G, 'classified')) t.classRects.forEach((r, k) => {
       const glow = (cg || tg) && !me.classified[k]
       const c = new Container(); c.eventMode = me.classified[k] ? 'none' : 'static'; c.cursor = 'pointer'
       c.addChild(new Graphics().roundRect(r.x, r.y, r.w, r.h, 10 * s).fill({ color: 0x000000, alpha: me.classified[k] ? 0 : 0.28 }).stroke({ color: glow ? 0xffd25a : 0x7a5a28, width: glow ? 2.5 : 1.5, alpha: glow ? 1 : 0.8 }))
@@ -486,12 +489,13 @@ export class Hud {
 
   drawControls(m, ctx) {
     const t = this.t, R = t.R, G = ctx.G, u = ctx.u, s = m.s, L = t.layers.hud
-    const sb = this.btn(`Shop (${G.shop.length})`, 104 * s, 30 * s, { fill: 0x3a2c1a, text: 0xf3e8cc, size: Math.round(14 * s), onTap: () => R.toggleDrawer('shopDrawer') }); sb.position.set(12 * s, 10 * s)
+    const camp = !!G.campaign, sb = this.btn(`Shop (${G.shop.length})`, 104 * s, 30 * s, { fill: 0x3a2c1a, text: 0xf3e8cc, size: Math.round(14 * s), onTap: () => R.toggleDrawer('shopDrawer') }); sb.position.set(12 * s, 10 * s)
     const lb = this.btn('Log', 60 * s, 30 * s, { fill: 0x3a2c1a, text: 0xf3e8cc, size: Math.round(14 * s), onTap: () => R.toggleDrawer('logDrawer') }); lb.position.set(124 * s, 10 * s)
     const online = !!(R.net && R.net.role)   // online game: nobody can start a new game over the others; "Leave" goes back to the start page
-    const nb = this.btn(online ? 'Leave' : 'New game', 90 * s, 30 * s, { fill: 0x2a1c14, text: 0xd8c8a8, size: Math.round(13 * s), onTap: () => leaveGame(online) }); nb.position.set(192 * s, 10 * s)
-    const gb = this.btn('Settings', 84 * s, 30 * s, { fill: 0x2a1c14, text: 0xd8c8a8, size: Math.round(13 * s), onTap: () => R.openSettings() }); gb.position.set((G.puzzle == null ? 290 : 192) * s, 10 * s)
-    L.addChild(sb, lb, gb)
+    const nb = this.btn(online ? 'Leave' : camp ? 'Leave campaign' : 'New game', (camp ? 128 : 90) * s, 30 * s, { fill: 0x2a1c14, text: 0xd8c8a8, size: Math.round(13 * s), onTap: () => (camp ? leaveCampaign() : leaveGame(online)) }); nb.position.set(192 * s, 10 * s)
+    const gb = this.btn('Settings', 84 * s, 30 * s, { fill: 0x2a1c14, text: 0xd8c8a8, size: Math.round(13 * s), onTap: () => R.openSettings() }); gb.position.set((camp ? 328 : G.puzzle == null ? 290 : 192) * s, 10 * s)
+    L.addChild(lb, gb)
+    if (feat(G, 'shop')) L.addChild(sb); else sb.destroy({ children: true })
     if (G.puzzle == null) L.addChild(nb); else nb.destroy({ children: true })   // no New game during a Daily puzzle
     const bw = 270 * s, bh = 62 * s, bx = m.W - bw - 6 * s, by = m.H - bh - 6 * s
     let label, onTap, on = ctx.myTurn && !G.busy

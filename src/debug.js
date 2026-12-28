@@ -7,6 +7,7 @@ import './testmode.css'
 import { LOOKS, look, setLook } from './look.js'
 import { asTester } from './seatguard.js'
 import { nextGame } from './testmode.js'
+import { openEditor } from './campaign/editor.js'
 
 const W = window
 const esc = s => String(s).replace(/[&<>"]/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]))
@@ -21,6 +22,7 @@ export function syncOpen() {
 export function toggleDebug(on) {
   const open = on == null ? panel.hidden : on
   if (open) {
+    if (document.getElementById('ce')) return   // the campaign editor covers the screen
     if (W.NETSTATE && W.NETSTATE.role) return   // no debug tools in an online game (they would change the game for everyone)
     const g = G()
     if (startScreen() ? document.querySelector('#pl, #pe') : !g || g.sim) return
@@ -55,12 +57,14 @@ const HEAD = '<header><b>Debug menu</b><span class="sp"></span><button data-a="c
 const lookSwitches = () => `<h4>Look (this browser only; also in Settings)</h4>
     ${LOOKS.map(([k, t]) => `<div class="tm-zones"><span>${t}</span><button data-a="look:${k}" aria-pressed="${look(k)}">${look(k) ? 'On' : 'Off'}</button></div>`).join('')}`
 
+const campaignButton = () => '<h4>Campaign</h4><div class="tm-zones"><button data-a="campaign">Campaign editor</button></div>'
+
 // main = what changes a running game, then the choices for the next game (nextGame.sec), then tail
 function draw() {
   const g = G(), start = startScreen(); if (!g && !start) return
   nextGame.refresh()
   nextGame.sec.querySelector('h4').textContent = start ? 'New game' : 'Next game (used when you start a new one)'
-  tail.innerHTML = start ? lookSwitches() : ''
+  tail.innerHTML = start ? campaignButton() + lookSwitches() : ''
   if (start) { main.innerHTML = HEAD; return }
   const p = g.players[seat], R = W.RACE, ap = R.clsAutoPass(p)
   const keepSel = panel.querySelector('#dbg-card') ? panel.querySelector('#dbg-card').value : ''
@@ -77,6 +81,7 @@ function draw() {
       <label>Draw</label><input id="dbg-draw" type="number" min="1" value="1"><button data-a="draw">Draw</button><span></span>
       <label>Manipulate X</label><input id="dbg-man" type="number" min="1" value="3"><button data-a="man">Manipulate</button><span></span>
     </div>
+    ${campaignButton()}
     ${lookSwitches()}
     <h4>Cards</h4>
     <select id="dbg-card" class="dbg-wide"><option value="">Pick a card (all cards in play, and this player's other zones)</option>${cardOptions()}</select>
@@ -99,6 +104,7 @@ function draw() {
 async function onClick(e) {
   const t = e.target, a = t.dataset && t.dataset.a, R = W.RACE, g = G()
   if (a === 'close') return toggleDebug(false)
+  if (a === 'campaign') { toggleDebug(false); openEditor(); return }
   if (a && a.startsWith('look:')) { const k = a.slice(5); setLook(k, !look(k)); return draw() }
   if (!g) return
   if (t.id === 'dbg-see') { g.dbgSee = t.checked; if (t.checked) g.debugChanged = true; dlog(`opponents' hidden cards are ${t.checked ? 'shown' : 'hidden'}.`); W.render(); draw(); return }

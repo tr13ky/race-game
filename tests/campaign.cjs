@@ -1,0 +1,323 @@
+#!/usr/bin/env node
+// The Presidents campaign in the real game: new campaign, rounds 1 to 3 with a purchase, win, loss, retry, reload, a broken save,
+// the editor's test run, and a normal game afterwards. Also checks at three screen sizes that the captions stay off the controls.
+// Usage: node tests/campaign.cjs [vite build folder] [screenshot folder]
+// With no build folder it builds into the system temp folder (never ui/dist).
+const http = require('http'), fs = require('fs'), os = require('os'), path = require('path'), { execSync } = require('child_process')
+const { chromium } = require('../../cardtests/pw.cjs')
+const UI = path.resolve(__dirname, '..')
+const shots = process.argv[3] ? path.resolve(process.argv[3]) : null
+if (shots) fs.mkdirSync(shots, { recursive: true })
+let dir = process.argv[2] ? path.resolve(process.argv[2]) : null
+if (!dir) {
+  dir = path.join(os.tmpdir(), 'race-campaign-build')
+  execSync(`npx vite build --outDir "${dir}" --emptyOutDir --logLevel error`, { cwd: UI, stdio: 'inherit' })
+}
+const TYPES = { '.js': 'text/javascript', '.css': 'text/css', '.html': 'text/html', '.json': 'application/json', '.svg': 'image/svg+xml', '.png': 'image/png', '.webp': 'image/webp', '.mp3': 'audio/mpeg' }
+const server = http.createServer((q, r) => {
+  const p = decodeURIComponent(q.url.split('?')[0]).replace(/\/$/, '/index.html'), f = path.join(dir, p)
+  if (p === '/favicon.ico') { r.statusCode = 204; return r.end() }
+  if (!f.startsWith(dir) || !fs.existsSync(f)) { r.statusCode = 404; return r.end() }
+  r.setHeader('Content-Type', TYPES[path.extname(f)] || 'application/octet-stream'); fs.createReadStream(f).pipe(r)
+})
+
+let pass = 0, fail = 0
+const check = (name, ok, detail) => { if (ok) { pass++; console.log('ok  ', name) } else { fail++; console.log('FAIL', name, detail === undefined ? '' : JSON.stringify(detail)) } return ok }
+const errors = []
+let browser, base, ctx, pg, tag = ''
+
+async function open(size) {
+  if (ctx) await ctx.close()
+  ctx = await browser.newContext({ viewport: size })
+  pg = await ctx.newPage()
+  pg.on('pageerror', e => errors.push(String(e.stack || e)))
+  pg.on('console', m => { if (m.type() === 'error') errors.push(m.text() + ' ' + (m.location().url || '')) })
+  tag = `${size.width}x${size.height}`
+  await pg.goto(base); await ready()
+}
+const ready = () => pg.waitForFunction('window.__ready', null, { timeout: 90000 })
+const reload = async () => { await pg.reload(); await ready() }
+const shot = async name => { if (shots) await pg.screenshot({ path: path.join(shots, `${name}-${tag}.png`) }) }
+const save = () => pg.evaluate(() => JSON.parse(localStorage.getItem('race.campaign') || 'null'))
+const rawSave = () => pg.evaluate(() => localStorage.getItem('race.campaign'))
+const ids = list => list.map(e => (typeof e === 'string' ? e : e.id)).sort()
+// every card the player has in the running election
+const owned = () => pg.evaluate(() => { const p = RACE.G.players[0]; return [...p.deck, ...p.hand, ...p.discard, ...p.classified, ...RACE.G.districts.flatMap(d => d.cards.filter(c => c.owner === 0))].map(c => c.id).sort() })
+const inGame = () => pg.waitForFunction(() => window.__ready && window.RACE && RACE.G && RACE.G.campaign && RACE.G.ui.mode !== 'idle', null, { timeout: 90000 })
+const myTurn = () => pg.waitForFunction(() => {
+  const G = RACE.G, m = document.getElementById('modal')
+  return G.over || (m && !m.hidden && !G.sim) || (G.ui.p === 0 && G.ui.mode !== 'idle' && !G.busy)
+}, null, { timeout: 90000 })
+const now = () => pg.evaluate(() => ({ over: !!RACE.G.over, mode: RACE.G.ui.mode, p: RACE.G.ui.p, round: RACE.G.round, modal: !document.getElementById('modal').hidden }))
+// Does the caption cover anything the player has to use?
+const covered = () => pg.evaluate(() => {
+  const el = document.getElementById('cg-coach')
+  if (!el || el.hidden) return []
+  const c = el.getBoundingClientRect(), t = window.__table, m = t.m, s = m.s
+  const hit = (x, y, w, h) => Math.min(c.right, x + w) - Math.max(c.left, x) > 2 && Math.min(c.bottom, y + h) - Math.max(c.top, y) > 2
+  const out = []
+  if (c.left < 0 || c.top < 0 || c.right > innerWidth + 1 || c.bottom > innerHeight + 1) out.push('off screen')
+  for (const v of t.layers.hand.children) { const b = v.getBounds(); if (hit(b.x, b.y, b.width, b.height)) out.push('hand') }
+  if (hit(m.W - 276 * s, m.H - 68 * s, 270 * s, 62 * s)) out.push('phase button')
+  if (hit(12 * s, 10 * s, 400 * s, 30 * s)) out.push('top buttons')
+  for (const sel of ['#vote-panel', '#modal:not([hidden]) .box', '#tbanner:not([hidden])', '.drawer.open']) {
+    for (const e of document.querySelectorAll(sel)) { const r = e.getBoundingClientRect(); if (r.width && getComputedStyle(e).visibility !== 'hidden' && r.left < innerWidth && getComputedStyle(e).display !== 'none' && hit(r.x, r.y, r.width, r.height)) out.push(sel) }
+  }
+  return [...new Set(out)]
+})
+const seen = new Set()
+async function look(name, where) {
+  await pg.waitForTimeout(700)
+  const bad = await covered()
+  check(`${tag}: caption clear of the controls (${where})`, !bad.length, bad)
+  await shot(name)
+}
+// play the human seat until `until` says stop; onStep is called once per kind of step
+async function playTurns(until, onStep = async () => {}) {
+  for (let i = 0; i < 60; i++) {
+    await myTurn()
+    const s = await now()
+    if (s.over) return s
+    if (s.modal) {
+      await onStep('prompt', s)
+      await pg.evaluate(() => { const b = [...document.querySelectorAll('#modal button')]; (b.find(x => x.classList.contains('primary')) || b[0])?.click() })
+      await pg.waitForTimeout(250); continue
+    }
+    await onStep(s.mode, s)
+    if (await until(s)) return s
+    await pg.evaluate(() => {
+      const G = RACE.G, me = G.players[0], mode = G.ui.mode
+      if (mode === 'lay') { let d = 0; for (const c of [...me.hand]) { RACE.laySelect(c.uid); RACE.layTo(d < 2 ? 0 : 1); d++ } RACE.endStep() }
+      else if (mode === 'activate') RACE.doneActivating()
+      else if (mode === 'vote') window.__commit()
+      else if (mode === 'buy') RACE.doneBuying()
+      else RACE.endStep()
+    })
+    await pg.waitForTimeout(350)
+  }
+  throw new Error('the election did not get there: ' + JSON.stringify(await now()))
+}
+const force = seat => pg.evaluate(seat => { RACE.G.players[seat].vp = RACE.G.vpWin; (0, eval)(`gameWon(RACE.G.players[${seat}])`) }, seat)
+const endBox = () => pg.waitForSelector('#cg-end .cg-endbox', { timeout: 30000 })
+const title = () => pg.textContent('#cg-end h2')
+const press = async label => { await Promise.all([pg.waitForEvent('load'), pg.click(`#cg-end button:has-text("${label}")`)]); await ready() }
+const hudBar = () => pg.evaluate(() => !!window.__table.hud.bar)
+// the labels drawn on the table, to see which money chips and buttons exist
+const labels = () => pg.evaluate(() => {
+  const out = [], walk = c => { if (c.visible === false) return; if (typeof c.text === 'string') out.push(c.text); for (const k of c.children || []) walk(k) }
+  walk(window.__table.layers.hud); return out
+})
+const start = async () => { await pg.click('#cg .cg-start'); await inGame() }
+
+// menu -> campaign -> rounds 1..3, at one size, with screenshots
+async function journey(size, full) {
+  await open(size)
+  check(`${tag}: the menu offers a new campaign`, /New campaign/.test(await pg.textContent('.cg-entry')))
+  await shot('menu')
+  await pg.click('.cg-entry .cg-go'); await pg.waitForSelector('#cg .cg-start'); await pg.waitForTimeout(500)
+  let s = await save()
+  const n = s.data.rounds.length
+  check(`${tag}: a ladder of ${n} presidents, round 1 next, the rest locked`, await pg.locator('.cg-rung').count() === n && await pg.locator('.cg-rung.locked').count() === n - 1)
+  check(`${tag}: Start is on screen without scrolling`, await pg.evaluate(() => { const r = document.querySelector('#cg .cg-start').getBoundingClientRect(); return r.bottom <= innerHeight && r.top >= 0 }))
+  check(`${tag}: round 1 shows no money`, await pg.locator('.cg-money').count() === 0)
+  await shot('ladder')
+
+  // ---------- round 1: votes and Attack ----------
+  const coins0 = await pg.evaluate(() => localStorage.getItem('race.collection'))
+  await start()
+  check(`${tag}: you against the president, no Elo`, await pg.evaluate(() => RACE.G.players[1].name) === 'GEORGE WASHINGTON')
+  const shown = new Set()
+  // every caption that goes up, how long it stayed and whether it was still up when the next one took over
+  await pg.evaluate(() => {
+    const log = window.__captions = []
+    setInterval(() => {
+      const el = document.getElementById('cg-coach'), s = window.__coach.state
+      const key = el && !el.hidden ? s.key : null, last = log[log.length - 1]
+      if (last && !last.to && last.key !== key) last.to = performance.now()
+      if (key && (!last || last.key !== key)) log.push({ key, words: el.querySelector('p').textContent.split(/\s+/).length, from: performance.now() })
+    }, 50)
+  })
+  // a player who reads: nothing is clicked while a caption is waiting its turn
+  const read = () => pg.waitForFunction(() => !window.__coach.state.queue.length, null, { timeout: 60000 })
+  await playTurns(async st => st.round >= 2 && st.mode === 'lay', async (mode, st) => {
+    if (st.round !== 1) return
+    await pg.waitForTimeout(300)
+    await read()
+    if (shown.has(mode)) return
+    shown.add(mode)
+    if (['lay', 'activate', 'vote', 'prompt'].includes(mode)) await look('r1-' + mode, mode)
+  })
+  if (!(await now()).over) {
+    check(`${tag}: popularity, money and shop are not on the table in round 1`, !(await hudBar()) && !(await labels()).some(t => /^Shop/.test(t)) && await pg.evaluate(() => RACE.G.players.every(p => p.money === 0)))
+    check(`${tag}: the table says Leave campaign, not New game`, (await labels()).includes('Leave campaign') && !(await labels()).includes('New game'))
+  }
+  const fired = await pg.evaluate(() => __coach.state.fired)
+  const short = (await pg.evaluate(() => window.__captions)).filter(c => c.key !== 'intro' && c.to && c.to - c.from < 350 * c.words)
+  check(`${tag}: no caption goes before there was time to read it`, !short.length, short)
+  if (!(await now()).over) check(`${tag}: the coach spoke at lay, reveal, activate and election`, ['lay', 'reveal', 'activate', 'election'].every(k => fired.includes(k)), fired)
+  if (!(await now()).over) await force(0)
+  await endBox()
+  check(`${tag}: winning says so`, /You beat George Washington/.test(await title()), await title())
+  await pg.waitForTimeout(400); await shot('win')
+  s = await save()
+  check(`${tag}: the win is saved at once`, s.current === 1 && s.snapshots[1].deck.length === s.snapshots[0].deck.length, s.current)
+  check(`${tag}: no coins from the campaign`, await pg.evaluate(() => localStorage.getItem('race.collection')) === coins0)
+
+  // ---------- round 2: a loss and a retry ----------
+  await press('Next election'); await inGame()
+  check(`${tag}: round 2 starts from the win box`, await pg.evaluate(() => RACE.G.campaign.round) === s.data.rounds[1].id)
+  check(`${tag}: popularity shows from round 2`, await hudBar())
+  await myTurn()
+  await force(1); await endBox()
+  check(`${tag}: losing says so`, /wins/.test(await title()), await title())
+  await pg.waitForTimeout(400); await shot('loss')
+  await press('Try again'); await inGame()
+  check(`${tag}: Try again replays the round with the entry deck`, JSON.stringify(await owned()) === JSON.stringify(ids([...s.snapshots[1].deck, ...(s.picked[1] ? [s.picked[1]] : [])])) && (await save()).current === 1, await owned())
+
+  if (full) {
+    // reload in the middle of an election: back to the menu, the round starts again
+    await playTurns(async st => st.mode === 'activate')
+    await reload()
+    check('reload mid-election lands on the menu with Continue on round 2', /Round 2 of/.test(await pg.textContent('.cg-entry')), await pg.textContent('.cg-entry'))
+    await pg.click('.cg-entry .cg-go'); await start()
+    check('and the round is fresh', await pg.evaluate(() => RACE.G.round) === 1 && JSON.stringify(await owned()) === JSON.stringify(ids(s.snapshots[1].deck)))
+    // the Leave campaign button on the table asks first
+    await myTurn()
+    const at = await pg.evaluate(() => ({ s: window.__table.m.s }))
+    await pg.mouse.click(250 * at.s, 25 * at.s); await endBox()
+    check('Leave campaign asks first', /Leave this election/.test(await title()), await title())
+    await pg.click('#cg-end button:has-text("Keep playing")')
+    await pg.mouse.click(250 * at.s, 25 * at.s); await endBox(); await press('Leave')
+    check('leaving opens the campaign screen, nothing lost', await pg.isVisible('#cg') && (await save()).current === 1)
+    await start()
+  }
+  await force(0); await endBox()
+
+  // ---------- round 3: money, shop and a card pick ----------
+  await press('Next election')
+  await pg.waitForSelector('#cg .cg-pick')
+  check(`${tag}: a round with a pick stops at the campaign screen`, await pg.isDisabled('#cg .cg-start') && await pg.locator('.cg-pick').count() === 2)
+  await shot('pick')
+  await pg.click('.cg-pick >> nth=0')
+  check(`${tag}: picking a card unlocks Start`, !(await pg.isDisabled('#cg .cg-start')) && await pg.getAttribute('.cg-pick >> nth=0', 'aria-pressed') === 'true')
+  await shot('pick-chosen')
+  s = await save()
+  const entry = s.snapshots[2], pick = s.picked[2]
+  await start()
+  check(`${tag}: the picked card is in the deck`, JSON.stringify(await owned()) === JSON.stringify(ids([...entry.deck, pick])), await owned())
+  check(`${tag}: round 3 has a shop button and money`, (await labels()).some(t => /^Shop/.test(t)))
+  // a slot whose card does not ask a question when bought
+  const slotAt = Math.max(0, s.data.rounds[2].shop.findIndex(c => c.id !== 'intern')), slot = s.data.rounds[2].shop[slotAt]
+  const sold = () => pg.evaluate(() => RACE.G.campaign.slots.filter(x => x.sold).map(x => x.id))
+  let bought = null, price = 0
+  const buy = async () => {
+    await pg.waitForTimeout(400)
+    const before = await pg.evaluate(() => RACE.G.players[0].money)
+    await pg.evaluate(i => { RACE.buyClick(i) }, slotAt)
+    await pg.waitForFunction(i => RACE.G.campaign.slots[i].sold && !RACE.G.busy, slotAt, { timeout: 20000 })
+    bought = slot.id; price = before - await pg.evaluate(() => RACE.G.players[0].money)
+  }
+  await playTurns(async () => !!bought, async mode => {
+    if (mode === 'lay') await pg.evaluate(() => { RACE.G.players[0].money = 20 })
+    if (mode === 'buy' && !bought) {
+      await buy()
+      await pg.evaluate(() => { window.render(); RACE.toggleDrawer('shopDrawer', true) })
+      await look('r3-shop-sold', 'shop')
+      check(`${tag}: the bought slot shows Sold`, await pg.locator('#shopGrid .shopc.sold').count() === 1 && (await sold()).join() === slot.id, await sold())
+    }
+  })
+  check(`${tag}: bought at the campaign price`, !!bought && price === slot.price, { bought, price })
+
+  // a loss: the purchase and the money are undone
+  await force(1); await endBox()
+  let after = await save()
+  check(`${tag}: the loss keeps the entry snapshot`, /wins/.test(await title()) && after.current === 2 && JSON.stringify(after.snapshots[2]) === JSON.stringify(entry))
+  await press('Try again'); await inGame()
+  check(`${tag}: retry restores deck, money and shop`, JSON.stringify(await owned()) === JSON.stringify(ids([...entry.deck, pick])) && await pg.evaluate(() => RACE.G.campaign.slots.every(x => !x.sold)) && await pg.evaluate(() => RACE.G.players[0].money) === entry.money)
+
+  // buy, purge a card, win: all of it carries over
+  bought = null
+  await playTurns(async () => !!bought, async mode => {
+    if (mode === 'lay') await pg.evaluate(() => { RACE.G.players[0].money = 20 })
+    if (mode === 'buy' && !bought) await buy()
+  })
+  const purged = await pg.evaluate(() => { const p = RACE.G.players[0]; const z = p.deck.some(c => c.camp != null) ? p.deck : p.discard; const i = z.findIndex(c => c.camp != null); const [c] = z.splice(i, 1); p.purged.push(c); p.money = 7; return c.id })
+  await force(0); await endBox()
+  after = await save()
+  const next = after.snapshots[3]
+  check(`${tag}: the next round gets the purchase, the purge pile and the money`, after.current === 3 && next.money === 7 && ids(next.purged).includes(purged) && ids([...next.deck, ...next.purged]).join() === ids([...entry.deck, pick, bought]).join(), next)
+  await press('Campaign menu')
+  check(`${tag}: the campaign screen shows the purge pile and money`, await pg.isVisible('.cg-pile.purged') && (await pg.textContent('.cg-money b')) === '7')
+  await shot('ladder-round4')
+}
+
+async function main() {
+  await new Promise(r => server.listen(0, '127.0.0.1', r))
+  base = `http://127.0.0.1:${server.address().port}/`
+  browser = await chromium.launch().catch(() => chromium.launch({ channel: 'chrome' }))
+
+  await journey({ width: 1280, height: 720 }, true)
+
+  // replay a finished round: progress after it is lost
+  await pg.click('.cg-rung >> nth=0 >> button'); await pg.waitForSelector('.cg-pop [data-a="confirm"]')
+  await pg.click('.cg-pop .cg-plain')
+  check('cancelling a replay keeps the progress', (await save()).current === 3)
+  await pg.click('.cg-rung >> nth=0 >> button'); await pg.click('.cg-pop [data-a="confirm"]')
+  let s = await save()
+  check('replaying round 1 goes back to its deck', s.current === 0 && s.snapshots.length === 1 && Object.keys(s.picked).length === 0, [s.current, s.snapshots.length, s.picked])
+
+  // ---------- the editor's "Play this round" ----------
+  await reload()
+  const real = await rawSave()
+  await pg.keyboard.press('Control+Shift+D')
+  await pg.click('[data-a="campaign"]'); await pg.waitForSelector('#ce')
+  await pg.click('#ce .ce-item[data-round="2"]')
+  await pg.click('#ce button:has-text("Play this round")')
+  await pg.waitForSelector('#cg .cg-testnote')
+  check('Play this round opens a marked test run on that round', /Round 3 of/.test(await pg.textContent('#cg .cg-kicker')))
+  if (await pg.locator('.cg-pick').count()) await pg.click('.cg-pick >> nth=1')
+  await start(); await myTurn(); await force(0); await endBox()
+  check('winning the test run leaves the real save alone', await rawSave() === real)
+  await press('Campaign menu')
+  check('the test run moves on in its own slot', await pg.isVisible('#cg .cg-testnote') && /Round 4 of/.test(await pg.textContent('#cg .cg-kicker')))
+  await pg.click('#cg .cg-x')
+  check('closing the test run returns to the menu, real save untouched', !(await pg.isVisible('#cg')) && await rawSave() === real)
+
+  // ---------- a broken save ----------
+  for (const bad of ['{not json', '{"v":1}', '{"v":1,"data":{"rounds":[{}]},"snapshots":[],"current":0,"picked":{}}', 'null', real.replaceAll('"militia"', '"no-such-card"')]) {
+    await pg.evaluate(v => localStorage.setItem('race.campaign', v), bad)
+    await reload()
+    check(`a broken save is a fresh start (${bad.slice(0, 24)})`, /New campaign/.test(await pg.textContent('.cg-entry .cg-go')))
+  }
+  await pg.click('.cg-entry .cg-go'); await pg.waitForSelector('#cg .cg-start')
+  check('and a new campaign replaces it', (await save()).current === 0)
+  await pg.click('#cg button:has-text("New campaign")')
+  check('New campaign asks before throwing one away', await pg.isVisible('.cg-pop [data-a="confirm"]'))
+  await pg.click('.cg-pop .cg-plain')
+
+  // ---------- a normal game afterwards ----------
+  await start(); await reload()
+  await pg.selectOption('#ui-lv1', 'easy'); await pg.click('#ui-start')
+  await pg.waitForFunction(() => RACE.G && RACE.G.ui.mode !== 'idle', null, { timeout: 90000 })
+  await pg.waitForTimeout(800)
+  const g = await pg.evaluate(() => {
+    const G = RACE.G, p = G.players[0], all = [...p.deck, ...p.hand, ...p.discard, ...p.classified, ...G.districts.flatMap(d => d.cards.filter(c => c.owner === 0))]
+    return { campaign: !!G.campaign, cards: all.length, militia: all.some(c => c.id === 'militia') || G.shop.includes('militia'), bar: !!window.__table.hud.bar, coach: !!document.getElementById('cg-coach') }
+  })
+  const text = await labels()
+  check('a normal game has the normal starting deck and no campaign', !g.campaign && g.cards === 9 && !g.militia && !g.coach, g)
+  check('with popularity, money, shop and New game', g.bar && text.includes('New game') && text.some(t => /^Shop/.test(t)) && !text.includes('Leave campaign'), text)
+  await reload()
+  await pg.click('#ui-tab-packs'); await pg.click('.pk-collection'); await pg.waitForSelector('.cv-cell')
+  check('Militia is not in the collection', !(await pg.locator('.cv-name', { hasText: /^Militia$/ }).count()))
+
+  // ---------- the other screen sizes ----------
+  await journey({ width: 1920, height: 1080 }, false)
+  await journey({ width: 844, height: 390 }, false)
+
+  await browser.close(); server.close()
+  check('no page errors', !errors.length, errors.slice(0, 5))
+  console.log(`\ncampaign: pass ${pass} fail ${fail}`)
+  process.exit(fail ? 1 : 0)
+}
+main().catch(async e => { console.error(e); if (errors.length) console.error(errors.slice(0, 5)); try { await shot('crash') } catch (x) { /* gone */ } process.exit(1) })

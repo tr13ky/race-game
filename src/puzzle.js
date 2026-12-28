@@ -123,6 +123,7 @@ export function installShopBlock(RACE) {
     if (cur) return false
     if (!BLOCK_SHOP_TAKE) return true
     const G = RACE.G, debug = document.getElementById('dbg-panel')
+    if (G.campaign) return false
     if (W.NETSTATE?.role || G.tutorial) return false
     return !!(G.testMode || (debug && !debug.hidden))
   }

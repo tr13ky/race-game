@@ -21,6 +21,7 @@ export function setLook(k, on) {
 // The new portrait for a player, or null for the old pixel avatar (switched off, or no portrait for that avatar).
 // The overthrow bot wears the generic "rebel" avatar, so it is recognised by its level and shown as DeSantis.
 export function portraitUrl(p) {
+  if (p?.portrait) return p.portrait   // a campaign president (campaign/campaign.js)
   if (!state.portraits || !p) return null
   const who = p.avatar === 'rebel' && p.ai && p.ai.level === 'overthrow' ? 'desantis' : p.avatar
   return Object.hasOwn(PORTRAITS, who) ? DIR + PORTRAITS[who] : null

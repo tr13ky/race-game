@@ -20,6 +20,7 @@ import { resumePuzzle, installShopBlock } from './puzzle.js'
 import { installBotWorker } from './botworker.js'
 import { openList } from './puzzle-list.js'
 import { openEditor } from './puzzle-editor.js'
+import { installCampaign, resumeCampaign } from './campaign/campaign.js'
 
 async function boot() {
   const loaded = showLoading()
@@ -53,6 +54,7 @@ async function boot() {
   installAim()   // after __pixiRender exists: it wraps it
   table.invalidate()
   const onStart = () => table.invalidate()
+  installCampaign(RACE, onStart)
   loaded()
   const joinParam = new URLSearchParams(location.search).get('join')
   const puzzleParam = new URLSearchParams(location.search).get('puzzle')
@@ -63,6 +65,7 @@ async function boot() {
     if (resumed?.open === 'editor') openEditor(RACE, onStart, { publish: resumed.publish })   // Leave / Publish after a test
     else if (resumed?.open === 'list') openList(RACE, onStart, { tab: resumed.tab })
     else if (puzzleParam != null) openList(RACE, onStart, { link: puzzleParam })   // a shared puzzle link
+    else if (resumeCampaign()) { /* Next election, Try again or Campaign menu */ }
     else if (tutorialWanted()) startTutorial(onStart)   // "Replay tutorial"
   }
   else {   // a friend's link (?join=CODE): straight to the "Join <code>" screen

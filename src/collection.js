@@ -19,7 +19,7 @@ const KEYS = FINISHES.map(f => f.key)
 
 // core.js's CARDS is a classic-script global, not there before the scripts have loaded.
 const cards = () => { try { return (0, eval)('CARDS') || null } catch (e) { return null } }
-const pool = () => { const C = cards(); return C ? Object.keys(C).filter(id => !C[id].token) : [] }
+const pool = () => { const C = cards(); return C ? Object.keys(C).filter(id => !C[id].token && !C[id].campaign) : [] }
 
 // ---------- the store ----------
 const has = (o, k) => Object.prototype.hasOwnProperty.call(o, k)
@@ -140,6 +140,7 @@ function reward(G, winner) {
   if (G.tutorial) return no('tutorial')
   if (G.testMode) return no('testing')
   if (G.puzzle != null) return no('puzzle')
+  if (G.campaign) return no('campaign')
   if (G.sandbox) return no('sandbox')
   if (G.sim) return no('sim')
   if (G.debugChanged) return no('debug')   // set by debug.js when a Debug menu action changes the game

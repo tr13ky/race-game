@@ -144,7 +144,7 @@ function drawPanel() {
 }
 function pool() {
   const na = panel.querySelector('#tm-na')?.checked, q = (panel.querySelector('#tm-q')?.value || '').trim().toLowerCase(), C = cardsById()
-  return Object.keys(C).filter(k => C[k].name !== 'Card Back' && (na || isAuto(k)) && (!q || C[k].name.toLowerCase().includes(q) || String(C[k].auto || '').toLowerCase().includes(q)))
+  return Object.keys(C).filter(k => C[k].name !== 'Card Back' && !C[k].campaign && (na || isAuto(k)) && (!q || C[k].name.toLowerCase().includes(q) || String(C[k].auto || '').toLowerCase().includes(q)))
     .sort((a, b) => C[a].name.localeCompare(C[b].name)).slice(0, 60)
 }
 function listRefresh() {

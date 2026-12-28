@@ -283,7 +283,7 @@ export class Table {
     this.dragOK = [0, 1, 2].map(i => i !== srcLane && R.canPlayHere(me, i))
     const canNew = !(G.ui.classifiedPlayed || me.classified.length >= 2)
     this.dragSlots = this.classRects.map((r, k) => {
-      if (src === 'cls' || src === 'resp') return 'none'
+      if (src === 'cls' || src === 'resp' || G.campaign?.features.classified === false) return 'none'
       const occ = me.classified[k]
       if (R.hasCant(c, 'classify')) return 'none'
       if (occ) return occ.fresh ? 'swap' : 'none'
@@ -292,7 +292,7 @@ export class Table {
     this.dragSlots.forEach((st, k) => { if (st === 'swap') { const r = this.classRects[k], t = mkText('Swap', Math.round(14 * this.m.s), 0x7ff3ea, '800'); t.anchor.set(0.5); t.position.set(r.x + r.w / 2, r.y + 12 * this.m.s); this.dragHL.addChild(t) } })
     this.drawDragHL(undefined)
   }
-  clsSlotAt(x, y) { return this.classRects ? this.classRects.findIndex(r => x >= r.x - 6 && x <= r.x + r.w + 6 && y >= r.y - 6 && y <= r.y + r.h + 6) : -1 }
+  clsSlotAt(x, y) { return this.classRects && this.R.G?.campaign?.features.classified !== false ? this.classRects.findIndex(r => x >= r.x - 6 && x <= r.x + r.w + 6 && y >= r.y - 6 && y <= r.y + r.h + 6) : -1 }
   laneAt(x, y) {
     const m = this.m
     const k = this.clsSlotAt(x, y); if (k >= 0) return 'cls' + k
@@ -372,7 +372,7 @@ export class Table {
     if (e.ctrlKey || e.metaKey || e.altKey || e.repeat) return
     const tg = e.target; if (tg && (/^(INPUT|TEXTAREA|SELECT)$/.test(tg.tagName) || tg.isContentEditable)) return
     const key = String(e.key).toLowerCase(); let dest
-    if (key === '1' || key === '2' || key === '3') dest = +key - 1; else if (key === '4' || key === 'c') dest = 'cls'; else return
+    if (key === '1' || key === '2' || key === '3') dest = +key - 1; else if ((key === '4' || key === 'c') && this.R.G?.campaign?.features.classified !== false) dest = 'cls'; else return
     const open = id => { const el = document.getElementById(id); return !!el && !el.hidden }
     if (open('modal') || open('pview')) return
     const R = this.R, G = R.G, ctx = this.ctx

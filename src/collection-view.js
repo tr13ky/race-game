@@ -34,7 +34,7 @@ export function openCollection({ onClose } = {}) {
   if (current) return current
   const ac = new AbortController(), signal = ac.signal
   const CARDS = (0, eval)('CARDS')
-  const ids = Object.keys(CARDS).filter(id => !CARDS[id].token).sort((a, b) => CARDS[a].name.localeCompare(CARDS[b].name, 'en', { numeric: true }))
+  const ids = Object.keys(CARDS).filter(id => !CARDS[id].token && !CARDS[id].campaign).sort((a, b) => CARDS[a].name.localeCompare(CARDS[b].name, 'en', { numeric: true }))
   const opener = document.activeElement
   const setup = document.getElementById('ui-setup'), wasInert = setup?.inert
   let status = 'all', finish = '', query = '', detail = null, closed = false

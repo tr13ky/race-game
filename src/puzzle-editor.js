@@ -310,7 +310,7 @@ function menuStep(label, value, min, max, set) {
 // Search and add several cards; stays open until Done.
 function picker(cards, max, where, di) {
   const sheet = modal('pe-picker'), all = CARDS()
-  const ids = Object.keys(all).filter(k => all[k].status === 'auto' && all[k].name !== 'Card Back').sort((a, b) => all[a].name.localeCompare(all[b].name))
+  const ids = Object.keys(all).filter(k => all[k].status === 'auto' && all[k].name !== 'Card Back' && !all[k].campaign).sort((a, b) => all[a].name.localeCompare(all[b].name))
   let owner = 0, added = 0
   const head = el('div', 'pe-picker-head')
   head.append(el('h3', '', `Add cards: ${where}`))

@@ -10,6 +10,7 @@ import './coins.css'
 import { FINISHES, PACK_COST, PACK_SIZE, coins, totals, onChange, awardGame, awardFives, fivesPaid } from './collection.js'
 import { openPack } from './pack-open.js'
 import { openCollection } from './collection-view.js'
+import { campaignEntry } from './campaign/campaign.js'
 // Start-game screen (DOM overlay, dark/brass themed). Calls RACE.newGame; the Pixi table takes over on the first render().
 let listeners = null, tab = 'play', held = null   // held: the Debug menu's choices, set aside while the tutorial is selected
 
@@ -72,6 +73,7 @@ export function showSetup(RACE, onStart, startTab) {
   }
   el.querySelector('#ui-np').onchange = draw; draw()
   el.hidden = false
+  campaignEntry(el)   // the Presidents campaign (campaign/campaign.js)
   puzzleEntry(el, RACE, onStart)   // Daily puzzle box (puzzle.js)
   playerEntry(el, RACE, onStart)   // Player puzzles: the community list and the creator
   onlineButtons(pane('play'), RACE, { back: () => showSetup(RACE, onStart), onStart })   // Play online / Join with a code (online.js)
