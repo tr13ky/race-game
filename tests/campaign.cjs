@@ -111,7 +111,7 @@ const start = async () => { await pg.click('#cg .cg-start'); await inGame() }
 const PAGES = JSON.parse(fs.readFileSync(path.join(UI, 'src', 'campaign', 'rounds.json'), 'utf8')).story.opening
 const skipOpening = async () => { await pg.click('#cg .cg-skip'); await pg.waitForSelector('#cg .cg-start') }
 const robot = () => pg.evaluate(() => RACE.G.players[0].portrait === 'icons/candidate-robot.svg' && RACE.G.players[1].portrait !== RACE.G.players[0].portrait)
-// the opening, page by page: it fits the screen, is spoken from its recording, and ends on "Begin training"
+// the opening, page by page: it fits the screen, is spoken from its recording, and ends on "Start"
 async function opening() {
   await pg.waitForSelector('#cg .cg-story')
   check(`${tag}: a new campaign opens on the story, the robot large`, await pg.evaluate(() => { const i = document.querySelector('.cg-bot img'); return i.complete && i.naturalWidth > 0 && i.getBoundingClientRect().width >= 150 }))
@@ -120,9 +120,10 @@ async function opening() {
     const spoken = await pg.waitForFunction(() => /audio\/campaign\/[0-9a-f]{12}\.mp3/.test(__coach.state.src || ''), null, { timeout: 15000 }).then(() => true, () => false)
     check(`${tag}: opening page ${i + 1} has a recorded voice`, spoken, await pg.evaluate(() => __coach.state))
     await pg.waitForFunction(t => document.querySelector('.cg-said p').textContent === t && !document.querySelector('.cg-rest')?.textContent, PAGES[i], { timeout: 15000 })
+    check(`${tag}: page ${i + 1} is a prompt, then the robot thinks`, await pg.evaluate(() => document.querySelector('.cg-said .cg-gt')?.textContent === '>') && await pg.waitForSelector('.cg-think.on', { timeout: 3000 }).then(() => true, () => false))
     const off = await pg.evaluate(() => [...document.querySelectorAll('.cg-story button, .cg-said p, .cg-bot img')].filter(e => { const r = e.getBoundingClientRect(); return r.left < 0 || r.top < 0 || r.right > innerWidth || r.bottom > innerHeight }).map(e => e.className || e.tagName))
     check(`${tag}: opening page ${i + 1} fits the screen`, !off.length, off)
-    check(`${tag}: page ${i + 1} button`, await pg.textContent('.cg-next') === (i === PAGES.length - 1 ? 'Begin training' : 'Next') && await pg.evaluate(() => document.activeElement.classList.contains('cg-next')))
+    check(`${tag}: page ${i + 1} button`, await pg.textContent('.cg-next') === (i === PAGES.length - 1 ? 'Start' : 'Next') && await pg.evaluate(() => document.activeElement.classList.contains('cg-next')))
     await shot(`opening${i + 1}`)
     await pg.keyboard.press(i === 1 ? 'ArrowRight' : 'Enter')
   }
@@ -135,7 +136,7 @@ async function journey(size, full) {
   await open(size)
   check(`${tag}: the menu offers a new campaign`, /New campaign/.test(await pg.textContent('.cg-entry')))
   await shot('menu')
-  check(`${tag}: the menu says who you are`, /You are an AI training to be the first robot president\./.test(await pg.textContent('.cg-entry')))
+  check(`${tag}: the menu says who you are`, /Someone is vibecoding the first robot president\. You are the robot\./.test(await pg.textContent('.cg-entry')))
   await pg.click('.cg-entry .cg-go'); await opening(); await pg.waitForTimeout(500)
   check(`${tag}: the ladder counts simulations`, /Simulation 1 of/.test(await pg.textContent('#cg .cg-kicker')))
   if (full) {
@@ -145,7 +146,7 @@ async function journey(size, full) {
     check('Escape skips it, back on the ladder with the campaign kept', await pg.isVisible('#cg .cg-start') && await pg.evaluate(() => document.activeElement.classList.contains('cg-replay')))
     await pg.emulateMedia({ reducedMotion: 'reduce' })
     await pg.click('.cg-replay')
-    check('reduced motion: the page is there at once', await pg.textContent('.cg-said p') === PAGES[0] && await pg.locator('.cg-rest').count() === 0)
+    check('reduced motion: the page is there at once', await pg.textContent('.cg-said p') === PAGES[0] && await pg.textContent('.cg-rest') === '' && !(await pg.locator('.cg-typing').count()))
     await skipOpening()
     await pg.emulateMedia({ reducedMotion: 'no-preference' })
   }
@@ -174,6 +175,7 @@ async function journey(size, full) {
   })
   // a player who reads: nothing is clicked while a caption is waiting its turn
   const read = () => pg.waitForFunction(() => !window.__coach.state.queue.length, null, { timeout: 60000 })
+  check(`${tag}: captions are prompts`, await pg.waitForSelector('#cg-coach:not([hidden]) .cg-gt', { timeout: 20000 }).then(() => true, () => false))
   await playTurns(async st => st.round >= 2 && st.mode === 'lay', async (mode, st) => {
     if (st.round !== 1) return
     await pg.waitForTimeout(300)
@@ -358,9 +360,9 @@ async function main() {
   }, OLD)
   await reload()
   await pg.click('.cg-entry .cg-go'); await pg.waitForSelector('#cg .cg-start')
-  check('an older save keeps working and reads the new lines', !(await pg.isVisible('.cg-story')) && /First simulation/.test(await pg.textContent('.cg-quote p')), await pg.textContent('.cg-quote p'))
+  check('an older save keeps working and reads the new lines', !(await pg.isVisible('.cg-story')) && /Prompt one/.test(await pg.textContent('.cg-quote p')), await pg.textContent('.cg-quote p'))
   await pg.click('.cg-replay')
-  check('and can play the shipped opening', /first robot president/.test(await pg.textContent('.cg-sr')))
+  check('and can play the shipped opening', /first robot president/.test(await pg.textContent('.cg-story .cg-sr')))
   await skipOpening()
 
   // ---------- a normal game afterwards ----------

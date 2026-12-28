@@ -44,7 +44,7 @@ export function load(slot = 'real') {
 }
 function upgraded(s) {
   if (!s || !valid(s)) return null
-  D.upgradeLines(s.data.rounds)   // campaigns begun before the story get its lines
+  D.upgradeLines(s.data)   // campaigns begun with earlier shipped lines get today's
   return s
 }
 export function write(slot, save) {
@@ -232,7 +232,7 @@ export function campaignEntry(el) {
   const round = save && !done ? save.data.rounds[save.current] : null
   const pres = round ? president(round.president) : null
   if (pres?.portrait) { const im = h('img', 'cg-eface'); im.src = pres.portrait; im.alt = ''; box.prepend(im) }
-  h('span', '', text, !save ? 'You are an AI training to be the first robot president. Beat the ones who came before you.' : done ? `All ${n} elections won` : `Simulation ${save.current + 1} of ${n}: ${pres.name}`)
+  h('span', '', text, !save ? 'Someone is vibecoding the first robot president. You are the robot. Beat every president before you.' : done ? `All ${n} elections won` : `Simulation ${save.current + 1} of ${n}: ${pres.name}`)
   const btns = h('div', 'cg-ebtns', box)
   const main = h('button', 'cg-go', btns, save ? (done ? 'Open' : 'Continue') : 'New campaign'); main.type = 'button'
   main.onclick = () => { RACE.debug?.close(); if (!save) newCampaign(); openCampaign({ slot: 'real', opening: !save }) }

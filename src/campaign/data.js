@@ -82,20 +82,30 @@ export function openingOf(data) {
   const own = data?.story?.opening
   return (Array.isArray(own) ? own : base.story?.opening || []).filter(p => typeof p === 'string' && p.trim())
 }
-// Saves and editor copies hold their own copy of every line. A line still word for word what shipped before the story
-// (old-lines.json) becomes today's shipped line; anything edited is left alone.
-export function upgradeLines(rounds) {
-  for (const r of rounds) {
-    const was = Object.hasOwn(oldLines, r.id) ? oldLines[r.id] : null, now = was && base.rounds.find(x => x.id === r.id)
+// Saves and editor copies hold their own copy of every line. A line or opening page still word for word one that shipped
+// before (any set in old-lines.json) becomes today's shipped one; anything edited is left alone.
+// Changing shipped lines again: run `node tools/old-lines.cjs` first, which adds the set now out to old-lines.json.
+export function upgradeLines(data) {
+  const pages = data.story?.opening, today = base.story?.opening || []
+  if (Array.isArray(pages)) pages.forEach((text, n) => {
+    for (const set of oldLines) {
+      const i = set.opening.indexOf(text)
+      if (i >= 0 && today[i]) { pages[n] = today[i]; return }
+    }
+  })
+  for (const r of data.rounds) {
+    const now = base.rounds.find(x => x.id === r.id)
     if (!now) continue
-    for (const [k, text] of Object.entries(was)) if (r.lines[k] === text && now.lines[k]) r.lines[k] = now.lines[k]
+    for (const [k, text] of Object.entries(r.lines)) {
+      if (now.lines[k] && oldLines.some(set => Object.hasOwn(set.rounds, r.id) && set.rounds[r.id][k] === text)) r.lines[k] = now.lines[k]
+    }
   }
 }
 function readEdit() {
   try {
     const d = JSON.parse(globalThis.localStorage.getItem(KEY))
     if (!d || shapeError(d)) return null
-    upgradeLines(d.rounds)
+    upgradeLines(d)
     return d
   } catch (e) { return null }   // blocked storage or not JSON
 }

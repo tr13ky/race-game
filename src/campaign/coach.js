@@ -39,8 +39,43 @@ export function sha256(text) {
 }
 export const voiceKey = text => sha256(text).slice(0, 12)
 
+// ---------- a line as a prompt ----------
+// The narrator is someone vibecoding, so every line looks like a prompt typed to the player: a ">" mark, monospace, and a
+// cursor while it is typed in or read out. write() fills the paragraph: typed words, cursor, then the rest, which is there
+// but unseen, so nothing moves while it types. Its textContent is always the whole line.
+const TYPE_PER_LETTER = 14, TYPE_MOST = 1300   // ms; a long line types faster so it is done in time
+const still = () => !!window.matchMedia?.('(prefers-reduced-motion: reduce)').matches
+function mark(parent) {
+  const m = document.createElement('span'); m.className = 'cg-gt'; m.textContent = '>'; m.setAttribute('aria-hidden', 'true'); parent.append(m)
+}
+// returns a function that finishes the typing at once. done() runs when the whole line is there.
+function write(p, full, { type = false, done } = {}) {
+  p.finish?.(true)
+  const [out, cursor, rest] = ['cg-typed', 'cg-cursor', 'cg-rest'].map(c => { const s = document.createElement('span'); s.className = c; return s })
+  cursor.setAttribute('aria-hidden', 'true')
+  p.replaceChildren(out, cursor, rest)
+  let timer = 0
+  const finish = quietly => {
+    clearInterval(timer); p.finish = null; p.classList.remove('cg-typing')
+    out.textContent = full; rest.textContent = ''
+    if (quietly !== true) done?.()
+  }
+  if (!type || still()) { finish(); return finish }
+  rest.textContent = full; p.classList.add('cg-typing')
+  const from = performance.now(), ms = Math.min(TYPE_MOST, full.length * TYPE_PER_LETTER)
+  timer = setInterval(() => {
+    const n = Math.floor(full.length * (performance.now() - from) / ms)
+    if (n >= full.length) return finish()
+    out.textContent = full.slice(0, n); rest.textContent = full.slice(n)
+  }, 24)
+  p.finish = finish
+  return finish
+}
+
 // ---------- voice ----------
 let index = null, audio = null, speaking = false, token = 0, gesture = null
+// the cursor of a prompt box blinks while the voice speaks
+const talking = on => { speaking = on; document.documentElement.classList.toggle('cg-talking', on) }
 const listed = () => (index ||= fetch('audio/campaign/index.json').then(r => (r.ok ? r.json() : null)).then(j => new Set(j?.keys || [])).catch(() => new Set()))
 const words = t => String(t).replace(/\{(\w+)\}/g, (_, k) => ({ money: 'money', vote: 'votes', pop: 'popularity', atk: 'Attack', corp: 'corporations' }[k] || k))
 
@@ -55,13 +90,13 @@ function dropGesture() {
   gesture = null
 }
 function hush() {
-  token++; speaking = false
+  token++; talking(false)
   dropGesture()
   if (audio) { audio.onended = audio.onerror = null; audio.pause(); audio = null }
   window.speechSynthesis?.cancel()
   duck(false)
 }
-function ended(mine) { if (mine !== token) return; speaking = false; duck(false) }
+function ended(mine) { if (mine !== token) return; talking(false); duck(false) }
 function synth(text, mine) {
   const s = window.speechSynthesis
   if (!s || !window.SpeechSynthesisUtterance) return ended(mine)
@@ -75,7 +110,7 @@ async function say(text) {
   hush()
   if (muted || !text) return
   const mine = token, key = voiceKey(text)
-  speaking = true
+  talking(true)
   const have = await listed()
   if (mine !== token) return
   if (!have.has(key)) { duck(true); return synth(text, mine) }
@@ -88,8 +123,8 @@ async function say(text) {
     if (mine !== token) return
     if (e?.name !== 'NotAllowedError') return fallback()
     // the browser allows sound only after a click: say it on the first one, if the line is still up
-    speaking = false; duck(false)
-    gesture = () => { dropGesture(); if (mine !== token) return; speaking = true; duck(true); a.play().catch(() => ended(mine)) }
+    talking(false); duck(false)
+    gesture = () => { dropGesture(); if (mine !== token) return; talking(true); duck(true); a.play().catch(() => ended(mine)) }
     for (const ev of ['pointerdown', 'keydown']) window.addEventListener(ev, gesture, true)
   })
 }
@@ -114,10 +149,14 @@ function speaker(parent) {
   return b
 }
 // a line shown inside one of the campaign's own screens
-function quote(box, text, { auto = true } = {}) {
+function quote(box, text, { auto = true, type = false, done } = {}) {
+  box.classList.add('cg-prompt')
   const s = speaker(box); s.dataset.line = text
-  const p = document.createElement('p'); p.textContent = words(text); box.append(p)
+  mark(box)
+  const p = document.createElement('p'); box.append(p)
+  const finish = write(p, words(text), { type, done })
   if (auto) say(text)
+  return finish
 }
 
 // ---------- the caption during an election ----------
@@ -163,9 +202,11 @@ const heard = new Map()   // line read out on a campaign screen -> when it start
 function build() {
   el?.remove(); rings?.remove()
   rings = document.createElement('div'); rings.id = 'cg-rings'; document.body.append(rings)
-  el = document.createElement('rt-x'); el.id = 'cg-coach'; el.hidden = true
-  el.setAttribute('role', 'status'); el.setAttribute('aria-live', 'polite')
-  const p = document.createElement('p'); el.append(p)
+  el = document.createElement('rt-x'); el.id = 'cg-coach'; el.className = 'cg-prompt'; el.hidden = true
+  mark(el)
+  const p = document.createElement('p'); p.setAttribute('aria-hidden', 'true'); p.onclick = () => p.finish?.(); el.append(p)
+  // screen readers get the whole line at once, not letter by letter
+  const read = document.createElement('span'); read.className = 'cg-sr'; read.setAttribute('role', 'status'); read.setAttribute('aria-live', 'polite'); el.append(read)
   const tools = document.createElement('div'); tools.className = 'cg-ctools'; el.append(tools)
   speaker(tools)
   const x = document.createElement('button'); x.type = 'button'; x.className = 'cg-close'; x.textContent = '\u00d7'
@@ -176,10 +217,12 @@ function build() {
 }
 function show(item, since) {
   shown = { ...item, at: since ?? performance.now(), closed: false, pos: null }
-  el.querySelector('p').textContent = words(item.text)
+  const p = el.querySelector('p'), full = words(item.text)
+  write(p, full)
+  el.querySelector('.cg-sr').textContent = full
   const s = el.querySelector('.cg-speaker'); s.dataset.line = item.text; s.paint()
   el.hidden = false; el.classList.remove('cg-pop-in'); void el.offsetWidth; el.classList.add('cg-pop-in')
-  if (since == null) say(item.text)   // else it is being said already
+  if (since == null) { write(p, full, { type: true }); say(item.text) }   // else it is being said already
 }
 // The line on screen stays until it is closed, or the voice is done and there has been time to read it: then the next one takes its
 // place, or, with nothing waiting, it goes once its moment is over.
@@ -252,7 +295,7 @@ function place() {
   ring()
   if (el.hidden) return
   const m = t.m
-  const width = Math.round(Math.max(210, Math.min(430, m.W * 0.25)))
+  const width = Math.round(Math.max(230, Math.min(470, m.W * 0.27)))   // monospace runs wide
   const size = Math.round(Math.max(12, Math.min(18, 5 + m.H / 80)) * 2) / 2
   if (el.style.width !== width + 'px') { el.style.width = width + 'px'; shown && (shown.pos = null) }
   el.style.fontSize = size + 'px'
@@ -302,7 +345,7 @@ function stop() {
 
 export const coach = {
   begin, stop, hush,
-  quote(node, text, opts) { if (opts?.auto !== false) heard.set(text, performance.now()); quote(node, text, opts) },
+  quote(node, text, opts) { if (opts?.auto !== false) heard.set(text, performance.now()); return quote(node, text, opts) },
   get state() {
     return { key: shown?.key || null, visible: !!el && !el.hidden, queue: queue.map(q => q.key), fired: [...fired], muted, speaking,
       src: audio?.getAttribute('src') || null, playing: !!audio && !audio.paused && !audio.ended, time: audio?.currentTime || 0 }

@@ -53,6 +53,19 @@
 .cg-goal{margin-top:2px;color:#e6d7b0}
 .cg-quote{display:flex;gap:10px;align-items:flex-start;margin-top:10px;padding:9px 12px;max-width:620px;background:#120c07cc;border:1px solid #6b5230;border-radius:10px;text-align:left}
 .cg-quote p{margin:0;line-height:1.45}
+
+/* a line of the story is a prompt someone typed: ">" mark, monospace, and a cursor while it is typed or read out */
+.cg-prompt p,.cg-gt{font-family:ui-monospace,"JetBrains Mono","Cascadia Mono",Consolas,Menlo,"DejaVu Sans Mono",monospace}
+.cg-prompt p{min-width:0;overflow-wrap:break-word}
+.cg-prompt .cg-gt{flex:none;font-weight:700;color:#8fe0e8;line-height:inherit;margin-right:-2px}
+.cg-quote .cg-gt{line-height:1.45}
+.cg-rest{visibility:hidden}
+.cg-cursor{position:relative}
+.cg-cursor::after{content:"";display:none;position:absolute;left:1px;top:.1em;width:.55em;height:1.1em;background:#8fe0e8}
+.cg-typing .cg-cursor::after,.cg-talking .cg-cursor::after{display:block;animation:cg-blink 1s steps(1) infinite}
+@keyframes cg-blink{50%{opacity:0}}
+@media (prefers-reduced-motion:reduce){.cg-typing .cg-cursor::after,.cg-talking .cg-cursor::after{animation:none}}
+.cg-sr{position:absolute;width:1px;height:1px;margin:0;overflow:hidden;clip-path:inset(50%);white-space:nowrap}
 .cg-speaker,.cg-close{flex:none;width:30px;height:30px;padding:0;display:grid;place-items:center;border-radius:50%;background:#2d2217;border:1px solid #8a6a32;color:#f0e6d2;cursor:pointer}
 .cg-speaker svg{width:18px;height:18px}
 .cg-policy{grid-area:policy;max-width:760px;padding:10px 14px;border:1px solid #6b5230;border-left:5px solid #c9a04a;border-radius:10px;background:#17110a}
@@ -87,25 +100,28 @@
 
 /* the opening scene */
 .cg-top .cg-link{font-size:13px}
-.cg-story{position:absolute;inset:0;z-index:3;display:grid;place-items:center;overflow:auto;background:radial-gradient(ellipse at 30% 45%,#1d3038,#0d0906 72%)}
+.cg-story{position:absolute;inset:0;z-index:3;display:flex;overflow:auto;padding:6px 0;background:radial-gradient(ellipse at 30% 45%,#1d3038,#0d0906 72%)}
 .cg-story::before{content:"";position:absolute;inset:0;pointer-events:none;background:repeating-linear-gradient(#0000 0 3px,#8fe0e80d 3px 4px)}
 .cg-story::after{content:"";position:absolute;left:0;right:0;top:-18%;height:18%;pointer-events:none;background:linear-gradient(#0000,#8fe0e814,#0000);animation:cg-scan 7s linear infinite}
 @keyframes cg-scan{to{top:100%}}
-.cg-stage{position:relative;z-index:1;display:grid;grid-template-columns:auto minmax(0,1fr);gap:clamp(18px,4vw,70px);align-items:center;width:min(1500px,94vw);padding:12px 0}
+.cg-chat{position:relative;z-index:1;display:flex;flex-direction:column;width:min(1100px,94vw);margin:auto;background:#15100bf2;border:1px solid #8a6a32;border-radius:18px;box-shadow:0 24px 70px #000d,0 0 40px #8fe0e820}
+.cg-chathead{display:flex;justify-content:space-between;align-items:center;padding:10px 18px;border-bottom:1px solid #4a3920;font-size:15px;color:#e8c46a}
+.cg-chathead .cg-kicker{color:#8fe0e8}
+.cg-talk{display:flex;flex-direction:column;gap:clamp(8px,2.6vh,22px);padding:clamp(10px,3vh,26px) clamp(12px,2.4vw,30px)}
+.cg-said{align-self:flex-end;display:flex;gap:12px;align-items:flex-start;max-width:min(92%,52em);padding:clamp(9px,1.8vh,18px) clamp(14px,1.6vw,22px);font-size:clamp(17px,min(2vw,3.6vh),30px);color:#fff6da;background:#2b2115;border:2px solid #8a6a32;border-radius:18px 18px 4px 18px}
+.cg-said p{margin:0;line-height:1.4;max-width:38em}
+.cg-said .cg-gt{line-height:1.4}
+.cg-said .cg-speaker{font-size:14px;margin-top:max(0px,calc(.7em - 15px))}
+.cg-reply{display:flex;gap:16px;align-items:flex-end}
 .cg-bot{line-height:0}
-.cg-bot img{width:min(36vw,62vh,640px);aspect-ratio:1;border:5px solid #c9a04a;border-radius:24px;box-shadow:0 18px 50px #000c,0 0 40px #8fe0e830}
-.cg-page{display:flex;flex-direction:column;gap:clamp(8px,2.4vh,26px);min-width:0}
-.cg-page .cg-kicker{color:#8fe0e8}
-.cg-said{display:flex;gap:14px;align-items:flex-start;min-height:4.2em;font-size:clamp(17px,min(2.4vw,4.4vh),38px);color:#f7e6bd}
-.cg-said p{margin:0;line-height:1.4;max-width:24em;text-wrap:pretty}
-.cg-said .cg-speaker{font-size:14px;margin-top:.15em}
-.cg-rest{visibility:hidden}
-.cg-storyrow{display:flex;gap:12px;align-items:center}
+.cg-bot img{width:clamp(150px,min(26vw,38vh),340px);aspect-ratio:1;border:4px solid #c9a04a;border-radius:18px;box-shadow:0 0 30px #8fe0e830}
+.cg-think{visibility:hidden;padding:10px 16px;font:italic 16px ui-monospace,"JetBrains Mono",Consolas,Menlo,"DejaVu Sans Mono",monospace;color:#8fe0e8;background:#10262b;border:1px solid #3f7f8a;border-radius:16px 16px 16px 4px}
+.cg-think.on{visibility:visible;animation:cg-think 1s ease-in-out infinite alternate}
+@keyframes cg-think{from{opacity:.55}}
+.cg-storyrow{display:flex;gap:12px;align-items:center;justify-content:space-between;padding:10px 18px;border-top:1px solid #4a3920}
 .cg-next{min-width:190px;font-size:18px;padding:11px 30px;border-radius:30px}
-.cg-sr{position:absolute;width:1px;height:1px;margin:0;overflow:hidden;clip-path:inset(50%);white-space:nowrap}
-@media (max-height:560px){.cg-bot img{width:min(32vw,62vh);border-width:3px;border-radius:14px}.cg-next{font-size:15px;padding:7px 22px;min-width:150px}}
-@media (orientation:portrait) and (max-width:700px){.cg-stage{grid-template-columns:1fr;justify-items:center;text-align:left}.cg-bot img{width:min(62vw,34vh)}}
-@media (prefers-reduced-motion:reduce){.cg-story::after{display:none}}
+@media (max-height:560px){.cg-chathead{padding:4px 12px;font-size:13px}.cg-talk{gap:6px;padding:8px 12px}.cg-bot img{width:150px;border-width:3px;border-radius:12px}.cg-storyrow{padding:5px 12px}.cg-next{font-size:15px;padding:6px 22px;min-width:150px}.cg-think{font-size:14px;padding:7px 12px}}
+@media (prefers-reduced-motion:reduce){.cg-story::after{display:none}.cg-think.on{animation:none}}
 
 /* narrow or short screens (a phone on its side) */
 @media (max-height:560px),(max-width:800px){

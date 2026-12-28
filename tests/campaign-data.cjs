@@ -114,15 +114,22 @@ async function main() {
   check('an empty page is a warning', D.validate(told, CARDS).some(p => p.path === 'story' && p.level === 'warn' && p.round === null))
   for (const bad of [null, [], { opening: 'x' }, { opening: [1] }]) check('a broken story is refused ' + JSON.stringify(bad), !!D.shapeError({ ...D.loadShipped(), story: bad }))
 
-  // lines of campaigns and editor copies from before the story
-  const old = JSON.parse(fs.readFileSync(path.join(root, 'ui', 'src', 'campaign', 'old-lines.json'), 'utf8'))
-  const was = D.loadShipped(); delete was.story
-  for (const r of was.rounds) Object.assign(r.lines, old[r.id])
-  was.rounds[1].lines.win = 'My own words.'
-  store.set(D.KEY, JSON.stringify(was))
-  const up = D.loadRounds()
-  check('unedited old lines become the shipped ones, edited ones stay', up.rounds[0].lines.intro === shipped.rounds[0].lines.intro && up.rounds[9].lines.lose === shipped.rounds[9].lines.lose && up.rounds[1].lines.win === 'My own words.' && up.rounds[1].lines.intro === shipped.rounds[1].lines.intro)
-  D.resetEdit()
+  // lines of campaigns and editor copies that hold earlier shipped lines
+  const sets = JSON.parse(fs.readFileSync(path.join(root, 'ui', 'src', 'campaign', 'old-lines.json'), 'utf8'))
+  check('both earlier sets of shipped lines are kept', ['b27f093', 'afb6a4c'].every(f => sets.some(s => s.from === f)))
+  for (const set of sets) {
+    const was = D.loadShipped()
+    if (set.opening.length) was.story.opening = [...set.opening]; else delete was.story
+    for (const r of was.rounds) Object.assign(r.lines, set.rounds[r.id])
+    was.rounds[1].lines.win = 'My own words.'
+    if (was.story) was.story.opening[1] = 'My own page.'
+    store.set(D.KEY, JSON.stringify(was))
+    const up = D.loadRounds()
+    const same = up.rounds.every((r, i) => D.EVENTS.every(e => (i === 1 && e === 'win') || r.lines[e] === shipped.rounds[i].lines[e]))
+    check(`${set.from}: unedited old lines become the shipped ones, edited ones stay`, same && up.rounds[1].lines.win === 'My own words.')
+    check(`${set.from}: and the opening pages`, D.openingOf(up).join('|') === (was.story ? [story[0], 'My own page.', story[2]] : story).join('|'), D.openingOf(up))
+    D.resetEdit()
+  }
 
   console.log(`\n${pass} passed, ${fail} failed`)
   process.exit(fail ? 1 : 0)
