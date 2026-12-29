@@ -25,11 +25,12 @@ export function createCam(body, where) {
   })
   function pan(left) {
     const least = Math.min(0, view.clientWidth - 1280 * s), at = Math.min(0, Math.max(least, left))
-    if (1280 * s > view.clientWidth + 4) stage.style.left = at + 'px'
+    if (1280 * s > view.clientWidth + 4) { stage.style.left = at + 'px'; aim = (view.clientWidth / 2 - at) / (1280 * s) }
     const now = parseFloat(stage.style.left) || 0, wide = 1280 * s > view.clientWidth + 4 && where().phone && where().layout !== 'cam' && !room
     pans[0].hidden = !wide || now > -4; pans[1].hidden = !wide || now < least + 4
   }
-  let ratio = 16 / 9, tvMode = 0, asleep = false, room = null, onScreen = null
+  // aim: what a narrow window is looking at, across the room. Jim, until it is dragged elsewhere
+  let ratio = 16 / 9, tvMode = 0, asleep = false, room = null, onScreen = null, aim = JIM, quiet = false
 
   const hots = Object.entries(ALWAYS).map(([k, label]) => {
     const b = button('cgd-hot', stage, null, () => {
@@ -71,7 +72,7 @@ export function createCam(body, where) {
       if (Math.min(vw / 1280, vh / H) >= .78 && boxes.every(([x, y, bw, bh]) => x * 1280 >= x0 && (x + bw) * 1280 <= x0 + vw && y * H >= y0 && (y + bh) * H <= y0 + vh)) s = c
     }
     const free = w - 1280 * s, spare = hgt - H * s
-    const left = whole || free > 0 ? free / 2 : Math.min(0, Math.max(free, w / 2 - JIM * 1280 * s))
+    const left = whole || free > 0 ? free / 2 : Math.min(0, Math.max(free, w / 2 - aim * 1280 * s))
     // the drawn room has floor to spare below only a little: a taller window gets more wall
     const top = whole && !pictured && spare > 0 ? Math.max(spare / 2, spare - 40 * s) : spare / 2
     stage.style.width = '1280px'; stage.style.height = H + 'px'
@@ -89,13 +90,13 @@ export function createCam(body, where) {
   view.addEventListener('pointerdown', e => { moved = 0; drag = 1280 * s > view.clientWidth + 4 ? { x: e.clientX, left: parseFloat(stage.style.left) || 0 } : null })
   view.addEventListener('pointermove', e => {
     if (!drag || !e.buttons) return
-    moved = Math.abs(e.clientX - drag.x)
+    moved = Math.max(moved, Math.abs(e.clientX - drag.x))
     pan(drag.left + e.clientX - drag.x)
   })
   view.addEventListener('click', e => { if (moved > 8) { e.stopPropagation(); e.preventDefault(); moved = 0 } }, true)
   // a thing reached by keyboard is brought into view
   stage.addEventListener('focusin', e => {
-    if (!e.target.matches('button:focus-visible')) return
+    if (quiet || !e.target.matches('button:focus-visible')) return
     const at = e.target.offsetLeft * s, left = parseFloat(stage.style.left) || 0
     if (at + left < 0 || at + e.target.offsetWidth * s + left > view.clientWidth) pan(view.clientWidth / 2 - at - e.target.offsetWidth * s / 2)
   })
@@ -115,7 +116,8 @@ export function createCam(body, where) {
     room = root
     const head = h('div', 'cg-chathead', root)
     h('b', 'cg-sr', head, data.node.title || 'A room')
-    if (onClose) button('cg-x', head, '\u00d7', onClose).setAttribute('aria-label', 'Close the campaign (your place is kept)')
+    // the close button stays at the window's corner, however the room is sized or dragged
+    if (onClose) button('cg-x cgd-roomx', body, '\u00d7', onClose).setAttribute('aria-label', 'Close the campaign (your place is kept)')
     if (note) h('div', 'cg-changed', body, note)
     const picture = data.room.picture
     boxes = picture || hall(data.id) ? data.objects.map(o => o.box) : []
@@ -168,7 +170,8 @@ export function createCam(body, where) {
       }
     })
     fit()
-    things.find(b => !b.disabled)?.focus({ preventScroll: true })
+    // the room opens on Jim: this first focus does not move the view
+    quiet = true; things.find(b => !b.disabled)?.focus({ preventScroll: true }); quiet = false
     return {
       key(e) {
         if (!/^[1-9]$/.test(e.key)) return false
@@ -182,6 +185,8 @@ export function createCam(body, where) {
   function stop() {
     room?.remove(); room = null; ratio = 16 / 9
     body.querySelector('.cg-changed')?.remove()
+    body.querySelector('.cgd-roomx')?.remove()
+    aim = JIM
     stage.classList.remove('pictured')
     view.style.removeProperty('--behind'); boxes = []
     fit()

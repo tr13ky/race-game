@@ -65,8 +65,9 @@
 .cgd .cg-go:disabled{filter:grayscale(.8) brightness(.65)}
 
 /* ---------- webcam ---------- */
-.cgd-view{position:absolute;inset:0;overflow:hidden;background:#0b0814;touch-action:pan-y}
-.cgd-stage169{position:absolute;left:0;top:0;width:1280px;height:720px;transform-origin:0 0;overflow:hidden;background:#14101f}
+/* clip: focusing a thing out of view must not scroll the window, cam.js pans to it */
+.cgd-view{position:absolute;inset:0;overflow:clip;background:#0b0814;touch-action:pan-y}
+.cgd-stage169{position:absolute;left:0;top:0;width:1280px;height:720px;transform-origin:0 0;overflow:clip;background:#14101f}
 .cgd-rec{position:absolute;right:10px;top:10px;width:24px;height:24px;border-top:3px solid #efe4c6;border-right:3px solid #efe4c6;pointer-events:none}
 .cgd-rec::after{content:"";position:absolute;right:6px;top:6px;width:7px;height:7px;border:3px solid #efe4c6;border-radius:50%}
 .cgd-hot{position:absolute;padding:0;background:none;border:0;border-radius:14px;cursor:pointer;z-index:2}
@@ -74,7 +75,8 @@
 #stage:has(.cg-roomview) .cgd-hot{display:none}
 .cg-story.cg-roomview{display:block;position:absolute;inset:0;z-index:3;background:none}
 .cg-roomview .cg-chathead{padding:0}
-.cg-roomview .cg-x{position:absolute;right:14px;top:60px;scale:1.5;z-index:1}
+/* below the live picture's corner mark */
+.cgd .kbody>.cgd-roomx{position:absolute;right:6px;top:42px;width:42px;height:42px;z-index:5}
 .cg-roompic{position:absolute;inset:0;width:100%;height:100%;display:block}
 #stage.pictured>:not(.cg-roomview){visibility:hidden}
 .cg-thing{position:absolute;padding:0;background:none;border:6px solid #eaffd8;border-radius:16px;box-shadow:0 0 0 4px #0b0714,0 0 24px #7dff9a,inset 0 0 20px rgba(125,255,154,.4);cursor:pointer}
@@ -672,7 +674,6 @@ i.cgd-cpap>svg{display:block;width:100%;height:100%}
 #stage.wide{overflow:visible}
 #stage.wide .rfx:is(.dots,.vig,.grain){left:var(--vx);top:var(--vy);width:var(--vw);height:var(--vh)}
 #stage.wide .foresvg{display:none}
-.cg-roomview .cg-x{top:max(60px,calc(var(--vy,0px) + 40px))}
 
 /* ---------- the prompt window's buttons sit at the bottom right ---------- */
 .cg-storyrow{justify-content:flex-end}
@@ -709,4 +710,3 @@ i.cgd-cpap>svg{display:block;width:100%;height:100%}
 @container (min-width:600px) and (min-height:401px){
   .cgd button.cg-choice{background:linear-gradient(180deg,transparent 16px,rgba(200,40,40,.5) 16px 18px,transparent 18px),var(--index),#eee2be;padding-top:24px}
 }
-.cgd.phone.low .cg-roomview .cg-x{top:120px}
