@@ -98,7 +98,6 @@ function steps(dist, png) {
   add('campaign-data', [ui('campaign-data.cjs')], { cwd: UI, quick: true })
   add('smoke', [__filename, '--smoke', dist, png], { dist: true, ui: true })
   // the rest runs only with --full / --only; longest first, so the slots stay busy
-  add('tutorial', [main('tutorial.cjs'), dist], { dist: true })
   add('puzzle-real', [ui('puzzle-real.cjs'), dist], { cwd: UI, dist: true })
   add('online', [main('online.cjs'), '--dist', dist, ...(flag('no-peer') ? ['--no-peer'] : [])], { dist: true })
   add('shop-take', [ui('shop-take.cjs'), dist], { cwd: UI, dist: true })

@@ -1,5 +1,5 @@
 # RACE
-Browser card game (2-4 seats, bots, online, tutorial, daily and player-made puzzles): political-satire deck-building and area control.
+Browser card game (2-4 seats, bots, online, Presidents campaign, daily and player-made puzzles): political-satire deck-building and area control.
 Plain classic scripts hold the rules; a PixiJS front end draws them. `play/` is the built live site.
 
 ## Two branches, one nested in the other
@@ -23,7 +23,8 @@ Very big, with very long lines: search (`grep -n "function name" file | cut -c1-
 - `data/ai-trained.js`, `data/rl-weights.js`, `ui/bot/rl-weights.js`: generated, huge single lines, never open.
 - `ui/src/`: `main.js` startup, `bridge.js` engine hook, `table.js` layout and input, `card.js` card views, `hud.js` lanes/strips/buttons (500 lines),
   `aim*.js` targeting arrows, `votepanel.js`, `manip.js`, `zoneplay.js`, `boardpick.js` prompts, `setup.js` start menu, `settings.js`, `online.js`,
-  `tutorial.js` (560 lines), `puzzle*.js` puzzles, `legacy.css` + `style.css` styles, `legacy-markup.html`, `botworker*.js`.
+  `puzzle*.js` puzzles, `legacy.css` + `style.css` styles, `legacy-markup.html`, `botworker*.js`.
+- Campaign: `campaign.js` rules (main), `ui/src/campaign/` screens, captions and data, `tools/campaign-sim.cjs`, `tools/campaign-voice.py`.
 - `ui/database/` Firestore rules, `ui/tools/puzzle/` puzzle solver. `rl/` training. `cardtests/`, `tests/`, `ui/tests/`.
 
 ## Which check to run
@@ -32,7 +33,8 @@ Very big, with very long lines: search (`grep -n "function name" file | cut -c1-
 | small visual or menu change | `node tools/check.cjs --ui` once, then look at the screenshot it prints |
 | card, rule, policy, engine or bot | `node tools/check.cjs` (~30 s), plus related browser tests with `--only` |
 | online play | `node tools/check.cjs --only online` |
-| tutorial / puzzles | `--only tutorial` / `--only puzzle,puzzle-real,puzzle-guard` |
+| campaign | `--only campaign,campaign-data,campaign-ui` |
+| puzzles | `--only puzzle,puzzle-real,puzzle-guard` |
 | large or risky change | `node tools/check.cjs --full` (about 30 min on 4 cores; run in the background) |
 
 - After a failure, rerun only what failed (`--only a,b`; the script prints the line). `--list` shows names. `--only` runs browser tests one at a time; a timeout seen only in `--full` is load.
