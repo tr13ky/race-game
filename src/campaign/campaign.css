@@ -255,3 +255,10 @@ body:has(#ce) #cg-strip{display:none}
 .cg-puzzle-card p{margin:4px 0;font-size:17px}
 .cg-puzzle-card small{color:#b9a6e8}
 .cg-storyrow.cg-puzzlerow{justify-content:center}
+
+/* the turn limit on the table */
+#cg-turns{position:fixed;z-index:20;padding:3px 14px;border:1px solid #8a7a52;border-radius:999px;background:#1c140e;color:#f0e6d2;font:700 15px system-ui,Segoe UI,sans-serif;white-space:nowrap;pointer-events:none}
+#cg-turns.near{border-color:#ffc94d;background:#5a3a10;color:#ffe39a}
+#cg-turns.last{border-color:#ff7a5a;background:#7a2416;color:#fff}
+body:has(#ce) #cg-turns,body:has(#cg) #cg-turns{display:none}
+@media (max-height:480px){#cg-turns{padding:1px 9px}}

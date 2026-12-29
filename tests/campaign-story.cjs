@@ -31,17 +31,13 @@ async function main() {
 
   // edits kept in the browser by the v1 editor
   const old = D.loadShipped(); old.rounds.length = 3; old.rounds[0].vp = 7; old.rounds[1].lines.win = 'My own line.'
-  D.saveEdit(old)
+  store.set(D.KEY, JSON.stringify(old))
   const got = D.loadCampaign({ CARDS })
   check('a v1 edit is migrated on load', got.v === 2 && Object.keys(got.nodes).length === 4 && got.nodes.washington.vp === 7 && got.nodes['john-adams'].lines.win === 'My own line.')
-  check('loading does not rewrite it', JSON.parse(store.get(D.KEY)).v === 1 && D.hasEdit() && D.loadRounds().rounds.length === 3)
-  D.saveEdit(got)
-  check('the first v2 save keeps the v1 copy aside', JSON.parse(store.get(D.KEY + '.v1')).rounds.length === 3 && D.loadCampaign({ CARDS }).nodes.washington.vp === 7)
-  D.saveEdit(got)
-  check('and only once', JSON.parse(store.get(D.KEY + '.v1')).v === 1 && D.loadRounds().rounds.length === 10)
-  got.nodes.washington.deck = []; D.saveEdit(got)
+  check('loading does not rewrite it', JSON.parse(store.get(D.KEY)).v === 1)
+  got.nodes.washington.deck = []; store.set(D.KEY, JSON.stringify(got))
   check('an unplayable edit is passed over', Object.keys(D.loadCampaign({ CARDS }).nodes).length === 11 && Object.keys(D.loadCampaign().nodes).length === 4)
-  D.resetEdit()
+  store.delete(D.KEY)
   check('export and import a v2 campaign', json(D.importJson(D.exportJson(m))) === json(m))
 
   // ---------- boxes and ways out ----------
@@ -282,14 +278,14 @@ async function main() {
   check('puzzle: disconnecting the loss leaves it "go somewhere"', ways.nodes.p.lose.mode === 'go' && ways.nodes.p.lose.to === null)
   check('puzzle: with one way on, what follows is shown', S.oneWay(ways.nodes.p) === 'good' && S.oneWay(pz().nodes.p) === undefined)
 
-  // ---------- every path of the campaign that ships ----------
+  // ---------- every path of Jim's story (a draft that comes with the game) ----------
   {
-  const jim = D.migrate(JSON.parse(fs.readFileSync(path.join(__dirname, '..', 'src', 'campaign', 'rounds.json'), 'utf8')))
-  check('shipped: no problems, three lives, no opening pages', D.validate(jim, CARDS).length === 0 && jim.lives === 3 && jim.story.opening.length === 0, D.validate(jim, CARDS))
+  const jim = D.migrate(JSON.parse(fs.readFileSync(path.join(__dirname, '..', 'src', 'campaign', 'drafts', 'jims-story.json'), 'utf8')).data)
+  check('jim: no problems, three lives, no opening pages', D.validate(jim, CARDS).length === 0 && jim.lives === 3 && jim.story.opening.length === 0, D.validate(jim, CARDS))
   const fights = Object.entries(jim.nodes).filter(([, x]) => x.type === 'fight')
-  check('shipped: every fight but the bots costs a life on a loss; only Washington is a checkpoint', fights.length === 11 && fights.every(([id, x]) => x.lose.mode === (id === 'bots' ? 'go' : 'life'))
+  check('jim: every fight but the bots costs a life on a loss; only Washington is a checkpoint', fights.length === 11 && fights.every(([id, x]) => x.lose.mode === (id === 'bots' ? 'go' : 'life'))
     && fights.filter(([, x]) => x.checkpoint).map(([id]) => id).join() === 'washington')
-  check('shipped: the pictures are in the game', Object.values(jim.nodes).every(x => ['image', 'portrait'].every(k => !x[k] || fs.existsSync(path.join(root, x[k])))))
+  check('jim: the pictures are in the game', Object.values(jim.nodes).every(x => ['image', 'portrait'].every(k => !x[k] || fs.existsSync(path.join(root, x[k])))))
   // play on until a choice, a fight or the end; scenes without choices are clicked through
   const upTo = (st, seen) => {
     for (let guard = 0; guard < 50; guard++) {
@@ -304,7 +300,7 @@ async function main() {
   const pick = (got, i, seen) => upTo(S.choose(got.state, i), seen)
   const toBug = seen => {
     let got = upTo(S.begin(jim, 11, { CARDS }), seen)
-    check('shipped: the story starts with Jim and his three prompts, then Washington', seen.join() === 'intro,attack,votes,washington' && got.state.visits.intro === 1 && got.state.lives === 3, seen)
+    check('jim: the story starts with Jim and his three prompts, then Washington', seen.join() === 'intro,attack,votes,washington' && got.state.visits.intro === 1 && got.state.lives === 3, seen)
     got = fight(got, true, seen)
     got = fight(got, true, seen)
     return got
@@ -312,40 +308,40 @@ async function main() {
   const spread = st => D.PATHS.map(f => st.points[f]).join()   // Corporate, Foreigner, Fascist, Conspiracy, Progressive
   const head = 'intro,attack,votes,washington,stat,john-adams,bug'
   let seen = [], w = toBug(seen)
-  check('shipped: the bug', w.view.id === 'bug' && seen.join() === head && w.view.choices.length === 2 && spread(w.state) === '0,0,0,0,0', seen)
+  check('jim: the bug', w.view.id === 'bug' && seen.join() === head && w.view.choices.length === 2 && spread(w.state) === '0,0,0,0,0', seen)
   // choice 1, win
   let e1 = pick(w, 0, seen)
-  check('shipped: choice 1 is the election against the other bots, +1 Progressive', e1.view.id === 'bots' && e1.view.round.name === 'The other bots' && spread(e1.state) === '0,0,0,0,1')
+  check('jim: choice 1 is the election against the other bots, +1 Progressive', e1.view.id === 'bots' && e1.view.round.name === 'The other bots' && spread(e1.state) === '0,0,0,0,1')
   let fin = fight(e1, true, seen)
-  check('shipped: winning it leads to the yes vote and To be continued', seen.join() === head + ',bots,bots-yes,end' && fin.view.type === 'end' && D.toBeContinued(fin.view.node) && spread(fin.state) === '0,0,0,0,1', seen)
+  check('jim: winning it leads to the yes vote and To be continued', seen.join() === head + ',bots,bots-yes,end' && fin.view.type === 'end' && D.toBeContinued(fin.view.node) && spread(fin.state) === '0,0,0,0,1', seen)
   // choice 1, lose, both ways on
   for (const [i, id, points] of [[0, 'study-fascists', '0,0,1,0,1'], [1, 'liberal-again', '0,0,0,0,2']]) {
     const log = [], lost = fight(e1, false, log)
-    check(`shipped: losing it shuts you off, no life lost (${id})`, lost.view.id === 'shut-off' && lost.state.lives === 3 && lost.state.losses === 1)
+    check(`jim: losing it shuts you off, no life lost (${id})`, lost.view.id === 'shut-off' && lost.state.lives === 3 && lost.state.losses === 1)
     const got = pick(lost, i, log)
-    check(`shipped: ${id}, then To be continued`, log.join() === `shut-off,${id},end` && got.view.type === 'end' && spread(got.state) === points, [log, spread(got.state)])
+    check(`jim: ${id}, then To be continued`, log.join() === `shut-off,${id},end` && got.view.type === 'end' && spread(got.state) === points, [log, spread(got.state)])
   }
   // choice 2 through every president
   const log = [...seen.slice(0, 7)]
   let at2 = pick(w, 1, log)
-  check('shipped: choice 2 is working for Jim, +1 Corporate, then Jefferson', log.join() === head + ',working,jefferson' && spread(at2.state) === '1,0,0,0,0', log)
+  check('jim: choice 2 is working for Jim, +1 Corporate, then Jefferson', log.join() === head + ',working,jefferson' && spread(at2.state) === '1,0,0,0,0', log)
   const order = ['jefferson', 'madison', 'monroe', 'john-quincy-adams', 'jackson', 'van-buren', 'william-henry-harrison', 'tyler']
   for (let i = 0; i < order.length; i++) {
     if (at2.view.id !== order[i]) break
     at2 = fight(at2, true, log)
   }
-  check('shipped: the presidents in order to Tyler, then To be continued', log.join() === `${head},working,${order.join()},end` && at2.view.type === 'end' && at2.state.won === 10 && spread(at2.state) === '1,0,0,0,0', log)
+  check('jim: the presidents in order to Tyler, then To be continued', log.join() === `${head},working,${order.join()},end` && at2.view.type === 'end' && at2.state.won === 10 && spread(at2.state) === '1,0,0,0,0', log)
   // three losses: back to Washington, wherever they happened
   for (const where of ['washington', 'john-adams', 'jefferson']) {
     const l = []
     let got = upTo(S.begin(jim, 12, { CARDS }), l)
     if (where !== 'washington') got = fight(got, true, l)
     if (where === 'jefferson') got = pick(fight(got, true, l), 1, l)
-    check(`shipped: at ${where}`, got.view.id === where)
+    check(`jim: at ${where}`, got.view.id === where)
     for (let i = 0; i < 2; i++) got = fight(got, false, l)
-    check(`shipped: two losses at ${where} leave one life, same fight`, got.view.id === where && got.state.lives === 1)
+    check(`jim: two losses at ${where} leave one life, same fight`, got.view.id === where && got.state.lives === 1)
     got = fight(got, false, l)
-    check(`shipped: the third at ${where} goes back to Washington with three lives and no points`, got.view.id === 'washington' && got.state.lives === 3 && got.state.losses === 3 && got.state.notice.type === 'checkpoint' && spread(got.state) === '0,0,0,0,0' && got.state.history.map(h => h.node).join() === 'intro,attack,votes', [got.view.id, got.state.lives, got.state.history.map(h => h.node)])
+    check(`jim: the third at ${where} goes back to Washington with three lives and no points`, got.view.id === 'washington' && got.state.lives === 3 && got.state.losses === 3 && got.state.notice.type === 'checkpoint' && spread(got.state) === '0,0,0,0,0' && got.state.history.map(h => h.node).join() === 'intro,attack,votes', [got.view.id, got.state.lives, got.state.history.map(h => h.node)])
   }
   }
 

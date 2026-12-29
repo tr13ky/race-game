@@ -2,6 +2,7 @@
 // Same look as the opening. Each returns { key(event) -> handled, stop() }.
 import { coach } from './coach.js'
 import { ROBOT } from './campaign.js'
+import { pageText, pageImage, hasPage } from './data.js'
 
 function h(tag, cls, parent, text) {
   const e = document.createElement(tag)
@@ -26,23 +27,35 @@ function frame(parent, cls, title, { onClose, note } = {}) {
   return { root, chat, talk, row, count, read }
 }
 function picture(parent, src) {
-  if (!src) return
+  if (!src) return null
   const box = h('div', 'cg-pic', parent), i = h('img', '', box)
   i.alt = ''; i.onerror = () => box.remove(); i.src = src
+  return box
 }
 
 // Pages typed and read out one at a time; after the last one `last(row)` fills the bottom row (choices or buttons).
-function pages(f, list, last) {
+// A page with a picture of its own shows it; the others show the box's (image).
+function pages(f, list, last, image) {
   const said = h('div', 'cg-said', f.talk)
-  let at = 0, finish = null, shown = false
-  const texts = list.filter(p => p.trim())
+  let at = 0, finish = null, shown = false, pic = null, src = null
+  const texts = list.filter(hasPage)
+  function show(next) {
+    if (next === src) return
+    src = next; pic?.remove()
+    pic = picture(f.talk, src)
+    if (pic) f.talk.insertBefore(pic, said)
+  }
+  if (!texts.length) show(image)
   function page() {
     finish?.(true)
     said.replaceChildren(); f.row.replaceChildren()
     f.count.textContent = texts.length > 1 ? `${at + 1} of ${texts.length}` : ''
-    said.hidden = !texts.length
-    if (texts.length) {
-      finish = coach.quote(said, texts[at], { type: true })
+    const words = texts.length ? pageText(texts[at]) : ''
+    if (texts.length) show(pageImage(texts[at]) || image)
+    said.hidden = !words.trim()
+    finish = null
+    if (words.trim()) {
+      finish = coach.quote(said, words, { type: true })
       const p = said.querySelector('p')
       f.read.textContent = p.textContent; p.setAttribute('aria-hidden', 'true'); p.onclick = () => p.finish?.()
     }
@@ -59,7 +72,6 @@ function pages(f, list, last) {
 export function showScene(parent, { view, note, onChoose, onClose }) {
   const node = view.node
   const f = frame(parent, 'cg-scene', node.speaker || node.title || 'New chat', { onClose, note })
-  picture(f.talk, node.image)
   let picks = []
   const flow = pages(f, node.text, row => {
     row.classList.add('cg-choices')
@@ -73,7 +85,7 @@ export function showScene(parent, { view, note, onChoose, onClose }) {
     })
     if (!view.choices.length || view.stuck) picks.push(button(row, 'cg-go cg-next', 'Continue', () => onChoose(-1)))
     picks.find(b => !b.disabled)?.focus({ preventScroll: true })
-  })
+  }, node.image)
   return {
     key(e) {
       if (e.key === 'ArrowRight') { flow.step(); return true }
@@ -86,7 +98,6 @@ export function showScene(parent, { view, note, onChoose, onClose }) {
 
 export function showEnding(parent, { title, text, image, good, stats, note, actions, onClose }) {
   const f = frame(parent, 'cg-ending ' + (good ? 'good' : 'bad'), title, { onClose, note })
-  picture(f.talk, image)
   const flow = pages(f, text, row => {
     if (stats) {
       const list = h('dl', 'cg-stats', f.talk)
@@ -94,7 +105,7 @@ export function showEnding(parent, { title, text, image, good, stats, note, acti
       list.scrollIntoView({ block: 'nearest' })
     }
     actions.forEach(([label, run, cls], i) => { const b = button(row, cls || 'cg-plain', label, run); if (i === actions.length - 1) b.focus({ preventScroll: true }) })
-  })
+  }, image)
   return { key(e) { if (e.key === 'ArrowRight') { flow.step(); return true } return false }, stop() { flow.stop(); f.root.remove() } }
 }
 

@@ -1,14 +1,15 @@
 #!/usr/bin/env node
 // The campaign editor, used with the mouse: a story built from scratch (choices, lines, win and lose, effects, conditions,
-// random shop slot, an uploaded picture), undo and redo, reload, export and import, delete, warnings, 100 boxes, and
-// "Save to game files". It runs a vite dev server on a copy of the game in the temp folder, so no real file is written.
+// random shop slot, an uploaded picture), undo and redo, reload, export and import, delete, warnings, 100 boxes, "Save to
+// game files", the list of campaigns, turn limits and pictures on pages. It runs a vite dev server on a copy of the game in the temp folder, so no real file is written.
 // Usage: node tests/campaign-editor.cjs [screenshot folder]
 const fs = require('fs'), os = require('os'), path = require('path'), http = require('http')
 const { chromium } = require('../../cardtests/pw.cjs')
 const UI = path.resolve(__dirname, '..'), MAIN = path.resolve(UI, '..')
 const shots = process.argv[2] ? path.resolve(process.argv[2]) : null
 if (shots) fs.mkdirSync(shots, { recursive: true })
-const KEY = 'race.campaign.edit'
+const KEY = 'race.campaign.edit'   // the single copy from before there was a list
+const RECORD = 'race.campaign.c.'    // one browser copy for each campaign
 const REAL_ROUNDS = path.join(UI, 'src', 'campaign', 'rounds.json')
 
 let pass = 0, fail = 0
@@ -23,6 +24,9 @@ function copyGame() {
   for (const f of ['index.html', 'vite.config.js', 'package.json', 'src', 'public', 'bot', 'tools']) if (fs.existsSync(path.join(UI, f))) put(path.join('ui', f))
   for (const d of ['cards', 'audio']) fs.symlinkSync(path.join(MAIN, d), path.join(tmp, d), 'junction')
   fs.symlinkSync(path.join(UI, 'node_modules'), path.join(tmp, 'ui', 'node_modules'), 'junction')
+  // the story these checks know is Jim's draft, whatever rounds.json holds today
+  const src = path.join(tmp, 'ui', 'src', 'campaign')
+  fs.writeFileSync(path.join(src, 'rounds.json'), JSON.stringify(JSON.parse(fs.readFileSync(path.join(src, 'drafts', 'jims-story.json'), 'utf8')).data))
   return tmp
 }
 
@@ -31,7 +35,19 @@ const errors = []
 const $ = s => pg.locator(s)
 const box = id => $(`.ce-box[data-id="${id}"]`)
 const saved = async () => { await pg.waitForFunction(() => !/Saving/.test(document.querySelector('.ce-status')?.textContent || ''), null, { timeout: 10000 }) }
-const data = async () => { await saved(); return pg.evaluate(k => JSON.parse(localStorage.getItem(k)), KEY) }
+// the open campaign as this browser has it: its copy, else its file
+const data = async () => {
+  await saved()
+  return pg.evaluate(async record => {
+    const id = localStorage.getItem('race.campaign.open') || 'my-campaign', r = JSON.parse(localStorage.getItem(record + id))
+    if (r && !r.trashed) return r.data
+    const list = await (await fetch('__campaign/list')).json()
+    return id === 'my-campaign' ? list.players.data : list.drafts.find(d => d.id === id).data
+  }, RECORD)
+}
+const records = () => pg.evaluate(p => Object.keys(localStorage).filter(k => k.startsWith(p)).sort(), RECORD)
+// a campaign file without its name, for comparing
+const bare = text => { const d = JSON.parse(text); delete d.name; delete d.id; return JSON.stringify(d) }
 const ids = async () => pg.evaluate(() => [...document.querySelectorAll('.ce-box')].map(b => b.dataset.id))
 const selected = () => pg.evaluate(() => document.querySelector('.ce-box.sel')?.dataset.id || null)
 const center = async loc => { const b = await loc.boundingBox(); return { x: b.x + b.width / 2, y: b.y + b.height / 2 } }
@@ -63,10 +79,15 @@ async function dropNew(id, key, type) {
 }
 async function connectDrag(id, key, to) { await drag(await center(dot(id, key)), await center(titleBar(to))) }
 const open = async () => { await pg.keyboard.press('Control+Shift+D'); await $('#dbg-panel [data-a="campaign"]').click(); await $('#ce').waitFor() }
+const bring = async file => {
+  await pg.evaluate(() => { document.querySelector('.ce-toast').textContent = '' })
+  await $('input[data-a="import-file"]').setInputFiles(file)
+  await pg.waitForFunction(() => /Imported|Not imported/.test(document.querySelector('.ce-toast').textContent), null, { timeout: 30000 })
+}
 const download = async () => { const [d] = await Promise.all([pg.waitForEvent('download'), $('.ce-top [data-a="export"]').click()]); return fs.readFileSync(await d.path(), 'utf8') }
-const post = (body, headers) => new Promise((done, no) => {
+const post = (body, headers, at = 'save', method = 'POST') => new Promise((done, no) => {
   const u = new URL(base)
-  const req = http.request({ host: u.hostname, port: u.port, path: '/__campaign/save', method: 'POST', headers: { 'Content-Type': 'application/json', Origin: `http://${u.host}`, ...headers } },
+  const req = http.request({ host: u.hostname, port: u.port, path: '/__campaign/' + at, method, headers: { 'Content-Type': 'application/json', Origin: `http://${u.host}`, ...headers } },
     res => { let t = ''; res.on('data', c => { t += c }); res.on('end', () => done({ status: res.statusCode, body: t })) })
   req.on('error', no); req.end(body)
 })
@@ -100,7 +121,7 @@ const post = (body, headers) => new Promise((done, no) => {
     const places = Object.values(shipped.nodes).map(n => [n.x, n.y])
     check('no two boxes overlap', places.every((a, i) => places.every((b, j) => i === j || Math.abs(a[0] - b[0]) >= 250 || Math.abs(a[1] - b[1]) >= 130)))
     check('every fight has its win line', await $('.ce-edge.k-win').count() === Object.values(shipped.nodes).filter(n => n.type === 'fight').length)
-    check('nothing is stored before a change', await pg.evaluate(k => localStorage.getItem(k), KEY) === null)
+    check('nothing is stored before a change', !(await records()).length && await pg.evaluate(k => localStorage.getItem(k), KEY) === null)
 
     // ---- start from scratch, with undo ----
     await $('[data-a="scratch"]').click(); await $('[data-a="confirm"]').click()
@@ -159,7 +180,7 @@ const post = (body, headers) => new Promise((done, no) => {
 
     // letting go on nothing in particular changes nothing
     const before = JSON.stringify(await data())
-    await drag(await center(dot(f2, 'win')), await center($('.ce-top h2')))
+    await drag(await center(dot(f2, 'win')), await center($('.ce-status')))
     check('letting go outside the map changes nothing', JSON.stringify(await data()) === before && !(await $('.ce-menu').count()))
 
     // moving a box
@@ -233,12 +254,15 @@ const post = (body, headers) => new Promise((done, no) => {
     // ---- export, then import ----
     const file = await download()
     await $('[data-a="scratch"]').click(); await $('[data-a="confirm"]').click()
-    await $('input[data-a="import-file"]').setInputFiles({ name: 'story.json', mimeType: 'application/json', buffer: Buffer.from(file) })
-    await $('.ce-modal [data-a="confirm"]').click()
-    check('import gives back the same campaign', await download() === file)
-    await $('input[data-a="import-file"]').setInputFiles({ name: 'bad.json', mimeType: 'application/json', buffer: Buffer.from('{"v":2}') })
+    await bring({ name: 'story.json', mimeType: 'application/json', buffer: Buffer.from(file) })
+    // the copy's uploaded picture is a file of the game now
+    const imported = JSON.parse(await download())
+    check('import adds a campaign that is the same', /story|campaign/i.test(imported.name) && imported.name !== JSON.parse(file).name && /^icons\/campaign\//.test(imported.nodes['scene-1'].image)
+      && bare(JSON.stringify({ ...imported, nodes: { ...imported.nodes, 'scene-1': { ...imported.nodes['scene-1'], image: JSON.parse(file).nodes['scene-1'].image } } })) === bare(file), imported.name)
+    const second = await download()
+    await bring({ name: 'bad.json', mimeType: 'application/json', buffer: Buffer.from('{"v":2}') })
     const refused = await pg.waitForFunction(() => /Not imported/.test(document.querySelector('.ce-toast').textContent), null, { timeout: 5000 }).then(() => true, () => false)
-    check('a broken file is refused and nothing changes', refused && await download() === file)
+    check('a broken file is refused and nothing changes', refused && await download() === second)
 
     // ---- the "goes to" dropdown and the lines say the same thing ----
     await $('.ce-toolbar [data-a="fit"]').click()
@@ -254,7 +278,7 @@ const post = (body, headers) => new Promise((done, no) => {
     check('both undone', (await data()).nodes[f2].win.to === end && !(await ids()).includes(fresh))
 
     // ---- a full browser store never loses work silently ----
-    await pg.evaluate(() => { window.__set = Storage.prototype.setItem; Storage.prototype.setItem = function (k, v) { if (k === 'race.campaign.edit') throw new DOMException('full', 'QuotaExceededError'); return window.__set.call(this, k, v) } })
+    await pg.evaluate(() => { window.__set = Storage.prototype.setItem; Storage.prototype.setItem = function (k, v) { if (k.startsWith('race.campaign.c.')) throw new DOMException('full', 'QuotaExceededError'); return window.__set.call(this, k, v) } })
     await $('.ce-side .ce-title').fill('Not stored')
     const warned = await $('.ce-banner').waitFor({ timeout: 5000 }).then(() => true, () => false)
     check('it says so and offers Export', warned && /NOT saved/.test(await $('.ce-status').innerText()) && /export/i.test(await $('.ce-banner').innerText()) && JSON.parse(await download()).nodes[f2].title === 'Not stored')
@@ -373,8 +397,7 @@ const post = (body, headers) => new Promise((done, no) => {
     // export and import keep it
     const withPuzzle = await download()
     await $('[data-a="scratch"]').click(); await $('[data-a="confirm"]').click()
-    await $('input[data-a="import-file"]').setInputFiles({ name: 'puzzle.json', mimeType: 'application/json', buffer: Buffer.from(withPuzzle) })
-    await $('.ce-modal [data-a="confirm"]').click()
+    await bring({ name: 'puzzle.json', mimeType: 'application/json', buffer: Buffer.from(withPuzzle) })
     check('export and import keep the puzzle box', JSON.stringify((await node(pid)).puzzle) === JSON.stringify(n.puzzle) && (await node(pid)).win.to === end)
 
     // for the pictures: a built-in one that the story leads to, on the map and in its panel
@@ -393,41 +416,126 @@ const post = (body, headers) => new Promise((done, no) => {
 
     // ---- an edit made with the old editor ----
     const ladder = JSON.parse(fs.readFileSync(path.join(UI, 'tests', 'campaign-v1.json'), 'utf8'))
-    const startWith = async (text) => {
+    const gameDir = path.join(tmp, 'ui', 'src', 'campaign'), draftDir = path.join(gameDir, 'drafts'), playersFile = path.join(gameDir, 'rounds.json')
+    const original = fs.readFileSync(playersFile)
+    const startWith = async (text, more = {}) => {
       if (await $('#ce').count()) await $('.ce-top [data-a="close"]').click()
-      await pg.evaluate(([k, t]) => { for (const key of Object.keys(localStorage)) if (key.startsWith(k)) localStorage.removeItem(key); if (t) localStorage.setItem(k, t) }, [KEY, text])
+      for (const f of fs.readdirSync(draftDir)) if (!['jims-story.json', 'ten-presidents.json'].includes(f)) fs.rmSync(path.join(draftDir, f), { recursive: true, force: true })
+      fs.writeFileSync(playersFile, original)
+      await pg.evaluate(([k, t, m]) => { for (const key of Object.keys(localStorage)) if (key.startsWith('race.campaign')) localStorage.removeItem(key); if (t) localStorage.setItem(k, t); for (const [a, b] of Object.entries(m)) localStorage.setItem(a, b) }, [KEY, text, more])
       await pg.evaluate(() => sessionStorage.clear())
       await pg.reload(); await ready(); await open()
     }
     const kept = () => pg.evaluate(k => localStorage.getItem(k), KEY)
+    const openList = () => $('.ce-top [data-a="campaigns"]').click()
+    const row = name => $('.ce-camprow').filter({ has: pg.locator(`.ce-row > b:text-is("${name}")`) })
+    const listed = () => pg.evaluate(() => [...document.querySelectorAll('.ce-camprow .ce-row > b')].map(b => b.textContent).join('|'))
+    const current = () => $('.ce-top [data-a="campaigns"] b').innerText()
+    const answerName = async name => { await $('.ce-modal [data-a="name"]').fill(name); await $('.ce-modal [data-a="confirm"]').click() }
+    const file_ = f => JSON.parse(fs.readFileSync(f, 'utf8'))
+
     const v1 = JSON.parse(JSON.stringify(ladder))
     v1.rounds[0].lesson = 'My own lesson'; v1.rounds.splice(3)
-    await startWith(JSON.stringify(v1))
-    check('an old list of rounds opens as a map', (await ids()).length === 4 && /My own lesson/.test(await $('.ce-boxes').innerText()), await ids())
-    check('looking does not rewrite it', JSON.parse(await kept()).v === 1)
-
-    // ---- the game files hold a different campaign ----
-    const real = JSON.parse(fs.readFileSync(REAL_ROUNDS, 'utf8')), games = Object.keys(real.nodes).length
-    const banner = $('.ce-versions')
-    await startWith(null)
-    check('just opening the editor writes nothing and says nothing', !(await banner.isVisible()) && await kept() === null)
-    await startWith(JSON.stringify(ladder))
-    check("an untouched copy of the last campaign counts as no edit: the game's is shown", !(await banner.isVisible()) && (await ids()).length === games, (await ids()).length)
     const own = JSON.stringify(v1)
     await startWith(own)
-    check('a real edit: it is shown, with the banner', await banner.isVisible() && /The game files have a different campaign\./.test(await banner.innerText()) && await banner.locator('button').count() === 2 && (await ids()).length === 4, await banner.innerText())
-    await shoot('jim-banner')
-    await banner.locator('[data-a="open-game"]').click()
-    check('Open it shows the game campaign and keeps theirs', (await ids()).length === games && await banner.locator('[data-a="go-back"]').isVisible() && await kept() === null
-      && await pg.evaluate(k => localStorage.getItem(k + '.kept').includes('My own lesson'), KEY), (await ids()).length)
-    await pg.reload(); await ready(); await open()
-    check('the way back is still there after a reload', (await ids()).length === games && await banner.locator('[data-a="go-back"]').isVisible())
-    await banner.locator('[data-a="go-back"]').click()
-    check('Go back to my version returns it as it was', (await ids()).length === 4 && await kept() === own && await banner.locator('[data-a="keep-mine"]').isVisible())
-    await banner.locator('[data-a="keep-mine"]').click()
-    check('Keep mine puts the banner away', !(await banner.isVisible()))
-    await pg.reload(); await ready(); await open()
-    check('for good, for this game file', !(await banner.isVisible()) && (await ids()).length === 4)
+    check('a leftover copy from before becomes "Unsaved campaign" and is kept', await kept() === own && !(await $('.ce-versions').count()) && await current() === 'My campaign', await current())
+    await openList()
+    check('the list: the players\' one, the drafts, the unsaved one', await listed() === "My campaign|Jim's story (built by Claude)|Ten presidents|Unsaved campaign", await listed())
+    check('with its box count, last change and badge', /22 boxes/.test(await row('My campaign').innerText()) && /changed \d/.test(await row('My campaign').innerText()) && await $('.ce-badge').count() === 1 && await row('My campaign').locator('.ce-badge').innerText() === 'Players get this one')
+    check('the players\' one cannot be deleted or given again', !(await row('My campaign').locator('[data-a="camp-delete"], [data-a="camp-give"]').count()))
+    await shoot('list-open')
+    await row('Unsaved campaign').locator('[data-a="camp-open"]').click()
+    check('an old list of rounds opens as a map', (await ids()).length === 4 && /My own lesson/.test(await $('.ce-boxes').innerText()), await ids())
+    await openList(); await row('My campaign').locator('[data-a="camp-open"]').click()
+
+    // made on the game file: it belongs to that campaign
+    await startWith(null)
+    const stampBase = await pg.evaluate(async () => { const D = await import('/src/campaign/data.js'); return D.fingerprint(D.loadShipped()) })
+    const edited = JSON.parse(original); edited.lives = 9
+    await startWith(JSON.stringify(edited), { [KEY + '.base']: stampBase })
+    check('a copy made on the players\' campaign belongs to it', (await data()).lives === 9 && (await records()).join() === RECORD + 'my-campaign' && await current() === 'My campaign', await records())
+
+    // ---- new, duplicate, rename, delete and undo ----
+    await startWith(null)
+    await openList(); await $('[data-a="camp-new"]').click(); await answerName('Night story')
+    check('New: an empty campaign with a file of its own, open', await current() === 'Night story' && (await ids()).join() === 'scene-1' && file_(path.join(draftDir, 'night-story.json')).name === 'Night story')
+    await select('scene-1'); await $('.ce-title').fill('Only in Night story')
+    await openList(); await row('My campaign').locator('[data-a="camp-open"]').click()
+    await select('intro'); await $('.ce-title').fill('Only in mine')
+    await openList(); await row('Night story').locator('[data-a="camp-open"]').click()
+    const night = await data()
+    await openList(); await row('My campaign').locator('[data-a="camp-open"]').click()
+    const minehas = await data()
+    check("two campaigns' edits never mix", night.nodes['scene-1'].title === 'Only in Night story' && !night.nodes.intro && minehas.nodes.intro.title === 'Only in mine' && !minehas.nodes['scene-1'] && (await records()).length === 2, await records())
+    await openList()
+    check('the list says what is not saved yet', /changes not saved/.test(await row('Night story').innerText()))
+    await row('Night story').locator('[data-a="camp-duplicate"]').click()
+    check('Duplicate copies it, edits and all', /Night story \(copy\)/.test(await listed()) && file_(path.join(draftDir, 'night-story-copy.json')).data.nodes['scene-1'].title === 'Only in Night story', await listed())
+    await row('Night story (copy)').locator('[data-a="camp-rename"]').click(); await answerName('Day story')
+    check('Rename', /Day story/.test(await listed()) && file_(path.join(draftDir, 'night-story-copy.json')).name === 'Day story')
+    await row('Day story').locator('[data-a="camp-delete"]').click()
+    const trashed = path.join(draftDir, '.trash', 'night-story-copy.json')
+    check('Delete moves it to the trash folder', fs.existsSync(trashed) && !fs.existsSync(path.join(draftDir, 'night-story-copy.json')))
+    await $('[data-a="toast-undo"]').click()
+    await openList()
+    check('and Undo brings it back', /Day story/.test(await listed()) && !fs.existsSync(trashed))
+
+    // ---- give players this one ----
+    const had0 = fs.readFileSync(playersFile)
+    await row('Night story').locator('[data-a="camp-give"]').click()
+    const sure = await $('.ce-modal').last().innerText()
+    check('it says plainly what it does', /In your local game now, on the live site the next time you say ship/.test(sure), sure)
+    await $('.ce-modal [data-a="confirm"]').click()
+    const now = file_(playersFile), old = file_(path.join(draftDir, 'my-campaign.json'))
+    check('it is rounds.json now', now.name === 'Night story' && now.id === 'night-story' && now.nodes['scene-1'].title === 'Only in Night story' && !fs.existsSync(path.join(draftDir, 'night-story.json')), now.name)
+    check('and the one players had is a draft, whole', old.name === 'My campaign' && bare(JSON.stringify(old.data)) === bare(had0.toString()))
+    await openList()
+    check('the badge moved, both are kept', await row('Night story').locator('.ce-badge').count() === 1 && await row('My campaign').locator('.ce-badge').count() === 0 && await listed() === "Night story|Day story|Jim's story (built by Claude)|My campaign|Ten presidents", await listed())
+    await row('My campaign').locator('[data-a="camp-open"]').click()
+    check('the old one kept its unsaved changes', (await data()).nodes.intro.title === 'Only in mine')
+    check('New campaign and Play now use the new one', await pg.evaluate(async () => { const D = await import('/src/campaign/data.js'); return D.loadCampaign({ CARDS: (0, eval)('CARDS') }).nodes['scene-1']?.title }) === 'Only in Night story')
+    await openList(); await row('My campaign').locator('[data-a="camp-give"]').click(); await $('.ce-modal [data-a="confirm"]').click()
+    check('and it can be swapped back', file_(playersFile).name === 'My campaign' && file_(playersFile).nodes.intro.title === 'Only in mine' && file_(path.join(draftDir, 'night-story.json')).name === 'Night story')
+
+    // ---- what the server refuses ----
+    const listing = () => fs.readdirSync(draftDir).sort().join() + fs.readFileSync(playersFile)
+    const asItWas = listing(), good0 = fs.readFileSync(playersFile, 'utf8')
+    const statuses = []
+    for (const id of ['../x', '..%2Fx', 'a/b', 'A', '.trash', 'x'.repeat(80)]) {
+      statuses.push((await post(good0, {}, 'create?id=' + id)).status, (await post(good0, {}, 'save?id=' + id)).status, (await post(good0, {}, 'use?id=' + id)).status,
+        (await post(JSON.stringify({ id }), {}, 'delete')).status, (await post(JSON.stringify({ id }), {}, 'restore')).status, (await post(JSON.stringify({ id, name: 'x' }), {}, 'rename')).status)
+    }
+    check('bad ids are refused, and nothing changes', statuses.every(x => x === 400) && listing() === asItWas, statuses)
+    const others = []
+    for (const at of ['save', 'create?id=zz', 'use?id=night-story', 'delete', 'rename', 'restore']) {
+      others.push((await post(good0, { Origin: 'http://example.com' }, at)).status, (await post(good0, { Origin: '' }, at)).status, (await post(good0, { Host: 'example.com' }, at)).status)
+    }
+    others.push((await post('', { Origin: 'http://example.com' }, 'list', 'GET')).status, (await post('', { 'Sec-Fetch-Site': 'cross-site' }, 'list', 'GET')).status)
+    check('other origins and hosts are refused', others.every(x => x === 403) && listing() === asItWas, others)
+
+    // ---- turn limit and a picture on a page ----
+    await startWith(null)
+    await select('washington')
+    const turns = $('.ce-turns input[type="checkbox"]')
+    check('a fight says "Win in 8 turns", and the box too', (await $('.ce-turns output').innerText()) === '8' && /8 turns/.test(await box('washington').textContent()))
+    await $('.ce-turns [aria-label="Less turns to win in"]').click()
+    check('it can be changed', (await data()).nodes.washington.turns === 7 && /7 turns/.test(await box('washington').textContent()))
+    await turns.check()
+    check('or have no limit', (await data()).nodes.washington.turns === 0 && !/turns/.test(await box('washington').textContent()))
+    await turns.uncheck()
+    check('and back', (await data()).nodes.washington.turns === 8)
+    await shoot('turns-setting')
+    await select('intro')
+    await $('[data-a="add-page"]').click()
+    await $('textarea[data-page="1"]').fill('A page with its own picture.')
+    await $('[data-a="page-picture"]').nth(1).click()
+    check('the three pictures of Jim are under "Story pictures"', /Story pictures/.test(await $('.ce-modal').textContent()) && await $('.ce-modal [data-src^="icons/campaign/jim-"]').count() >= 3)
+    await $('.ce-modal [data-src="icons/campaign/jim-votes.webp"]').click()
+    let pd = (await data()).nodes.intro.text
+    check('one page gets a picture of its own', typeof pd[0] === 'string' && pd[1].image === 'icons/campaign/jim-votes.webp' && pd[1].text === 'A page with its own picture.' && await $('.ce-pagepic img').count() === 1, pd)
+    await $('textarea[data-page="1"]').fill('Typing keeps the picture.')
+    pd = (await data()).nodes.intro.text
+    check('typing keeps it', pd[1].image === 'icons/campaign/jim-votes.webp' && pd[1].text === 'Typing keeps the picture.')
     await startWith(null)
 
     // ---- 100 boxes ----
@@ -436,9 +544,8 @@ const post = (body, headers) => new Promise((done, no) => {
     many.nodes = {}
     for (let i = 0; i < 100; i++) many.nodes['b' + i] = { ...fight, title: 'Box ' + i, x: (i % 10) * 350, y: Math.floor(i / 10) * 190, win: { to: i < 99 ? 'b' + (i + 1) : null, effects: [] }, lose: { mode: 'go', to: 'b' + ((i + 11) % 100), effects: [] } }
     many.start.node = 'b0'
-    await $('input[data-a="import-file"]').setInputFiles({ name: 'many.json', mimeType: 'application/json', buffer: Buffer.from(JSON.stringify(many)) })
-    await $('.ce-modal [data-a="confirm"]').click()
-    check('100 boxes are on the map', (await ids()).length === 100 && await $('.ce-edge').count() === 199)
+    await bring({ name: 'many.json', mimeType: 'application/json', buffer: Buffer.from(JSON.stringify(many)) })
+    check('100 boxes are on the map', (await ids()).length === 100 && await $('.ce-edge').count() === 199, [(await ids()).length, await $('.ce-edge').count(), await $('.ce-toast').textContent()])
     await $('.ce-toolbar [data-a="fit"]').click()
     const frames = () => pg.evaluate(() => { window.__frames = []; let last = performance.now(); const tick = t => { if (!window.__frames) return; window.__frames.push(t - last); last = t; requestAnimationFrame(tick) }; requestAnimationFrame(tick) })
     const stats = () => pg.evaluate(() => { const f = window.__frames.slice(2).sort((a, b) => a - b); window.__frames = null; return { n: f.length, median: Math.round(f[f.length >> 1]), p95: Math.round(f[Math.floor(f.length * 0.95)]) } })
@@ -458,26 +565,38 @@ const post = (body, headers) => new Promise((done, no) => {
     await pg.mouse.up()
     const dragging = await stats()
     check('dragging a box among 100 stays smooth', dragging.median <= 40 && dragging.p95 <= 250, dragging)
-    await $('.ce-toolbar [data-a="undo"]').click(); await $('.ce-toolbar [data-a="undo"]').click()
 
     // ---- save to game files (into the copy) ----
-    const gameFile = path.join(tmp, 'ui', 'src', 'campaign', 'rounds.json'), original = fs.readFileSync(gameFile)
-    await $('input[data-a="import-file"]').setInputFiles({ name: 'story.json', mimeType: 'application/json', buffer: Buffer.from(file) })
-    await $('.ce-modal [data-a="confirm"]').click()
+    await startWith(null)
+    const gameFile = playersFile
+    await select('intro')
+    await $('.ce-title').fill('The offer')
+    await $('.ce-side [data-a="picture"]').first().click()
+    await $('.ce-modal [data-a="file"]').setInputFiles({ name: 'big.png', mimeType: 'image/png', buffer: png })
+    await pg.waitForFunction(() => !document.querySelector('.ce-modal'), null, { timeout: 30000 })
+    await saved()
     await $('[data-a="write"]').click()
     await pg.waitForFunction(() => /game files|Not saved/.test(document.querySelector('.ce-toast').textContent), null, { timeout: 30000 })
     const said = await $('.ce-toast').innerText()
     const written = JSON.parse(fs.readFileSync(gameFile, 'utf8'))
-    const stored = written.nodes['scene-1']?.image || ''
-    check('Save to game files writes the campaign', /Saved to the game files/.test(said) && written.v === 2 && written.nodes['scene-1'].title === 'The offer', said)
+    const stored = written.nodes.intro?.image || ''
+    check('Save to game files writes the campaign', /Saved to the game files/.test(said) && written.v === 2 && written.nodes.intro.title === 'The offer', said)
     check('the uploaded picture became a file', /^icons\/campaign\/[0-9a-f]{16}\.webp$/.test(stored) && fs.existsSync(path.join(tmp, stored)) && fs.readFileSync(path.join(tmp, stored)).toString('latin1', 8, 12) === 'WEBP', stored)
-    check('the editor now uses the file', (await data()).nodes['scene-1'].image === stored)
+    check('the editor now uses the file, and keeps no copy of its own', (await data()).nodes.intro.image === stored && !(await records()).length, await records())
     check('the picture is served', (await pg.evaluate(async u => (await fetch(u)).status, stored)) === 200)
+    // a draft is saved to its own file
+    await openList(); await row('Ten presidents').locator('[data-a="camp-open"]').click()
+    await select('washington'); await $('.ce-title').fill('First up')
+    await saved()
+    const playersNow = fs.readFileSync(gameFile, 'utf8')
+    await $('[data-a="write"]').click()
+    check('a draft is written to its own file, not the players\'', file_(path.join(draftDir, 'ten-presidents.json')).data.nodes.washington.title === 'First up' && fs.readFileSync(gameFile, 'utf8') === playersNow && !(await records()).length)
+    await openList(); await row('My campaign').locator('[data-a="camp-open"]').click()
     const good = fs.readFileSync(gameFile, 'utf8')
     check('another site cannot save', (await post(good, { Origin: 'http://example.com' })).status === 403)
-    const broken = JSON.parse(good); broken.nodes[f1].deck = []
+    const broken = JSON.parse(good); broken.nodes.washington.deck = []
     check('a campaign with an error is not written', (await post(JSON.stringify(broken))).status === 422 && fs.readFileSync(gameFile, 'utf8') === good)
-    const sneaky = JSON.parse(good); sneaky.nodes['scene-1'].image = 'data:image/webp;base64,' + Buffer.from('<script>x</script>').toString('base64')
+    const sneaky = JSON.parse(good); sneaky.nodes.intro.image = 'data:image/webp;base64,' + Buffer.from('<script>x</script>').toString('base64')
     check('a file that is not a picture is refused', (await post(JSON.stringify(sneaky))).status === 400 && fs.readFileSync(gameFile, 'utf8') === good)
     fs.writeFileSync(gameFile, original)
     check('the copy is restored byte for byte', fs.readFileSync(gameFile).equals(original))
@@ -497,13 +616,13 @@ const post = (body, headers) => new Promise((done, no) => {
     check('its cards are picked like the starting deck', (await data()).decks[0].cards.includes('intern') && !(await data()).start.deck.includes('intern'))
     if (shots) { await $('[data-path="decks"]').evaluate(e => e.scrollIntoView({ block: 'start' })); await pg.screenshot({ path: path.join(shots, 'decks-settings.png') }) }
     await $('.ce-toolbar [data-a="fit"]').click()
-    await select(f1)
+    await select('washington')
     await $('[data-a="player-deck"]').selectOption(deckId)
-    check('a fight uses it, and its box says so', (await data()).nodes[f1].playerDeck === deckId && /Today/.test(await box(f1).innerText()), await box(f1).innerText())
+    check('a fight uses it, and its box says so', (await data()).nodes.washington.playerDeck === deckId && /Today/.test(await box('washington').innerText()), await box('washington').innerText())
     const win = $('.ce-card.win')
     await win.locator('[data-a="add-effect"]').selectOption('purge')
     await win.locator('[data-effect="purge"] .ce-deckpick').selectOption(deckId)
-    check('a change can name a deck', (await data()).nodes[f1].win.effects.some(e => e.purge && e.deck === deckId), (await data()).nodes[f1].win.effects)
+    check('a change can name a deck', (await data()).nodes.washington.win.effects.some(e => e.purge && e.deck === deckId), (await data()).nodes.washington.win.effects)
     if (shots) await pg.screenshot({ path: path.join(shots, 'decks-fight-panel.png') })
     await $('.ce-phead [data-a="play-from"]').click()
     check('the test panel shows which deck', /Deck for this fight: Today/.test(await $('.ce-modal').textContent()), await $('.ce-modal').textContent())
@@ -514,20 +633,20 @@ const post = (body, headers) => new Promise((done, no) => {
     check('deleting a deck in use asks where its fights should go', /Which deck/.test(await $('.ce-modal').innerText()) && await $('[data-a="deck-instead"]').inputValue() === 'main')
     await $('.ce-modal [data-a="confirm"]').click()
     dd = await data()
-    check('and they go to the main deck', dd.decks.length === 0 && dd.nodes[f1].playerDeck === 'main' && dd.nodes[f1].win.effects.every(e => !e.purge || e.deck === 'main'), dd.nodes[f1])
+    check('and they go to the main deck', dd.decks.length === 0 && dd.nodes.washington.playerDeck === 'main' && dd.nodes.washington.win.effects.every(e => !e.purge || e.deck === 'main'), dd.nodes.washington)
     await $('.ce-toolbar [data-a="undo"]').click()
     dd = await data()
-    check('undo brings the deck and its fights back', dd.decks.length === 1 && dd.nodes[f1].playerDeck === deckId)
+    check('undo brings the deck and its fights back', dd.decks.length === 1 && dd.nodes.washington.playerDeck === deckId)
     await $(`.ce-pdeck[data-deck="${deckId}"] [data-a="delete-deck"]`).click(); await $('.ce-modal [data-a="confirm"]').click()
-    await $('input[data-a="import-file"]').setInputFiles({ name: 'decks.json', mimeType: 'application/json', buffer: Buffer.from(file2) })
-    await $('.ce-modal [data-a="confirm"]').click()
+    await bring({ name: 'decks.json', mimeType: 'application/json', buffer: Buffer.from(file2) })
     dd = await data()
-    check('export and import keep the decks', dd.decks[0]?.name === 'Today' && dd.decks[0].cards.includes('intern') && dd.nodes[f1].playerDeck === deckId && (await download()) === file2)
+    check('export and import keep the decks', dd.decks[0]?.name === 'Today' && dd.decks[0].cards.includes('intern') && dd.nodes.washington.playerDeck === deckId && bare(await download()) === bare(file2))
 
     // ---- reset, and the big screen ----
+    const asSaved = await download()
+    await $('.ce-toolbar [data-a="add-scene"]').click()
     await $('[data-a="reset"]').click(); await $('.ce-modal [data-a="confirm"]').click()
-    // "shipped" is now what was just saved to the game files
-    check('reset returns to the campaign in the game files', (await ids()).sort().join() === Object.keys(written.nodes).sort().join() && (await data()).nodes['scene-1'].image === stored)
+    check('reset returns to the campaign as last saved in its file', await download() === asSaved)
     await pg.setViewportSize({ width: 1920, height: 1080 })
     await select((await ids())[0])
     const fits = await pg.evaluate(() => [...document.querySelectorAll('.ce-top button, .ce-toolbar button, .ce-side .ce-phead button')].every(b => { const r = b.getBoundingClientRect(); return !r.width || (r.right <= innerWidth && r.bottom <= innerHeight) }))

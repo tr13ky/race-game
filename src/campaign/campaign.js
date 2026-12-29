@@ -68,6 +68,8 @@ function revive(s) {
     const data = D.migrate(s.data)   // also brings shipped lines up to date
     if (!data) return null
     s.data = data
+    // a save from before fights had a turn limit: the fight being played gets its box's
+    if (s.state.round && s.state.round.turns === undefined) s.state.round.turns = data.nodes[s.state.node]?.turns
     if (s.state.round) D.upgradeLines({ rounds: [s.state.round] })
     S.attach(s.state, data, cardTable())
     return s
@@ -246,7 +248,7 @@ function finish(slot, key, result) {
   write(slot, save)
   coach.stop()
   if (slot === 'test') testStrip(save.state, { game: true })
-  setTimeout(() => endBox(slot, { round, vp, won: result.won, again: step.view.type === 'fight' && step.view.id === key, view: step.view, state: save.state }), 700)   // a moment to see the table first
+  setTimeout(() => endBox(slot, { round, vp, won: result.won, timeUp: result.timeUp, again: step.view.type === 'fight' && step.view.id === key, view: step.view, state: save.state }), 700)   // a moment to see the table first
 }
 
 function h(tag, cls, parent, text) {
@@ -258,7 +260,7 @@ function h(tag, cls, parent, text) {
 }
 export const livesLine = n => (n.type === 'life' ? `You lost a life. ${n.lives} left.`
   : n.start ? `No lives left. Back to the start, with ${n.lives} lives.` : `No lives left. Back to the checkpoint, with ${n.lives} lives.`)
-function endBox(slot, { round, vp, won, again, view, state }) {
+function endBox(slot, { round, vp, won, timeUp, again, view, state }) {
   if (document.getElementById('cg-end')) return
   const back = state.notice?.type === 'checkpoint'
   again = again && !back
@@ -269,10 +271,10 @@ function endBox(slot, { round, vp, won, again, view, state }) {
   const modal = document.getElementById('modal'); if (modal) modal.hidden = true
   RACE.toggleDrawer('shopDrawer', false); RACE.toggleDrawer('logDrawer', false)
   const root = h('rt-x', 'cg-end ' + (won ? 'won' : 'lost'), document.body); root.id = 'cg-end'
-  root.setAttribute('role', 'dialog'); root.setAttribute('aria-modal', 'true'); root.setAttribute('aria-label', won ? 'You won' : 'You lost')
+  root.setAttribute('role', 'dialog'); root.setAttribute('aria-modal', 'true'); root.setAttribute('aria-label', won ? 'You won' : timeUp ? 'Out of turns' : 'You lost')
   const box = h('div', 'cg-endbox', root)
   if (pres.portrait) { const im = h('img', 'cg-endface', box); im.src = pres.portrait; im.alt = '' }
-  h('h2', '', box, won ? (last ? 'You won the campaign' : `You beat ${them}`) : `${pres.name} ${plural ? 'win' : 'wins'}`)
+  h('h2', '', box, won ? (last ? 'You won the campaign' : `You beat ${them}`) : timeUp ? 'Out of turns' : `${pres.name} ${plural ? 'win' : 'wins'}`)
   h('p', 'cg-score', box, `${vp[0]} VP to ${vp[1]} VP`)
   const line = round.lines[won ? 'win' : 'lose']
   if (line) coach.quote(h('div', 'cg-quote', box), line)

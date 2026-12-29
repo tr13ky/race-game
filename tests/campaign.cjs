@@ -348,7 +348,26 @@ async function journey(size, full) {
   await shot('ladder-round4')
 }
 
+// Drafts are only for the person making them: none of their words are in the built site.
+function noDraftText() {
+  const src = path.join(UI, 'src', 'campaign'), read = f => fs.readFileSync(path.join(src, f), 'utf8')
+  const plain = t => t.replace(/\\/g, '')
+  // what may be there: the players' campaign, and the older lists kept to recognise old saves
+  const allowed = plain(read('rounds.json') + read('former.json') + read('old-lines.json') + read('presidents.json'))
+  const words = []
+  const walk = v => { if (typeof v === 'string') words.push(v); else if (v && typeof v === 'object') Object.values(v).forEach(walk) }
+  const drafts = fs.readdirSync(path.join(src, 'drafts')).filter(f => f.endsWith('.json'))
+  for (const f of drafts) walk(JSON.parse(read(path.join('drafts', f))))
+  const only = [...new Set(words.filter(t => t.length >= 25 && !/["'`\n\\/]|data:/.test(t) && !allowed.includes(t)))]
+  const built = []
+  const files = d => fs.readdirSync(d, { withFileTypes: true }).forEach(e => (e.isDirectory() ? files(path.join(d, e.name)) : /\.(js|json|html|css)$/.test(e.name) && built.push(plain(fs.readFileSync(path.join(d, e.name), 'utf8')))))
+  files(dir)
+  const found = only.filter(t => built.some(b => b.includes(t)))
+  check('the built site holds no words of a draft campaign', drafts.length >= 2 && only.length > 10 && !found.length && !built.some(b => b.includes('built by Claude')), [only.length, found.slice(0, 5)])
+}
+
 async function main() {
+  noDraftText()
   await new Promise(r => server.listen(0, '127.0.0.1', r))
   base = `http://127.0.0.1:${server.address().port}/`
   browser = await chromium.launch().catch(() => chromium.launch({ channel: 'chrome' }))

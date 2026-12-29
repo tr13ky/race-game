@@ -237,6 +237,7 @@ export function openCampaign({ slot = 'real', askNew = false, opening = false } 
     h('div', 'cg-years', info, pres.years)
     h('div', 'cg-concept', info, words(round.lesson || ''))
     h('div', 'cg-goal', info, `First to ${round.vp} VP wins`)
+    if (round.turns) h('div', 'cg-goal cg-limit', info, `Win in ${round.turns} ${round.turns === 1 ? 'turn' : 'turns'}`)
     if (state.switched) h('div', 'cg-using', info, `You're using: ${deckName(save.data, state.deckId)}`)
     if (round.lines.intro) coach.quote(h('div', 'cg-quote', info), round.lines.intro, { auto: !introSaid.has(said) })
     introSaid.add(said)

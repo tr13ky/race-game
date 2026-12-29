@@ -183,7 +183,7 @@ export function rollFight(state, node) {
     return got
   })
   return {
-    id, president: node.president, name: node.name || '', portrait: node.portrait || null, brain: node.brain, vp: node.vp,
+    id, president: node.president, name: node.name || '', portrait: node.portrait || null, brain: node.brain, vp: node.vp, turns: node.turns,
     features: { ...node.features }, lesson: node.lesson || '', lines: { ...node.lines }, policyNote: node.policyNote || '', policies,
     deck: list(node.deck, 'deck', { opponent: true }).filter(Boolean),
     pick: list(node.pick, 'pick', { noRepeat: true }).filter(Boolean),

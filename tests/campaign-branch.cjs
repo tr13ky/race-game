@@ -383,6 +383,39 @@ async function twoDecks(size) {
   check(`${tag}: and on to the next fight`, (await state()).node === 'b' && names((await state()).deck) === 'militia,protestor,voter,voter')
 }
 
+// the turn limit on the table, running out of turns, and pages with pictures of their own
+async function turnLimit(size) {
+  await open(size)
+  await pg.evaluate(() => localStorage.clear())
+  const data = JSON.parse(JSON.stringify(CAMPAIGN))
+  data.nodes.loud.turns = 3
+  data.nodes.start.text = ['A page with the box picture.', { text: 'A page with its own picture.', image: 'icons/campaign/jim-votes.webp' }, 'The box picture again.']
+  await from('start', {}, data); await pg.waitForSelector('.cg-scene')
+  const pic = () => pg.evaluate(() => { const l = [...document.querySelectorAll('.cg-scene .cg-pic img')]; return l.length === 1 ? l[0].getAttribute('src') : l.length })
+  const seen = [await pic()]
+  await pg.click('.cg-story .cg-next'); seen.push(await pic())
+  await pg.waitForFunction(() => document.querySelector('.cg-scene .cg-pic img')?.naturalWidth > 0)
+  await fits('a page with its own picture')
+  await pg.click('.cg-story .cg-next'); seen.push(await pic())
+  check(`${tag}: a page shows its own picture, the others the scene's`, seen.join() === 'icons/president-jackson.svg,icons/campaign/jim-votes.webp,icons/president-jackson.svg', seen)
+  await from('loud', {}, data); await pg.waitForSelector('#cg .cg-start')
+  check(`${tag}: before the fight: "Win in 3 turns"`, /Win in 3 turns/.test(await pg.textContent('#cg .cg-info')), await pg.textContent('#cg .cg-info'))
+  await pg.click('#cg .cg-start'); await inGame(); await pg.waitForSelector('#cg-turns')
+  const chip = () => pg.evaluate(() => { const e = document.getElementById('cg-turns'), r = e.getBoundingClientRect(); return { text: e.textContent, cls: e.className, on: r.width > 0 && r.left >= 0 && r.right <= innerWidth && r.top >= 0 && r.bottom <= innerHeight && r.height < 40 } })
+  let c = await chip()
+  check(`${tag}: the chip says Turn 1 of 3`, c.text === 'Turn 1 of 3' && c.cls === '' && c.on, c)
+  const at = async round => { await pg.evaluate(r => { RACE.G.round = r; window.render() }, round); await pg.waitForTimeout(400); return chip() }
+  c = await at(2)
+  check(`${tag}: highlighted for the last two turns`, c.text === 'Turn 2 of 3' && c.cls === 'near', c)
+  c = await at(3)
+  check(`${tag}: "Last turn" on the last`, c.text === 'Last turn' && c.cls === 'last' && c.on, c)
+  await shot('turns-last')
+  // the turn loop asks this once the turn has ended
+  await pg.evaluate(() => (0, eval)('campaignTimeUp(RACE.G)'))
+  await pg.waitForSelector('#cg-end .cg-endbox', { timeout: 30000 })
+  check(`${tag}: time up: the end box says "Out of turns" and it is a loss`, (await pg.textContent('#cg-end h2')) === 'Out of turns' && (await save('race.campaign.test')).state.losses === 1 && (await save('race.campaign.test')).state.node === 'sorry', await endText())
+}
+
 async function main() {
   await new Promise(r => server.listen(0, '127.0.0.1', r))
   base = `http://127.0.0.1:${server.address().port}/`
@@ -394,6 +427,8 @@ async function main() {
   await puzzles({ width: 1280, height: 720 })
   await puzzles({ width: 844, height: 390 })
   await twoDecks({ width: 1280, height: 720 })
+  await turnLimit({ width: 1280, height: 720 })
+  await turnLimit({ width: 844, height: 390 })
   check('no errors in the page', !errors.length, errors.slice(0, 5))
   console.log(`\ncampaign-branch: pass ${pass} fail ${fail}`)
   await browser.close(); server.close()

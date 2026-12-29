@@ -13,16 +13,22 @@ globalThis.localStorage = {
   getItem: k => { if (blocked) throw new Error('blocked'); return store.has(k) ? store.get(k) : null },
   setItem: (k, v) => { if (blocked) throw new Error('blocked'); store.set(k, String(v)) },
   removeItem: k => { if (blocked) throw new Error('blocked'); store.delete(k) },
+  get length() { if (blocked) throw new Error('blocked'); return store.size },
+  key: i => [...store.keys()][i] ?? null,
 }
 
 async function main() {
   const D = await import(URL_)
   const CARDS = D.parseCards(fs.readFileSync(path.join(root, 'core.js'), 'utf8'))
   let shipped = D.loadShipped()
-  // what ships may be either kind ("Save to game files" writes the branching one): check the file itself, then
-  // run the list-of-rounds checks on a kept copy of the last list
-  const file = fs.readFileSync(path.join(root, 'ui', 'src', 'campaign', 'rounds.json'), 'utf8')
-  check('rounds.json is in the export layout', file === D.exportJson(shipped))
+  // what ships is whatever the owner has made: only that it is sound and starts (campaign-story starts it too). Then
+  // the list-of-rounds checks run on a kept copy of the last list
+  const S = await import(pathToFileURL(path.resolve(__dirname, '..', 'src', 'campaign', 'story.js')).href)
+  check('rounds.json starts', !!S.enter(S.begin(D.migrate(shipped), 1, { CARDS })).view.type && S.enter(S.begin(D.migrate(shipped), 1, { CARDS })).view.type !== 'tbc')
+  const drafts = fs.readdirSync(path.join(root, 'ui', 'src', 'campaign', 'drafts')).filter(f => f.endsWith('.json'))
+    .map(f => ({ file: f, ...JSON.parse(fs.readFileSync(path.join(root, 'ui', 'src', 'campaign', 'drafts', f), 'utf8')) }))
+  check('the two drafts that come with the game', drafts.map(d => `${d.id}.json=${d.file}:${d.name}`).join() === "jims-story.json=jims-story.json:Jim's story (built by Claude),ten-presidents.json=ten-presidents.json:Ten presidents")
+  for (const d of drafts) check(`draft ${d.name}: no problems`, D.validate(d.data, CARDS).length === 0, D.validate(d.data, CARDS))
   check('the shipped file loads and has no errors', !!D.migrate(shipped) && !D.validate(shipped, CARDS).some(p => p.level === 'error'), D.validate(shipped, CARDS))
   check('and survives export and import', JSON.stringify(D.importJson(D.exportJson(shipped))) === JSON.stringify(D.migrate(shipped)))
   if (shipped.v === 2) {
@@ -88,21 +94,20 @@ async function main() {
   check('validate: empty deck, VP, unknown card, no match, removed policy', has(0, 'deck', 'error') && has(1, 'vp', 'error') && has(2, 'deck.', 'error') && has(3, 'shop.', 'warn') && has(4, 'policies.0', 'error') && got.length === 5, got)
   check('validate: broken data is one error', D.validate({ v: 2 }, CARDS).length === 1)
 
-  // storage, export, import
-  check('no edit: shipped', !D.hasEdit() && D.loadRounds().rounds.length === 10)
-  const edit = D.loadShipped(); edit.rounds.pop()
-  check('saved edit is loaded', D.saveEdit(edit) && D.hasEdit() && D.loadRounds().rounds.length === 9)
-  edit.rounds[0].deck = []; D.saveEdit(edit)
-  check('with CARDS an unplayable edit is passed over', D.loadRounds().rounds.length === 9 && D.loadRounds({ CARDS }).rounds.length === 10)
-  for (const junk of ['{nonsense', 'null', '{"v":1}', '{"v":1,"start":{"deck":[],"money":0},"rounds":[{}]}']) {
-    store.set(D.KEY, junk)
-    check('broken edit: shipped ' + junk, D.loadRounds().rounds.length === 10 && !D.hasEdit())
-  }
-  D.saveEdit(edit); D.resetEdit()
-  check('reset', !D.hasEdit() && D.loadRounds().rounds.length === 10)
-  blocked = true
-  check('blocked storage', D.saveEdit(edit) === false && D.loadRounds().rounds.length === 10 && (D.resetEdit(), true))
-  blocked = false
+  // turn limits and pages
+  const tm = D.migrate(shipped)
+  check('older fights get max(8, VP + 3) turns', Object.values(tm.nodes).filter(n => n.type === 'fight').every(n => n.turns === Math.max(8, n.vp + 3)))
+  check('new fights have it written in; 0 (no limit) and a number are kept', D.newNode('fight').turns === 8 && [0, 3].every(t => { const x = D.clone(tm); x.nodes.washington.turns = t; return D.migrate(x).nodes.washington.turns === t }) && D.defaultTurns(9) === 12)
+  const pg = D.clone(tm)
+  pg.nodes.sc = { ...D.newNode('scene'), text: ['Words.', { text: 'With a picture.', image: 'icons/campaign/jim-votes.webp' }, { text: '', image: 'icons/money.png' }], next: { to: 'washington', effects: [] } }
+  pg.story.opening = [{ text: 'Hello.', image: 'icons/money.png' }]
+  pg.start.node = 'sc'
+  const back = D.importJson(D.exportJson(pg))
+  check('pages with pictures are kept by migrate, export and import', JSON.stringify(back.nodes.sc.text) === JSON.stringify(pg.nodes.sc.text) && JSON.stringify(back.story.opening) === JSON.stringify(pg.story.opening))
+  check('and are no problem', D.validate(pg, CARDS).length === 0, D.validate(pg, CARDS))
+  check('a page: its words, its picture', D.pageText(back.nodes.sc.text[1]) === 'With a picture.' && D.pageImage(back.nodes.sc.text[1]) === 'icons/campaign/jim-votes.webp' && D.pageImage('x') === null && D.makePage('a', null) === 'a')
+  check('the opening tells a page with a picture', D.openingOf(back).length === 1 && D.pageText(D.openingOf(back)[0]) === 'Hello.')
+
   const text = D.exportJson(shipped)
   check('export and import (an old file comes back as the new kind)', JSON.stringify(D.importJson(text)) === JSON.stringify(D.migrate(shipped)) && JSON.stringify(D.importJson(D.exportJson(D.importJson(text)))) === JSON.stringify(D.migrate(shipped)))
   for (const junk of ['x', '{}', '[1]']) {
@@ -111,17 +116,23 @@ async function main() {
     check('import refuses ' + junk, !!msg)
   }
 
-  // ---------- the person's copy and the game files ----------
+  // ---------- the campaigns in this browser ----------
+  const L = await import(pathToFileURL(path.resolve(__dirname, '..', 'src', 'campaign', 'library.js')).href)
   const ladder = D.loadShipped()
   const former = JSON.parse(fs.readFileSync(path.join(root, 'ui', 'src', 'campaign', 'former.json'), 'utf8'))
-  const jim = JSON.parse(file)
+  const jim = drafts.find(d => d.id === 'jims-story').data
   check('former.json ends with the last list of rounds', JSON.stringify(former.at(-1)) === JSON.stringify(ladder))
+  const plays = () => D.loadCampaign({ CARDS })
+  const names = lib => lib.entries().map(e => e.name).join('|')
+
+  // the old single copy, before the editor has taken it over
   D.setShipped(jim)
-  const quiet = () => !D.hasEdit() && D.versionChoice() === null && D.loadCampaign({ CARDS }).start.node === jim.start.node
   const moved = D.migrate(ladder); for (const n of Object.values(moved.nodes)) { n.x += 40; n.y += 7 }
   for (const [name, copy] of [...former.map((f, i) => [`list ${i + 1}`, f]), ...former.map((f, i) => [`list ${i + 1}, as boxes`, D.migrate(f)]), ['boxes moved on the map', moved], ["today's file", jim]]) {
     store.clear(); store.set(D.KEY, JSON.stringify(copy))
-    check('no edit: an untouched copy, ' + name, quiet())
+    const quiet = plays().start.node === jim.start.node
+    const lib = L.openLibrary()
+    check('no edit: an untouched copy, ' + name, quiet && names(lib) === 'My campaign' && plays().start.node === jim.start.node && store.get(D.KEY) === JSON.stringify(copy), names(lib))
   }
   // a copy from before the story, or with that time's lines, after they were brought up to date
   for (const set of JSON.parse(fs.readFileSync(path.join(root, 'ui', 'src', 'campaign', 'old-lines.json'), 'utf8'))) {
@@ -130,41 +141,88 @@ async function main() {
     for (const r of was.rounds) Object.assign(r.lines, set.rounds[r.id])
     D.upgradeLines(was)
     store.clear(); store.set(D.KEY, JSON.stringify(D.migrate(was)))
-    check(`no edit: the ${set.from} lines after upgrading`, quiet())
+    check(`no edit: the ${set.from} lines after upgrading`, names(L.openLibrary()) === 'My campaign')
   }
-  // every line of the campaign that ships is recorded, and nothing else is left over
-  const { createHash } = require('crypto')
-  const spoken = [...Object.values(jim.nodes).flatMap(n => (n.type === 'fight' ? Object.values(n.lines) : n.type === 'puzzle' ? n.intro : n.text || [])), ...jim.story.opening, 'To be continued.']
-    .filter(t => t && t.trim()).map(t => createHash('sha256').update(t).digest('hex').slice(0, 12))
-  const voice = path.join(root, 'audio', 'campaign'), keys = JSON.parse(fs.readFileSync(path.join(voice, 'index.json'), 'utf8')).keys
-  const want = [...new Set(spoken)].sort().join(), files = fs.readdirSync(voice).filter(f => f.endsWith('.mp3')).map(f => f.slice(0, -4))
-  check('voice: the index is exactly the lines, one file each', keys.join() === want && files.sort().join() === want)
 
-  const mine = D.migrate(ladder); mine.nodes.washington.vp = 9
+  const mine = D.migrate(jim); mine.lives = 9
   const raw = JSON.stringify(mine)
+  store.clear(); store.set(D.KEY, raw); store.set(D.KEY + '.base', D.fingerprint(jim))
+  check('before the editor opens: work made on the players\' file plays', plays().lives === 9)
+  let lib = L.openLibrary()
+  check('it moves to that campaign, and the old copy is kept', names(lib) === 'My campaign' && lib.entries()[0].data.lives === 9 && lib.entries()[0].edited && plays().lives === 9 && store.get(D.KEY) === raw)
+  lib = L.openLibrary()
+  check('and only once', lib.entries().length === 1)
+
+  store.clear(); store.set(D.KEY, raw); store.set(D.KEY + '.base', 'something.else')
+  check('work on a file that is not there any more does not play', plays().lives === jim.lives)
+  lib = L.openLibrary()
+  check('it becomes "Unsaved campaign", the old copy kept', names(lib) === 'My campaign|Unsaved campaign' && lib.entries()[1].data.lives === 9 && !lib.entries()[1].file && lib.entries()[0].data.lives === jim.lives && store.get(D.KEY) === raw, names(lib))
   store.clear(); store.set(D.KEY, raw)
-  check('a real edit is used, and the game files differ', D.hasEdit() && D.versionChoice() === 'differs' && D.loadCampaign({ CARDS }).nodes.washington.vp === 9)
-  check('Keep mine is remembered', D.keepMine() && D.versionChoice() === null && D.hasEdit())
-  D.setShipped({ ...jim, lives: 5 })
-  check('until the game files change again', D.versionChoice() === 'differs')
-  D.setShipped(jim)
-  store.clear(); store.set(D.KEY, raw)
-  check('Open it keeps theirs and shows the game', D.openGame() && !store.has(D.KEY) && D.versionChoice() === 'back' && D.loadCampaign({ CARDS }).start.node === jim.start.node && store.get(D.KEY + '.kept').includes('washington'))
-  const changed = D.clone(jim); changed.lives = 7
-  check('work on the game campaign does not hide the way back', D.saveEdit(changed) && D.versionChoice() === 'back')
-  check('Go back returns theirs, word for word', D.goBack() && store.get(D.KEY) === raw && D.versionChoice() === 'differs' && D.loadCampaign({ CARDS }).nodes.washington.vp === 9)
-  check('and Open it again brings the other work back too', D.openGame() && JSON.parse(store.get(D.KEY)).lives === 7 && D.versionChoice() === 'back' && D.goBack() && store.get(D.KEY) === raw)
+  check('the same when it cannot be told at all', names(L.openLibrary()) === 'My campaign|Unsaved campaign')
+  store.clear(); store.set(D.KEY, raw); store.set(D.KEY + '.base', 'x')
+  const other = D.migrate(jim); other.lives = 4
+  store.set(D.KEY + '.kept', JSON.stringify([{ who: 'mine', base: 'y', text: JSON.stringify(other) }]))
+  check('versions put aside before come along', names(L.openLibrary()) === 'My campaign|Unsaved campaign|Unsaved campaign 2')
+
+  // a stand-in for the dev server with one draft
   store.clear()
-  D.saveEdit(changed)
-  check("an edit started from today's game file says nothing", D.hasEdit() && D.versionChoice() === null)
-  store.clear(); D.saveEdit(changed); D.setShipped(changed); D.markSaved(); D.setShipped({ ...jim, lives: 9 })
-  check('what was saved to the game files is no edit after they change', !D.hasEdit() && D.versionChoice() === null)
-  D.setShipped(jim)
-  store.clear(); store.set(D.KEY, raw); blocked = false
+  const ten = drafts.find(d => d.id === 'ten-presidents')
+  let files = { players: { data: jim, changed: 1 }, drafts: [{ id: ten.id, name: ten.name, data: ten.data, changed: 2 }] }
+  const sent = []
+  const server = (action, body) => { if (action === 'list') return D.clone(files); sent.push(action); throw new Error('not here') }
+  lib = L.openLibrary({ server })
+  check('the list: the players\' one first, then drafts', names(lib) === 'My campaign|Ten presidents' && lib.entries()[0].players && !lib.entries()[1].players)
+  const own = lib.entry('my-campaign').data, two = lib.entry('ten-presidents').data
+  own.lives = 8; lib.save('my-campaign', own)
+  two.lives = 2; lib.save('ten-presidents', two)
+  check('two campaigns\' edits never mix', lib.entry('my-campaign').data.lives === 8 && lib.entry('ten-presidents').data.lives === 2 && plays().lives === 8 && lib.entry('ten-presidents').data.start.node === ten.data.start.node)
+  lib.save('my-campaign', D.migrate(jim))
+  check('undone back to the file, there is no copy', !store.has(D.RECORD + 'my-campaign') && !lib.entry('my-campaign').edited)
+  const spot = lib.entry('ten-presidents').data; spot.nodes.washington.x += 500; lib.save('ten-presidents', spot)
+  check('moved boxes are kept too', lib.entry('ten-presidents').data.nodes.washington.x === spot.nodes.washington.x)
+  // the file changes underneath an edited copy
+  files.drafts[0].data = { ...ten.data, lives: 6 }
+  lib = L.openLibrary({ server })
+  check('a changed file and an edited copy: both are there', names(lib) === 'My campaign|Ten presidents|Unsaved campaign' && lib.entry('ten-presidents').data.lives === 6 && lib.entries()[2].data.lives === 2, names(lib))
+
+  // without the dev server: the players' one and the browser's own
+  store.clear()
+  lib = L.openLibrary()
+  const made = lib.create('Night mode', D.migrate(jim))
+  check('without the dev server a new campaign lives in the browser', names(lib) === 'My campaign|Night mode' && !lib.entry(made).file && made === 'night-mode')
+  check('a second one of that name gets another', lib.create('Night mode', D.migrate(jim)) === 'night-mode-2' && lib.entry('night-mode-2').name === 'Night mode 2')
+  check('rename', lib.rename(made, 'Day mode') && lib.entry(made).name === 'Day mode')
+  let msg = ''
+  try { lib.rename(made, 'Night mode 2') } catch (e) { msg = e.message }
+  check('not to a name that is taken', !!msg)
+  const undo = lib.remove(made)
+  const gone = names(lib)
+  undo()
+  check('delete and undo', gone === 'My campaign|Night mode 2' && lib.entry(made).name === 'Day mode')
+  for (const run of [() => lib.remove('my-campaign'), () => lib.give(made), () => lib.saveFile(made, lib.entry(made).data)]) {
+    msg = ''
+    try { run() } catch (e) { msg = e.message }
+    check('refused without the dev server, or for the players\' one: ' + msg, !!msg)
+  }
+  lib.open = made
+  check('the open one is remembered', L.openLibrary().open === made)
+  check('ids are plain', ['../x', 'a/b', 'A', '', '.trash', 'x'.repeat(60)].every(i => D.cleanId(i) === null) && L.slug('../../Jim\'s Story!') === 'jims-story' && L.slug('CON') === 'con-c' && L.slug('???') === 'campaign')
   const set = globalThis.localStorage.setItem
   globalThis.localStorage.setItem = () => { throw new Error('full') }
-  check('a full store: nothing changes', !D.openGame() && store.get(D.KEY) === raw)
+  check('a full store is told, not hidden', lib.save(made, { ...lib.entry(made).data, lives: 3 }) === false)
   globalThis.localStorage.setItem = set
+  blocked = true
+  check('blocked storage: the file plays', plays().lives === jim.lives && L.openLibrary().entries().length === 1)
+  blocked = false
+
+  // every line of the players' campaign and the drafts is recorded, and nothing else is left over
+  const { createHash } = require('crypto')
+  const linesOf = d => [...Object.values(d.nodes || {}).flatMap(n => (n.type === 'fight' ? Object.values(n.lines) : n.type === 'puzzle' ? n.intro : n.text || [])), ...(d.rounds || []).flatMap(r => Object.values(r.lines)), ...(d.story?.opening || []), 'To be continued.']
+  const spoken = [JSON.parse(fs.readFileSync(path.join(root, 'ui', 'src', 'campaign', 'rounds.json'), 'utf8')), ...drafts.map(d => d.data)].flatMap(linesOf)
+    .map(D.pageText).filter(t => t && t.trim()).map(t => createHash('sha256').update(t).digest('hex').slice(0, 12))
+  const voice = path.join(root, 'audio', 'campaign'), keys = JSON.parse(fs.readFileSync(path.join(voice, 'index.json'), 'utf8')).keys
+  const want = [...new Set(spoken)].sort().join(), have = fs.readdirSync(voice).filter(f => f.endsWith('.mp3')).map(f => f.slice(0, -4))
+  check('voice: the index is exactly the lines, one file each', keys.join() === want && have.sort().join() === want)
   store.clear(); D.setShipped(ladder)
 
   // ---------- the opening story ----------
@@ -189,11 +247,11 @@ async function main() {
     was.rounds[1].lines.win = 'My own words.'
     if (was.story) was.story.opening[1] = 'My own page.'
     store.set(D.KEY, JSON.stringify(was))
-    const up = D.loadRounds()
+    const up = D.realEdit() || D.loadShipped()
     const same = up.rounds.every((r, i) => D.EVENTS.every(e => (i === 1 && e === 'win') || r.lines[e] === shipped.rounds[i].lines[e]))
     check(`${set.from}: unedited old lines become the shipped ones, edited ones stay`, same && up.rounds[1].lines.win === 'My own words.')
     check(`${set.from}: and the opening pages`, D.openingOf(up).join('|') === (was.story ? [story[0], 'My own page.', story[2]] : story).join('|'), D.openingOf(up))
-    D.resetEdit()
+    store.delete(D.KEY)
   }
 
   console.log(`\n${pass} passed, ${fail} failed`)

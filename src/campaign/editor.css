@@ -35,8 +35,6 @@
 .ce-side{width:min(clamp(440px,37vw,640px),100%);flex:none;display:flex;flex-direction:column;min-height:0;border-left:1px solid #8a6a32;background:#17110b;box-shadow:-10px 0 30px #0008}
 .ce-banner{display:flex;flex-wrap:wrap;gap:10px;align-items:center;padding:8px 12px;background:#6a241a;border-bottom:1px solid #ff9d8c;font-weight:600}
 .ce-banner span{flex:1;min-width:240px}
-.ce-versions{display:flex;flex-wrap:wrap;gap:10px;align-items:center;padding:8px 12px;background:#3a2d14;border-bottom:1px solid #c9a04a;font-weight:600}
-.ce-versions span{flex:1;min-width:240px}
 .ce-item,.ce-pres{display:flex;gap:9px;align-items:center;text-align:left;background:#1d150e;border:1px solid #4a3a22;border-radius:10px;padding:5px 8px;flex:none}
 .ce-item:hover,.ce-pres:hover{background:#2d2217}
 .ce-itext{display:flex;flex-direction:column;min-width:0;flex:1}
@@ -329,3 +327,17 @@
 .ce-pzlist>p:empty{display:none}
 .ce-pzrow{display:flex;gap:10px;align-items:center;padding:8px 10px;border:1px solid #4a3920;border-radius:10px;background:#ffffff08}
 .ce-pzwords{flex:1;min-width:0}
+
+/* the campaign's name and its list (top left) */
+.ce-camp{display:flex;align-items:center;gap:8px;max-width:min(340px,30vw)}
+.ce-camp b{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.ce-modal.camps{place-items:start;justify-items:start;padding:52px 10px 10px}
+.ce-modal.camps .ce-panel{width:min(640px,calc(100vw - 20px));max-height:calc(100vh - 64px);overflow:auto}
+.ce-camplist{display:flex;flex-direction:column;gap:8px;margin-bottom:10px}
+.ce-camprow{border:1px solid #5a4a30;border-radius:10px;padding:8px 10px}
+.ce-camprow.open{border-color:#f0cd73;background:#f0cd7314}
+.ce-camprow .ce-row{flex-wrap:wrap;gap:6px}
+.ce-camprow .ce-hint{margin:2px 0 6px}
+.ce-badge{font-style:normal;font-size:12px;font-weight:700;padding:1px 8px;border-radius:999px;background:#2f5a34;color:#d8f5d0}
+.ce-pagepic{display:block;padding:0;margin:4px 0;background:none;border:1px solid #5a4a30;border-radius:8px;cursor:pointer;line-height:0}
+.ce-pagepic img{max-width:120px;max-height:70px;border-radius:7px}

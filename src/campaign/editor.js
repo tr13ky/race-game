@@ -1,10 +1,12 @@
 // The campaign editor (Debug menu > Campaign editor, or the button on the campaign screen on this computer). A map of the
 // story: one box per fight, choice scene, auto branch and ending, lines for where each way out leads. Click a box for its
-// form. Every change is saved in this browser at once and can be undone. On the dev server it can also write rounds.json.
+// form. There is a list of campaigns (library.js); players get one of them. Every change is saved in this browser at once, in
+// that campaign's own copy, and can be undone. On the dev server each campaign can also be written to its own file.
 // Files: map.js (the map), editor-panels.js (forms), editor-rows.js (effects, conditions, goes-to), editor-cards.js
 // (decks, shops, policies, voice lines), editor-pictures.js.
 import './editor.css'
 import * as D from './data.js'
+import { openLibrary, devServer } from './library.js'
 import { h, btn, img, select, plural } from './editor-dom.js'
 import { createMap, layout, boxHeight, BOX_W, TYPE_LABEL } from './map.js'
 import { cardForms } from './editor-cards.js'
@@ -25,7 +27,7 @@ const pack = data => JSON.stringify(data, (k, v) => {
   return '\u0001' + pictureAt.get(v)
 })
 const unpack = text => JSON.parse(text, (k, v) => (typeof v === 'string' && v[0] === '\u0001' ? pictures[+v.slice(1)] : v))
-const hist = { past: [], future: [], cur: null, key: null, at: 0 }
+const hist = { id: null, past: [], future: [], cur: null, key: null, at: 0 }
 let lastTest = null
 
 const local = () => ['127.0.0.1', 'localhost'].includes(location.hostname)
@@ -51,20 +53,6 @@ function arrange(data) {
   const pos = layout(data.nodes, data.start.node, outsOf)
   for (const [id, p] of Object.entries(pos)) Object.assign(data.nodes[id], p)
 }
-// what the editor opens with: the person's own copy in this browser, else the campaign that ships with the game
-function stored() {
-  let raw = null
-  try { raw = JSON.parse(localStorage.getItem(D.KEY)) } catch (e) { raw = null }
-  const mine = D.realEdit(), own = mine ? D.migrate(mine) : null
-  const game = D.loadShipped(), data = own || D.migrate(game)
-  data.story ||= { opening: [] }
-  data.counters ||= []
-  // an old list of rounds has no places on a map yet
-  const places = new Set(Object.values(data.nodes).map(n => `${n.x},${n.y}`))
-  if ((own ? mine.v : game.v) !== 2 || places.size < Object.keys(data.nodes).length) arrange(data)
-  return { data, edited: !!own, broken: !!raw && !D.migrate(raw) }
-}
-
 // attach: a puzzle that was made for the box "node"
 export function openEditor({ node, attach } = {}) {
   if (current) { if (node) current.openNode(node); return current }
@@ -74,9 +62,17 @@ export function openEditor({ node, attach } = {}) {
   const setup = document.getElementById('ui-setup'), wasInert = setup?.inert
   const canWrite = !!import.meta.env?.DEV && local()
 
-  const first = stored()
-  let data = first.data
-  if (pack(data) !== hist.cur) Object.assign(hist, { past: [], future: [], cur: pack(data), key: null })
+  // an old single copy that cannot be read is worth a word, the one time the list takes it over
+  let broken = false
+  try {
+    const raw = !localStorage.getItem(D.MOVED) && localStorage.getItem(D.KEY)
+    if (raw) broken = !D.migrate(JSON.parse(raw))
+  } catch (e) { broken = true }
+  const lib = openLibrary({ server: canWrite ? devServer : null, prepare: arrange })
+  let openId = lib.open
+  const first = lib.entry(openId)
+  let data = first.data, campName = first.name
+  if (hist.id !== openId || pack(data) !== hist.cur) Object.assign(hist, { id: openId, past: [], future: [], cur: pack(data), key: null })
   let panel = null   // null | { kind: 'node', id } | { kind: 'settings' } | { kind: 'warnings' }
   let problems = [], modals = [], closed = false
   let saveTimer = 0, checkTimer = 0, mapTimer = 0, toastTimer = 0, saveState = first.edited ? 'saved' : 'shipped'
@@ -86,18 +82,18 @@ export function openEditor({ node, attach } = {}) {
 
   // ---------- top rows ----------
   const top = h('div', 'ce-top', root)
-  h('h2', '', top, 'Campaign editor')
+  const campBtn = btn('ce-btn ce-camp', top, null, () => campaignList()); campBtn.dataset.a = 'campaigns'; campBtn.setAttribute('aria-haspopup', 'dialog')
   const status = h('div', 'ce-status', top); status.setAttribute('aria-live', 'polite')
   h('span', 'ce-sp', top)
   const tool = (parent, a, label, run, title, cls = '') => { const b = btn('ce-btn ' + cls, parent, label, run, title); b.dataset.a = a; return b }
   tool(top, 'settings', 'Campaign settings', () => openPanel({ kind: 'settings' }), 'Starting deck, opening, lives and counters')
-  if (canWrite) tool(top, 'write', 'Save to game files', saveToFiles, 'Write this campaign into the game (ui/src/campaign/rounds.json)')
-  tool(top, 'export', 'Export', exportFile, 'Download the campaign as a file')
-  tool(top, 'import', 'Import', () => file.click(), 'Load a campaign file')
-  tool(top, 'reset', 'Reset', reset, 'Go back to the campaign that ships with the game')
+  if (canWrite) tool(top, 'write', 'Save to game files', saveToFiles, "Write this campaign into its own file in the game's folder")
+  tool(top, 'export', 'Export', exportFile, 'Download this campaign as a file')
+  tool(top, 'import', 'Import', () => file.click(), 'Add a campaign file to your list')
+  const resetBtn = tool(top, 'reset', 'Reset', reset, 'Go back to this campaign as last saved in the game files')
   tool(top, 'close', '\u00d7', close, 'Close the editor', 'ce-close')
   const file = h('input', '', top); file.type = 'file'; file.accept = '.json,application/json'; file.hidden = true; file.dataset.a = 'import-file'
-  file.onchange = () => { const f = file.files[0]; file.value = ''; if (f) f.text().then(importText) }
+  file.onchange = () => { const f = file.files[0]; file.value = ''; if (f) f.text().then(t => importText(t, f.name)) }
 
   const bar = h('div', 'ce-toolbar', root)
   for (const [type, label] of Object.entries(TYPE_LABEL)) {
@@ -115,7 +111,6 @@ export function openEditor({ node, attach } = {}) {
   const warnBtn = tool(bar, 'warnings', 'Warnings', () => openPanel(panel?.kind === 'warnings' ? null : { kind: 'warnings' }), 'What still needs fixing', 'ce-warnbtn')
 
   const banner = h('div', 'ce-banner', root); banner.hidden = true
-  const versions = h('div', 'ce-versions', root); versions.hidden = true
   const body = h('div', 'ce-body', root)
   const stage = h('div', 'ce-stage', body)
   const side = h('div', 'ce-side', body); side.hidden = true
@@ -130,8 +125,8 @@ export function openEditor({ node, attach } = {}) {
     if (!n) return 'A deleted box'
     if (n.title?.trim()) return n.title.trim()
     if (n.type === 'fight') return n.name || president(n.president).name
-    if (n.type === 'scene') return n.speaker || clip(n.text[0], 24) || 'New scene'
-    if (n.type === 'end') return clip(n.text[0], 24) || 'New ending'
+    if (n.type === 'scene') return n.speaker || clip(D.pageText(n.text[0]), 24) || 'New scene'
+    if (n.type === 'end') return clip(D.pageText(n.text[0]), 24) || 'New ending'
     if (n.type === 'puzzle') return D.puzzleOf(n)?.name || 'New puzzle'
     return 'Auto branch'
   }
@@ -149,13 +144,14 @@ export function openEditor({ node, attach } = {}) {
       const p = president(n.president)
       info.pic = n.portrait || p.portrait
       const who = n.name || p.name
-      info.sub = info.title === who ? `First to ${n.vp} VP${n.lesson ? ', ' + n.lesson : ''}` : `vs ${who}, first to ${n.vp} VP`
+      const goal = `${n.vp} VP${n.turns ? ', ' + plural(n.turns, 'turn') : ''}`
+      info.sub = info.title === who ? `First to ${goal}${n.lesson ? ', ' + n.lesson : ''}` : `vs ${who}, first to ${goal}`
       if (n.checkpoint) info.flags.push('CHECKPOINT')
       const deck = D.fightDeck(data, n)
       if (deck !== D.MAIN) info.flags.push(clip(D.deckName(data, deck), 18))
     } else if (n.type === 'scene') {
-      info.pic = n.image
-      info.sub = clip(n.text.find(t => t.trim()), 44) || 'No text yet'
+      info.pic = n.image || n.text.map(D.pageImage).find(Boolean)
+      info.sub = clip(n.text.map(D.pageText).find(t => t.trim()), 44) || 'No text yet'
     } else if (n.type === 'puzzle') {
       const p = D.puzzleOf(n)
       // the box always says which puzzle it holds
@@ -178,6 +174,8 @@ export function openEditor({ node, attach } = {}) {
     return { text: 'Continue', kind }
   }
 
+  const keepView = v => { try { sessionStorage.setItem(VIEW_KEY, JSON.stringify({ ...v, id: openId })) } catch (e) { /* blocked */ } }
+
   // ---------- the map ----------
   const marks = () => {
     const out = {}
@@ -187,7 +185,7 @@ export function openEditor({ node, attach } = {}) {
   const map = createMap(stage, {
     model: () => ({ nodes: data.nodes, start: data.start.node, selected: panel?.kind === 'node' ? panel.id : null, marks: marks() }),
     outs: outsOf, describe, outText,
-    onView: v => { zoomLabel && (zoomLabel.textContent = Math.round(v.z * 100) + '%'); try { sessionStorage.setItem(VIEW_KEY, JSON.stringify(v)) } catch (e) { /* blocked */ } },
+    onView: v => { zoomLabel && (zoomLabel.textContent = Math.round(v.z * 100) + '%'); keepView(v) },
     onSelect: id => openPanel(id ? { kind: 'node', id } : null),
     onMoved: () => changed({ redraw: false, map: true }),
     onConnect: connect,
@@ -213,14 +211,15 @@ export function openEditor({ node, attach } = {}) {
   // ---------- saving and messages ----------
   function say(text, bad = false, { undo: withUndo = false } = {}) {
     toast.replaceChildren(); h('span', '', toast, text)
-    if (withUndo) btn('ce-btn small', toast, 'Undo', () => { toast.hidden = true; undo() }).dataset.a = 'toast-undo'
+    if (withUndo) btn('ce-btn small', toast, 'Undo', () => { toast.hidden = true; if (typeof withUndo === 'function') withUndo(); else undo() }).dataset.a = 'toast-undo'
     toast.hidden = false; toast.classList.toggle('bad', bad)
     clearTimeout(toastTimer); toastTimer = setTimeout(() => { toast.hidden = true }, bad || withUndo ? 6000 : 2500)
   }
   const STATUS = { saved: ['ok', 'Saved in this browser'], saving: ['', 'Saving\u2026'], shipped: ['', 'Showing the campaign that ships with the game'], files: ['ok', 'Saved to the game files'], failed: ['bad', 'NOT saved in this browser'] }
   function setStatus(state) {
     saveState = state
-    status.className = 'ce-status ' + STATUS[state][0]; status.textContent = STATUS[state][1]
+    status.className = 'ce-status ' + STATUS[state][0]
+    status.textContent = state === 'shipped' && openId !== lib.playersId() ? 'Same as its saved file' : STATUS[state][1]
   }
   function showBanner(kind) {
     banner.replaceChildren(); banner.hidden = !kind
@@ -230,33 +229,11 @@ export function openEditor({ node, attach } = {}) {
       : 'Browser storage is almost full. Export a copy to be safe. "Save to game files" moves pictures out of the browser.')
     btn('ce-btn go', banner, 'Export now', exportFile)
   }
-  // the game files hold another campaign than the person's own: say so, and let them go to and fro without losing either
-  function drawVersions() {
-    const kind = D.versionChoice()
-    versions.replaceChildren(); versions.hidden = !kind
-    if (kind === 'differs') {
-      h('span', '', versions, 'The game files have a different campaign.')
-      btn('ce-btn go', versions, 'Open it', () => swap(D.openGame)).dataset.a = 'open-game'
-      btn('ce-btn', versions, 'Keep mine', () => { if (D.keepMine()) drawVersions(); else say('This browser cannot store that.', true) }).dataset.a = 'keep-mine'
-    } else if (kind === 'back') {
-      h('span', '', versions, 'Your own campaign is kept in this browser.')
-      btn('ce-btn', versions, 'Go back to my version', () => swap(D.goBack)).dataset.a = 'go-back'
-    }
-  }
-  function swap(run) {
-    flush()
-    if (saveState === 'failed' || !run()) return say('This browser cannot store any more, so nothing was changed. Export a copy first.', true)
-    const next = stored()
-    data = next.data; panel = null; map.cancel()
-    Object.assign(hist, { past: [], future: [], cur: pack(data), key: null })
-    setStatus(next.edited ? 'saved' : 'shipped'); drawHistory(); map.draw(); drawPanel(); check(); drawVersions()
-    map.fit({ min: 0.55, focus: data.start.node })
-  }
   function flush() {
     if (!saveTimer) return
     clearTimeout(saveTimer); saveTimer = 0
-    if (!D.saveEdit(data)) { setStatus('failed'); showBanner('full'); return }
-    setStatus('saved'); drawVersions()
+    if (!lib.save(openId, data)) { setStatus('failed'); showBanner('full'); return }
+    setStatus('saved')
     let used = 0
     try { for (let i = 0; i < localStorage.length; i++) { const k = localStorage.key(i); used += k.length + localStorage.getItem(k).length } } catch (e) { used = 0 }
     showBanner(used > STORE_NEARLY_FULL ? 'near' : null)
@@ -301,6 +278,7 @@ export function openEditor({ node, attach } = {}) {
     map.cancel()
     to.push(hist.cur); hist.cur = from.pop(); hist.key = null
     data = unpack(hist.cur)
+    data.name = campName   // renaming is not one of the steps
     if (panel?.kind === 'node' && !data.nodes[panel.id]) panel = null
     scheduleSave(); drawHistory(); map.draw(); drawPanel(); check()
   }
@@ -538,7 +516,7 @@ export function openEditor({ node, attach } = {}) {
     tryPuzzle: id => { const n = data.nodes[id]; if (leaveFor()) tryPuzzle(id, n) },
     uploads() {
       const found = new Set()
-      JSON.stringify(data.nodes, (k, v) => { if (typeof v === 'string' && (v.startsWith('data:image') || v.startsWith('icons/campaign/'))) found.add(v); return v })
+      JSON.stringify([data.story, data.nodes], (k, v) => { if (typeof v === 'string' && (v.startsWith('data:image') || v.startsWith('icons/campaign/'))) found.add(v); return v })
       return found
     },
   }
@@ -554,7 +532,7 @@ export function openEditor({ node, attach } = {}) {
   function leaveFor() {
     flush()
     if (saveState === 'failed') { say('This browser cannot store any more, so the editor stays open. Export first.', true); return false }
-    try { sessionStorage.setItem(VIEW_KEY, JSON.stringify(map.view)) } catch (e) { /* blocked */ }
+    keepView(map.view)
     close()
     document.querySelector('#cg .cg-x')?.click()
     return true
@@ -608,49 +586,136 @@ export function openEditor({ node, attach } = {}) {
       lists[t.deckId] = t.deck
       lastTest = D.clone({ ...t, deck: undefined, lists })
       const args = { data: D.clone(data), node: id, state: D.clone(t) }
-      try { sessionStorage.setItem(VIEW_KEY, JSON.stringify(map.view)) } catch (e) { /* blocked */ }
+      keepView(map.view)
       close()
       hook(args)
     })
     go.dataset.a = 'start-test'; go.focus()
   }
 
+  // ---------- the list of campaigns ----------
+  const GIVE = 'In your local game now, on the live site the next time you say ship.'
+  function drawName() {
+    campBtn.replaceChildren()
+    h('span', 'ce-word', campBtn, 'Campaign:'); h('b', '', campBtn, campName); h('span', '', campBtn, '\u25be')
+    campBtn.title = `${campName}. Click for your list of campaigns.`
+    resetBtn.hidden = !lib.saved(openId)
+  }
+  function attempt(run) {
+    try { return run() } catch (e) { say(`That did not work: ${e.message}`, true); return undefined }
+  }
+  // save the open one first; false when this browser cannot keep it
+  function kept() {
+    flush()
+    if (saveState !== 'failed') return true
+    say('This browser cannot store any more, so nothing was changed. Export a copy first.', true)
+    return false
+  }
+  function load(id) {
+    const e = lib.entry(id) || lib.entry(lib.playersId())
+    openId = e.id; lib.open = e.id; data = e.data; campName = e.name; panel = null; lastTest = null
+    map.cancel()
+    Object.assign(hist, { id: openId, past: [], future: [], cur: pack(data), key: null })
+    setStatus(e.edited ? 'saved' : 'shipped'); drawName(); drawHistory(); map.draw(); drawPanel(); check()
+    map.fit({ min: 0.55, focus: data.start.node })
+  }
+  const switchTo = id => { if (kept()) load(id) }
+  const when = t => (t ? new Date(t).toLocaleString('en-GB', { day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit' }) : '')
+  function campaignList() {
+    if (!kept()) return
+    const m = modal('Your campaigns'); m.el.classList.add('camps')
+    const list = h('div', 'ce-camplist', m.body)
+    const fill = () => {
+      list.replaceChildren()
+      for (const e of lib.entries()) {
+        const row = h('div', 'ce-camprow' + (e.id === openId ? ' open' : ''), list); row.dataset.camp = e.id
+        const name = h('div', 'ce-row', row)
+        h('b', '', name, e.name)
+        if (e.players) h('i', 'ce-badge', name, 'Players get this one')
+        const boxes = Object.keys(e.data.nodes).length
+        h('p', 'ce-hint', row, [`${boxes} ${boxes === 1 ? 'box' : 'boxes'}`, e.changed ? `changed ${when(e.changed)}` : '',
+          !e.file ? 'only in this browser' : e.edited && lib.canWrite ? 'has changes not saved to the game files' : '', e.id === openId ? 'open now' : ''].filter(Boolean).join(', '))
+        const acts = h('div', 'ce-row', row)
+        const act = (a, label, run, title, cls = '') => { const b = btn('ce-btn small ' + cls, acts, label, run, title); b.dataset.a = a; return b }
+        act('camp-open', 'Open', () => { m.close(); if (e.id !== openId) switchTo(e.id) }, `Open ${e.name}`, 'go')
+        const ren = act('camp-rename', 'Rename', () => rename(e, fill), `Rename ${e.name}`)
+        ren.disabled = e.file && !lib.canWrite
+        act('camp-duplicate', 'Duplicate', () => attempt(() => { lib.create(`${e.name} (copy)`, e.data); fill(); say('Campaign copied.') }), `Duplicate ${e.name}`)
+        if (e.players) continue
+        if (lib.canWrite) act('camp-give', 'Give players this one', () => give(e, m), GIVE)
+        if (!e.file || lib.canWrite) act('camp-delete', 'Delete', () => { m.close(); removeCampaign(e) }, `Delete ${e.name}`, 'danger')
+      }
+    }
+    fill()
+    const row = h('div', 'ce-row', m.body)
+    btn('ce-btn go', row, '+ New campaign', () => askName('New campaign', 'An empty map with one scene. Its starting deck is the one of the open campaign.', 'New campaign', name => attempt(() => {
+      if (!kept()) return
+      const id = lib.create(name, blank(data))
+      m.close(); load(id); say(`"${campName}" is ready.`)
+    }))).dataset.a = 'camp-new'
+    btn('ce-btn', row, 'Import', () => { m.close(); file.click() }, 'Add a campaign file to your list')
+  }
+  function rename(e, after) {
+    askName('Rename campaign', 'Only you see this name.', e.name, name => attempt(() => {
+      if (!lib.rename(e.id, name)) return
+      if (e.id === openId) { campName = data.name = name; drawName() }
+      after()
+    }))
+  }
+  function removeCampaign(e) {
+    attempt(() => {
+      if (e.id === openId) load(lib.playersId())
+      const back = lib.remove(e.id)
+      say(`Deleted "${clip(e.name, 30)}".`, false, { undo: () => attempt(() => { back(); say(`"${clip(e.name, 30)}" is back.`) }) })
+    })
+  }
+  function give(e, m) {
+    const bad = D.validate(e.data, CARDS).find(p => p.level === 'error')
+    if (bad) return say(`Fix this in "${e.name}" first: ${bad.msg}`, true)
+    const old = lib.entry(lib.playersId()).name
+    ask(`Give players "${clip(e.name, 30)}"?`, `${GIVE} "${old}" stays in your list, so you can swap back.`, 'Give players this one', () => attempt(() => {
+      lib.give(e.id)
+      m.close(); load(openId); say(`Players get "${clip(e.name, 30)}" now.`)
+    }))
+  }
+
   // ---------- files ----------
-  async function saveToFiles() {
+  function saveToFiles() {
     check()
     const bad = problems.find(p => p.level === 'error')
     if (bad) { jump(bad); return say(`Not saved. Fix this first (${whereOf(bad)}): ${bad.msg}`, true) }
     try {
-      const res = await fetch('__campaign/save', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: D.exportJson(data) })
-      const out = await res.json().catch(() => ({}))
-      if (!res.ok || !out.ok) return say(`Not saved: ${out.error || 'the dev server said ' + res.status}`, true)
-      if (out.data) { data = out.data; changed() }   // pictures are files now
+      data.name = campName
+      const out = lib.saveFile(openId, data)
+      openId = hist.id = out.id; lib.open = out.id
+      if (out.pictures) { data = out.data; changed() }   // pictures are files now
       flush()
-      D.setShipped(data); D.markSaved(); drawVersions()
+      drawName()
       say(out.pictures ? `Saved to the game files, with ${plural(out.pictures, 'picture')}.` : 'Saved to the game files.')
       setStatus('files')
-    } catch (e) { say('Not saved: the dev server did not answer.', true) }
+    } catch (e) { say(`Not saved: ${e.message}`, true) }
   }
   function exportFile() {
-    const a = h('a'); a.href = URL.createObjectURL(new Blob([D.exportJson(data)], { type: 'application/json' }))
-    a.download = 'race-campaign.json'; document.body.append(a); a.click(); a.remove()
+    const a = h('a'); a.href = URL.createObjectURL(new Blob([D.exportJson({ ...data, name: campName })], { type: 'application/json' }))
+    a.download = openId === lib.playersId() ? 'race-campaign.json' : `race-campaign-${openId}.json`; document.body.append(a); a.click(); a.remove()
     setTimeout(() => URL.revokeObjectURL(a.href), 1000)
-    say('Downloaded race-campaign.json.')
+    say(`Downloaded ${a.download}.`)
   }
-  function importText(text) {
+  // a file is a new campaign in the list; nothing is replaced
+  function importText(text, fileName = '') {
     let d, raw
     try { raw = JSON.parse(String(text).replace(/^\uFEFF/, '')); d = D.importJson(text) } catch (e) { return say(`Not imported. ${e.message}`, true) }
-    ask('Replace your campaign?', `The file has ${plural(Object.keys(d.nodes).length, 'box').replace('boxs', 'boxes')}. It replaces what is on the map now. Undo brings yours back.`, 'Replace', () => {
-      data = d; data.counters ||= []
-      if (raw.v !== 2) arrange(data)
-      panel = null; changed(); map.fit({ min: 0.55, focus: data.start.node }); say('Campaign imported.', false, { undo: true })
+    if (!kept()) return
+    attempt(() => {
+      if (raw.v !== 2) arrange(d)
+      const own = fileName.replace(/\.json$/i, '')
+      const id = lib.create(raw.name || (/^race-campaign/.test(own) ? '' : own) || 'Imported campaign', d)
+      load(id); say(`Imported as "${campName}".`)
     })
   }
   function reset() {
-    ask('Reset to the shipped campaign?', 'The map goes back to the campaign that ships with the game. Undo brings yours back.', 'Reset', () => {
-      const game = D.loadShipped()
-      data = D.migrate(game); data.counters ||= []
-      if (game.v !== 2) arrange(data)
+    ask('Reset to the saved file?', `"${campName}" goes back to how it was last saved in the game files. Undo brings your changes back.`, 'Reset', () => {
+      data = lib.saved(openId); data.name = campName
       panel = null; changed(); map.fit({ min: 0.55, focus: data.start.node }); say('Reset done.', false, { undo: true })
     })
   }
@@ -693,14 +758,15 @@ export function openEditor({ node, attach } = {}) {
     opener?.isConnected && opener.focus?.({ preventScroll: true })
   }
 
-  setStatus(saveState); drawHistory(); map.draw(); check(); drawVersions()
+  setStatus(saveState); drawName(); drawHistory(); map.draw(); check()
   let view = null
   try { view = JSON.parse(sessionStorage.getItem(VIEW_KEY)) } catch (e) { view = null }
-  if (view && Number.isFinite(view.x) && Number.isFinite(view.z)) map.setView({ x: view.x, y: view.y, z: view.z })
+  if (view && view.id === openId && Number.isFinite(view.x) && Number.isFinite(view.z)) map.setView({ x: view.x, y: view.y, z: view.z })
   else map.fit({ min: 0.55, focus: data.start.node })
   if (node && data.nodes[node]) { openPanel({ kind: 'node', id: node }); map.reveal(node) }
   if (node && attach) { attachPuzzle(node, attach); say('Puzzle added to the box.') }
-  if (first.broken) say('Your saved copy in this browser could not be read, so this is the shipped campaign.', true)
+  if (broken) say('Your saved copy in this browser could not be read, so this is the shipped campaign.', true)
+  if (lib.problem) say(`Your other campaigns could not be read: ${lib.problem}`, true)
   map.el.focus({ preventScroll: true })
   current = { close, el: root, openNode }
   return current

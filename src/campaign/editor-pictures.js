@@ -8,6 +8,9 @@ export const MAX_SIDE = 900, MAX_BYTES = 120 * 1024
 const ROBOT = 'icons/candidate-robot.svg'
 const BOTS = ['biden', 'bernie', 'trump', 'desantis', 'obama'].map(n => `icons/bot-${n}.svg`)
 
+// Jim's marked-up "screenshots"
+const STORY = [['icons/campaign/jim-attack.webp', 'The attack'], ['icons/campaign/jim-votes.webp', 'The votes'], ['icons/campaign/jim-popularity.webp', 'Popularity']]
+
 const bytesOf = url => Math.floor((url.length - url.indexOf(',') - 1) * 3 / 4)
 
 export async function shrink(file) {
@@ -57,8 +60,9 @@ export function pickPicture(E, { title, value, faces = false, none = 'No picture
       h('span', '', b, label)
     }
   }
-  const mine = [...E.uploads()].map((src, i) => [src, `Upload ${i + 1}`])
+  const mine = [...E.uploads()].filter(src => !STORY.some(([s]) => s === src)).map((src, i) => [src, `Upload ${i + 1}`])
   group('Already in your story', mine, 'faces')
+  if (!faces) group('Story pictures', STORY, 'cards')
   group('Presidents', D.PRESIDENTS.filter(p => p.portrait).map(p => [p.portrait, p.name]).filter(([s], i, a) => a.findIndex(x => x[0] === s) === i), 'faces')
   group('Robot and opponents', [[ROBOT, 'You, the robot'], ...BOTS.map(s => [s, s.slice(10, -4)])], 'faces')
   if (!faces) group('Icons', Object.entries(ICON).map(([k, s]) => [s, { money: 'Money', vote: 'Vote', pop: 'Popularity', atk: 'Attack', corp: 'Corporation' }[k]]), 'icons')

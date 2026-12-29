@@ -5,6 +5,7 @@ import { commitVote } from './votepanel.js'
 import { richText } from './richtext.js'
 import { coins, PACK_COST } from './collection.js'
 import { leaveCampaign } from './campaign/campaign.js'
+import { turnChip } from './campaign/turns.js'
 
 const hex = c => parseInt(String(c).replace('#', ''), 16)
 const poss = n => (n === 'You' ? 'Your' : n + "'s")
@@ -511,8 +512,9 @@ export class Hud {
     if (!label) { label = G.over ? 'Game over' : (R.net && R.net.role && waitLabel(R, G, u, ctx.me)) || (G.busy ? 'Resolving\u2026' : (G.phase || '') + '\u2026'); on = false }
     L.addChild(Object.assign(this.btn(label, bw, bh, { disabled: !on, onTap, size: Math.round(24 * s * Math.min(1, 19 / label.length)) }), { x: bx, y: by }))
     const pr = G.players[G.president]
-    const info = mkText(ctx.resp ? `Respond to ${ctx.resp.src}? Click a Classified card, then a District` : `Turn ${G.round}  \u00B7  ${G.phase || ''}  \u00B7  \u2605 ${pr ? pr.name : ''}`, Math.round(18 * s), 0xe9d7a6, '700')
+    const info = mkText(ctx.resp ? `Respond to ${ctx.resp.src}? Click a Classified card, then a District` : `${G.campaign?.turns ? '' : `Turn ${G.round}  \u00B7  `}${G.phase || ''}  \u00B7  \u2605 ${pr ? pr.name : ''}`, Math.round(18 * s), 0xe9d7a6, '700')
     info.anchor.set(1, 1); info.position.set(m.W - 12 * s, by - 8 * s); L.addChild(info)
+    turnChip(G, { ...(m.H > 480 ? { right: 12 * s, bottom: m.H - by + 36 * s } : { left: 12 * s, top: 48 * s }), size: Math.max(13, Math.round(18 * s)) })   // a campaign fight's turn limit (on a phone: under the top buttons, clear of the districts)
     // (not for a shop pick: the drawer covers this corner, so aim.js moves the prompt's own bar down here, on top of the drawer)
     if (ctx.tgt && ctx.tgt.cancel && !ctx.tgt.okShop) {
       // None and Cancel are separate answers: both get a button, side by side
@@ -527,7 +529,7 @@ export class Hud {
     const L = this.t.layers.over, s = m.s
     L.addChild(new Graphics().rect(0, 0, m.W, m.H).fill({ color: 0x000000, alpha: 0.6 }))
     const w = typeof G.winner === 'number' ? G.players[G.winner] : G.winner
-    const tx = mkText(w && w.name ? (w.name === 'You' ? 'You win!' : `${w.name} wins!`) : 'Game over', Math.round(44 * s), 0xffe39a); tx.anchor.set(0.5); tx.position.set(m.W / 2, m.H / 2 - 20 * s); L.addChild(tx)
+    const tx = mkText(G.campaign?.timeUp ? 'Out of turns' : w && w.name ? (w.name === 'You' ? 'You win!' : `${w.name} wins!`) : 'Game over', Math.round(44 * s), 0xffe39a); tx.anchor.set(0.5); tx.position.set(m.W / 2, m.H / 2 - 20 * s); L.addChild(tx)
     const online = !!(this.t.R.net && this.t.R.net.role)
     const b = this.btn(online ? 'Back to start' : 'New game', 180 * s, 46 * s, { onTap: () => leaveGame(online) }); b.position.set(m.W / 2 - 90 * s, m.H / 2 + 24 * s); L.addChild(b)
     // seen when no box lies on top (a game lost to a card's effect has none)

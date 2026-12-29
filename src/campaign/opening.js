@@ -3,6 +3,7 @@
 // The prompts are story.opening in the campaign data.
 import { coach } from './coach.js'
 import { ROBOT } from './campaign.js'
+import { pageText, pageImage } from './data.js'
 
 const THINK_MS = 1400
 
@@ -32,7 +33,7 @@ export function showOpening(parent, pages, done) {
   const button = (cls, label, run) => { const b = h('button', cls, row, label); b.type = 'button'; b.onclick = run; return b }
   button('cg-plain cg-skip', 'Skip', () => end())
   const next = button('cg-go cg-next', 'Next', () => step())
-  let at = 0, timer = 0, finish = null
+  let at = 0, timer = 0, finish = null, pic = null
 
   const quiet = () => { finish?.(true); clearTimeout(timer); think.classList.remove('on') }
   function page() {
@@ -40,7 +41,16 @@ export function showOpening(parent, pages, done) {
     text.replaceChildren()
     count.textContent = `${at + 1} of ${pages.length}`
     next.textContent = at === pages.length - 1 ? 'Start' : 'Next'
-    finish = coach.quote(text, pages[at], { type: true, done: () => {
+    pic?.remove(); pic = null
+    const src = pageImage(pages[at]), words = pageText(pages[at])
+    if (src) {
+      const box = pic = h('div', 'cg-pic', talk), i = h('img', '', box)
+      i.alt = ''; i.onerror = () => box.remove(); i.src = src
+      talk.insertBefore(box, text)
+    }
+    finish = null; read.textContent = ''
+    if (!words.trim()) return
+    finish = coach.quote(text, words, { type: true, done: () => {
       think.classList.add('on')
       timer = setTimeout(() => think.classList.remove('on'), THINK_MS)
     } })

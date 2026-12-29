@@ -2,7 +2,11 @@
 // No DOM. Used by the editor, the campaign screens, story.js, node tests and the dev server's "Save to game files" (vite.config.js).
 //
 // campaign (v2) = { v:2, story:{opening:[page]}, start:{deck:[Entry],money,node}, lives:0|N, counters:[name], hidden?:[counter name],
-//                   nodes:{ id: Node }, decks:[{id,name,cards:[Entry]}] }   Node = fight | scene | branch | end | puzzle (see newNode)
+//                   nodes:{ id: Node }, decks:[{id,name,cards:[Entry]}], name?, id? }   Node = fight | scene | branch | end | puzzle (see newNode)
+// page = 'text' | { text, image }   image: a picture of this page's own; without one the box's picture stays.
+// fight.turns = win by the end of this turn or lose; 0 = no limit; missing (older data) = max(8, vp + 3).
+// Campaigns: rounds.json is the one players get. Others are drafts/<id>.json = {id, name, data}, which only the dev server
+// hands out (library.js, vite.config.js): nothing here may import them, or they would end up on the live site.
 // decks = the player's other decks. The normal one is start.deck (id 'main', name start.deckName). A fight says which one is used
 // with playerDeck: id. Effects card/purge and the "cards in the deck" condition may name one (deck: id); {resetDeck: id} restarts one.
 // puzzle = { intro:[page], puzzle: null | {from:'builtin',id} | {from:'custom',position,name,hint,solved}, tries: 0 (no limit)|N,
@@ -25,8 +29,8 @@ import { RULES, cleanPosition } from '../puzzle-data.js'
 
 export const PRESIDENTS = presidents
 export const KEY = 'race.campaign.edit'
-const BASE = KEY + '.base'   // the game file the copy was started from, or chosen over (its fingerprint)
-const KEPT = KEY + '.kept'   // versions put aside when the person switched: [{who:'mine'|'game', base, text}]
+const BASE = KEY + '.base'   // the game file that old single copy was started from (its fingerprint)
+export const KEPT = KEY + '.kept'   // versions put aside before there was a list: [{who:'mine'|'game', base, text}]
 const LADDER = former[former.length - 1]   // the last list of rounds that shipped
 export const EVENTS = ['intro', 'lay', 'reveal', 'activate', 'election', 'buy', 'turn2', 'turn3', 'bonus', 'win', 'lose']
 export const FEATURES = ['popularity', 'money', 'shop', 'classified', 'policies', 'overthrow']
@@ -74,7 +78,7 @@ export const cardName = (id, CARDS = globalCards()) => (CARDS && Object.hasOwn(C
 export function shapeError(d) {
   if (!isObj(d) || d.v !== 1) return 'This is not a campaign file (version 1).'
   if (!isObj(d.start) || !Array.isArray(d.start.deck) || !d.start.deck.every(isEntry) || !Number.isFinite(d.start.money)) return "The player's starting deck or money is missing."
-  if (d.story !== undefined && !(isObj(d.story) && Array.isArray(d.story.opening) && d.story.opening.every(p => typeof p === 'string'))) return 'The opening story is broken.'
+  if (d.story !== undefined && !(isObj(d.story) && Array.isArray(d.story.opening) && d.story.opening.every(isPage))) return 'The opening story is broken.'
   if (!Array.isArray(d.rounds)) return 'The list of rounds is missing.'
   for (let i = 0; i < d.rounds.length; i++) {
     const r = d.rounds[i], bad = what => `Round ${i + 1}: ${what} is missing or broken.`
@@ -95,10 +99,19 @@ let base = globalThis.__CAMPAIGN_SHIPPED || shipped   // the global is for tests
 export const loadShipped = () => clone(base)
 export const setShipped = data => { base = clone(data) }   // after "Save to game files"
 
+// ---------- pages ----------
+export const pageText = p => (typeof p === 'string' ? p : typeof p?.text === 'string' ? p.text : '')
+export const pageImage = p => (isObj(p) && typeof p.image === 'string' && p.image) || null
+export const isPage = p => typeof p === 'string' || (isObj(p) && typeof p.text === 'string' && (p.image === undefined || p.image === null || typeof p.image === 'string'))
+export const makePage = (text, image) => (image ? { text, image } : text)
+// a page with words or a picture of its own; anything else is skipped
+export const hasPage = p => !!(pageText(p).trim() || pageImage(p))
+export const defaultTurns = vp => Math.max(8, (+vp || 0) + 3)
+
 // The pages of the opening scene. Data from before there was a story (or with none of its own) tells the shipped one.
 export function openingOf(data) {
   const own = data?.story?.opening
-  return (Array.isArray(own) ? own : base.story?.opening || []).filter(p => typeof p === 'string' && p.trim())
+  return (Array.isArray(own) ? own : base.story?.opening || []).filter(p => isPage(p) && hasPage(p))
 }
 // Saves and editor copies hold their own copy of every line. A line or opening page still word for word one that shipped
 // before (any set in old-lines.json) becomes today's shipped one; anything edited is left alone.
@@ -128,98 +141,64 @@ function readEdit() {
     return d
   } catch (e) { return null }   // blocked storage or not JSON
 }
-export const hasEdit = () => !!realEdit()
-// The editor's copy if it is the person's own work, else the shipped rounds. With CARDS, a copy that validate() calls an error
-// is passed over too (so a half-finished edit never reaches a real campaign).
-export function loadRounds({ CARDS } = {}) {
-  const d = realEdit()
-  if (d && d.v === 1 && (!CARDS || !validate(d, CARDS).some(p => p.level === 'error'))) return d
-  return loadShipped()
-}
-
 // ---------- the person's copy and the game files ----------
 const sorted = v => (Array.isArray(v) ? v.map(sorted) : isObj(v) ? Object.fromEntries(Object.keys(v).sort().map(k => [k, sorted(v[k])])) : v)
+const hashOf = d => { const text = JSON.stringify(sorted(d)); return `${text.length}.${Math.floor(random(text) * 4294967296).toString(36)}` }
 // What a campaign holds, as a short text: the same for the old and new kind, and wherever the boxes stand on the map.
+// The campaign's own name and id are not part of what it holds.
 export function fingerprint(any) {
   const d = migrate(any)
   if (!d) return null
-  for (const n of Object.values(d.nodes)) { delete n.x; delete n.y }
-  const text = JSON.stringify(sorted(d))
-  return `${text.length}.${Math.floor(random(text) * 4294967296).toString(36)}`
+  delete d.id; delete d.name
+  for (const n of Object.values(d.nodes)) {
+    delete n.x; delete n.y
+    // a turn limit nobody chose reads as before there were any
+    if (n.type === 'fight' && n.turns === defaultTurns(n.vp)) delete n.turns
+  }
+  return hashOf(d)
+}
+// The same with the places on the map: has this campaign been changed at all?
+export function stamp(any) {
+  const d = migrate(any)
+  if (!d) return null
+  delete d.id; delete d.name
+  return hashOf(d)
 }
 const disk = k => { try { return globalThis.localStorage.getItem(k) } catch (e) { return null } }
 // The copy in this browser when it is the person's own work: not today's game file, not one that shipped before, and not
 // the game file it was started from (an untouched copy of any of those is no edit).
+export const isShipped = mine => mine === fingerprint(base) || former.some(f => fingerprint(f) === mine)
 export function realEdit() {
   const d = readEdit()
   if (!d) return null
   const mine = fingerprint(d)
-  if (mine === fingerprint(base) || mine === disk(BASE) || former.some(f => fingerprint(f) === mine)) return null
+  if (mine === disk(BASE) || isShipped(mine)) return null
   return d
 }
-const keptList = () => { try { const v = JSON.parse(disk(KEPT)); return Array.isArray(v) ? v.filter(x => isObj(x) && typeof x.text === 'string') : [] } catch (e) { return [] } }
-// What the editor has to say: 'differs' = their own work, and the game files hold a campaign they have not turned down;
-// 'back' = they opened the game's campaign and theirs is waiting; null = nothing.
-export function versionChoice() {
-  if (realEdit() && disk(BASE) !== fingerprint(base)) return 'differs'
-  return keptList().some(x => x.who === 'mine') ? 'back' : null
-}
-export function keepMine() {
-  try { globalThis.localStorage.setItem(BASE, fingerprint(base)); return true } catch (e) { return false }
-}
-// Each switch writes the version being left to the list first, so a full or blocked store can never lose it.
-function put(entry) {
-  const ls = globalThis.localStorage
-  ls.setItem(KEPT, JSON.stringify([...keptList(), entry]))
-}
-function take(entry) {
-  const list = keptList(), at = list.findLastIndex(x => x.who === entry.who && x.text === entry.text)
-  if (at >= 0) list.splice(at, 1)
-  if (list.length) globalThis.localStorage.setItem(KEPT, JSON.stringify(list))
-  else globalThis.localStorage.removeItem(KEPT)
-}
-function show(entry) {
-  const ls = globalThis.localStorage
-  ls.setItem(KEY, entry.text)
-  if (entry.base) ls.setItem(BASE, entry.base); else ls.removeItem(BASE)
-  take(entry)
-}
-// Show the game files' campaign, with any changes made on it before. false: the browser could not keep theirs, nothing changed.
-export function openGame() {
-  try {
-    const ls = globalThis.localStorage, now = fingerprint(base)
-    if (realEdit()) put({ who: 'mine', base: disk(BASE), text: ls.getItem(KEY) })
-    const again = keptList().findLast(x => x.who === 'game' && x.base === now)
-    if (again) show(again); else resetEdit()
-    return true
-  } catch (e) { return false }
-}
-export function goBack() {
-  try {
-    const ls = globalThis.localStorage, mine = keptList().findLast(x => x.who === 'mine')
-    if (!mine) return false
-    if (realEdit()) put({ who: 'game', base: fingerprint(base), text: ls.getItem(KEY) })
-    show(mine)
-    return true
-  } catch (e) { return false }
-}
-// after "Save to game files": the copy here is the game file now
-export const markSaved = () => keepMine()
 
-export function saveEdit(data) {
+// ---------- one browser copy for each campaign ----------
+// race.campaign.c.<id> = {data, base, at}: the editor's changes to one campaign. base = stamp() of the saved file they were
+// made on, or null for a campaign that exists only in this browser. No record = the file as it is. The editor writes these
+// (library.js). race.campaign.edit, the single copy from before there was a list, is read until the editor has taken it over
+// and is never removed.
+export const RECORD = 'race.campaign.c.'
+export const MOVED = 'race.campaign.migrated'
+export const DEFAULT_ID = 'my-campaign', DEFAULT_NAME = 'My campaign'
+export const cleanId = id => (typeof id === 'string' && /^[a-z0-9][a-z0-9-]{0,47}$/.test(id) ? id : null)
+export const playersId = () => cleanId(base?.id) || DEFAULT_ID
+export const campaignName = data => String(data?.name || '').trim().slice(0, 40) || DEFAULT_NAME
+export function readRecord(id) {
   try {
-    const ls = globalThis.localStorage
-    // work started now is work on today's game file
-    const fresh = !realEdit()
-    // the last old-style copy is kept aside, once, when the first new-style one replaces it
-    if (data?.v === 2) try { const was = ls.getItem(KEY); if (was && JSON.parse(was)?.v === 1) ls.setItem(KEY + '.v1', was) } catch (e) { /* no room or not JSON */ }
-    ls.setItem(KEY, JSON.stringify(data))
-    if (fresh) ls.setItem(BASE, fingerprint(base))
-    return true
-  } catch (e) { return false }
+    const r = JSON.parse(disk(RECORD + id)), data = r && migrate(r.data)
+    return data ? { ...r, data, raw: r.data } : null
+  } catch (e) { return null }
 }
-export function resetEdit() {
-  try { globalThis.localStorage.removeItem(KEY); globalThis.localStorage.removeItem(BASE) } catch (e) { /* blocked */ }
+// The copy of the players' campaign that New campaign and Play use instead of the file, or null.
+function playersCopy() {
+  // until the editor has sorted the old single copy: it counts when it was made on today's file (or says nothing)
+  if (!disk(MOVED)) { const own = realEdit(); return own && (!disk(BASE) || disk(BASE) === fingerprint(base)) ? own : null }
+  const r = readRecord(playersId())
+  return r && !r.trashed && r.base === stamp(base) ? r.data : null
 }
 
 // readable JSON: anything that fits on a line stays on one (the layout of rounds.json)
@@ -414,7 +393,7 @@ export function deckRefs(data, id, visit = () => {}) {
 }
 
 // an ending that only says the story goes on is not the end of it
-export const toBeContinued = node => node?.type === 'end' && /^to be continued/i.test(String(node.title || node.text?.[0] || '').trim())
+export const toBeContinued = node => node?.type === 'end' && /^to be continued/i.test(String(node.title || pageText(node.text?.[0]) || '').trim())
 
 // ---------- puzzle boxes ----------
 // the built-in puzzles (the daily ones); window.__PUZZLES replaces them in tests, as in puzzle.js
@@ -444,7 +423,7 @@ const newOut = to => ({ to: to ?? null, effects: [] })
 // A new box for the map, ready to play as it is.
 export function newNode(type) {
   const base = { type, title: '', x: 0, y: 0 }
-  if (type === 'fight') return { ...base, president: 'washington', name: '', portrait: null, brain: 'easy', vp: 5,
+  if (type === 'fight') return { ...base, president: 'washington', name: '', portrait: null, brain: 'easy', vp: 5, turns: defaultTurns(5),
     features: Object.fromEntries(FEATURES.map(f => [f, f !== 'shop'])), deck: ['protestor', 'voter', 'militia', 'militia'], policies: [null, null, null],
     policyNote: '', pick: [], shop: [], lesson: '', lines: {}, checkpoint: false, playerDeck: MAIN, win: newOut(), lose: { mode: 'retry', ...newOut() } }
   if (type === 'scene') return { ...base, speaker: '', image: null, text: [''], choices: [], next: newOut() }
@@ -465,6 +444,7 @@ function normNode(n) {
   const out = { ...newNode(n.type), ...clone(n) }
   out.title = str(out.title); out.x = num(out.x); out.y = num(out.y)
   if (n.type === 'fight') {
+    out.turns = Number.isFinite(n.turns) ? Math.max(0, Math.floor(n.turns)) : defaultTurns(out.vp)
     if (!isObj(n.features)) out.features = newNode('fight').features
     for (const k of ['deck', 'pick']) out[k] = arr(out[k]).filter(isEntry)
     out.shop = arr(out.shop).filter(s => isObj(s) && isEntry(s.card))
@@ -474,27 +454,27 @@ function normNode(n) {
     out.win = normOut(n.win)
     out.lose = { ...normOut(n.lose), mode: LOSE_MODES.includes(n.lose?.mode) ? n.lose.mode : 'retry' }
   } else if (n.type === 'scene') {
-    out.text = arr(out.text).filter(p => typeof p === 'string')
+    out.text = arr(out.text).filter(isPage)
     out.choices = arr(out.choices).filter(isObj).map(c => ({ ...normOut(c), text: str(c.text), if: c.if || null, hide: !!c.hide }))
     out.next = normOut(n.next)
   } else if (n.type === 'branch') {
     out.rules = arr(out.rules).filter(isObj).map(r => ({ ...normOut(r), if: r.if || null }))
     out.else = normOut(n.else)
   } else if (n.type === 'puzzle') {
-    out.intro = arr(out.intro).filter(p => typeof p === 'string')
+    out.intro = arr(out.intro).filter(isPage)
     out.puzzle = normPuzzle(out.puzzle)
     out.tries = Math.max(0, Math.floor(num(out.tries)))
     out.canSkip = !!out.canSkip; out.countLoss = !!out.countLoss
     out.win = normOut(n.win)
     out.lose = { ...normOut(n.lose), mode: n.lose?.mode === 'life' ? 'life' : 'go' }
-  } else out.text = arr(out.text).filter(p => typeof p === 'string')
+  } else out.text = arr(out.text).filter(isPage)
   return out
 }
 
 export function shapeError2(d) {
   if (!isObj(d) || d.v !== 2) return 'This is not a campaign file.'
   if (!isObj(d.start) || !Array.isArray(d.start.deck) || !d.start.deck.every(isEntry) || !Number.isFinite(d.start.money)) return "The player's starting deck or money is missing."
-  if (d.story !== undefined && !(isObj(d.story) && Array.isArray(d.story.opening) && d.story.opening.every(p => typeof p === 'string'))) return 'The opening story is broken.'
+  if (d.story !== undefined && !(isObj(d.story) && Array.isArray(d.story.opening) && d.story.opening.every(isPage))) return 'The opening story is broken.'
   if (!isObj(d.nodes)) return 'The boxes of the campaign are missing.'
   if (d.decks !== undefined && !(Array.isArray(d.decks) && d.decks.every(x => isObj(x) && typeof x.id === 'string' && x.id && x.id !== MAIN && Array.isArray(x.cards) && x.cards.every(isEntry)))) return "The player's decks are broken."
   for (const [id, n] of Object.entries(d.nodes)) if (!isObj(n) || !NODE_TYPES.includes(n.type)) return `The box "${id}" is broken.`
@@ -541,7 +521,7 @@ export function migrate(any) {
 
 // The campaign a new game is made from: the editor's copy if it is readable (and, with CARDS, playable), else the shipped one.
 export function loadCampaign({ CARDS } = {}) {
-  const d = migrate(realEdit())
+  const d = migrate(playersCopy())
   if (d && (!CARDS || !validate(d, CARDS).some(p => p.level === 'error'))) return d
   return migrate(base)
 }
@@ -652,7 +632,7 @@ function validate2(data, CARDS) {
     }
   }
   if (!has(d.start.node)) add(null, 'start.node', 'The campaign has no starting box.')
-  d.story.opening.forEach((p, i) => { if (!p.trim()) add(null, 'story', `Opening story: page ${i + 1} is empty. It will be skipped.`, 'warn') })
+  d.story.opening.forEach((p, i) => { if (!hasPage(p)) add(null, 'story', `Opening story: page ${i + 1} is empty. It will be skipped.`, 'warn') })
   if (!d.start.deck.length) add(null, 'start.deck', "The player's starting deck is empty.")
   d.start.deck.forEach((e, i) => card(null, e, `start.deck.${i}`, 'Your starting deck'))
   if (d.start.money < 0) add(null, 'start.money', 'Starting money cannot be below 0.')
@@ -693,7 +673,7 @@ function validate2(data, CARDS) {
       if (n.lose.mode === 'life') usesLives = true
       effectCheck(id, n.win, 'win'); effectCheck(id, n.lose, 'lose')
     } else if (n.type === 'scene') {
-      if (!n.text.some(p => p.trim())) add(id, 'text', `${name} has no text.`, 'warn')
+      if (!n.text.some(p => pageText(p).trim())) add(id, 'text', `${name} has no text.`, 'warn')
       n.choices.forEach((c, i) => {
         if (!c.text.trim()) add(id, `choice:${i}.text`, `Choice ${i + 1} has no words.`, 'warn')
         target(id, c, `choice:${i}`, `Choice ${i + 1}`); condCheck(id, c.if, `choice:${i}.if`); effectCheck(id, c, `choice:${i}`)
@@ -710,14 +690,14 @@ function validate2(data, CARDS) {
       effectCheck(id, n.else, 'else')
     } else if (n.type === 'puzzle') {
       puzzleCheck(id, n, name)
-      n.intro.forEach((p, i) => { if (!p.trim()) add(id, 'intro', `${name}: page ${i + 1} before the puzzle is empty. It will be skipped.`, 'warn') })
+      n.intro.forEach((p, i) => { if (!hasPage(p)) add(id, 'intro', `${name}: page ${i + 1} before the puzzle is empty. It will be skipped.`, 'warn') })
       target(id, n.win, 'win', 'Solving it')
       if (canFail(n)) {
         if (n.lose.mode === 'life') usesLives = true
         else target(id, n.lose, 'lose', 'Failing it')
       }
       effectCheck(id, n.win, 'win'); effectCheck(id, n.lose, 'lose')
-    } else if (!n.text.some(p => p.trim())) add(id, 'text', `The ending ${name} has no text.`, 'warn')
+    } else if (!n.text.some(p => pageText(p).trim())) add(id, 'text', `The ending ${name} has no text.`, 'warn')
   }
   if (usesLives && !d.lives) add(null, 'lives', 'A fight costs a life on a loss, but lives are off. It will just be tried again.', 'warn')
   return out

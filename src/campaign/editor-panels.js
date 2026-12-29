@@ -55,17 +55,24 @@ function pages(E, parent, list, key, label = 'Page') {
     const line = h('div', 'ce-line', box)
     const head = h('div', 'ce-lhead', line)
     h('b', '', head, `${label} ${i + 1}`)
+    const src = D.pageImage(page)
     const count = h('small', '', head)
     const up = btn('ce-link', head, 'up', () => { list.splice(i - 1, 0, ...list.splice(i, 1)); E.changed() }, `Move ${label} ${i + 1} up`); up.disabled = !i
     btn('ce-link', head, 'Listen', () => {
       if (!window.speechSynthesis) return E.say('This browser cannot read aloud.', true)
       window.speechSynthesis.cancel(); window.speechSynthesis.speak(new SpeechSynthesisUtterance(t.value))
     })
+    // a picture for this page alone; without one the box's picture stays up
+    const choose = () => pickPicture(E, { title: `${label} ${i + 1}: picture`, value: src, none: 'No picture of its own', done: v => { list[i] = D.makePage(D.pageText(list[i]), v); E.changed() } })
+    const pic = btn('ce-link ce-pagepicbtn', head, 'Picture', choose, `A picture for ${label.toLowerCase()} ${i + 1} only`); pic.dataset.a = 'page-picture'
     btn('ce-link', head, 'Remove', () => { list.splice(i, 1); E.changed() }, `Remove ${label.toLowerCase()} ${i + 1}`).dataset.a = 'remove-page'
-    const t = h('textarea', '', line); t.value = page; t.rows = 3; t.dataset.page = i; t.setAttribute('aria-label', `${label} ${i + 1}`)
+    if (src) {
+      const thumb = btn('ce-pagepic', line, null, choose, 'Change the picture of this page'); img('', thumb, src, `Picture of ${label.toLowerCase()} ${i + 1}`)
+    }
+    const t = h('textarea', '', line); t.value = D.pageText(page); t.rows = 3; t.dataset.page = i; t.setAttribute('aria-label', `${label} ${i + 1}`)
     t.placeholder = 'What is said or shown'
     const measure = () => { const n = t.value.trim() ? t.value.trim().split(/\s+/).length : 0; count.textContent = n ? plural(n, 'word') : 'empty'; count.classList.toggle('long', n > 45) }
-    t.oninput = () => { list[i] = t.value; measure(); E.changed({ redraw: false, coalesce: `${key}:${i}` }) }
+    t.oninput = () => { list[i] = D.makePage(t.value, D.pageImage(list[i])); measure(); E.changed({ redraw: false, coalesce: `${key}:${i}` }) }
     measure()
   })
   btn('ce-btn small', box, `+ Add ${label.toLowerCase()}`, () => { list.push(''); E.changed(); E.focus(`textarea[data-page="${list.length - 1}"]`) }).dataset.a = 'add-page'
@@ -355,6 +362,15 @@ function fight(E, body, id, r) {
     select('', field(fields, 'Opponent skill'), D.BRAINS.map(x => [x, BRAIN_LABEL[x] || x]), r.brain, v => { r.brain = v; E.changed() })
     const vp = h('div', 'ce-field', fields); h('span', '', vp, 'VP to win')
     stepper(vp, r.vp, { min: 1, max: 30, label: 'VP to win', onChange: v => { r.vp = v; E.changed() } })
+    const turns = h('div', 'ce-field ce-turns', fields); h('span', '', turns, 'Win in')
+    const row2 = h('div', 'ce-row', turns)
+    if (r.turns) {
+      stepper(row2, r.turns, { min: 1, max: 99, label: 'turns to win in', onChange: v => { r.turns = v; E.changed() } })
+      h('span', 'ce-word', row2, 'turns')
+    }
+    const free = h('label', 'ce-check', row2), none = h('input', '', free); none.type = 'checkbox'; none.checked = !r.turns; none.dataset.a = 'no-limit'
+    h('span', '', free, 'No limit')
+    none.onchange = () => { r.turns = none.checked ? 0 : D.defaultTurns(r.vp); E.changed() }
     pictureRow(E, who, r.portrait, 'Face', v => { r.portrait = v }, { faces: true, none: "The president's own face", fallback: p.portrait })
     text(E, who, 'Lesson name (short line under the name)', r.lesson, `lesson|${id}`, v => { r.lesson = v }, { placeholder: 'What this fight teaches', cls: 'full' })
     const l = h('label', 'ce-check', who)
