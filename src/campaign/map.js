@@ -8,7 +8,7 @@ const HEAD = 70, ROW = 30, FOOT = 8
 const GAP_X = 96, GAP_Y = 46
 const PER_ROW = 5, BAND_GAP = 120   // a long story wraps into rows of columns, read like text
 export const ZOOM_MIN = 0.15, ZOOM_MAX = 1.6
-export const TYPE_LABEL = { fight: 'Fight', scene: 'Choice scene', puzzle: 'Puzzle', branch: 'Auto branch', end: 'Ending' }
+export const TYPE_LABEL = { fight: 'Fight', scene: 'Choice scene', room: 'Room', puzzle: 'Puzzle', branch: 'Auto branch', end: 'Ending' }
 const SVG = 'http://www.w3.org/2000/svg'
 export const boxHeight = outs => HEAD + (outs.length ? outs.length * ROW + FOOT : 6)
 
@@ -164,7 +164,7 @@ export function createMap(parent, opts) {
     box.style.left = n.x + 'px'; box.style.top = n.y + 'px'; box.style.width = BOX_W + 'px'; box.style.height = boxHeight(outs) + 'px'
     const head = h('div', 'ce-bhead', box)
     const pic = h('div', 'ce-bpic', head)
-    const fallback = () => { pic.textContent = { fight: 'VS', scene: '\u201c\u201d', puzzle: '?', branch: '\u2443', end: '\u2605' }[n.type] || '?' }
+    const fallback = () => { pic.textContent = { fight: 'VS', scene: '\u201c\u201d', room: '\u2302', puzzle: '?', branch: '\u2443', end: '\u2605' }[n.type] || '?' }
     if (info.pic) img('', pic, info.pic).onerror = fallback
     else fallback()
     const words = h('div', 'ce-bwords', head)

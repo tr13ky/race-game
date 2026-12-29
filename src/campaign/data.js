@@ -15,6 +15,11 @@
 // Effect = {points:{faction,n}} | {counter:{name,n}} | {money:n} | {card:Entry} | {purge:{n}}
 // Cond   = {what:'points:Fascist'|'counter:NAME'|'losses'|'turns'|'minutes'|'money'|'deck'|'top', op:'>='|'<='|'=', value}
 //          | {all:[Cond]} | {any:[Cond]}
+// rooms (optional; absent in campaigns without any) = { id: {name, picture, x, y, objects:[Thing]} }
+// Thing = { id, kind, label, box:[x,y,w,h] as fractions of the picture, if: Cond|null, hide, once, to, effects }
+// Any "to" = box id | 'room:<id>' | for things also 'screen:map|deck|purge|rules|chat|internet' (the story stays where it is).
+// Unlocks: effect {flag:'name'} or {flag:'name', off:true}; condition {what:'flag:name', op:'=', value:1|0}.
+// A scene may have style 'chat'|'terminal' (none = window) and its pages a speaker of their own.
 // old data (v1) = { v:1, story?, start:{deck,money}, rounds:[Round] }; migrate() turns it into v2.
 // former.json = the campaigns that shipped as rounds.json before today's: an editor copy equal to one of them is no edit.
 // Entry       = 'card-id' | { random:{ cost?, faction?, path? } }   path: the faction follows the player's path points
@@ -102,8 +107,9 @@ export const setShipped = data => { base = clone(data) }   // after "Save to gam
 // ---------- pages ----------
 export const pageText = p => (typeof p === 'string' ? p : typeof p?.text === 'string' ? p.text : '')
 export const pageImage = p => (isObj(p) && typeof p.image === 'string' && p.image) || null
-export const isPage = p => typeof p === 'string' || (isObj(p) && typeof p.text === 'string' && (p.image === undefined || p.image === null || typeof p.image === 'string'))
-export const makePage = (text, image) => (image ? { text, image } : text)
+export const pageSpeaker = p => (isObj(p) && typeof p.speaker === 'string' && p.speaker) || null
+export const isPage = p => typeof p === 'string' || (isObj(p) && typeof p.text === 'string' && (p.image === undefined || p.image === null || typeof p.image === 'string') && (p.speaker === undefined || p.speaker === null || typeof p.speaker === 'string'))
+export const makePage = (text, image, speaker) => (image || speaker ? { text, ...(image ? { image } : {}), ...(speaker ? { speaker } : {}) } : text)
 // a page with words or a picture of its own; anything else is skipped
 export const hasPage = p => !!(pageText(p).trim() || pageImage(p))
 export const defaultTurns = vp => Math.max(8, (+vp || 0) + 3)
@@ -155,6 +161,7 @@ export function fingerprint(any) {
     // a turn limit nobody chose reads as before there were any
     if (n.type === 'fight' && n.turns === defaultTurns(n.vp)) delete n.turns
   }
+  for (const r of Object.values(d.rooms || {})) { delete r.x; delete r.y }
   return hashOf(d)
 }
 // The same with the places on the map: has this campaign been changed at all?
@@ -388,7 +395,7 @@ export function deckRefs(data, id, visit = () => {}) {
     if (v.deck === id && (v.card !== undefined || v.purge !== undefined || v.what === 'deck')) hit(v, 'deck')
     Object.values(v).forEach(walk)
   }
-  walk(data.nodes)
+  walk(data.nodes); walk(data.rooms)
   return count
 }
 
@@ -457,6 +464,7 @@ function normNode(n) {
     out.text = arr(out.text).filter(isPage)
     out.choices = arr(out.choices).filter(isObj).map(c => ({ ...normOut(c), text: str(c.text), if: c.if || null, hide: !!c.hide }))
     out.next = normOut(n.next)
+    if (!SCENE_STYLES.includes(out.style) || out.style === 'window') delete out.style
   } else if (n.type === 'branch') {
     out.rules = arr(out.rules).filter(isObj).map(r => ({ ...normOut(r), if: r.if || null }))
     out.else = normOut(n.else)
@@ -471,6 +479,72 @@ function normNode(n) {
   return out
 }
 
+// ---------- rooms and unlocks ----------
+export const SCENE_STYLES = ['window', 'chat', 'terminal']
+export const KINDS = ['computer', 'phone', 'door', 'bed', 'tv', 'paper', 'other']
+export const SCREENS = [['map', 'The map'], ['deck', 'Your deck'], ['purge', 'The purge pile'], ['rules', 'The rules'], ['chat', 'The chat'], ['internet', 'The internet']]
+export const ROOM = 'room:'
+export const isRoom = to => typeof to === 'string' && to.startsWith(ROOM)
+export const isScreen = to => typeof to === 'string' && to.startsWith('screen:')
+export const screenName = to => SCREENS.find(s => 'screen:' + s[0] === to)?.[1] || null
+export const hasRooms = data => !!data?.rooms && Object.keys(data.rooms).length > 0
+// a room seen as a box of the map and of the story: type 'room', and it writes through to the room
+export function roomBox(room) {
+  const at = k => ({ enumerable: true, get: () => room[k], set: v => { room[k] = v } })
+  return Object.defineProperties({ type: 'room', room }, { title: at('name'), x: at('x'), y: at('y'), objects: at('objects') })
+}
+// the box or room a "to" names, or null
+export function boxAt(data, id) {
+  if (!data || !id) return null
+  if (isRoom(id)) {
+    const key = id.slice(ROOM.length)
+    return data.rooms && Object.hasOwn(data.rooms, key) ? roomBox(data.rooms[key]) : null
+  }
+  return Object.hasOwn(data.nodes, id) ? data.nodes[id] : null
+}
+// every box and room by the id a "to" uses
+export const boxes = data => (data.rooms ? { ...data.nodes, ...Object.fromEntries(Object.entries(data.rooms).map(([k, r]) => [ROOM + k, roomBox(r)])) } : data.nodes)
+
+const clamp01 = (v, d) => (Number.isFinite(v) ? Math.max(0, Math.min(1, v)) : d)
+export function normBox(b) {
+  const list = Array.isArray(b) ? b : []
+  const w = Math.max(0.03, clamp01(list[2], 0.2)), h = Math.max(0.03, clamp01(list[3], 0.2))
+  return [Math.min(clamp01(list[0], 0.4), 1 - w), Math.min(clamp01(list[1], 0.4), 1 - h), w, h].map(v => Math.round(v * 1000) / 1000)
+}
+export function newThing(room, box) {
+  let n = 1
+  while (room.objects.some(o => o.id === 'thing-' + n)) n++
+  return { id: 'thing-' + n, kind: 'other', label: '', box: normBox(box), if: null, hide: false, once: false, to: null, effects: [] }
+}
+export const newRoom = () => ({ name: '', picture: null, x: 0, y: 0, objects: [] })
+export function newRoomId(data) {
+  let n = 1
+  while (Object.hasOwn(data.rooms || {}, 'room-' + n)) n++
+  return 'room-' + n
+}
+function normRoom(r) {
+  const seen = new Set()
+  const objects = arr(r.objects).filter(isObj).map((o, i) => {
+    let id = str(o.id) || `thing-${i + 1}`
+    while (seen.has(id)) id += '-b'
+    seen.add(id)
+    return { ...o, id, kind: KINDS.includes(o.kind) ? o.kind : 'other', label: str(o.label), box: normBox(o.box), if: o.if || null, hide: !!o.hide, once: !!o.once, ...normOut(o) }
+  })
+  return { ...r, name: str(r.name), picture: str(r.picture) || null, x: num(r.x), y: num(r.y), objects }
+}
+// every unlock named anywhere in the campaign
+export function flagNames(data) {
+  const out = new Set()
+  const walk = v => {
+    if (!v || typeof v !== 'object') return
+    if (typeof v.flag === 'string' && v.flag) out.add(v.flag)
+    if (typeof v.what === 'string' && v.what.startsWith('flag:') && v.what.length > 5) out.add(v.what.slice(5))
+    Object.values(v).forEach(walk)
+  }
+  walk(data?.nodes); walk(data?.rooms)
+  return [...out].sort((a, b) => a.localeCompare(b))
+}
+
 export function shapeError2(d) {
   if (!isObj(d) || d.v !== 2) return 'This is not a campaign file.'
   if (!isObj(d.start) || !Array.isArray(d.start.deck) || !d.start.deck.every(isEntry) || !Number.isFinite(d.start.money)) return "The player's starting deck or money is missing."
@@ -478,6 +552,7 @@ export function shapeError2(d) {
   if (!isObj(d.nodes)) return 'The boxes of the campaign are missing.'
   if (d.decks !== undefined && !(Array.isArray(d.decks) && d.decks.every(x => isObj(x) && typeof x.id === 'string' && x.id && x.id !== MAIN && Array.isArray(x.cards) && x.cards.every(isEntry)))) return "The player's decks are broken."
   for (const [id, n] of Object.entries(d.nodes)) if (!isObj(n) || !NODE_TYPES.includes(n.type)) return `The box "${id}" is broken.`
+  if (d.rooms !== undefined && !(isObj(d.rooms) && Object.values(d.rooms).every(r => isObj(r) && Array.isArray(r.objects)))) return 'The rooms are broken.'
   return null
 }
 
@@ -513,6 +588,7 @@ export function migrate(any) {
     d.decks = arr(d.decks).map(x => ({ ...x, name: str(x.name) || x.id }))
     d.story = d.story || { opening: clone(base.story?.opening || []) }
     for (const [id, n] of Object.entries(d.nodes)) d.nodes[id] = normNode(n)
+    for (const [id, r] of Object.entries(d.rooms || {})) d.rooms[id] = normRoom(r)
     upgradeLines(d)
     return d
   }
@@ -537,6 +613,7 @@ export function outs(node) {
   if (node.type === 'scene') return node.choices.length
     ? node.choices.map((c, i) => ({ key: 'choice:' + i, label: short(c.text) || `Choice ${i + 1}`, out: c }))
     : [{ key: 'next', label: 'Continue', out: node.next }]
+  if (node.type === 'room') return node.objects.map(o => ({ key: 'obj:' + o.id, label: short(o.label) || o.kind, out: o }))
   if (node.type === 'branch') return [...node.rules.map((r, i) => ({ key: 'rule:' + i, label: short(describeCond(r.if)) || `Rule ${i + 1}`, out: r })),
     { key: 'else', label: 'Otherwise', out: node.else }]
   return []
@@ -560,6 +637,10 @@ export function describeCond(c, data) {
   if (c.all || c.any) return arr(c.all || c.any).map(x => describeCond(x, data)).filter(Boolean).join(c.all ? ' and ' : ' or ')
   const what = String(c.what || '')
   if (what === 'top') return `${c.value} is the top path`
+  if (what.startsWith('flag:')) {
+    const yes = c.op === '<=' ? Number(c.value) >= 1 : Number(c.value) === 1 || (c.op !== '=' && c.value > 0)
+    return `${what.slice(5)} is ${yes ? '' : 'not '}unlocked`
+  }
   const [kind, name] = what.split(':')
   const thing = kind === 'points' ? `${name} points` : kind === 'counter' ? name : kind === 'deck' && c.deck && data ? `cards in ${deckName(data, c.deck)}` : WHAT_WORDS[kind] || what
   return `${thing} ${c.op === '<=' ? 'at most' : c.op === '=' ? 'exactly' : 'at least'} ${c.value}`
@@ -582,13 +663,14 @@ function validate2(data, CARDS) {
   const broken = shapeError2(data)
   if (broken) return [{ node: null, path: '', msg: broken, level: 'error' }]
   const d = migrate(data), cards = CARDS || {}, nodes = d.nodes
-  const has = id => !!id && Object.hasOwn(nodes, id)
+  const all = boxes(d)
+  const has = id => !!id && Object.hasOwn(all, id)
   const seen = new Set(), todo = [d.start.node]
   while (todo.length) {
     const id = todo.pop()
     if (!has(id) || seen.has(id)) continue
     seen.add(id)
-    for (const o of outs(nodes[id])) if (o.key !== 'lose' || lossGoes(nodes[id])) todo.push(o.out?.to)
+    for (const o of outs(all[id])) if (o.key !== 'lose' || lossGoes(all[id])) todo.push(o.out?.to)
   }
   const add = (node, path, msg, level = 'error') => out.push({ node, path, msg, level: node && !seen.has(node) ? 'warn' : level })
   const card = (node, e, path, where, opts) => {
@@ -600,6 +682,11 @@ function validate2(data, CARDS) {
     if (c.all || c.any) return arr(c.all || c.any).forEach((x, i) => condCheck(node, x, `${path}.${i}`))
     const what = String(c.what || '')
     if (what === 'top') { if (!PATHS.includes(c.value)) add(node, path, 'A condition needs a faction.', 'warn') }
+    else if (what.startsWith('flag:')) {
+      const name = what.slice(5)
+      if (!name) add(node, path, 'A condition needs an unlock. Choose one.', 'warn')
+      else if (!given.has(name)) add(node, path, `Nothing unlocks "${name}".`, 'warn')
+    }
     else if (what.startsWith('counter:')) { if (!d.counters.includes(what.slice(8))) add(node, path, `There is no counter called "${what.slice(8)}".`, 'warn') }
     else if (!WHATS.includes(what) || !Number.isFinite(c.value)) add(node, path, 'A condition is not finished.', 'warn')
     if (what === 'deck') deckCheck(node, c.deck, path, 'A condition')
@@ -607,7 +694,10 @@ function validate2(data, CARDS) {
   function deckCheck(node, id, path, what) {
     if (id && !deckById(d, id)) add(node, path, `${what} uses a deck that is gone. The usual one is used instead.`, 'warn')
   }
+  const given = new Set()
+  for (const b of Object.values(all)) for (const o of outs(b)) for (const e of arr(o.out?.effects)) if (e.flag && !e.off) given.add(e.flag)
   const effectCheck = (node, o, path) => arr(o?.effects).forEach((e, i) => {
+    if (e.flag !== undefined && !e.flag) add(node, `${path}.effects.${i}`, 'A change unlocks something but none is named.', 'warn')
     if (e.card !== undefined) { if (isEntry(e.card)) card(node, e.card, `${path}.effects.${i}`, 'New card'); else add(node, `${path}.effects.${i}`, 'An effect adds a card but none is picked.', 'warn') }
     if (e.card !== undefined || e.purge) deckCheck(node, e.deck, `${path}.effects.${i}`, 'An effect')
     if (e.resetDeck !== undefined) deckCheck(node, e.resetDeck, `${path}.effects.${i}`, 'An effect')
@@ -698,6 +788,22 @@ function validate2(data, CARDS) {
       }
       effectCheck(id, n.win, 'win'); effectCheck(id, n.lose, 'lose')
     } else if (!n.text.some(p => pageText(p).trim())) add(id, 'text', `The ending ${name} has no text.`, 'warn')
+  }
+  for (const [key, r] of Object.entries(d.rooms || {})) {
+    const id = ROOM + key, name = r.name ? `"${r.name}"` : `"${id}"`
+    if (has(d.start.node) && !seen.has(id)) add(id, '', `Nothing leads to ${name}.`, 'warn')
+    if (!r.objects.length) { add(id, 'objects', `The room ${name} has nothing to click.`, 'warn'); continue }
+    r.objects.forEach((o, i) => {
+      const path = 'obj:' + o.id, what = o.label.trim() ? `"${o.label.trim()}"` : `Thing ${i + 1}`
+      if (!o.label.trim()) add(id, path, `Thing ${i + 1} has no label.`, 'warn')
+      if (!o.to) add(id, path, `${what} goes nowhere yet. Choose where it goes (it can be "Stay in this room").`, 'warn')
+      else if (isScreen(o.to)) { if (!screenName(o.to)) add(id, path, `${what} opens a screen that does not exist.`, 'warn') }
+      else if (!has(o.to)) add(id, path, `${what} points to a ${isRoom(o.to) ? 'room' : 'box'} that is gone.`, 'warn')
+      condCheck(id, o.if, `${path}.if`); effectCheck(id, o, path)
+    })
+    const ways = r.objects.filter(o => o.to && o.to !== id && has(o.to))
+    if (!ways.length) add(id, 'objects', `The room ${name} has no way out: nothing in it leads anywhere else.`, 'warn')
+    else if (ways.every(o => o.if)) add(id, 'objects', `Every way out of ${name} has an "only if". A player who meets none of them is stuck.`, 'warn')
   }
   if (usesLives && !d.lives) add(null, 'lives', 'A fight costs a life on a loss, but lives are off. It will just be tried again.', 'warn')
   return out

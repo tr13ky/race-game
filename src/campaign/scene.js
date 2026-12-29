@@ -2,7 +2,7 @@
 // Same look as the opening. Each returns { key(event) -> handled, stop() }.
 import { coach } from './coach.js'
 import { ROBOT } from './campaign.js'
-import { pageText, pageImage, hasPage } from './data.js'
+import { pageText, pageImage, pageSpeaker, hasPage } from './data.js'
 
 function h(tag, cls, parent, text) {
   const e = document.createElement(tag)
@@ -46,12 +46,15 @@ function pages(f, list, last, image) {
     if (pic) f.talk.insertBefore(pic, said)
   }
   if (!texts.length) show(image)
+  // a page may be said by someone else than the box's speaker
+  const who = f.root.querySelector('.cg-chathead b'), usual = who.textContent
   function page() {
     finish?.(true)
     said.replaceChildren(); f.row.replaceChildren()
     f.count.textContent = texts.length > 1 ? `${at + 1} of ${texts.length}` : ''
     const words = texts.length ? pageText(texts[at]) : ''
     if (texts.length) show(pageImage(texts[at]) || image)
+    who.textContent = pageSpeaker(texts[at]) || usual
     said.hidden = !words.trim()
     finish = null
     if (words.trim()) {

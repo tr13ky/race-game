@@ -345,6 +345,69 @@ async function main() {
   }
   }
 
+  // ---------- rooms and unlocks ----------
+  {
+    const flag = (name, off) => (off ? { flag: name, off: true } : { flag: name })
+    const unlocked = (name, v = 1) => ({ what: 'flag:' + name, op: '=', value: v })
+    const thing = (id, to, more) => ({ id, kind: 'other', label: id, box: [0.1, 0.1, 0.2, 0.2], if: null, hide: false, once: false, to, effects: [], ...more })
+    const talk = { ...D.newNode('scene'), title: 'Hack', text: [{ text: 'In.', speaker: 'Bot' }], style: 'terminal', next: { to: 'room:den', effects: [] } }
+    const fightNode = { ...D.newNode('fight'), checkpoint: true, win: { to: 'room:den', effects: [] }, lose: { mode: 'go', to: 'room:den', effects: [flag('lost')] } }
+    const made = { v: 2, start: { deck: ['protestor', 'voter', 'militia'], money: 0, node: 'room:den' }, story: { opening: [] }, lives: 2, counters: [],
+      nodes: { hack: talk, fight: fightNode, far: { ...D.newNode('end'), title: 'Secret ending', text: ['x'] } },
+      rooms: { den: { name: 'Den', picture: null, x: 0, y: 0, objects: [
+        thing('computer', 'hack', { once: true, effects: [flag('online')] }),
+        thing('cpap', 'far', { if: unlocked('online') }),
+        thing('vent', 'far', { if: unlocked('online'), hide: true }),
+        thing('door', 'fight'),
+        thing('tv', 'screen:internet', { effects: [flag('tv')] }),
+        thing('off', 'room:den', { if: unlocked('tv'), effects: [flag('tv', true)] }),
+        thing('bed', null, { if: unlocked('tv', 0) }),
+      ] } } }
+    check('rooms: a made-up one is clean but for the thing that goes nowhere', D.validate(made, CARDS).map(p => p.node + ' ' + p.path).join() === 'room:den obj:bed', D.validate(made, CARDS))
+    check('rooms: migrate keeps them and is stable', json(D.migrate(D.migrate(made))) === json(D.migrate(made)) && D.migrate(made).rooms.den.objects.length === 7 && json(D.importJson(D.exportJson(D.migrate(made)))) === json(D.migrate(made)))
+    check('rooms: a campaign without rooms gets none, no scene style', D.migrate(shipped).rooms === undefined && !Object.values(D.migrate(shipped).nodes).some(n => 'style' in n))
+    const open = v => v.view.objects.map(o => o.id + (o.open ? '' : '-')).join()
+    let r = S.enter(S.begin(D.migrate(made), 3, { CARDS }))
+    check('rooms: a room can be the start; locked greyed with a reason, hidden left out', r.view.type === 'room' && r.view.id === 'room:den' && open(r) === 'computer,cpap-,door,tv,off-,bed' && /online/.test(r.view.objects[1].reason), [r.view.type, open(r), r.view.objects])
+    check('rooms: a locked or unknown thing does nothing', S.use(r.state, 'cpap') === r.state && S.use(r.state, 'vent') === r.state && S.use(r.state, 'nope') === r.state && S.choose(r.state, 0) === r.state)
+    check('rooms: nothing ahead of a room', S.ahead(r.state).length === 0)
+    const before = json(r.state)
+    let tv = S.enter(S.use(r.state, 'tv'))
+    check('rooms: a screen leaves the story where it is, its effects happen, silently', tv.view.type === 'room' && tv.state.node === 'room:den' && tv.state.history.length === 0 && tv.state.flags.join() === 'tv' && tv.state.notes.length === 0 && open(tv).includes('off,'), [tv.state.flags, open(tv)])
+    check('rooms: the state given is left alone', json(r.state) === before)
+    tv = S.enter(S.use(tv.state, 'off'))
+    check('rooms: lock again, and "is not unlocked" opens', tv.state.flags.length === 0 && tv.state.node === 'room:den' && /bed/.test(open(tv)) && !/bed-/.test(open(tv)), open(tv))
+    const hack = S.enter(S.use(tv.state, 'computer'))
+    check('rooms: a thing leads on; only the next stop is ahead, not what follows', hack.view.type === 'scene' && hack.state.flags.join() === 'online' && S.ahead(hack.state).map(a => a.id).join() === 'room:den', [hack.view.type, S.ahead(hack.state).map(a => a.id)])
+    const back = S.enter(S.choose(hack.state, -1))
+    check('rooms: back in the room the unlock has opened things, and "only once" is gone', back.view.type === 'room' && open(back) === 'cpap,vent,door,tv,off-,bed', open(back))
+    const saved = S.attach(JSON.parse(json(back.state)), back.state.data, CARDS)
+    check('rooms: a saved game resumes in the room', S.enter(saved).view.type === 'room' && open(S.enter(saved)) === open(back))
+    // a checkpoint gives back the unlocks and used things as they were there
+    let f = S.enter(S.use(back.state, 'door'))
+    check('rooms: the door starts the fight', f.view.type === 'fight' && f.state.checkpoint.flags.join() === 'online' && f.state.checkpoint.used.length === 1)
+    const cp = S.enter(S.fightDone(f.state, { won: false, turns: 3, minutes: 1 }))
+    check('rooms: losing may lead back into the room with a new unlock', cp.view.type === 'room' && cp.state.flags.join() === 'online,lost', cp.state.flags)
+    fightNode.lose = { mode: 'life', to: null, effects: [flag('lost')] }
+    let l = S.enter(S.begin(D.migrate(made), 3, { CARDS }))
+    l = S.enter(S.use(l.state, 'computer')); l = S.enter(S.choose(l.state, -1))
+    l = S.enter(S.use(l.state, 'door'))
+    for (let i = 0; i < 2; i++) l = S.enter(S.fightDone(l.state, { won: false, turns: 1, minutes: 0 }))
+    check('rooms: a checkpoint restores unlocks and used things', l.state.notice?.type === 'checkpoint' && l.view.type === 'fight' && l.state.flags.join() === 'online' && l.state.used.join() === 'room:den|computer', [l.state.notice, l.state.flags, l.state.used])
+    const rw = S.rewind(S.enter(S.fightDone(l.state, { won: true, turns: 1, minutes: 0, deck: l.state.deck, purged: [], money: 0 })).state, 0)
+    check('rooms: a test run can start with unlocks on', open(S.enter(S.begin(D.migrate(made), 3, { CARDS, state: { flags: ['online'] } }))) === 'computer,cpap,vent,door,tv,off-,bed')
+
+    const bad = D.clone(made)
+    bad.rooms.den.objects = [thing('a', 'room:nowhere'), thing('b', 'far', { if: unlocked('never') }), thing('c', 'screen:chat')]
+    bad.rooms.empty = { name: 'Empty', picture: null, x: 0, y: 0, objects: [] }
+    bad.rooms.shut = { name: 'Shut', picture: null, x: 0, y: 0, objects: [thing('s', 'screen:map')] }
+    bad.nodes.hack.next.to = 'room:empty'
+    const msgs = D.validate(bad, CARDS).map(p => p.msg).join(' | ')
+    check('rooms: validate names a gone room, an unlock never given, an empty room, rooms with no sure way out', /room that is gone/.test(msgs) && /Nothing unlocks "never"/.test(msgs) && /"Empty" has nothing to click/.test(msgs) && /"Shut" has no way out/.test(msgs), msgs)
+    bad.rooms.den.objects = [thing('b', 'far', { if: unlocked('never') })]
+    check('rooms: validate warns when every way out is conditional', /Every way out of "Den"/.test(D.validate(bad, CARDS).map(p => p.msg).join()))
+  }
+
   console.log(`\n${pass} passed, ${fail} failed`)
   process.exit(fail ? 1 : 0)
 }

@@ -16,6 +16,7 @@ export function testStrip(state, { game = false } = {}) {
   const points = PATHS.filter(f => state.points[f]).map(f => `${f} ${state.points[f]}`)
   say('Points', points.join(', ') || 'none')
   for (const [name, n] of Object.entries(state.counters)) if (n) say(name, n)
+  if (state.flags?.length) say('Unlocked', state.flags.join(', '))
   say('Losses', state.losses)
   if (state.data?.lives) say('Lives', state.lives)
   say('Turns', state.turns)

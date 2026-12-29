@@ -5,10 +5,11 @@
 //   enter(state) -> { state, view }   runs auto branches through; view.type = 'fight'|'puzzle'|'scene'|'end'|'purge'|'tbc'
 //   puzzleDone(state, { solved, gaveUp, minutes })   one try at a puzzle is over
 //   choose(state, i)                  take choice i of a scene (-1: its Continue)
+//   use(state, objectId)              click a thing in a room (view.type 'room'). 'screen:*' things leave the story where it is
 //   fightDone(state, { won, money, deck, purged, turns, minutes })
 //   purge(state, tags)                the cards picked for a pending purge
 //   rewind(state, index)              play the fight at history[index] again
-import { clone, migrate, PATHS, rollEntry, priceOf, describeEffect, describeCond, random, POLICY_IDS, policyFaction, lossGoes, MAIN, deckById, deckName, fightDeck, hasDecks } from './data.js'
+import { clone, migrate, PATHS, rollEntry, priceOf, describeEffect, describeCond, random, POLICY_IDS, policyFaction, lossGoes, MAIN, deckById, deckName, fightDeck, hasDecks, boxAt, hasRooms, flagNames, isScreen } from './data.js'
 
 const HISTORY = 200
 const isObj = v => !!v && typeof v === 'object' && !Array.isArray(v)
@@ -21,15 +22,17 @@ export function attach(state, data, CARDS) {
 }
 const copy = s => attach(clone(s), s.data, s.CARDS)
 const cardsOf = s => s.CARDS || cardsGlobal()
-export const nodeOf = (s, id = s.node) => (s.data && id && Object.hasOwn(s.data.nodes, id) ? s.data.nodes[id] : null)
+export const nodeOf = (s, id = s.node) => boxAt(s.data, id)
 
 const nextTag = s => [s, ...Object.values(s.decks || {})].flatMap(p => [...p.deck, ...p.purged]).reduce((m, c) => Math.max(m, (+c.tag || 0) + 1), 1)
 // what a lost election or a return to a checkpoint gives back
-const KEEP = ['deck', 'purged', 'money', 'points', 'counters', 'deckId', 'decks']
+const KEEP = ['deck', 'purged', 'money', 'points', 'counters', 'deckId', 'decks', 'flags', 'used']
+// what a snapshot from before there was such a thing is read as
+const BLANK = { deckId: MAIN, flags: [], used: [] }
 const snap = s => ({ node: s.node, at: s.history.length, ...clone(Object.fromEntries(KEEP.map(k => [k, s[k]]))) })
 function restore(s, from) {
   // a snapshot from before there were decks only ever had the main one
-  for (const k of KEEP) s[k] = clone(from[k] === undefined ? (k === 'deckId' ? MAIN : {}) : from[k])
+  for (const k of KEEP) s[k] = clone(from[k] === undefined ? BLANK[k] ?? {} : from[k])
 }
 
 // ---------- the player's decks ----------
@@ -56,13 +59,13 @@ function useDeck(s, id) {
   return true
 }
 
-// over: anything of the state to start from (test runs): {points, counters, losses, deck, money, turns, minutes}
+// over: anything of the state to start from (test runs): {points, counters, flags, losses, deck, money, turns, minutes}
 export function begin(data, seed, { node, CARDS, state: over = {} } = {}) {
   const s = attach({
     seed, node: node || data.start.node, entered: false, money: data.start.money || 0, deck: [], purged: [], deckId: MAIN, decks: {}, switched: false,
     points: Object.fromEntries(PATHS.map(f => [f, 0])), counters: Object.fromEntries((data.counters || []).map(c => [c, 0])),
     losses: 0, lives: data.lives || 0, tries: 0, turns: 0, minutes: 0, won: 0, visits: {}, history: [], pending: null, round: null,
-    pick: null, entry: null, checkpoint: null, notes: [], notice: null, done: null,
+    pick: null, entry: null, checkpoint: null, notes: [], notice: null, done: null, flags: [...(over.flags || [])], used: [],
   }, data, CARDS)
   Object.assign(s.points, over.points || {}); Object.assign(s.counters, over.counters || {})
   for (const k of ['losses', 'turns', 'minutes', 'money']) if (Number.isFinite(over[k])) s[k] = over[k]
@@ -90,6 +93,10 @@ export function cond(state, c) {
   if (c.any) return c.any.some(x => cond(state, x))
   const what = String(c.what || '')
   if (what === 'top') return topPath(state) === c.value
+  if (what.startsWith('flag:')) {
+    const have = state.flags?.includes(what.slice(5)) ? 1 : 0, want = Number(c.value)
+    return c.op === '<=' ? have <= want : c.op === '=' ? have === want : have >= want
+  }
   const [kind, name] = what.split(':')
   const have = kind === 'points' ? state.points[name] || 0 : kind === 'counter' ? state.counters[name] || 0
     : kind === 'deck' ? deckSize(state, c.deck) : ['losses', 'turns', 'money'].includes(kind) ? state[kind]
@@ -108,7 +115,13 @@ function applyIn(s, effects, key) {
   const notes = []
   ;(effects || []).forEach((e, i) => {
     let note = e
-    if (e.points && e.points.faction) s.points[e.points.faction] = (s.points[e.points.faction] || 0) + (e.points.n ?? 1)
+    if (e.flag !== undefined) {
+      // silent: the player finds out by what opens
+      if (!e.flag) return
+      s.flags = (s.flags || []).filter(x => x !== e.flag)
+      if (!e.off) s.flags.push(e.flag)
+      return
+    } else if (e.points && e.points.faction) s.points[e.points.faction] = (s.points[e.points.faction] || 0) + (e.points.n ?? 1)
     else if (e.counter && e.counter.name) s.counters[e.counter.name] = (s.counters[e.counter.name] || 0) + (e.counter.n ?? 1)
     else if (e.money !== undefined) s.money = Math.max(0, s.money + (+e.money || 0))
     else if (e.card) {
@@ -230,9 +243,36 @@ export function enter(state) {
       return { state: s, view: { type: 'puzzle', id, node, left: node.tries ? Math.max(1, node.tries - s.tries) : null } }
     }
     if (node.type === 'end') { s.done = 'end'; return { state: s, view: { type: 'end', id, node } } }
+    if (node.type === 'room') return { state: s, view: { type: 'room', id, node, room: node.room, objects: thingsOf(s, id).filter(o => !o.hidden) } }
     const choices = choicesOf(s, node).filter(c => !c.hidden)
     return { state: s, view: { type: 'scene', id, node, choices, stuck: !!node.choices.length && !choices.some(c => c.ok) } }
   }
+}
+// the things of a room as they are now. A thing used up (once) is gone; one not allowed is greyed, or hidden
+export function thingsOf(state, id = state.node) {
+  const node = nodeOf(state, id)
+  if (node?.type !== 'room') return []
+  return node.objects.map(o => {
+    const gone = o.once && state.used?.includes(`${id}|${o.id}`), ok = cond(state, o.if)
+    const what = String(o.if?.what || '')
+    return { id: o.id, kind: o.kind, label: o.label, box: o.box, to: o.to, once: o.once, open: ok && !gone, hidden: gone || (!ok && o.hide),
+      reason: ok ? '' : what.startsWith('flag:') && Number(o.if.value) === 1 ? `Locked: needs ${what.slice(5)}` : 'Needs ' + describeCond(o.if, state.data) }
+  })
+}
+export function use(state, objectId) {
+  const node = nodeOf(state)
+  if (node?.type !== 'room' || state.pending) return state
+  if (!thingsOf(state).some(o => o.id === objectId && o.open)) return state
+  const o = node.objects.find(x => x.id === objectId), id = state.node
+  const s = copy(state)
+  s.notes = []; s.notice = null
+  if (o.once) s.used = [...(s.used || []), `${id}|${o.id}`]
+  applyIn(s, o.effects, `${id}|${o.id}`)
+  // a screen, "stay here" or nowhere yet: the player is still in the room
+  if (!o.to || o.to === id || isScreen(o.to)) return s
+  record(s, { node: id, type: 'room', title: node.title, choice: o.label })
+  s.node = o.to; s.entered = false; s.round = null; s.pick = null; s.entry = null
+  return s
 }
 export function choose(state, i) {
   const node = nodeOf(state)
@@ -343,7 +383,9 @@ export function oneWay(node) {
   return undefined
 }
 // The steps ahead while there is only one way on: [{id, node}]. Endings and branches are never shown.
+// In a campaign with rooms or unlocks only the very next stop is shown, so nothing further is given away.
 export function ahead(state) {
+  const near = hasRooms(state.data) || flagNames(state.data).length > 0
   const out = [], seen = new Set([state.node])
   let node = nodeOf(state)
   while (node) {
@@ -351,6 +393,7 @@ export function ahead(state) {
     const next = to && nodeOf(state, to)
     if (!next || seen.has(to) || next.type === 'branch' || next.type === 'end') break
     seen.add(to); out.push({ id: to, node: next }); node = next
+    if (near) break
   }
   return out
 }

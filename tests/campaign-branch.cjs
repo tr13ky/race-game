@@ -416,6 +416,52 @@ async function turnLimit(size) {
   check(`${tag}: time up: the end box says "Out of turns" and it is a loss`, (await pg.textContent('#cg-end h2')) === 'Out of turns' && (await save('race.campaign.test')).state.losses === 1 && (await save('race.campaign.test')).state.node === 'sorry', await endText())
 }
 
+// a room with a locked thing: a choice unlocks it, the player comes back and uses it
+async function rooms(size) {
+  await open(size)
+  const thing = (id, label, kind, box, to, more) => ({ id, label, kind, box, if: null, hide: false, once: false, to, effects: [], ...more })
+  const made = { v: 2, start: { deck: ['protestor', 'voter', 'voter', 'militia'], money: 2, node: 'room:den' }, story: { opening: [] }, lives: 0, counters: [],
+    nodes: {
+      hack: scene('Test hacking', [{ text: 'Placeholder first page.', speaker: 'Placeholder bot' }, 'Placeholder second page.'], [
+        { text: 'Placeholder: connect', if: null, hide: false, ...go('room:den', [{ flag: 'online' }]) }], { style: 'terminal', speaker: 'Test terminal' }),
+      win: { type: 'end', title: 'Test room ending', x: 0, y: 0, text: ['Placeholder ending.'], image: null, good: true },
+    },
+    rooms: { den: { name: 'Test room', picture: 'icons/president-jackson.svg', x: 0, y: 0, objects: [
+      thing('pc', 'Test computer', 'computer', [0.05, 0.1, 0.26, 0.24], 'hack', { once: true }),
+      thing('cpap', 'Test machine', 'other', [0.37, 0.1, 0.26, 0.24], 'win', { if: { what: 'flag:online', op: '=', value: 1 } }),
+      thing('secret', 'Test secret', 'door', [0.69, 0.1, 0.26, 0.24], 'win', { if: { what: 'flag:online', op: '=', value: 1 }, hide: true }),
+      thing('deck', 'Test cards', 'paper', [0.05, 0.6, 0.26, 0.24], 'screen:deck'),
+      thing('net', 'Test internet', 'phone', [0.37, 0.6, 0.26, 0.24], 'screen:internet'),
+    ] } } }
+  await install(made)
+  const things = () => pg.$$eval('.cg-thing', l => l.map(b => ({ id: b.dataset.id, off: b.disabled, why: b.querySelector('small')?.textContent || '' })))
+  const ids = async () => (await things()).map(t => t.id + (t.off ? '-' : '')).join()
+  check(`${tag}: a campaign can start in a room`, await title() === 'Test room' && await ids() === 'pc,cpap-,deck,net' && /online/.test((await things())[1].why), await things())
+  check(`${tag}: the things are inside the picture and big enough to click`, await pg.evaluate(() => {
+    const s = document.querySelector('.cg-roomstage').getBoundingClientRect()
+    return s.bottom <= innerHeight && [...document.querySelectorAll('.cg-thing')].every(b => { const r = b.getBoundingClientRect(); return r.width > 40 && r.height > 20 && r.left >= s.left - 1 && r.right <= s.right + 1 && r.bottom <= s.bottom + 1 })
+  }))
+  await shot('rooms-play')
+  await pg.click('.cg-thing[data-id="deck"]')
+  check(`${tag}: a thing can open the deck`, await pg.locator('.cg-pop .cg-screencards img').count() === 4)
+  await pg.keyboard.press('Escape')
+  await pg.click('.cg-thing[data-id="net"]')
+  check(`${tag}: the internet says nothing is there yet`, /Nothing is here yet/.test(await pg.textContent('.cg-pop')))
+  await pg.click('.cg-pop button:has-text("Close")')
+  await pg.click('.cg-thing[data-id="pc"]'); await pg.waitForSelector('.cg-scene')
+  check(`${tag}: a page has its own speaker`, await title() === 'Placeholder bot')
+  await pg.click('.cg-story .cg-next')
+  check(`${tag}: and the next page the box's again`, await title() === 'Test terminal')
+  await pg.click('.cg-choice'); await pg.waitForSelector('.cg-roomview')
+  check(`${tag}: back in the room the machine is open, the hidden thing shows, the computer is used up`, await ids() === 'cpap,secret,deck,net' && (await state()).flags.join() === 'online', await things())
+  await reload(); await pg.click('.cg-entry .cg-go'); await pg.waitForSelector('.cg-roomview')
+  check(`${tag}: a reload resumes in the room`, await ids() === 'cpap,secret,deck,net')
+  await pg.click('.cg-thing[data-id="cpap"]'); await pg.waitForSelector('.cg-ending')
+  check(`${tag}: and the unlocked thing can be used`, await title() === 'Test room ending')
+  await from('room:den', { flags: ['online'] }, made); await pg.waitForSelector('.cg-roomview')
+  check(`${tag}: a test run from a room with the unlock on`, await ids() === 'pc,cpap,secret,deck,net' && /online/.test(await pg.textContent('#cg-strip')), await ids())
+}
+
 async function main() {
   await new Promise(r => server.listen(0, '127.0.0.1', r))
   base = `http://127.0.0.1:${server.address().port}/`
@@ -429,6 +475,8 @@ async function main() {
   await twoDecks({ width: 1280, height: 720 })
   await turnLimit({ width: 1280, height: 720 })
   await turnLimit({ width: 844, height: 390 })
+  await rooms({ width: 1280, height: 720 })
+  await rooms({ width: 844, height: 390 })
   check('no errors in the page', !errors.length, errors.slice(0, 5))
   console.log(`\ncampaign-branch: pass ${pass} fail ${fail}`)
   await browser.close(); server.close()

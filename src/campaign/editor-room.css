@@ -1,0 +1,16 @@
+/* Rooms in the campaign editor: their colour on the map and their side panel (editor-room.js). */
+.ce .t-room{--t:#6fd0a0}
+.ce-side.room{width:min(clamp(500px,44vw,760px),100%)}
+.ce-board{position:relative;flex:none;width:100%;border:1px solid #8a6a32;border-radius:8px;overflow:hidden;cursor:crosshair;touch-action:none;background:#231a10}
+.ce-board img{display:block;width:100%;height:auto;pointer-events:none}
+.ce-board.blank{aspect-ratio:16/9}
+.ce-nopic{position:absolute;right:8px;bottom:6px;color:#8a7a5c;font-size:12px;pointer-events:none}
+.ce-rect{position:absolute;display:flex;align-items:center;justify-content:center;border:2px solid #6fd0a0;border-radius:6px;background:#6fd0a026;cursor:move}
+.ce-rect b{max-width:100%;padding:1px 6px;border-radius:6px;background:#15100be6;font-size:12px;overflow:hidden;white-space:nowrap;text-overflow:ellipsis;pointer-events:none}
+.ce-rect.on{border-color:#ffd25a;background:#ffd25a33;z-index:2}
+.ce-rect.drawing{border-style:dashed}
+.ce-grip{position:absolute;right:-1px;bottom:-1px;width:14px;height:14px;background:#6fd0a0;border-radius:6px 0 4px 0;cursor:nwse-resize}
+.ce-rect.on .ce-grip{background:#ffd25a}
+.ce-thing.on{border-color:#ffd25a}
+.ce-label{flex:1;min-width:180px}
+.ce-speaker{margin-top:4px;font-size:12px}

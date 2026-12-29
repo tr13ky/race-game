@@ -28,8 +28,21 @@ function counterSelect(E, parent, value, onPick) {
   }, 'Counter')
 }
 
+// ---------- unlocks ----------
+// a dropdown of the unlocks named anywhere in the campaign, with "New unlock..."
+function flagSelect(E, parent, value, onPick) {
+  const names = [...new Set([...D.flagNames(E.data), ...(value ? [value] : [])])]
+  const s = select('ce-flagpick', parent, [...(value ? [] : [['', 'Choose an unlock']]), ...names.map(n => [n, n]), ['\u0000new', 'New unlock\u2026']], value || '', v => {
+    if (v !== '\u0000new') return onPick(v)
+    s.value = value || ''
+    askFlag(E, onPick)
+  }, 'Unlock')
+  return s
+}
+const askFlag = (E, done) => E.askName('New unlock', 'A short name for something the player gets to do later, for example "online".', '', done, () => E.redraw())
+
 // ---------- effects ----------
-const KINDS = [['points', 'Path points'], ['counter', 'A counter'], ['money', 'Money'], ['card', 'Add a card to the deck'], ['purge', 'Purge cards (player picks)'], ['resetDeck', 'Restart a deck']]
+const KINDS = [['points', 'Path points'], ['counter', 'A counter'], ['money', 'Money'], ['card', 'Add a card to the deck'], ['purge', 'Purge cards (player picks)'], ['resetDeck', 'Restart a deck'], ['flag', 'Unlock something']]
 // which deck a change or a check is about. Only asked when the player has more than one.
 function deckSelect(E, parent, value, onPick, usual = 'the deck last played') {
   const gone = value && !D.deckById(E.data, value)
@@ -48,6 +61,7 @@ function freshEffect(E, kind) {
   if (kind === 'money') return { money: 1 }
   if (kind === 'card') return { card: 'voter' }
   if (kind === 'resetDeck') return { resetDeck: D.MAIN }
+  if (kind === 'flag') return { flag: D.flagNames(E.data)[0] || '' }
   return { purge: { n: 1 } }
 }
 export function effectRows(E, parent, holder, key) {
@@ -88,6 +102,9 @@ export function effectRows(E, parent, holder, key) {
         btn('ce-link', row, 'one card instead', () => { e.card = 'voter'; E.changed() })
       }
       deckChoice(E, row, e, 'to')
+    } else if (kind === 'flag') {
+      select('', row, [['on', 'Unlock'], ['off', 'Lock again']], e.off ? 'off' : 'on', v => { if (v === 'off') e.off = true; else delete e.off; E.changed() }, 'Unlock or lock again')
+      flagSelect(E, row, e.flag, v => { e.flag = v; E.changed() })
     } else if (kind === 'resetDeck') {
       word(row, 'Put')
       deckSelect(E, row, e.resetDeck, v => { e.resetDeck = v; E.changed() }, null)
@@ -103,8 +120,10 @@ export function effectRows(E, parent, holder, key) {
   const kinds = KINDS.filter(([k]) => k !== 'resetDeck' || D.hasDecks(E.data))
   const add = select('ce-addsel', box, [['', list.length ? '+ Also change\u2026' : '+ Change something\u2026'], ...kinds], '', v => {
     if (!v) return
-    holder.effects ||= []
-    holder.effects.push(freshEffect(E, v)); E.changed()
+    const put = e => { holder.effects ||= []; holder.effects.push(e); E.changed() }
+    // the first unlock of the campaign has to be named before there is anything to pick
+    if (v === 'flag' && !D.flagNames(E.data).length) { add.value = ''; return askFlag(E, name => put({ flag: name })) }
+    put(freshEffect(E, v))
   }, 'Add a change')
   add.dataset.a = 'add-effect'
   return box
@@ -116,16 +135,25 @@ const groupKey = c => (c?.all ? 'all' : c?.any ? 'any' : null)
 function leafRow(E, parent, c, key, remove) {
   const row = h('div', 'ce-sentence', parent); row.dataset.cond = '1'
   const options = [...PATHS.map(f => [`points:${f}`, `${f} points`]), ...(E.data.counters || []).map(n => [`counter:${n}`, n]),
-    ['losses', 'losses'], ['turns', 'turns played'], ['minutes', 'minutes played'], ['money', 'money'], ['deck', 'cards in the deck'], ['top', 'strongest path']]
-  if (!options.some(o => o[0] === c.what)) options.push([c.what, c.what.replace(/^counter:/, '')])
-  select('', row, options, c.what, v => {
+    ['losses', 'losses'], ['turns', 'turns played'], ['minutes', 'minutes played'], ['money', 'money'], ['deck', 'cards in the deck'], ['top', 'strongest path'],
+    ...D.flagNames(E.data).map(n => [`flag:${n}`, `unlock "${n}"`]), ['flag:\u0000new', 'New unlock\u2026']]
+  if (!options.some(o => o[0] === c.what)) options.push([c.what, c.what === 'flag:' ? 'Choose an unlock' : c.what.replace(/^counter:/, '')])
+  const isFlag = c.what.startsWith('flag:')
+  const what = select('', row, options, c.what, v => {
+    if (v === 'flag:\u0000new') {
+      what.value = c.what
+      return askFlag(E, name => { c.what = 'flag:' + name; c.op = '='; c.value = 1; delete c.deck; E.changed() })
+    }
+    if (v.startsWith('flag:')) { c.op = '='; c.value = c.what.startsWith('flag:') ? c.value : 1; c.what = v; delete c.deck; return E.changed() }
     if (v === 'top') { c.op = '='; c.value = PATHS.includes(c.value) ? c.value : 'Corporate' }
-    else if (typeof c.value !== 'number') c.value = 1
+    else { if (typeof c.value !== 'number') c.value = 1; if (c.what.startsWith('flag:')) c.op = '>=' }
     if (v !== 'deck') delete c.deck
     c.what = v; E.changed()
   }, 'What to check')
   if (c.what === 'deck') deckChoice(E, row, c, 'of')
-  if (c.what === 'top') {
+  if (isFlag) {
+    select('', row, [['1', 'is unlocked'], ['0', 'is not unlocked']], String(Number(c.value) === 0 ? 0 : 1), v => { c.value = +v; c.op = '='; E.changed() }, 'Unlocked or not')
+  } else if (c.what === 'top') {
     word(row, 'is')
     select('', row, PATHS.map(f => [f, f]), c.value, v => { c.value = v; E.changed() }, 'Path')
   } else {
@@ -167,17 +195,19 @@ export function condEditor(E, parent, cond, set, key, { need = false, addLabel =
 }
 
 // ---------- where a way out leads ----------
-export function gotoRow(E, parent, from, key, out, label = 'Goes to') {
+// screens: a thing in a room may also open one of the game's screens. here: its own room, "stay"
+export function gotoRow(E, parent, from, key, out, label = 'Goes to', { screens = false } = {}) {
   const row = h('div', 'ce-goto', parent)
   h('span', 'ce-word', row, label)
-  const gone = out.to && !Object.hasOwn(E.data.nodes, out.to)
-  const options = [['', 'Nowhere yet (the story stops)'], ...E.boxOptions(), ['\u0000new', '+ New box\u2026']]
+  const gone = out.to && !(screens && D.screenName(out.to)) && !D.boxAt(E.data, out.to)
+  const boxes = E.boxOptions().map(([id, t]) => (id === from && D.isRoom(from) ? [id, 'Stay in this room'] : [id, t]))
+  const options = [['', screens ? 'Nowhere yet' : 'Nowhere yet (the story stops)'], ...boxes, ...(screens ? D.SCREENS.map(([k, t]) => ['screen:' + k, 'Screen: ' + t]) : []), ['\u0000new', '+ New box\u2026']]
   if (gone) options.splice(1, 0, [out.to, 'A box that was deleted'])
   const s = select('ce-to', row, options, out.to || '', v => {
     if (v === '\u0000new') { s.value = out.to || ''; const r = s.getBoundingClientRect(); return E.newBoxFor(from, key, { x: r.left, y: r.bottom }) }
     E.connect(from, key, v || null)
   }, label)
   s.dataset.goto = key
-  if (out.to && !gone) btn('ce-btn small', row, 'Open', () => E.openNode(out.to), 'Show that box')
+  if (out.to && !gone && out.to !== from && !D.isScreen(out.to)) btn('ce-btn small', row, 'Open', () => E.openNode(out.to), 'Show that box')
   return row
 }

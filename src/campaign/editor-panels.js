@@ -5,6 +5,7 @@ import { ICON } from './editor-cards.js'
 import { effectRows, condEditor, gotoRow } from './editor-rows.js'
 import { pickPicture } from './editor-pictures.js'
 import { preview } from './puzzle-box.js'
+import { roomPanel } from './editor-room.js'
 
 const BRAIN_LABEL = { easy: 'Easy (plays like Biden)', medium: 'Medium (plays like Bernie)', hard: 'Hard (plays like Trump)', overthrow: 'Overthrow hunter (DeSantis)', rl: 'Very hard (Obama)', lincoln: 'Hardest (Abe Lincoln)' }
 const FEATURE_LABEL = {
@@ -49,7 +50,7 @@ function text(E, parent, label, value, key, onInput, { rows = 0, placeholder = '
   i.oninput = () => { onInput(i.value); E.changed({ redraw: false, coalesce: key }) }
   return i
 }
-function pages(E, parent, list, key, label = 'Page') {
+function pages(E, parent, list, key, label = 'Page', { speakers = false } = {}) {
   const box = h('div', 'ce-pages', parent)
   list.forEach((page, i) => {
     const line = h('div', 'ce-line', box)
@@ -63,7 +64,7 @@ function pages(E, parent, list, key, label = 'Page') {
       window.speechSynthesis.cancel(); window.speechSynthesis.speak(new SpeechSynthesisUtterance(t.value))
     })
     // a picture for this page alone; without one the box's picture stays up
-    const choose = () => pickPicture(E, { title: `${label} ${i + 1}: picture`, value: src, none: 'No picture of its own', done: v => { list[i] = D.makePage(D.pageText(list[i]), v); E.changed() } })
+    const choose = () => pickPicture(E, { title: `${label} ${i + 1}: picture`, value: src, none: 'No picture of its own', done: v => { list[i] = D.makePage(D.pageText(list[i]), v, D.pageSpeaker(list[i])); E.changed() } })
     const pic = btn('ce-link ce-pagepicbtn', head, 'Picture', choose, `A picture for ${label.toLowerCase()} ${i + 1} only`); pic.dataset.a = 'page-picture'
     btn('ce-link', head, 'Remove', () => { list.splice(i, 1); E.changed() }, `Remove ${label.toLowerCase()} ${i + 1}`).dataset.a = 'remove-page'
     if (src) {
@@ -72,7 +73,12 @@ function pages(E, parent, list, key, label = 'Page') {
     const t = h('textarea', '', line); t.value = D.pageText(page); t.rows = 3; t.dataset.page = i; t.setAttribute('aria-label', `${label} ${i + 1}`)
     t.placeholder = 'What is said or shown'
     const measure = () => { const n = t.value.trim() ? t.value.trim().split(/\s+/).length : 0; count.textContent = n ? plural(n, 'word') : 'empty'; count.classList.toggle('long', n > 45) }
-    t.oninput = () => { list[i] = D.makePage(t.value, D.pageImage(list[i])); measure(); E.changed({ redraw: false, coalesce: `${key}:${i}` }) }
+    t.oninput = () => { list[i] = D.makePage(t.value, D.pageImage(list[i]), D.pageSpeaker(list[i])); measure(); E.changed({ redraw: false, coalesce: `${key}:${i}` }) }
+    if (speakers) {
+      const s = h('input', 'ce-wide ce-speaker', line); s.value = D.pageSpeaker(list[i]) || ''; s.dataset.speaker = i
+      s.placeholder = 'Speaker on this page (empty = same as above)'; s.setAttribute('aria-label', `Speaker of ${label.toLowerCase()} ${i + 1}`)
+      s.oninput = () => { list[i] = D.makePage(t.value, D.pageImage(list[i]), s.value); E.changed({ redraw: false, coalesce: `${key}:${i}:speaker` }) }
+    }
     measure()
   })
   btn('ce-btn small', box, `+ Add ${label.toLowerCase()}`, () => { list.push(''); E.changed(); E.focus(`textarea[data-page="${list.length - 1}"]`) }).dataset.a = 'add-page'
@@ -95,13 +101,13 @@ function pictureRow(E, parent, value, label, set, { faces = false, none, fallbac
 function head(E, parent, id, n) {
   const top = h('div', 'ce-phead', parent)
   const line = h('div', 'ce-row', top)
-  h('i', `ce-kind t-${n.type}`, line, { fight: 'Fight', scene: 'Choice scene', puzzle: 'Puzzle', branch: 'Auto branch', end: 'Ending' }[n.type] || n.type)
+  h('i', `ce-kind t-${n.type}`, line, { fight: 'Fight', scene: 'Choice scene', room: 'Room', puzzle: 'Puzzle', branch: 'Auto branch', end: 'Ending' }[n.type] || n.type)
   if (E.data.start.node === id) h('i', 'ce-flag start', line, 'The story starts here')
   else btn('ce-btn small', line, 'Start the story here', () => { E.data.start.node = id; E.changed() }).dataset.a = 'set-start'
   h('span', 'ce-sp', line)
   btn('ce-x', line, '\u00d7', () => E.openNode(null), 'Close this panel')
   const t = h('input', 'ce-title', top); t.value = n.title || ''; t.placeholder = E.titleOf(id); t.dataset.f = 'title'
-  t.setAttribute('aria-label', 'Box title'); t.title = 'The name on the map. The player never sees it.'
+  t.setAttribute('aria-label', n.type === 'room' ? 'Room name' : 'Box title'); t.title = n.type === 'room' ? 'The name of the room. The player sees it.' : 'The name on the map. The player never sees it.'
   t.oninput = () => { n.title = t.value; E.changed({ redraw: false, coalesce: `title:${id}` }) }
   const acts = h('div', 'ce-row', top)
   btn('ce-btn go', acts, '\u25b6 Play from here', () => E.playFrom(id)).dataset.a = 'play-from'
@@ -110,7 +116,7 @@ function head(E, parent, id, n) {
 }
 
 export function drawNodePanel(E, parent, id) {
-  const n = E.data.nodes[id]
+  const n = D.boxAt(E.data, id)
   head(E, parent, id, n)
   const body = h('div', 'ce-pbody', parent)
   E.problemsAt(body, id)
@@ -119,6 +125,7 @@ export function drawNodePanel(E, parent, id) {
   else if (n.type === 'branch') branch(E, body, id, n)
   else if (n.type === 'end') ending(E, body, id, n)
   else if (n.type === 'puzzle') puzzle(E, body, id, n)
+  else if (n.type === 'room') roomPanel(E, body, id, n.room, { section, pictureRow })
 }
 
 // ---------- puzzle ----------
@@ -187,7 +194,15 @@ function scene(E, body, id, n) {
   if (who) {
     text(E, who, 'Who is speaking', n.speaker, `speaker|${id}`, v => { n.speaker = v }, { placeholder: 'For example: Jim, your new boss', cls: 'full' })
     pictureRow(E, who, n.image, 'Picture', v => { n.image = v })
-    pages(E, who, n.text, `text:${id}`)
+    const seg = h('div', 'ce-row', who)
+    h('span', 'ce-word', seg, 'Shown as')
+    const styles = h('div', 'ce-seg', seg)
+    for (const [v, t] of [['window', 'Window'], ['chat', 'Chat'], ['terminal', 'Terminal']]) {
+      const b = btn('', styles, t, () => { if (v === 'window') delete n.style; else n.style = v; E.changed() }); b.dataset.style = v
+      b.setAttribute('aria-pressed', String((n.style || 'window') === v))
+    }
+    if (n.style) h('p', 'ce-hint', who, 'The chat and terminal looks are not made yet: for now it shows as a window.')
+    pages(E, who, n.text, `text:${id}`, 'Page', { speakers: true })
   }
   const ch = section(E, body, 'choices', 'What the player can do', n.choices.length ? plural(n.choices.length, 'choice') : 'just "Continue"', { open: true })
   if (!ch) return
@@ -480,5 +495,5 @@ function renameCounter(data, from, to) {
     if (v.counter?.name === from) v.counter.name = to
     Object.values(v).forEach(walk)
   }
-  walk(data.nodes)
+  walk(data.nodes); walk(data.rooms)
 }

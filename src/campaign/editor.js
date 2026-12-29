@@ -5,6 +5,7 @@
 // Files: map.js (the map), editor-panels.js (forms), editor-rows.js (effects, conditions, goes-to), editor-cards.js
 // (decks, shops, policies, voice lines), editor-pictures.js.
 import './editor.css'
+import './editor-room.css'
 import * as D from './data.js'
 import { openLibrary, devServer } from './library.js'
 import { h, btn, img, select, plural } from './editor-dom.js'
@@ -46,12 +47,14 @@ const blank = from => ({
 // an outcome only leads somewhere when it is used: a fight's loss goes on only in "go" mode
 function outsOf(n) {
   const list = D.outs(n)
+  // a thing that stays in its room draws no line back to it
+  if (n.type === 'room') return list
   if ((n.type !== 'fight' && n.type !== 'puzzle') || D.lossGoes(n)) return list
   return list.map(o => (o.key === 'lose' ? { ...o, out: { ...o.out, to: null } } : o))
 }
 function arrange(data) {
-  const pos = layout(data.nodes, data.start.node, outsOf)
-  for (const [id, p] of Object.entries(pos)) Object.assign(data.nodes[id], p)
+  const all = D.boxes(data), pos = layout(all, data.start.node, outsOf)
+  for (const [id, p] of Object.entries(pos)) Object.assign(all[id], p)
 }
 // attach: a puzzle that was made for the box "node"
 export function openEditor({ node, attach } = {}) {
@@ -120,26 +123,30 @@ export function openEditor({ node, attach } = {}) {
 
   // ---------- names ----------
   const clip = (t, n) => { const s = String(t || '').replace(/\s+/g, ' ').trim(); return s.length > n ? s.slice(0, n - 1) + '\u2026' : s }
+  // boxes and rooms by the id a "to" uses (rooms are "room:...")
+  const boxOf = id => D.boxAt(data, id)
+  const all = () => D.boxes(data)
   function titleOf(id) {
-    const n = data.nodes[id]
+    const n = boxOf(id)
     if (!n) return 'A deleted box'
     if (n.title?.trim()) return n.title.trim()
     if (n.type === 'fight') return n.name || president(n.president).name
     if (n.type === 'scene') return n.speaker || clip(D.pageText(n.text[0]), 24) || 'New scene'
     if (n.type === 'end') return clip(D.pageText(n.text[0]), 24) || 'New ending'
     if (n.type === 'puzzle') return D.puzzleOf(n)?.name || 'New puzzle'
+    if (n.type === 'room') return 'New room'
     return 'Auto branch'
   }
   function boxOptions() {
     const seen = new Map()
-    return Object.keys(data.nodes).map(id => {
+    return Object.keys(all()).map(id => {
       const t = clip(titleOf(id), 40), n = (seen.get(t) || 0) + 1
       seen.set(t, n)
       return [id, n > 1 ? `${t} (${n})` : t]
     })
   }
   function describe(id) {
-    const n = data.nodes[id], info = { title: titleOf(id), sub: '', pic: null, flags: [] }
+    const n = boxOf(id), info = { title: titleOf(id), sub: '', pic: null, flags: [] }
     if (n.type === 'fight') {
       const p = president(n.president)
       info.pic = n.portrait || p.portrait
@@ -152,6 +159,9 @@ export function openEditor({ node, attach } = {}) {
     } else if (n.type === 'scene') {
       info.pic = n.image || n.text.map(D.pageImage).find(Boolean)
       info.sub = clip(n.text.map(D.pageText).find(t => t.trim()), 44) || 'No text yet'
+    } else if (n.type === 'room') {
+      info.pic = n.room.picture
+      info.sub = n.objects.length ? plural(n.objects.length, 'thing') + ' to click' : 'Nothing to click yet'
     } else if (n.type === 'puzzle') {
       const p = D.puzzleOf(n)
       // the box always says which puzzle it holds
@@ -162,6 +172,11 @@ export function openEditor({ node, attach } = {}) {
   }
   function outText(n, o) {
     const kind = o.key.split(':')[0]
+    if (kind === 'obj') {
+      const name = (o.out.if ? '(if) ' : '') + (o.out.label.trim() || o.label)
+      const screen = D.screenName(o.out.to)
+      return { text: screen ? `${name}: ${screen}` : o.out.to && o.out.to === D.ROOM + Object.keys(data.rooms).find(k => data.rooms[k] === n.room) ? `${name}: stays here` : name, kind: 'choice' }
+    }
     if (kind === 'win') return { text: n.type === 'puzzle' ? 'Solved' : 'Win', kind }
     if (kind === 'lose' && n.type === 'puzzle') {
       if (!D.canFail(n)) return { text: 'Cannot fail', kind: 'lose stay off', off: 'With no limit on tries and no "Give up", this puzzle cannot be failed.' }
@@ -183,20 +198,20 @@ export function openEditor({ node, attach } = {}) {
     return out
   }
   const map = createMap(stage, {
-    model: () => ({ nodes: data.nodes, start: data.start.node, selected: panel?.kind === 'node' ? panel.id : null, marks: marks() }),
+    model: () => ({ nodes: all(), start: data.start.node, selected: panel?.kind === 'node' ? panel.id : null, marks: marks() }),
     outs: outsOf, describe, outText,
     onView: v => { zoomLabel && (zoomLabel.textContent = Math.round(v.z * 100) + '%'); keepView(v) },
-    onSelect: id => openPanel(id ? { kind: 'node', id } : null),
+    onSelect: id => { E.thing = null; openPanel(id ? { kind: 'node', id } : null) },
     onMoved: () => changed({ redraw: false, map: true }),
     onConnect: connect,
-    onUnlink: (id, key) => { const to = titleOf(outsOf(data.nodes[id]).find(o => o.key === key)?.out.to); connect(id, key, null); say(`Line to ${to} removed.`, false, { undo: true }) },
+    onUnlink: (id, key) => { const to = titleOf(outsOf(boxOf(id)).find(o => o.key === key)?.out.to); connect(id, key, null); say(`Line to ${to} removed.`, false, { undo: true }) },
     onNew: (type, at, from) => addNode(type, at, from),
     onOutMenu: (id, key, point) => {
-      const o = outsOf(data.nodes[id]).find(x => x.key === key)
+      const o = outsOf(boxOf(id)).find(x => x.key === key)
       const items = [{ label: 'Connect to a box\u2026', a: 'out-connect', run: () => pickBox(id, key) }, ...map.newItems(besides(id), { id, key })]
-      if (o?.out.to && data.nodes[o.out.to]) items.unshift({ label: `Show ${clip(titleOf(o.out.to), 24)}`, run: () => openNode(o.out.to) }, { label: 'Remove this line', cls: 'danger', a: 'out-remove', run: () => { connect(id, key, null); say('Line removed.', false, { undo: true }) } })
+      if (o?.out.to && boxOf(o.out.to)) items.unshift({ label: `Show ${clip(titleOf(o.out.to), 24)}`, run: () => openNode(o.out.to) }, { label: 'Remove this line', cls: 'danger', a: 'out-remove', run: () => { connect(id, key, null); say('Line removed.', false, { undo: true }) } })
       items.push({ label: 'Open this box', run: () => openPanel({ kind: 'node', id }) })
-      map.openMenu(point, outText(data.nodes[id], o).text, items)
+      map.openMenu(point, outText(boxOf(id), o).text, items)
     },
   })
   const mapbar = h('div', 'ce-mapbar', map.el)
@@ -205,7 +220,7 @@ export function openEditor({ node, attach } = {}) {
   btn('', mapbar, '+', () => map.zoomBy(1.25), 'Zoom in').dataset.a = 'zoom-in'
   btn('', mapbar, 'Fit', () => map.fit(), 'Show the whole map')
   const legend = h('div', 'ce-legend', map.el)
-  for (const [k, t] of [['win', 'Win'], ['lose', 'Lose'], ['choice', 'Choice'], ['rule', 'Auto rule'], ['next', 'Continue']]) { const s = h('span', 'k-' + k, legend); h('i', '', s); s.append(t) }
+  for (const [k, t] of [['win', 'Win'], ['lose', 'Lose'], ['choice', 'Choice or thing'], ['rule', 'Auto rule'], ['next', 'Continue']]) { const s = h('span', 'k-' + k, legend); h('i', '', s); s.append(t) }
   h('em', '', legend, 'Drag a dot onto a box to connect. Drop it on empty space for a new box.')
 
   // ---------- saving and messages ----------
@@ -245,7 +260,7 @@ export function openEditor({ node, attach } = {}) {
   function check() {
     clearTimeout(checkTimer); checkTimer = 0
     // messages name an untitled box by its id: say what the map says instead
-    problems = D.validate(data, CARDS).map(p => (p.node && data.nodes[p.node] && !data.nodes[p.node].title ? { ...p, msg: p.msg.replace(`"${p.node}"`, `"${titleOf(p.node)}"`) } : p))
+    problems = D.validate(data, CARDS).map(p => (p.node && boxOf(p.node) && !boxOf(p.node).title ? { ...p, msg: p.msg.replace(`"${p.node}"`, `"${titleOf(p.node)}"`) } : p))
     const n = problems.length, bad = problems.some(p => p.level === 'error')
     warnBtn.textContent = n ? `! ${plural(n, 'warning')}` : '\u2713 No warnings'
     warnBtn.className = 'ce-btn ce-warnbtn' + (bad ? ' error' : n ? ' warn' : ' ok')
@@ -279,38 +294,45 @@ export function openEditor({ node, attach } = {}) {
     to.push(hist.cur); hist.cur = from.pop(); hist.key = null
     data = unpack(hist.cur)
     data.name = campName   // renaming is not one of the steps
-    if (panel?.kind === 'node' && !data.nodes[panel.id]) panel = null
+    if (panel?.kind === 'node' && !boxOf(panel.id)) panel = null
     scheduleSave(); drawHistory(); map.draw(); drawPanel(); check()
   }
   function undo() { step(hist.past, hist.future) }
   function redo() { step(hist.future, hist.past) }
 
   // ---------- boxes ----------
-  function besides(id) { const n = data.nodes[id]; return { x: n.x + BOX_W + 130, y: n.y } }
+  function besides(id) { const n = boxOf(id); return { x: n.x + BOX_W + 130, y: n.y } }
   function freeSpot({ x, y }, hgt) {
     x = Math.round(x / 10) * 10; y = Math.round(y / 10) * 10
-    const hits = () => Object.values(data.nodes).find(n => Math.abs(n.x - x) < BOX_W + 20 && y < n.y + boxHeight(outsOf(n)) + 20 && n.y < y + hgt + 20)
+    const hits = () => Object.values(all()).find(n => Math.abs(n.x - x) < BOX_W + 20 && y < n.y + boxHeight(outsOf(n)) + 20 && n.y < y + hgt + 20)
     for (let i = 0, n = hits(); n && i < 300; i++, n = hits()) y = n.y + boxHeight(outsOf(n)) + 30
     return { x, y }
   }
+  // put a new box or room into the campaign; its id as a "to" uses it
+  function place(type, n) {
+    if (type !== 'room') { const id = D.newId(data, type); data.nodes[id] = n; return id }
+    const key = D.newRoomId(data)
+    data.rooms = { ...data.rooms, [key]: n }
+    return D.ROOM + key
+  }
   function addNode(type, at, from) {
-    const n = D.newNode(type), id = D.newId(data, type)
+    const n = type === 'room' ? D.roomBox(D.newRoom()) : D.newNode(type)
     if (!at) {
-      const sel = panel?.kind === 'node' ? data.nodes[panel.id] : null
+      const sel = panel?.kind === 'node' ? boxOf(panel.id) : null
       const c = map.centre()
       at = sel ? { x: sel.x + BOX_W + 130, y: sel.y } : { x: c.x - BOX_W / 2, y: c.y - 60 }
     }
     Object.assign(n, freeSpot(at, boxHeight(outsOf(n))))
-    const none = !Object.keys(data.nodes).length
-    data.nodes[id] = n
-    if (none || !data.nodes[data.start.node]) data.start.node = id
-    if (from && data.nodes[from.id]) D.setOut(data.nodes[from.id], from.key, id)
+    const none = !Object.keys(all()).length
+    const id = place(type, type === 'room' ? n.room : n)
+    if (none || !boxOf(data.start.node)) data.start.node = id
+    if (from && boxOf(from.id)) D.setOut(boxOf(from.id), from.key, id)
     panel = { kind: 'node', id }
     changed(); showPanelFor(id)
     return id
   }
   function connect(from, key, to) {
-    const n = data.nodes[from]
+    const n = boxOf(from)
     if (!n) return
     D.setOut(n, key, to)
     changed()
@@ -321,9 +343,9 @@ export function openEditor({ node, attach } = {}) {
       if (other === id) continue
       const b = btn('ce-pickbox', m.body, null, () => { m.close(); connect(id, key, other); map.reveal(other) })
       b.dataset.id = other
-      h('i', 't-' + data.nodes[other].type, b); h('span', '', b, label)
+      h('i', 't-' + boxOf(other).type, b); h('span', '', b, label)
     }
-    if (Object.keys(data.nodes).length < 2) h('p', '', m.body, 'There is no other box yet.')
+    if (Object.keys(all()).length < 2) h('p', '', m.body, 'There is no other box yet.')
   }
   function newBoxFor(from, key, point) {
     const m = modal('New box')
@@ -340,22 +362,27 @@ export function openEditor({ node, attach } = {}) {
     }
   }
   function remove(id) {
-    const n = data.nodes[id]
+    const n = boxOf(id)
     if (!n) return
-    const name = titleOf(id), after = outsOf(n).map(o => o.out.to).find(to => to && to !== id && data.nodes[to])
-    for (const other of Object.values(data.nodes)) for (const o of D.outs(other)) if (o.out?.to === id) D.setOut(other, o.key, null)
-    delete data.nodes[id]
-    if (data.start.node === id) data.start.node = after || Object.keys(data.nodes)[0] || null
+    const name = titleOf(id), after = outsOf(n).map(o => o.out.to).find(to => to && to !== id && boxOf(to))
+    for (const other of Object.values(all())) for (const o of D.outs(other)) if (o.out?.to === id) D.setOut(other, o.key, null)
+    if (D.isRoom(id)) {
+      delete data.rooms[id.slice(D.ROOM.length)]
+      if (!D.hasRooms(data)) delete data.rooms
+    } else delete data.nodes[id]
+    if (data.start.node === id) data.start.node = after || Object.keys(all())[0] || null
     if (panel?.id === id) panel = null
     changed()
     say(`Deleted "${clip(name, 30)}".`, false, { undo: true })
   }
   function duplicate(id) {
-    const n = D.clone(data.nodes[id]), copy = D.newId(data, n.type)
-    delete n.first
+    const room = D.isRoom(id), raw = D.clone(room ? boxOf(id).room : data.nodes[id]), n = room ? D.roomBox(raw) : raw
+    delete raw.first
     n.title = `${titleOf(id)} (copy)`
     Object.assign(n, freeSpot({ x: n.x + 30, y: n.y + boxHeight(outsOf(n)) + 30 }, boxHeight(outsOf(n))))
-    data.nodes[copy] = n
+    const copy = place(n.type, raw)
+    // "stay in this room" stays in the copy
+    if (room) for (const o of raw.objects) if (o.to === id) o.to = copy
     panel = { kind: 'node', id: copy }
     changed(); showPanelFor(copy); say('Box copied.')
   }
@@ -375,7 +402,7 @@ export function openEditor({ node, attach } = {}) {
   let scrolls = '', scrollMemo = new Map()
   const panelKey = () => (panel ? panel.kind + (panel.id || '') : '')
   function openPanel(next) {
-    if (next?.kind === 'node' && !data.nodes[next.id]) next = null
+    if (next?.kind === 'node' && !boxOf(next.id)) next = null
     const fresh = JSON.stringify(next) !== JSON.stringify(panel)
     panel = next
     map.select(panel?.kind === 'node' ? panel.id : null)
@@ -385,7 +412,7 @@ export function openEditor({ node, attach } = {}) {
   function showPanelFor(id) { drawPanel(); map.select(id); map.reveal(id) }
   function openNode(id) {
     openPanel(id ? { kind: 'node', id } : null)
-    if (id && data.nodes[id]) map.show(id, { zoom: Math.max(map.view.z, 0.75) })
+    if (id && boxOf(id)) map.show(id, { zoom: Math.max(map.view.z, 0.75) })
   }
   const focusLater = selector => side.querySelector(selector)?.focus()
   function drawPanel() {
@@ -395,6 +422,7 @@ export function openEditor({ node, attach } = {}) {
     const place = active ? [...side.querySelectorAll('button,input,select,textarea')].indexOf(active) : -1
     side.replaceChildren(); side.hidden = !panel
     root.classList.toggle('with-panel', !!panel)
+    side.classList.toggle('room', panel?.kind === 'node' && D.isRoom(panel.id))
     scrolls = key
     E.flash = E.flash || null
     if (!panel) return
@@ -406,7 +434,7 @@ export function openEditor({ node, attach } = {}) {
     if (now) now.scrollTop = scrollMemo.get(key) || 0
     if (place >= 0) side.querySelectorAll('button,input,select,textarea')[place]?.focus({ preventScroll: true })
   }
-  const whereOf = p => (p.node && data.nodes[p.node] ? titleOf(p.node) : 'Campaign settings')
+  const whereOf = p => (p.node && boxOf(p.node) ? titleOf(p.node) : 'Campaign settings')
   function drawWarnings() {
     const head = h('div', 'ce-phead', side)
     const line = h('div', 'ce-row', head)
@@ -424,6 +452,7 @@ export function openEditor({ node, attach } = {}) {
   const SECTION_OF = { decks: 'decks', puzzle: 'puzzle', intro: 'intro', win: 'after', lose: 'after', president: 'president', brain: 'president', vp: 'president', deck: 'deck', pick: 'pick', shop: 'shop', policies: 'policies', features: 'features', 'start': 'start', story: 'story', text: 'scene' }
   function sectionFor(p) {
     const key = String(p.path).split('.')[0]
+    if (key.startsWith('obj')) return 'things'
     if (key.startsWith('choice')) return 'choices'
     return SECTION_OF[key]
   }
@@ -433,7 +462,7 @@ export function openEditor({ node, attach } = {}) {
     side.querySelector(`[data-path="${key}"]`)?.scrollIntoView({ block: 'nearest' })
   }
   function jump(p) {
-    if (p.node && data.nodes[p.node]) openNode(p.node)
+    if (p.node && boxOf(p.node)) openNode(p.node)
     else openPanel({ kind: 'settings' })
     scrollToSection(sectionFor(p))
   }
@@ -516,7 +545,7 @@ export function openEditor({ node, attach } = {}) {
     tryPuzzle: id => { const n = data.nodes[id]; if (leaveFor()) tryPuzzle(id, n) },
     uploads() {
       const found = new Set()
-      JSON.stringify([data.story, data.nodes], (k, v) => { if (typeof v === 'string' && (v.startsWith('data:image') || v.startsWith('icons/campaign/'))) found.add(v); return v })
+      JSON.stringify([data.story, data.nodes, data.rooms], (k, v) => { if (typeof v === 'string' && (v.startsWith('data:image') || v.startsWith('icons/campaign/'))) found.add(v); return v })
       return found
     },
   }
@@ -543,9 +572,10 @@ export function openEditor({ node, attach } = {}) {
     check()
     const bad = problems.find(p => p.level === 'error' && (p.node === id || !p.node))
     if (bad) return say(`Fix this first: ${bad.msg}`, true)
-    const t = lastTest ? D.clone(lastTest) : { points: {}, counters: {}, losses: 0, turns: 0, minutes: 0, money: data.start.money }
+    const t = lastTest ? D.clone(lastTest) : { points: {}, counters: {}, flags: [], losses: 0, turns: 0, minutes: 0, money: data.start.money }
     // a fight always uses its own deck; anywhere else it is the one "last played", which you can pick
-    const node = data.nodes[id], fixed = node.type === 'fight'
+    const node = boxOf(id), fixed = node.type === 'fight'
+    t.flags ||= []
     const lists = t.lists || {}
     delete t.lists
     const useList = deck => { t.deckId = deck; t.deck = lists[deck] = lists[deck] || D.clone(D.deckById(data, deck).cards) }
@@ -565,6 +595,16 @@ export function openEditor({ node, attach } = {}) {
     num('Turns played', () => t.turns, v => { t.turns = Math.max(0, v) }, 'turns')
     num('Minutes played', () => t.minutes, v => { t.minutes = Math.max(0, v) }, 'minutes')
     for (const c of data.counters) num(c, () => t.counters[c] || 0, v => { t.counters[c] = v }, c)
+    const flags = D.flagNames(data)
+    if (flags.length) {
+      h('h4', 'ce-gtitle', m.body, 'Already unlocked')
+      const row = h('div', 'ce-row', m.body)
+      for (const name of flags) {
+        const l = h('label', 'ce-check', row), k = h('input', '', l); k.type = 'checkbox'; k.checked = t.flags.includes(name); k.dataset.flag = name
+        h('span', '', l, name)
+        k.onchange = () => { t.flags = t.flags.filter(x => x !== name); if (k.checked) t.flags.push(name) }
+      }
+    }
     h('h4', 'ce-gtitle', m.body, D.hasDecks(data) && fixed ? `Deck for this fight: ${D.deckName(data, t.deckId)}` : 'Deck')
     if (D.hasDecks(data) && !fixed) {
       const row = h('div', 'ce-row', m.body)
@@ -632,7 +672,7 @@ export function openEditor({ node, attach } = {}) {
         const name = h('div', 'ce-row', row)
         h('b', '', name, e.name)
         if (e.players) h('i', 'ce-badge', name, 'Players get this one')
-        const boxes = Object.keys(e.data.nodes).length
+        const boxes = Object.keys(D.boxes(e.data)).length
         h('p', 'ce-hint', row, [`${boxes} ${boxes === 1 ? 'box' : 'boxes'}`, e.changed ? `changed ${when(e.changed)}` : '',
           !e.file ? 'only in this browser' : e.edited && lib.canWrite ? 'has changes not saved to the game files' : '', e.id === openId ? 'open now' : ''].filter(Boolean).join(', '))
         const acts = h('div', 'ce-row', row)
@@ -737,7 +777,13 @@ export function openEditor({ node, attach } = {}) {
       e.preventDefault()
       if (k === 'y' || e.shiftKey) redo(); else undo()
     } else if ((e.key === 'Delete' || e.key === 'Backspace') && !modals.length && !typing(e.target) && e.target.tagName !== 'SELECT' && panel?.kind === 'node') {
-      e.preventDefault(); remove(panel.id)
+      e.preventDefault()
+      // in a room with a thing picked, the key removes the thing, not the room
+      const [room, thing] = (E.thing || '').split('|'), r = room === panel.id ? boxOf(panel.id)?.room : null
+      if (r?.objects.some(o => o.id === thing)) {
+        r.objects = r.objects.filter(o => o.id !== thing); E.thing = null; changed()
+        say('Thing removed.', false, { undo: true })
+      } else remove(panel.id)
     } else if (e.key === 'Tab') {
       const box = modals.length ? modals[modals.length - 1].el : root
       const all = [...box.querySelectorAll('button:not([disabled]), input:not([disabled]), select:not([disabled]), textarea, [tabindex="0"]')].filter(b => b.offsetParent)
@@ -763,7 +809,7 @@ export function openEditor({ node, attach } = {}) {
   try { view = JSON.parse(sessionStorage.getItem(VIEW_KEY)) } catch (e) { view = null }
   if (view && view.id === openId && Number.isFinite(view.x) && Number.isFinite(view.z)) map.setView({ x: view.x, y: view.y, z: view.z })
   else map.fit({ min: 0.55, focus: data.start.node })
-  if (node && data.nodes[node]) { openPanel({ kind: 'node', id: node }); map.reveal(node) }
+  if (node && boxOf(node)) { openPanel({ kind: 'node', id: node }); map.reveal(node) }
   if (node && attach) { attachPuzzle(node, attach); say('Puzzle added to the box.') }
   if (broken) say('Your saved copy in this browser could not be read, so this is the shipped campaign.', true)
   if (lib.problem) say(`Your other campaigns could not be read: ${lib.problem}`, true)

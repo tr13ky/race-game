@@ -9,6 +9,7 @@ import * as S from './story.js'
 import { showOpening } from './opening.js'
 import { showScene, showEnding, showPurge, showPuzzle } from './scene.js'
 import { testStrip } from './strip.js'
+import { showRoom, fillScreen } from './room.js'
 
 const DISTRICTS = ['Capital', 'Heartland', 'Coast']
 const words = t => String(t).replace(/\{(\w+)\}/g, (_, k) => ({ money: 'money', vote: 'votes', pop: 'popularity', atk: 'Attack', corp: 'corporations' }[k] || k))
@@ -144,20 +145,21 @@ export function openCampaign({ slot = 'real', askNew = false, opening = false } 
     const canReplay = !test && !save.data.lives
     state.history.forEach((x, i) => {
       if (x.type === 'scene') return rung(state, 'done scene', { mark: '\u2713', title: x.title || x.speaker || 'Scene', sub: x.choice, label: `${x.title || 'Scene'}, done` })
+      if (x.type === 'room') return rung(state, 'done scene room', { mark: '\u2713', title: x.title || 'Room', sub: x.choice, label: `${x.title || 'Room'}, done` })
       if (x.type === 'puzzle') return rung(state, x.won ? 'done puzzle' : 'done puzzle lost', { mark: x.won ? '\u2713' : '\u2717', title: x.title || 'Puzzle', sub: x.won ? 'Solved' : 'Not solved', label: `${x.title || 'Puzzle'}, ${x.won ? 'solved' : 'not solved'}` })
       const pres = opponent(x), n = ++fights
       rung(state, x.won ? 'done' : 'done lost', { mark: x.won ? '\u2713' : '\u2717', pres, title: pres.name, sub: words(x.lesson || ''),
         onClick: canReplay && x.snap ? () => ask(`Play round ${n} again?`, `You go back to the deck and money you had before ${pres.name}. Your progress after it is lost.`, 'Play again', () => { looking = false; replayFrom(slot, i); draw() }) : null,
         label: `Simulation ${n}, ${pres.name}, ${x.won ? 'won' : 'lost'}` })
     })
-    const node = view.type === 'fight' || view.type === 'scene' || view.type === 'puzzle' ? view.node : null
+    const node = ['fight', 'scene', 'puzzle', 'room'].includes(view.type) ? view.node : null
     if (!node) return
     const step = (n, kind, mark) => {
       if (n.type === 'fight') {
         const pres = opponent(n), at = ++fights
         rung(state, kind, { mark: mark || String(at), pres, title: pres.name, sub: words(n.lesson || ''), label: `Simulation ${at}, ${pres.name}, ${kind === 'now' ? 'next' : 'locked'}` })
       } else {
-        const name = n.title || n.speaker || (n.type === 'puzzle' ? 'Puzzle' : 'Scene')
+        const name = n.title || n.speaker || (n.type === 'puzzle' ? 'Puzzle' : n.type === 'room' ? 'Room' : 'Scene')
         rung(state, `${kind} ${n.type}`, { mark: mark || '\u00b7', title: name, sub: n.type === 'puzzle' ? 'Puzzle' : '', label: `${name}, ${kind === 'now' ? 'next' : 'later'}` })
       }
     }
@@ -187,6 +189,11 @@ export function openCampaign({ slot = 'real', askNew = false, opening = false } 
     if (view.type === 'scene') {
       coach.hush()
       over(() => showScene(root, { view, note, onClose: () => close(), onChoose: i => { move(slot, s => S.choose(s, i)); draw() } }))
+      return
+    }
+    if (view.type === 'room') {
+      coach.hush()
+      over(() => showRoom(root, view, { note, onClose: () => close(), use: id => useThing(view, id) }))
       return
     }
     if (view.type === 'puzzle') {
@@ -223,6 +230,18 @@ export function openCampaign({ slot = 'real', askNew = false, opening = false } 
     }
     button('cg-go cg-start', foot, 'Show the ending', () => { looking = false; show() })
     if (!looking) show()
+  }
+
+  // a thing clicked in a room: what it changes happens, then it leads on, or opens a screen over the room
+  function useThing(view, id) {
+    const to = view.objects.find(o => o.id === id)?.to
+    const save = move(slot, s => S.use(s, id))
+    draw()
+    if (to?.startsWith('screen:')) {
+      const p = popup()
+      fillScreen(p.box, to.slice(7), { state: save.state, data: save.data, cards: CARDS })
+      button('cg-plain', p.box, 'Close', p.close).focus()
+    }
   }
 
   function drawFight(save, view, note, scroll, foot) {
