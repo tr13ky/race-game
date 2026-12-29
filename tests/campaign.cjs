@@ -343,6 +343,8 @@ async function journey(size, full) {
   const next = after.snapshots[3]
   check(`${tag}: the next round gets the purchase, the purge pile and the money`, after.current === 3 && next.money === 7 && ids(next.purged).includes(purged) && ids([...next.deck, ...next.purged]).join() === ids([...entry.deck, pick, bought]).join(), next)
   await press('Campaign menu')
+  // Jim says his line in the prompt window first, then the map with its folder opens
+  await pg.waitForSelector('.cg-pile.purged', { timeout: 20000 }).catch(() => {})
   check(`${tag}: the campaign screen shows the purge pile and money`, await pg.isVisible('.cg-pile.purged') && (await pg.textContent('.cg-money b')) === '7')
   await shot('ladder-round4')
 }
@@ -423,7 +425,8 @@ async function main() {
   await skipOpening()
   await reload()
   await pg.click('.cg-entry .cg-link')
-  check("the menu's New campaign link asks too", await pg.isVisible('.cg-pop [data-a="confirm"]'))
+  // the desk is loaded when the campaign opens, so the question is waited for
+  check("the menu's New campaign link asks too", await pg.waitForSelector('.cg-pop [data-a="confirm"]', { timeout: 20000 }).then(() => true, () => false))
   await pg.click('.cg-pop .cg-plain')
 
   // ---------- a save and an edit made by the version before the story branched (real ones) ----------

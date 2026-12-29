@@ -3,13 +3,25 @@
 // campaign-view.js keeps the logic and draws into the window bodies this hands out.
 import './desk.css'
 import { h, button, still } from './dom.js'
-import { textures, wallpaper, dockIcon } from './art/desktop.js'
+import { textures, wallpaper, dockIcon, inkFace } from './art/desktop.js'
 import { createCam } from './cam.js'
 
 const WINDOWS = [['cam', 'Webcam', 'webcam'], ['prompt', 'Terminal', 'prompt'], ['map', 'Map', 'map'], ['net', 'Internet', 'internet'], ['chat', 'Bot chat', 'chat']]
 // which window each layout is about (the only one a phone shows)
 const FRONT = { talk: 'prompt', idle: 'cam', map: 'map', cam: 'cam', room: 'cam', net: 'net', chat: 'chat' }
 const TICK = 83   // about 12 frames a second
+
+// the game's flat portraits get the comic ink of the desk; each is drawn over once, and stays flat if that fails
+const inked = new Map()
+const asData = t => 'data:image/svg+xml;base64,' + btoa(String.fromCharCode(...new TextEncoder().encode(t)))
+export function ink(root) {
+  for (const img of root.querySelectorAll('img')) {
+    const src = img.getAttribute('src') || ''
+    if (!/(president-[\w-]+|candidate-robot)\.svg$/.test(src)) continue
+    if (!inked.has(src)) inked.set(src, fetch(src).then(r => (r.ok ? r.text() : Promise.reject())).then(t => inkFace(asData(t))).catch(() => null))
+    inked.get(src).then(u => { if (u && u.startsWith('data:image/svg+xml,')) img.src = u })
+  }
+}
 
 export function createDesk(root, tray, { onApp } = {}) {
   root.classList.add('cgd')

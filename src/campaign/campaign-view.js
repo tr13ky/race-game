@@ -74,8 +74,10 @@ export function openCampaign({ slot = 'real', askNew = false, opening = false } 
     const save = load(slot)
     if (!save) return
     if (name === 'map') return desk.open('map')
-    if (name === 'internet') return desk.open('net')
-    if (name === 'chat') return desk.open('chat')
+    // the internet and the chat are windows of their own once the desktop has them
+    const apps = desks.desktopApps(save.data, save.state)
+    if (name === 'internet' && apps.internet) return desk.open('net')
+    if (name === 'chat' && apps.chat) return desk.open('chat')
     const p = popup()
     p.wrap.classList.add('cgd-close', 's-' + name)
     const features = save.state.round?.features
@@ -149,7 +151,6 @@ export function openCampaign({ slot = 'real', askNew = false, opening = false } 
     const b = button('cg-thumb', parent, null, () => zoom(id, features))
     const i = h('img', '', b); i.src = artFor(CARDS, id, features); i.alt = CARDS[id].name
     if (n > 1) h('b', '', b, '\u00d7' + n)
-    b.title = CARDS[id].name
     return b
   }
   function pile(parent, label, entries, cls, features) {
@@ -309,7 +310,7 @@ export function openCampaign({ slot = 'real', askNew = false, opening = false } 
     // Jim says his line in the prompt window first; the map opens when it is typed, or at once if it was said before
     const fresh = !introSaid.has(said)
     introSaid.add(said)
-    const toMap = () => { clearTimeout(mapTimer); next?.remove(); desk.show('map'); desk.next('map'); desk.cam.state({ online: !!state.flags?.includes('online') }); if (start && !start.disabled) start.focus({ preventScroll: true }) }
+    const toMap = () => { clearTimeout(mapTimer); next?.remove(); desk.show('map'); desk.next('map'); desk.cam.state({ online: !!state.flags?.includes('online') }); if (start && !start.disabled && !root.querySelector('.cg-pop')) start.focus({ preventScroll: true }) }
     let next = null, start = null
     if (round.lines.intro) {
       if (fresh) { desk.show('talk'); desk.cam.state({ talk: true }) }
@@ -353,6 +354,7 @@ export function openCampaign({ slot = 'real', askNew = false, opening = false } 
       desks.fightIntro(root, { you: ROBOT, them: pres.portrait, goal: `First to ${round.vp} VP wins` }, () => { if (current?.el !== root) return; close(true); play(slot) })
     })
     start.disabled = need
+    desks.ink(mapBox)
     if (!next) toMap()
   }
   // lives, money and the deck, as things on the desk with a number each

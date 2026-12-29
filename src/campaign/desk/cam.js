@@ -96,10 +96,11 @@ export function createCam(body, where) {
   // showRoom(view, { use(objectId), note, onClose }) -> { key(event) -> handled, stop() }
   function showRoom(data, { use, note, onClose }) {
     stop()
-    const root = h('div', 'cg-roomview', stage)
+    const root = h('div', 'cg-story cg-roomview cg-roomstage', stage)
     room = root
-    h('b', 'cg-sr', root, data.node.title || 'A room')
-    if (onClose) button('cg-x', root, '\u00d7', onClose).setAttribute('aria-label', 'Close the campaign (your place is kept)')
+    const head = h('div', 'cg-chathead', root)
+    h('b', 'cg-sr', head, data.node.title || 'A room')
+    if (onClose) button('cg-x', head, '\u00d7', onClose).setAttribute('aria-label', 'Close the campaign (your place is kept)')
     if (note) h('div', 'cg-changed', body, note)
     const picture = data.room.picture
     if (picture) {

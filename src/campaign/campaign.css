@@ -75,7 +75,8 @@
 #cg-strip .cg-back{padding:3px 12px;font-size:12px}
 #cg-strip.game{left:auto;right:6px;bottom:auto;top:6px;justify-content:flex-end;max-width:min(420px,34vw)}
 /* on the desktop: in the corner beside the dock */
-body:has(#cg) #cg-strip{bottom:2px;left:2px;max-width:min(300px,30vw)}
+body:has(#cg) #cg-strip{bottom:2px;left:2px;flex-wrap:nowrap;max-width:96vw;overflow:hidden;white-space:nowrap}
+body:has(#cg-strip) .cgd-stage{padding-bottom:40px}
 body:has(#ce) #cg-strip{display:none}
 
 @media (max-height:560px){

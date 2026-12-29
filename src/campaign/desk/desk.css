@@ -40,7 +40,7 @@
 .cgd:not(.phone)[data-layout=map] .cgd-w-cam,.cgd:not(.phone)[data-layout=net] .cgd-w-cam{display:flex;z-index:3;top:auto;bottom:10px;left:10px;width:230px;height:140px}
 .cgd:not(.phone)[data-layout=map] .cgd-w-cam .kbar,.cgd:not(.phone)[data-layout=net] .cgd-w-cam .kbar{display:none}
 .cgd .kwin{animation:cgd-open .2s steps(4)}
-@keyframes cgd-open{from{transform:scale(.8);opacity:0}}
+@keyframes cgd-open{from{translate:0 24px;opacity:0}}
 
 /* ---------- dock ---------- */
 .cgd .kdock{display:flex;gap:12px;padding:7px 18px 9px;background:radial-gradient(circle,rgba(11,7,20,.5) 30%,transparent 36%) 0 0/8px 8px,#3a2f5c;border:5px solid #0b0714;border-radius:16px;box-shadow:0 0 0 2px #7a6aa0}
@@ -48,6 +48,8 @@
 .cgd .kicon svg{width:44px;height:44px}
 .cgd .kicon:hover,.cgd .kicon:focus-visible{translate:0 -4px;background:#2e2550}
 .cgd .kicon[aria-current=true]{background:#4b3c74;box-shadow:0 6px 0 -1px #8dffa7}
+.cgd .kicon[data-app=internet],.cgd .kicon[data-app=chat]{animation:cgd-arrive .9s steps(5)}
+@keyframes cgd-arrive{0%{filter:brightness(3);translate:-9px -12px;opacity:0}30%{opacity:1;filter:drop-shadow(-9px 0 0 #ff2d73) drop-shadow(9px 0 0 #2dd7ff)}60%{translate:5px 0}}
 .cgd .kicon.new{box-shadow:0 0 0 3px #8dffa7,0 0 14px 4px rgba(125,255,154,.5)}
 .cgd .kicon.new::after{content:"";position:absolute;right:-8px;top:-8px;width:13px;height:13px;border-radius:50%;background:#ff4438;border:3px solid #0b0714}
 .cg-top{display:flex;flex-wrap:wrap;align-items:center;justify-content:center;gap:10px}
@@ -66,8 +68,9 @@
 .cgd-hot{position:absolute;padding:0;background:none;border:0;border-radius:14px;cursor:pointer;z-index:2}
 #stage.talk .cgd-hot{cursor:default}
 #stage:has(.cg-roomview) .cgd-hot{display:none}
-.cg-roomview{position:absolute;inset:0;z-index:3}
-.cg-roomview .cg-x{position:absolute;right:14px;top:60px;scale:1.5}
+.cg-story.cg-roomview{display:block;position:absolute;inset:0;z-index:3;background:none}
+.cg-roomview .cg-chathead{padding:0}
+.cg-roomview .cg-x{position:absolute;right:14px;top:60px;scale:1.5;z-index:1}
 .cg-roompic{position:absolute;inset:0;width:100%;height:100%;display:block}
 #stage.pictured>:not(.cg-roomview){visibility:hidden}
 .cg-thing{position:absolute;padding:0;background:none;border:6px solid #eaffd8;border-radius:16px;box-shadow:0 0 0 4px #0b0714,0 0 24px #7dff9a,inset 0 0 20px rgba(125,255,154,.4);cursor:pointer}
@@ -106,7 +109,7 @@
 .cg-pic{align-self:center;flex:none;line-height:0}
 .cg-pic img{max-width:100%;height:clamp(110px,40cqh,520px);object-fit:contain;border:5px solid #0b0714;border-radius:12px;box-shadow:0 0 0 2px #7a6aa0,8px 10px 0 rgba(8,3,14,.55)}
 /* a wide window shows the picture large beside the words */
-@container (min-width:700px){
+@container (min-width:700px) and (min-height:401px){
   .cg-talk:has(>.cg-pic){display:grid;grid-template-columns:minmax(0,1fr) auto;align-content:start}
   .cg-talk:has(>.cg-pic)>*{grid-column:1}
   .cg-talk:has(>.cg-pic)>.cg-pic{grid-column:2;grid-row:1/span 4;align-self:start}
