@@ -3,10 +3,10 @@
 import './campaign.css'
 import { load, newCampaign, advance, move, replayFrom, setPick, play, clearTest, opponent, cardTable, refreshEntry, count, backToEditor, livesLine } from './campaign.js'
 import { coach } from './coach.js'
-import { openingOf } from './data.js'
+import { openingOf, puzzleOf } from './data.js'
 import * as S from './story.js'
 import { showOpening } from './opening.js'
-import { showScene, showEnding, showPurge } from './scene.js'
+import { showScene, showEnding, showPurge, showPuzzle } from './scene.js'
 import { testStrip } from './strip.js'
 
 const DISTRICTS = ['Capital', 'Heartland', 'Coast']
@@ -142,18 +142,22 @@ export function openCampaign({ slot = 'real', askNew = false, opening = false } 
     const canReplay = !test && !save.data.lives
     state.history.forEach((x, i) => {
       if (x.type === 'scene') return rung(state, 'done scene', { mark: '\u2713', title: x.title || x.speaker || 'Scene', sub: x.choice, label: `${x.title || 'Scene'}, done` })
+      if (x.type === 'puzzle') return rung(state, x.won ? 'done puzzle' : 'done puzzle lost', { mark: x.won ? '\u2713' : '\u2717', title: x.title || 'Puzzle', sub: x.won ? 'Solved' : 'Not solved', label: `${x.title || 'Puzzle'}, ${x.won ? 'solved' : 'not solved'}` })
       const pres = opponent(x), n = ++fights
       rung(state, x.won ? 'done' : 'done lost', { mark: x.won ? '\u2713' : '\u2717', pres, title: pres.name, sub: words(x.lesson || ''),
         onClick: canReplay && x.snap ? () => ask(`Play round ${n} again?`, `You go back to the deck and money you had before ${pres.name}. Your progress after it is lost.`, 'Play again', () => { looking = false; replayFrom(slot, i); draw() }) : null,
         label: `Simulation ${n}, ${pres.name}, ${x.won ? 'won' : 'lost'}` })
     })
-    const node = view.type === 'fight' || view.type === 'scene' ? view.node : null
+    const node = view.type === 'fight' || view.type === 'scene' || view.type === 'puzzle' ? view.node : null
     if (!node) return
     const step = (n, kind, mark) => {
       if (n.type === 'fight') {
         const pres = opponent(n), at = ++fights
         rung(state, kind, { mark: mark || String(at), pres, title: pres.name, sub: words(n.lesson || ''), label: `Simulation ${at}, ${pres.name}, ${kind === 'now' ? 'next' : 'locked'}` })
-      } else rung(state, kind + ' scene', { mark: mark || '\u00b7', title: n.title || n.speaker || 'Scene', sub: '', label: `${n.title || 'Scene'}, ${kind === 'now' ? 'next' : 'later'}` })
+      } else {
+        const name = n.title || n.speaker || (n.type === 'puzzle' ? 'Puzzle' : 'Scene')
+        rung(state, `${kind} ${n.type}`, { mark: mark || '\u00b7', title: name, sub: n.type === 'puzzle' ? 'Puzzle' : '', label: `${name}, ${kind === 'now' ? 'next' : 'later'}` })
+      }
     }
     step(node, 'now')
     for (const a of S.ahead(state)) step(a.node, 'locked')
@@ -181,6 +185,15 @@ export function openCampaign({ slot = 'real', askNew = false, opening = false } 
     if (view.type === 'scene') {
       coach.hush()
       over(() => showScene(root, { view, note, onClose: () => close(), onChoose: i => { move(slot, s => S.choose(s, i)); draw() } }))
+      return
+    }
+    if (view.type === 'puzzle') {
+      coach.hush()
+      const p = puzzleOf(view.node)
+      // a puzzle that is gone (a built-in one that no longer ships) is passed as solved, so the story goes on
+      const settle = what => { move(slot, s => S.puzzleDone(s, what)); draw() }
+      over(() => showPuzzle(root, { view, info: p && { name: p.name }, note, onClose: () => close(),
+        onPlay: () => { close(true); play(slot) }, onGiveUp: () => settle({ gaveUp: true }), onMissing: () => settle({ solved: true }) }))
       return
     }
     if (view.type === 'purge') {

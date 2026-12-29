@@ -2,12 +2,13 @@
 // Every function returns a new state and leaves the one it was given alone. The state is plain JSON; the campaign it
 // belongs to rides along as hidden properties (attach), so save the two side by side.
 //   begin(data, seed) -> state
-//   enter(state) -> { state, view }   runs auto branches through; view.type = 'fight'|'scene'|'end'|'purge'|'tbc'
+//   enter(state) -> { state, view }   runs auto branches through; view.type = 'fight'|'puzzle'|'scene'|'end'|'purge'|'tbc'
+//   puzzleDone(state, { solved, gaveUp, minutes })   one try at a puzzle is over
 //   choose(state, i)                  take choice i of a scene (-1: its Continue)
 //   fightDone(state, { won, money, deck, purged, turns, minutes })
 //   purge(state, tags)                the cards picked for a pending purge
 //   rewind(state, index)              play the fight at history[index] again
-import { clone, migrate, PATHS, rollEntry, priceOf, describeEffect, describeCond, random, POLICY_IDS, policyFaction } from './data.js'
+import { clone, migrate, PATHS, rollEntry, priceOf, describeEffect, describeCond, random, POLICY_IDS, policyFaction, lossGoes } from './data.js'
 
 const HISTORY = 200
 const isObj = v => !!v && typeof v === 'object' && !Array.isArray(v)
@@ -33,7 +34,7 @@ export function begin(data, seed, { node, CARDS, state: over = {} } = {}) {
   const s = attach({
     seed, node: node || data.start.node, entered: false, money: data.start.money || 0, deck: [], purged: [],
     points: Object.fromEntries(PATHS.map(f => [f, 0])), counters: Object.fromEntries((data.counters || []).map(c => [c, 0])),
-    losses: 0, lives: data.lives || 0, turns: 0, minutes: 0, won: 0, visits: {}, history: [], pending: null, round: null,
+    losses: 0, lives: data.lives || 0, tries: 0, turns: 0, minutes: 0, won: 0, visits: {}, history: [], pending: null, round: null,
     pick: null, entry: null, checkpoint: null, notes: [], notice: null, done: null,
   }, data, CARDS)
   Object.assign(s.points, over.points || {}); Object.assign(s.counters, over.counters || {})
@@ -166,6 +167,10 @@ export function enter(state) {
       }
       return { state: s, view: { type: 'fight', id, node, round: s.round } }
     }
+    if (node.type === 'puzzle') {
+      if (fresh) { s.tries = 0; s.entry = snap(s) }
+      return { state: s, view: { type: 'puzzle', id, node, left: node.tries ? Math.max(1, node.tries - s.tries) : null } }
+    }
     if (node.type === 'end') { s.done = 'end'; return { state: s, view: { type: 'end', id, node } } }
     const choices = choicesOf(s, node).filter(c => !c.hidden)
     return { state: s, view: { type: 'scene', id, node, choices, stuck: !!node.choices.length && !choices.some(c => c.ok) } }
@@ -205,19 +210,50 @@ export function fightDone(state, result) {
     record(s, item)
     goTo(s, node.lose, s.node + '|lose')
   } else if (mode === 'life') {
-    applyIn(s, node.lose.effects, s.node + '|lose')
-    s.lives--
-    if (s.lives > 0) s.notice = { type: 'life', lives: s.lives }
-    else {
-      const back = s.checkpoint || s.start
-      restore(s, back)
-      s.history.length = Math.min(s.history.length, back.at)
-      s.node = back.node; s.entered = false; s.round = null; s.pick = null; s.entry = null; s.pending = null; s.notes = []
-      s.lives = s.data.lives
-      s.notice = { type: 'checkpoint', lives: s.lives, start: !s.checkpoint }
-    }
+    loseLife(s, node)
   } else {
     applyIn(s, node.lose.effects, s.node + '|lose')
+  }
+  return s
+}
+// a loss that costs a life: with none left, back to the last checkpoint
+function loseLife(s, node) {
+  applyIn(s, node.lose.effects, s.node + '|lose')
+  s.lives--
+  if (s.lives > 0) { s.notice = { type: 'life', lives: s.lives }; return }
+  const back = s.checkpoint || s.start
+  restore(s, back)
+  s.history.length = Math.min(s.history.length, back.at)
+  s.node = back.node; s.entered = false; s.round = null; s.pick = null; s.entry = null; s.pending = null; s.notes = []; s.tries = 0
+  s.lives = s.data.lives
+  s.notice = { type: 'checkpoint', lives: s.lives, start: !s.checkpoint }
+}
+// The puzzle itself never touches the deck, the money or the purge pile: only the box's effects do, afterwards.
+// Failed for good: gave up, or no tries left. Until then a failed try changes only the count.
+export function puzzleDone(state, { solved = false, gaveUp = false, minutes = 0 } = {}) {
+  const node = nodeOf(state)
+  if (!node || node.type !== 'puzzle' || state.pending) return state
+  if (gaveUp && !node.canSkip) return state
+  const s = copy(state)
+  s.notes = []; s.notice = null
+  s.minutes += minutes
+  const item = { node: s.node, type: 'puzzle', title: node.title, won: solved, snap: s.entry }
+  if (solved) {
+    record(s, item)
+    goTo(s, node.win, s.node + '|win')
+    return s
+  }
+  s.tries = (s.tries || 0) + 1
+  if (!gaveUp && !(node.tries && s.tries >= node.tries)) return s
+  if (node.countLoss) s.losses++
+  if (node.lose.mode === 'life') {
+    // lives off: the effects happen and the puzzle is there again
+    if (s.data.lives) loseLife(s, node)
+    else applyIn(s, node.lose.effects, s.node + '|lose')
+    s.tries = 0
+  } else {
+    record(s, item)
+    goTo(s, node.lose, s.node + '|lose')
   }
   return s
 }
@@ -241,14 +277,18 @@ export function rewind(state, index) {
   return s
 }
 
+// the one box that follows this one whatever happens, or undefined when the way splits
+export function oneWay(node) {
+  if (node?.type === 'fight' || node?.type === 'puzzle') return lossGoes(node) ? undefined : node.win.to
+  if (node?.type === 'scene' && !node.choices.length) return node.next.to
+  return undefined
+}
 // The steps ahead while there is only one way on: [{id, node}]. Endings and branches are never shown.
 export function ahead(state) {
   const out = [], seen = new Set([state.node])
   let node = nodeOf(state)
   while (node) {
-    let to = null
-    if (node.type === 'fight' && node.lose.mode !== 'go') to = node.win.to
-    else if (node.type === 'scene' && !node.choices.length) to = node.next.to
+    const to = oneWay(node)
     const next = to && nodeOf(state, to)
     if (!next || seen.has(to) || next.type === 'branch' || next.type === 'end') break
     seen.add(to); out.push({ id: to, node: next }); node = next

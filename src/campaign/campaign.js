@@ -8,6 +8,9 @@ import * as S from './story.js'
 import { openCampaign } from './campaign-view.js'
 import { coach } from './coach.js'
 import { testStrip } from './strip.js'
+import { resumeBox } from './puzzle-box.js'
+import { startBoxPuzzle } from '../puzzle.js'
+import { cleanPosition } from '../puzzle-data.js'
 
 export const KEY = 'race.campaign'
 const OLD = 'race.campaign.v1'   // the save as it was before it was moved to the branching kind
@@ -128,6 +131,7 @@ export function play(slot = 'real') {
   // a finished game's bots must not leak into the next one, so a used page is reloaded first
   if (RACE.G) return reloadInto({ screen: 'play', slot })
   const step = advance(slot)
+  if (step?.view.type === 'puzzle') return playPuzzle(slot, step.save, step.view)
   if (step?.view.type !== 'fight') return openCampaign({ slot })
   const { save, view } = step, round = view.round, state = save.state, key = state.node
   const pick = round.pick.includes(state.pick) ? state.pick : (round.pick[0] ?? null)
@@ -159,6 +163,74 @@ export function play(slot = 'real') {
 }
 
 const minutesSoFar = () => (startedAt ? (Date.now() - startedAt) / 60000 : 0)
+
+// ---------- a puzzle box ----------
+// The puzzle is its own little game: nothing of the campaign's deck or money goes in or comes out. Only the box's
+// effects apply, when it is solved or failed. A reload starts the same puzzle again with the tries as they were.
+function playPuzzle(slot, save, view) {
+  const p = D.puzzleOf(view.node), key = view.id
+  if (!p) return openCampaign({ slot })
+  let position = p.position
+  if (p.custom) {
+    try { position = cleanPosition(D.clone(p.position), cardTable(), (0, eval)('POLICIES')) } catch (e) { console.warn('campaign: broken puzzle', e); return openCampaign({ slot }) }
+  }
+  playing = true; curSlot = slot
+  coach.hush()
+  const setup = document.getElementById('ui-setup')
+  setup.inert = false
+  startedAt = Date.now()
+  // one try is over: keep it at once, so closing the page keeps what happened
+  const result = what => {
+    const now = load(slot)
+    if (!now || now.state.node !== key) return null
+    now.state = S.puzzleDone(now.state, { ...what, minutes: minutesSoFar() })
+    startedAt = Date.now()
+    const step = S.enter(now.state)
+    now.state = step.state
+    write(slot, now)
+    if (slot === 'test') testStrip(now.state, { game: true })
+    return { view: step.view, state: now.state, solved: !!what.solved, gaveUp: !!what.gaveUp }
+  }
+  const toLadder = () => reloadInto({ screen: 'ladder', slot })
+  startBoxPuzzle(RACE, onStart, 'campaign', { title: view.node.title || p.name, hint: p.hint, position, custom: p.custom }, {
+    sub: view.left ? `${view.left} ${view.left === 1 ? 'try' : 'tries'} left` : 'No limit on tries',
+    canSkip: !!view.node.canSkip,
+    again: () => reloadInto({ screen: 'play', slot }),
+    // starting over or leaving after a move counts as a failed try
+    startOver: moved => {
+      const out = moved ? result({ solved: false }) : null
+      if (!out || stillOn(out, key)) return reloadInto({ screen: 'play', slot })
+      puzzleBox(slot, key, out)
+    },
+    leave: moved => { if (moved) result({ solved: false }); toLadder() },
+    giveUp: () => { const out = result({ gaveUp: true }); if (out) puzzleBox(slot, key, out) },
+    finish: won => { const out = result({ solved: won }); if (out) setTimeout(() => puzzleBox(slot, key, out), 700) },
+  })
+  if (slot === 'test') testStrip(load(slot).state, { game: true })
+}
+// is the player to try this same puzzle again?
+const stillOn = (out, key) => !out.solved && out.view.type === 'puzzle' && out.view.id === key && out.state.notice?.type !== 'checkpoint'
+function puzzleBox(slot, key, out) {
+  if (document.getElementById('cg-end')) return
+  const { view, state, solved, gaveUp } = out
+  const again = stillOn(out, key)
+  document.getElementById('modal')?.setAttribute('hidden', '')
+  RACE.toggleDrawer('shopDrawer', false); RACE.toggleDrawer('logDrawer', false)
+  const root = h('rt-x', 'cg-end cg-puzzle ' + (solved ? 'won' : 'lost'), document.body); root.id = 'cg-end'
+  root.setAttribute('role', 'dialog'); root.setAttribute('aria-modal', 'true'); root.setAttribute('aria-label', solved ? 'Solved' : 'Not solved')
+  const box = h('div', 'cg-endbox', root)
+  h('h2', '', box, solved ? 'Solved!' : gaveUp ? 'You gave up' : 'Not this time')
+  if (state.notice) h('p', 'cg-small cg-lives', box, livesLine(state.notice))
+  if (state.notes.length) h('p', 'cg-changed', box, state.notes.join(', '))
+  if (again && view.left) h('p', 'cg-small', box, `${view.left} ${view.left === 1 ? 'try' : 'tries'} left.`)
+  if (view.type === 'fight') h('p', 'cg-small', box, `Next: ${opponent(view.round).name}`)
+  const btns = h('div', 'cg-endbtns', box)
+  const button = (cls, label, run) => { const b = h('button', cls, btns, label); b.type = 'button'; b.onclick = run; return b }
+  const straight = view.type === 'fight' && !view.round.pick.length && state.notice?.type !== 'checkpoint'
+  const main = button('cg-go', again ? 'Try again' : 'Continue', () => reloadInto({ screen: again || straight ? 'play' : 'ladder', slot }))
+  button('cg-plain', 'Campaign menu', () => reloadInto({ screen: 'ladder', slot }))
+  main.focus({ preventScroll: true })
+}
 function finish(slot, key, result) {
   const save = load(slot)
   if (!save || save.state.node !== key || !save.state.round) return
@@ -260,6 +332,7 @@ export function backToEditor() {
 }
 
 // ---------- boot ----------
+export const startHook = () => onStart
 export function installCampaign(race, started) {
   RACE = race; onStart = started
   window.__campaignPlayFrom = ({ data, node, state } = {}) => startTest(data, { node, state })
@@ -274,6 +347,7 @@ export function resumeCampaign() {
   let go = null
   try { go = JSON.parse(sessionStorage.getItem(GO)); sessionStorage.removeItem(GO) } catch (e) { /* blocked */ }
   if (!go) return false
+  if (resumeBox(go)) return true
   if (go.screen === 'editor') {
     clearTest()
     setTimeout(() => window.__campaignEditor?.({ node: go.node }), 0)
@@ -296,7 +370,7 @@ export function refreshEntry() {
 export function count(state) {
   const fights = state.history.filter(x => x.type === 'fight').length
   const list = S.ahead(state), tail = list.length ? list[list.length - 1].node : S.nodeOf(state)
-  const to = tail?.type === 'fight' && tail.lose.mode !== 'go' ? tail.win.to : undefined
+  const to = tail?.type === 'fight' || tail?.type === 'puzzle' ? S.oneWay(tail) : undefined
   const straight = to !== undefined && (!to || !S.nodeOf(state, to) || S.nodeOf(state, to).type === 'end')
   const at = fights + 1
   return { at, of: straight ? fights + 1 + list.filter(x => x.node.type === 'fight').length : null }
@@ -317,7 +391,7 @@ export function campaignEntry(el) {
       const pres = opponent(node), n = count(state)
       line = `Simulation ${n.at}${n.of ? ' of ' + n.of : ''}: ${pres.name}`
       if (pres.portrait) { const im = h('img', 'cg-eface'); im.src = pres.portrait; im.alt = ''; box.prepend(im) }
-    } else line = node.title ? `Next: ${node.title}` : 'Your story goes on'
+    } else line = node.title ? `Next: ${node.title}` : node.type === 'puzzle' ? 'Next: a puzzle' : 'Your story goes on'
   }
   h('span', '', text, line)
   const btns = h('div', 'cg-ebtns', box)

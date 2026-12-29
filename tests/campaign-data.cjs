@@ -18,7 +18,17 @@ globalThis.localStorage = {
 async function main() {
   const D = await import(URL_)
   const CARDS = D.parseCards(fs.readFileSync(path.join(root, 'core.js'), 'utf8'))
-  const shipped = D.loadShipped()
+  let shipped = D.loadShipped()
+  // what ships may be either kind ("Save to game files" writes the branching one): check the file itself, then
+  // run the list-of-rounds checks on a kept copy of the last list
+  const file = fs.readFileSync(path.join(root, 'ui', 'src', 'campaign', 'rounds.json'), 'utf8')
+  check('rounds.json is in the export layout', file === D.exportJson(shipped))
+  check('the shipped file loads and has no errors', !!D.migrate(shipped) && !D.validate(shipped, CARDS).some(p => p.level === 'error'), D.validate(shipped, CARDS))
+  check('and survives export and import', JSON.stringify(D.importJson(D.exportJson(shipped))) === JSON.stringify(D.migrate(shipped)))
+  if (shipped.v === 2) {
+    D.setShipped(JSON.parse(fs.readFileSync(path.join(__dirname, 'campaign-v1.json'), 'utf8')))
+    shipped = D.loadShipped()
+  }
 
   check('card table read from core.js', Object.keys(CARDS).length > 140 && CARDS.protestor.starter === 1 && CARDS.militia.atk === 2 && !!CARDS['russain-bot-farm'])
   const problems = D.validate(shipped, CARDS)
@@ -95,7 +105,6 @@ async function main() {
   blocked = false
   const text = D.exportJson(shipped)
   check('export and import (an old file comes back as the new kind)', JSON.stringify(D.importJson(text)) === JSON.stringify(D.migrate(shipped)) && JSON.stringify(D.importJson(D.exportJson(D.importJson(text)))) === JSON.stringify(D.migrate(shipped)))
-  check('rounds.json is in the export layout', fs.readFileSync(path.join(root, 'ui', 'src', 'campaign', 'rounds.json'), 'utf8') === text)
   for (const junk of ['x', '{}', '[1]']) {
     let msg = ''
     try { D.importJson(junk) } catch (e) { msg = e.message }

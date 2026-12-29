@@ -301,3 +301,24 @@
   .ce-legend{display:none}
   .ce-districts{grid-template-columns:1fr}
 }
+
+/* ---------- puzzle boxes ---------- */
+.ce .t-puzzle{--t:#e273b0}
+.ce .k-lose.off{--k:#6b625c}
+.ce-out.off{cursor:default;opacity:.55}
+.ce-out.off:hover{background:none}
+.ce-out.off:hover .ce-dot{transform:none;box-shadow:none}
+.ce-card.lose.off{opacity:.75;border-left-color:#6b625c}
+.ce-pzname{display:block;font-weight:700;font-size:14px;color:#ffe39a;overflow-wrap:anywhere}
+.ce-modal .ce-row>input.ce-wide{flex:1;width:auto}
+.ce-pzprev{display:flex;flex-direction:column;gap:4px;min-width:0}
+.ce-pzprev small{color:#b8a888}
+.ce-pzcards{display:flex;align-items:center;flex-wrap:wrap;gap:3px}
+.ce-pzcards span{width:78px;font-size:11px;color:#b8a888}
+.ce-pzcards img{width:34px;border-radius:3px}
+.ce-pzcards img.rival{outline:2px solid #ff6a55}
+.ce-pzlist{display:grid;grid-template-columns:repeat(auto-fill,minmax(420px,1fr));gap:8px}
+.ce-pzlist>p{grid-column:1/-1}
+.ce-pzlist>p:empty{display:none}
+.ce-pzrow{display:flex;gap:10px;align-items:center;padding:8px 10px;border:1px solid #4a3920;border-radius:10px;background:#ffffff08}
+.ce-pzwords{flex:1;min-width:0}

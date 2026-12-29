@@ -313,6 +313,85 @@ const post = (body, headers) => new Promise((done, no) => {
       await pg.reload(); await ready(); await open()
     } else await $('.ce-modal .ce-x').click()
 
+    // ---- a puzzle box ----
+    const BUILTIN = JSON.parse(fs.readFileSync(path.join(UI, 'src', 'puzzles.json'), 'utf8')).puzzles[0]
+    const untouched = () => pg.evaluate(() => ['race.puzzle', 'race.puzzle.draft', 'race.puzzle.custom', 'race.puzzleDb', 'race.collection', 'race.campaign'].map(k => localStorage.getItem(k)).join('|'))
+    const outsideBefore = await untouched()
+    const shoot = async name => { if (shots) { await pg.waitForTimeout(400); await pg.screenshot({ path: path.join(shots, name + '.png') }) } }
+    const inPuzzle = () => pg.waitForFunction(() => window.RACE && RACE.G && RACE.G.puzzle && RACE.G.ui.mode === 'activate' && !RACE.G.busy && document.getElementById('dp-panel'), null, { timeout: 90000 })
+    const node = async id => (await data()).nodes[id]
+    await $('.ce-toolbar [data-a="fit"]').click()
+    const prior = await ids()
+    await $('.ce-toolbar [data-a="add-puzzle"]').click()
+    const pid = (await ids()).find(x => !prior.includes(x))
+    check('+ Puzzle adds a box of its own kind', (await node(pid)).type === 'puzzle' && (await selected()) === pid && /No puzzle chosen yet/.test(await box(pid).innerText()))
+    check('validate asks for a puzzle', /no puzzle yet/.test(await $('.ce-side .ce-problems').innerText()))
+    await $('.ce-side [data-a="canSkip"]').uncheck()
+    check('with no limit and no giving up, the fail dot is greyed and says why', await box(pid).locator('.ce-out[data-key="lose"][aria-disabled="true"]').count() === 1 && /cannot be failed/.test(await box(pid).locator('.ce-out[data-key="lose"]').getAttribute('title')) && /cannot happen/.test(await $('.ce-side').innerText()))
+    await $('.ce-side [data-a="canSkip"]').check()
+    check('allowing to give up brings it back', await box(pid).locator('.ce-out[data-key="lose"][aria-disabled]').count() === 0)
+
+    await $('.ce-side [data-a="choose-puzzle"]').click()
+    const rows = await $('.ce-pzrow').count()
+    check('the list has the built-in puzzles with previews', rows >= 5 && await $('.ce-pzrow').first().locator('img').count() > 0, rows)
+    await $(`.ce-pzrow[data-puzzle="${BUILTIN.id}"] [data-a="use-puzzle"]`).click()
+    let n = await node(pid)
+    check('a built-in one is picked', n.puzzle.from === 'builtin' && n.puzzle.id === BUILTIN.id && (await box(pid).innerText()).includes(BUILTIN.title), n.puzzle)
+    const goTo = async (key, to) => $(`.ce-side select[data-goto="${key}"]`).selectOption(to)
+    await goTo('win', end); await goTo('lose', f2)
+    n = await node(pid)
+    check('solved and failed lead their own ways', n.win.to === end && n.lose.to === f2 && n.lose.mode === 'go')
+
+    // a new one, made in the puzzle maker
+    await $('.ce-side [data-a="new-puzzle"]').click()
+    await $('#pe').waitFor()
+    check('the puzzle maker opens for the box', !(await $('#ce').count()) && await $('#pe .pe-use').count() === 1 && !(await $('#pe .pe-publish').count()))
+    await $('#pe .pe-title').fill('Box board')
+    await $('#pe .pe-zone[data-zone="hand"] .pe-add').click()
+    await $('#pe .pe-pick[data-card="popstar"]').click(); await $('#pe .pe-picker-foot .pe-done').click()
+    await $('#pe .pe-test').click(); await inPuzzle()
+    await pg.evaluate(() => (0, eval)('gameWon(RACE.G.players[0])'))
+    await $('#dp-over .dp-edit').waitFor()
+    await Promise.all([pg.waitForEvent('load'), $('#dp-over .dp-edit').click()]); await ready()
+    await $('#pe').waitFor()
+    check('testing comes back to the maker, with the board and the win', await $('#pe .pe-title').inputValue() === 'Box board' && await $('#pe .pe-card[data-card="popstar"]').count() === 1 && /You won this board/.test(await $('#pe .pe-status').innerText()))
+    await $('#pe .pe-use').click()
+    await $('#ce').waitFor()
+    n = await node(pid)
+    check('"Use in campaign" returns to the same box with the puzzle attached', await selected() === pid && n.puzzle.from === 'custom' && n.puzzle.name === 'Box board' && n.puzzle.solved === true && n.puzzle.position.players[0].hand.join() === 'popstar' && n.win.to === end, n.puzzle)
+    check("the player's own draft, records and campaign save are not touched", await untouched() === outsideBefore)
+
+    await $('.ce-side [data-a="edit-puzzle"]').click(); await $('#pe').waitFor()
+    check('Edit opens what the box holds', await $('#pe .pe-title').inputValue() === 'Box board' && await $('#pe .pe-card[data-card="popstar"]').count() === 1)
+    await $('#pe .pe-back').click(); await $('#ce').waitFor()
+    check('Back to campaign leaves the box as it was', await selected() === pid && JSON.stringify((await node(pid)).puzzle) === JSON.stringify(n.puzzle))
+    await $('.ce-side [data-a="try-puzzle"]').click(); await inPuzzle()
+    check('"Try it" plays it', /Box board/.test(await $('#dp-panel').innerText()))
+    await Promise.all([pg.waitForEvent('load'), $('#dp-panel .dp-quit').click()]); await ready()
+    await $('#ce').waitFor()
+    check('and Leave comes back to the box', await selected() === pid)
+
+    // export and import keep it
+    const withPuzzle = await download()
+    await $('[data-a="scratch"]').click(); await $('[data-a="confirm"]').click()
+    await $('input[data-a="import-file"]').setInputFiles({ name: 'puzzle.json', mimeType: 'application/json', buffer: Buffer.from(withPuzzle) })
+    await $('.ce-modal [data-a="confirm"]').click()
+    check('export and import keep the puzzle box', JSON.stringify((await node(pid)).puzzle) === JSON.stringify(n.puzzle) && (await node(pid)).win.to === end)
+
+    // for the pictures: a built-in one that the story leads to, on the map and in its panel
+    await select('scene-1'); await goTo('choice:1', pid)
+    await select(pid)
+    await $('.ce-side [data-a="choose-puzzle"]').click()
+    await shoot('build-puzzle-list')
+    await $(`.ce-pzrow[data-puzzle="${BUILTIN.id}"] [data-a="use-puzzle"]`).click()
+    await $('.ce-side .ce-phead .ce-x').click()
+    await $('.ce-toolbar [data-a="tidy"]').click()
+    await $('.ce-toolbar [data-a="fit"]').click()
+    await pg.waitForTimeout(6500)
+    await shoot('build-puzzle-map')
+    await select(pid)
+    await shoot('build-puzzle-panel')
+
     // ---- an edit made with the old editor ----
     const v1 = JSON.parse(fs.readFileSync(path.join(UI, 'src', 'campaign', 'rounds.json'), 'utf8'))
     if (v1.v === 1) {

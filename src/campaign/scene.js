@@ -98,6 +98,29 @@ export function showEnding(parent, { title, text, image, good, stats, note, acti
   return { key(e) { if (e.key === 'ArrowRight') { flow.step(); return true } return false }, stop() { flow.stop(); f.root.remove() } }
 }
 
+// A puzzle box before it is played: its pages, then what there is to do. info = { name, left } or null when the puzzle is gone.
+export function showPuzzle(parent, { view, info, note, onPlay, onGiveUp, onMissing, onClose }) {
+  const node = view.node
+  const f = frame(parent, 'cg-puzzlebox', node.title || 'Puzzle', { onClose, note })
+  const flow = pages(f, node.intro || [], row => {
+    const card = h('div', 'cg-puzzle-card', f.talk)
+    h('b', '', card, info ? info.name : 'This puzzle is missing.')
+    h('p', '', card, info ? 'Win this turn.' : 'You can go on without it.')
+    if (info) h('small', '', card, view.left ? `${view.left} ${view.left === 1 ? 'try' : 'tries'} left` : 'No limit on tries')
+    card.scrollIntoView({ block: 'nearest' })
+    row.classList.add('cg-puzzlerow')
+    if (!info) return button(row, 'cg-go cg-next', 'Continue', onMissing).focus({ preventScroll: true })
+    if (node.canSkip) {
+      const b = button(row, 'cg-plain cg-giveup', 'Give up', () => {
+        if (b.dataset.sure) return onGiveUp()
+        b.dataset.sure = '1'; b.textContent = 'Really give up?'
+      })
+    }
+    button(row, 'cg-go cg-next cg-solve', 'Solve the puzzle', onPlay).focus({ preventScroll: true })
+  })
+  return { key(e) { if (e.key === 'ArrowRight') { flow.step(); return true } return false }, stop() { flow.stop(); f.root.remove() } }
+}
+
 export function showPurge(parent, { n, deck, cards, note, onDone, onClose }) {
   const f = frame(parent, 'cg-purge', n > 1 ? `Purge ${n} cards` : 'Purge a card', { onClose, note })
   const bot = h('img', 'cg-purgebot', f.talk); bot.src = ROBOT; bot.alt = ''

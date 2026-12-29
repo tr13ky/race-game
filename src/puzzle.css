@@ -55,3 +55,8 @@ body.dp-on #dbg-panel,body.dp-on #tm-panel,body.dp-on #tm-bar,body.dp-on #editor
 #dp-over .dp-report button{font:600 13px system-ui,Segoe UI,sans-serif;padding:4px 14px}
 #dp-over .dp-report .dp-link{background:none;border:0;padding:2px 8px;color:#b8a888;font-weight:400;text-decoration:underline}
 #dp-over button.go.dp-leave{background:#d9a93a;border:1px solid #f6dd9a;color:#1b1206;font:700 16px system-ui,Segoe UI,sans-serif;padding:8px 28px;text-decoration:none;margin-top:0}
+/* a campaign's puzzle: the buttons two by two */
+#dp-panel.dp-box2 .dp-btns{display:grid;grid-template-columns:1fr 1fr;gap:5px;padding:0 7px 8px}
+#dp-panel.dp-box2 .dp-btns button{font-size:12.5px;padding:5px 3px}
+#dp-panel.dp-box2 .dp-btns button:last-child:nth-child(odd){grid-column:1/-1}
+#dp-panel.dp-box2.dp-fold:not(.dp-open) .dp-btns{display:none}

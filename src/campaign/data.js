@@ -2,7 +2,9 @@
 // No DOM. Used by the editor, the campaign screens, story.js, node tests and the dev server's "Save to game files" (vite.config.js).
 //
 // campaign (v2) = { v:2, story:{opening:[page]}, start:{deck:[Entry],money,node}, lives:0|N, counters:[name], hidden?:[counter name],
-//                   nodes:{ id: Node } }   Node = fight | scene | branch | end (see newNode)
+//                   nodes:{ id: Node } }   Node = fight | scene | branch | end | puzzle (see newNode)
+// puzzle = { intro:[page], puzzle: null | {from:'builtin',id} | {from:'custom',position,name,hint,solved}, tries: 0 (no limit)|N,
+//            canSkip, countLoss, win: Out, lose: Out + {mode:'go'|'life'} }
 // Out    = { to:'id'|null, effects:[Effect] }
 // Effect = {points:{faction,n}} | {counter:{name,n}} | {money:n} | {card:Entry} | {purge:{n}}
 // Cond   = {what:'points:Fascist'|'counter:NAME'|'losses'|'turns'|'minutes'|'money'|'deck'|'top', op:'>='|'<='|'=', value}
@@ -14,6 +16,8 @@
 import shipped from './rounds.json' with { type: 'json' }
 import presidents from './presidents.json' with { type: 'json' }
 import oldLines from './old-lines.json' with { type: 'json' }
+import daily from '../puzzles.json' with { type: 'json' }
+import { RULES, cleanPosition } from '../puzzle-data.js'
 
 export const PRESIDENTS = presidents
 export const KEY = 'race.campaign.edit'
@@ -37,6 +41,7 @@ const isObj = v => !!v && typeof v === 'object' && !Array.isArray(v)
 export const isRandom = e => isObj(e) && isObj(e.random)
 const isEntry = e => typeof e === 'string' || isRandom(e)
 
+const globalTables = () => { try { return (0, eval)('typeof CARDS !== "undefined" && typeof POLICIES !== "undefined" ? { cards: CARDS, policies: POLICIES } : null') } catch (e) { return null } }
 const globalCards = () => { try { return (0, eval)('typeof CARDS !== "undefined" ? CARDS : null') } catch (e) { return null } }
 
 // The card table from the text of core.js, for places where the game is not running (node).
@@ -79,7 +84,7 @@ export function shapeError(d) {
   return null
 }
 
-let base = shipped
+let base = globalThis.__CAMPAIGN_SHIPPED || shipped   // the global is for tests
 export const loadShipped = () => clone(base)
 export const setShipped = data => { base = clone(data) }   // after "Save to game files"
 
@@ -100,11 +105,13 @@ export function upgradeLines(data) {
     }
   })
   const rounds = data.rounds || Object.entries(data.nodes || {}).filter(([, n]) => n.type === 'fight').map(([id, n]) => ({ id, lines: n.lines }))
+  // the shipped file itself may be the branching kind ("Save to game files"): its fights are the rounds then
+  const current = base.rounds || Object.entries(base.nodes || {}).filter(([, n]) => n.type === 'fight').map(([id, n]) => ({ id, lines: n.lines }))
   for (const r of rounds) {
-    const now = base.rounds?.find(x => x.id === r.id)
+    const now = current.find(x => x.id === r.id)
     if (!now) continue
     for (const [k, text] of Object.entries(r.lines || {})) {
-      if (now.lines[k] && oldLines.some(set => Object.hasOwn(set.rounds, r.id) && set.rounds[r.id][k] === text)) r.lines[k] = now.lines[k]
+      if (now.lines?.[k] && oldLines.some(set => Object.hasOwn(set.rounds, r.id) && set.rounds[r.id][k] === text)) r.lines[k] = now.lines[k]
     }
   }
 }
@@ -293,10 +300,30 @@ export function validate(data, CARDS = globalCards()) {
 
 // ---------- campaign v2: shape, migration ----------
 export const PATHS = POLICY_FACTIONS   // the factions that have path points
-export const NODE_TYPES = ['fight', 'scene', 'branch', 'end']
+export const NODE_TYPES = ['fight', 'scene', 'branch', 'end', 'puzzle']
 export const OPS = ['>=', '<=', '=']
 export const WHATS = [...PATHS.map(f => 'points:' + f), 'losses', 'turns', 'minutes', 'money', 'deck', 'top']   // plus 'counter:NAME'
 export const LOSE_MODES = ['retry', 'life', 'go']
+
+// ---------- puzzle boxes ----------
+// the built-in puzzles (the daily ones); window.__PUZZLES replaces them in tests, as in puzzle.js
+export const builtinPuzzles = () => (globalThis.__PUZZLES || daily.puzzles || []).filter(p => p?.id && Array.isArray(p.position?.players))
+// What a puzzle box holds: { name, hint, position, custom }, or null when there is none (or the built-in one is gone).
+export function puzzleOf(node) {
+  const p = node?.puzzle
+  if (p?.from === 'custom') return isObj(p.position) ? { name: p.name || 'Your puzzle', hint: p.hint || '', position: p.position, custom: true } : null
+  const found = p?.from === 'builtin' && builtinPuzzles().find(x => x.id === p.id)
+  return found ? { name: found.title || found.id, hint: found.hint || '', position: found.position, custom: false } : null
+}
+// Can this puzzle be failed at all? Without a limit on tries and without "Give up" the player stays until it is solved.
+export const canFail = node => (node?.tries || 0) > 0 || !!node?.canSkip
+// Does a loss here lead somewhere of its own?
+export const lossGoes = node => node?.lose?.mode === 'go' && (node.type !== 'puzzle' || canFail(node))
+function normPuzzle(p) {
+  if (p?.from === 'builtin' && typeof p.id === 'string') return { from: 'builtin', id: p.id }
+  if (p?.from === 'custom' && isObj(p.position)) return { from: 'custom', position: p.position, name: str(p.name).slice(0, 40), hint: str(p.hint).slice(0, 160), solved: p.solved === true }
+  return null
+}
 
 const str = (v, d = '') => (typeof v === 'string' ? v : d)
 const num = (v, d = 0) => (Number.isFinite(v) ? v : d)
@@ -312,6 +339,7 @@ export function newNode(type) {
   if (type === 'scene') return { ...base, speaker: '', image: null, text: [''], choices: [], next: newOut() }
   if (type === 'branch') return { ...base, rules: [], else: newOut() }
   if (type === 'end') return { ...base, text: [''], image: null, good: true }
+  if (type === 'puzzle') return { ...base, intro: [], puzzle: null, tries: 0, canSkip: true, countLoss: false, win: newOut(), lose: { mode: 'go', ...newOut() } }
   throw new Error('unknown box type ' + type)
 }
 export function newId(data, type) {
@@ -340,6 +368,13 @@ function normNode(n) {
   } else if (n.type === 'branch') {
     out.rules = arr(out.rules).filter(isObj).map(r => ({ ...normOut(r), if: r.if || null }))
     out.else = normOut(n.else)
+  } else if (n.type === 'puzzle') {
+    out.intro = arr(out.intro).filter(p => typeof p === 'string')
+    out.puzzle = normPuzzle(out.puzzle)
+    out.tries = Math.max(0, Math.floor(num(out.tries)))
+    out.canSkip = !!out.canSkip; out.countLoss = !!out.countLoss
+    out.win = normOut(n.win)
+    out.lose = { ...normOut(n.lose), mode: n.lose?.mode === 'life' ? 'life' : 'go' }
   } else out.text = arr(out.text).filter(p => typeof p === 'string')
   return out
 }
@@ -404,6 +439,8 @@ export function outs(node) {
   if (!node) return []
   if (node.type === 'fight') return [{ key: 'win', label: 'If they win', out: node.win },
     { key: 'lose', label: node.lose?.mode === 'go' ? 'If they lose' : node.lose?.mode === 'life' ? 'If they lose: lose a life' : 'If they lose: try again', out: node.lose }]
+  if (node.type === 'puzzle') return [{ key: 'win', label: 'If they solve it', out: node.win },
+    { key: 'lose', label: node.lose?.mode === 'life' ? 'If they fail: lose a life' : 'If they fail', out: node.lose }]
   if (node.type === 'scene') return node.choices.length
     ? node.choices.map((c, i) => ({ key: 'choice:' + i, label: short(c.text) || `Choice ${i + 1}`, out: c }))
     : [{ key: 'next', label: 'Continue', out: node.next }]
@@ -418,7 +455,8 @@ export function setOut(node, key, toId) {
   let out = found.out
   if (!out) out = node[key] = key === 'lose' ? { mode: 'retry', to: null, effects: [] } : newOut()
   out.to = toId ?? null
-  if (key === 'lose') { if (toId) out.mode = 'go'; else if (out.mode === 'go') out.mode = 'retry' }
+  // a puzzle's loss has no "try again" of its own: an unconnected one just goes nowhere yet
+  if (key === 'lose') { if (toId) out.mode = 'go'; else if (out.mode === 'go' && node.type !== 'puzzle') out.mode = 'retry' }
   return node
 }
 
@@ -457,7 +495,7 @@ function validate2(data, CARDS) {
     const id = todo.pop()
     if (!has(id) || seen.has(id)) continue
     seen.add(id)
-    for (const o of outs(nodes[id])) if (o.key !== 'lose' || nodes[id].lose.mode === 'go') todo.push(o.out?.to)
+    for (const o of outs(nodes[id])) if (o.key !== 'lose' || lossGoes(nodes[id])) todo.push(o.out?.to)
   }
   const add = (node, path, msg, level = 'error') => out.push({ node, path, msg, level: node && !seen.has(node) ? 'warn' : level })
   const card = (node, e, path, where, opts) => {
@@ -480,6 +518,19 @@ function validate2(data, CARDS) {
   const target = (node, o, path, what) => {
     if (!o?.to) add(node, path, `${what} goes nowhere. The story will end there with "To be continued".`, 'warn')
     else if (!has(o.to)) add(node, path, `${what} points to a box that is gone.`, 'warn')
+  }
+  function puzzleCheck(id, n, name) {
+    if (!n.puzzle) return add(id, 'puzzle', `${name} has no puzzle yet. Choose one or make one.`)
+    const p = puzzleOf(n)
+    if (!p) return add(id, 'puzzle', `${name}: that puzzle is missing. Choose another.`)
+    if (p.position.rules !== RULES) add(id, 'puzzle', `${name}: "${p.name}" was built under the old rules. Open it with "Edit" and use it again.`, 'warn')
+    if (!(p.position.vpTarget >= 1)) add(id, 'puzzle', `${name}: "${p.name}" has no points to win.`)
+    if (p.custom) {
+      // the full check needs the game's own tables, so it runs in the game and the editor only
+      const tables = globalTables()
+      if (tables) try { cleanPosition(p.position, tables.cards, tables.policies) } catch (e) { add(id, 'puzzle', `${name}: ${e.message}`) }
+      if (!n.puzzle.solved) add(id, 'puzzle', `${name}: nobody has won "${p.name}" yet. Test it, so you know it can be solved.`, 'warn')
+    }
   }
   if (!has(d.start.node)) add(null, 'start.node', 'The campaign has no starting box.')
   d.story.opening.forEach((p, i) => { if (!p.trim()) add(null, 'story', `Opening story: page ${i + 1} is empty. It will be skipped.`, 'warn') })
@@ -530,6 +581,15 @@ function validate2(data, CARDS) {
       if (!n.else.to) add(id, 'else', `${name} has no "otherwise".`, 'warn')
       else target(id, n.else, 'else', 'Otherwise')
       effectCheck(id, n.else, 'else')
+    } else if (n.type === 'puzzle') {
+      puzzleCheck(id, n, name)
+      n.intro.forEach((p, i) => { if (!p.trim()) add(id, 'intro', `${name}: page ${i + 1} before the puzzle is empty. It will be skipped.`, 'warn') })
+      target(id, n.win, 'win', 'Solving it')
+      if (canFail(n)) {
+        if (n.lose.mode === 'life') usesLives = true
+        else target(id, n.lose, 'lose', 'Failing it')
+      }
+      effectCheck(id, n.win, 'win'); effectCheck(id, n.lose, 'lose')
     } else if (!n.text.some(p => p.trim())) add(id, 'text', `The ending ${name} has no text.`, 'warn')
   }
   if (usesLives && !d.lives) add(null, 'lives', 'A fight costs a life on a loss, but lives are off. It will just be tried again.', 'warn')

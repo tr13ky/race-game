@@ -8,7 +8,7 @@ const HEAD = 70, ROW = 30, FOOT = 8
 const GAP_X = 96, GAP_Y = 46
 const PER_ROW = 5, BAND_GAP = 120   // a long story wraps into rows of columns, read like text
 export const ZOOM_MIN = 0.15, ZOOM_MAX = 1.6
-export const TYPE_LABEL = { fight: 'Fight', scene: 'Choice scene', branch: 'Auto branch', end: 'Ending' }
+export const TYPE_LABEL = { fight: 'Fight', scene: 'Choice scene', puzzle: 'Puzzle', branch: 'Auto branch', end: 'Ending' }
 const SVG = 'http://www.w3.org/2000/svg'
 export const boxHeight = outs => HEAD + (outs.length ? outs.length * ROW + FOOT : 6)
 
@@ -164,7 +164,7 @@ export function createMap(parent, opts) {
     box.style.left = n.x + 'px'; box.style.top = n.y + 'px'; box.style.width = BOX_W + 'px'; box.style.height = boxHeight(outs) + 'px'
     const head = h('div', 'ce-bhead', box)
     const pic = h('div', 'ce-bpic', head)
-    const fallback = () => { pic.textContent = { fight: 'VS', scene: '\u201c\u201d', branch: '\u2443', end: '\u2605' }[n.type] || '?' }
+    const fallback = () => { pic.textContent = { fight: 'VS', scene: '\u201c\u201d', puzzle: '?', branch: '\u2443', end: '\u2605' }[n.type] || '?' }
     if (info.pic) img('', pic, info.pic).onerror = fallback
     else fallback()
     const words = h('div', 'ce-bwords', head)
@@ -179,7 +179,9 @@ export function createMap(parent, opts) {
     for (const o of outs) {
       const t = opts.outText(n, o)
       const row = h('div', `ce-out k-${t.kind}` + (o.out?.to && Object.hasOwn(nodes, o.out.to) ? ' on' : ''), box)
-      row.dataset.key = o.key; row.title = `${t.text}\nDrag to another box to connect. Click for choices.`
+      // t.off: why this way out cannot happen (greyed, nothing to connect)
+      row.dataset.key = o.key; row.title = t.off || `${t.text}\nDrag to another box to connect. Click for choices.`
+      if (t.off) row.setAttribute('aria-disabled', 'true')
       h('span', '', row, t.text)
       h('i', 'ce-dot', row)
     }
@@ -300,7 +302,7 @@ export function createMap(parent, opts) {
     const out = ev.target.closest('.ce-out'), box = ev.target.closest('.ce-box'), edge = ev.target.closest('.ce-edge')
     const base = { x: ev.clientX, y: ev.clientY, moved: false, hadMenu, pointer: ev.pointerId }
     if (ev.button === 1) drag = { ...base, kind: 'pan', vx: view.x, vy: view.y }
-    else if (out) {
+    else if (out && !out.hasAttribute('aria-disabled')) {
       const id = out.closest('.ce-box').dataset.id
       drag = { ...base, kind: 'link', id, key: out.dataset.key, row: out }
     } else if (box) {

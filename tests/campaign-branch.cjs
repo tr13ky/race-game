@@ -233,6 +233,93 @@ async function testRuns(size) {
   check(`${tag}: a missing box ends with "To be continued"`, await title() === 'To be continued')
 }
 
+// ---------- puzzle boxes ----------
+const BUILTIN = JSON.parse(fs.readFileSync(path.join(UI, 'src', 'puzzles.json'), 'utf8')).puzzles[0]
+const puzzleBox = (title, puzzle, more) => ({ type: 'puzzle', title, x: 0, y: 0, intro: [], puzzle, tries: 0, canSkip: false, countLoss: false, win: go(null), lose: { mode: 'go', ...go(null) }, ...more })
+const ending = (title, text) => ({ type: 'end', title, x: 0, y: 0, text: [text], image: null, good: true })
+const PUZZLES = {
+  v: 2, start: { deck: ['protestor', 'voter', 'voter', 'militia'], money: 2, node: 'door' }, story: { opening: [] }, lives: 0, counters: [],
+  nodes: {
+    door: puzzleBox('Test door', { from: 'builtin', id: BUILTIN.id }, { intro: ['Placeholder page before the puzzle.', 'Second placeholder page.'], canSkip: true,
+      win: go('vault', [pts('Corporate'), { money: 3 }]), lose: { mode: 'go', ...go('shut') } }),
+    vault: puzzleBox('Test vault', { from: 'custom', position: BUILTIN.position, name: 'My own board', hint: 'Placeholder hint', solved: true }, { tries: 2, countLoss: true,
+      win: go('open'), lose: { mode: 'go', ...go('stuck') } }),
+    open: ending('Test vault opened', 'Placeholder.'), shut: ending('Test door stayed shut', 'Placeholder.'), stuck: ending('Test vault stayed shut', 'Placeholder.'),
+  },
+}
+// what a campaign puzzle must leave alone
+const DAILY = JSON.stringify({ days: { '2026-12-27': { tries: 1, solved: true, shown: false }, '2026-12-28': { tries: 2, solved: true, shown: false } } })
+const outside = () => pg.evaluate(() => ['race.puzzle', 'race.puzzle.custom', 'race.puzzleDb', 'race.puzzle.draft', 'race.collection', 'race.coins', 'race.packs'].map(k => localStorage.getItem(k)))
+const inPuzzle = () => pg.waitForFunction(() => window.__ready && window.RACE && RACE.G && RACE.G.puzzle && RACE.G.ui.mode === 'activate' && !RACE.G.busy && document.getElementById('dp-panel'), null, { timeout: 90000 })
+const unfold = async () => { if (await pg.locator('#dp-panel.dp-fold:not(.dp-open)').count()) await pg.click('#dp-panel .dp-head') }   // a small screen folds the panel
+const decide = async seat => {
+  await inPuzzle(); await pg.waitForTimeout(200)
+  await pg.evaluate(seat => { (0, eval)(`gameWon(RACE.G.players[${seat}])`) }, seat)
+  await pg.waitForSelector('#cg-end .cg-endbox', { timeout: 30000 })
+}
+async function puzzles(size) {
+  await open(size); await install(PUZZLES)
+  await pg.evaluate(d => localStorage.setItem('race.puzzle', d), DAILY)
+  const before = await outside(), first = await state()
+  const own = JSON.stringify([first.deck, first.purged])
+  check(`${tag}: a puzzle box starts with its pages`, await title() === 'Test door' && /before the puzzle/.test(await pg.textContent('.cg-said p')) && !(await pg.locator('.cg-solve').count()))
+  await pg.click('.cg-story .cg-next')
+  check(`${tag}: then the puzzle, with Solve and Give up`, (await pg.textContent('.cg-puzzle-card b')) === BUILTIN.title && await pg.locator('.cg-solve').count() === 1 && await pg.locator('.cg-giveup').count() === 1)
+  await fits('the puzzle box'); await shot('puzzle-box')
+  await pg.click('.cg-solve'); await inPuzzle(); await pg.waitForTimeout(1500)
+  const panel = await pg.textContent('#dp-panel')
+  check(`${tag}: the puzzle is played with its own panel`, /Test door/.test(panel) && /Win this turn/.test(panel) && /Give up/.test(panel) && /No limit on tries/.test(panel) && !/Daily/.test(panel), panel)
+  await shot('puzzle-play')
+  await decide(0)
+  check(`${tag}: solved, with no Show solution`, /Solved!/.test(await endText()) && /\+1 Corporate, \$3/.test(await endText()) && !(await pg.locator('button:has-text("Show solution")').count()), await endText())
+  await shot('puzzle-solved')
+  await press('Continue'); await pg.waitForSelector('#cg .cg-story')
+  let s = await state()
+  check(`${tag}: solving goes its own way; deck and purge pile as before, money from the effect only`, s.node === 'vault' && s.money === 5 && s.points.Corporate === 1 && s.losses === 0 && s.turns === 0 && JSON.stringify([s.deck, s.purged]) === own, [s.node, s.money, s.losses])
+  check(`${tag}: the list has the solved puzzle`, (await rungs()).map(l => l.kind).join() === 'done puzzle,now puzzle', await rungs())
+  check(`${tag}: daily record, coins and records untouched`, JSON.stringify(await outside()) === JSON.stringify(before), await outside())
+
+  // the custom one: two tries, a reload in the middle
+  check(`${tag}: tries are shown`, /2 tries left/.test(await pg.textContent('.cg-puzzle-card')) && !(await pg.locator('.cg-giveup').count()))
+  await pg.click('.cg-solve'); await inPuzzle()
+  await reload()
+  check(`${tag}: a reload in the middle lands on the menu`, !(await pg.locator('#dp-panel').count()) && /Test vault/.test(await pg.textContent('.cg-entry')))
+  await pg.click('.cg-entry .cg-go'); await pg.waitForSelector('.cg-puzzle-card')
+  s = await state()
+  check(`${tag}: and Continue resumes the puzzle with its tries`, s.node === 'vault' && s.tries === 0 && /2 tries left/.test(await pg.textContent('.cg-puzzle-card')))
+  await pg.click('.cg-solve'); await inPuzzle()
+  await unfold(); await Promise.all([pg.waitForEvent('load'), pg.click('#dp-panel .dp-again')]); await ready(); await inPuzzle()
+  check(`${tag}: starting over before any move costs nothing`, (await state()).tries === 0)
+  await pg.evaluate(() => { RACE.G.players[0].money += 1 })   // stands for a move
+  await unfold(); await Promise.all([pg.waitForEvent('load'), pg.click('#dp-panel .dp-again')]); await ready(); await inPuzzle()
+  check(`${tag}: starting over after a move uses a try`, (await state()).tries === 1 && /1 try left/.test(await pg.textContent('#dp-panel')), await pg.textContent('#dp-panel'))
+  await decide(1)
+  s = await state()
+  check(`${tag}: the last failed try goes the other way and counts one loss`, /Not this time/.test(await endText()) && s.node === 'stuck' && s.losses === 1 && s.money === 5 && JSON.stringify([s.deck, s.purged]) === own, [s.node, s.losses])
+  await press('Continue'); await pg.waitForSelector('.cg-ending')
+  check(`${tag}: to its ending`, await title() === 'Test vault stayed shut', await title())
+  check(`${tag}: still nothing outside the campaign changed`, JSON.stringify(await outside()) === JSON.stringify(before))
+
+  // give up, on the box and in the puzzle
+  for (const where of ['box', 'game']) {
+    await install(PUZZLES)
+    await pg.click('.cg-story .cg-next')
+    if (where === 'box') {
+      await pg.click('.cg-giveup')
+      check(`${tag}: giving up asks first`, (await state()).node === 'door')
+      await pg.click('.cg-giveup')
+    } else {
+      await pg.click('.cg-solve'); await inPuzzle()
+      await unfold(); await pg.click('#dp-panel .dp-giveup'); await pg.click('#dp-panel .dp-giveup')
+      await pg.waitForSelector('#cg-end .cg-endbox')
+      check(`${tag}: "You gave up"`, /You gave up/.test(await endText()), await endText())
+      await press('Continue')
+    }
+    await pg.waitForSelector('.cg-ending')
+    check(`${tag}: giving up (${where}) goes the other way, no loss counted`, await title() === 'Test door stayed shut' && (await state()).losses === 0 && (await state()).money === 2)
+  }
+}
+
 async function main() {
   await new Promise(r => server.listen(0, '127.0.0.1', r))
   base = `http://127.0.0.1:${server.address().port}/`
@@ -241,6 +328,8 @@ async function main() {
   await testRuns({ width: 1280, height: 720 })
   await journey({ width: 844, height: 390 }, false)
   await testRuns({ width: 844, height: 390 })
+  await puzzles({ width: 1280, height: 720 })
+  await puzzles({ width: 844, height: 390 })
   check('no errors in the page', !errors.length, errors.slice(0, 5))
   console.log(`\ncampaign-branch: pass ${pass} fail ${fail}`)
   await browser.close(); server.close()

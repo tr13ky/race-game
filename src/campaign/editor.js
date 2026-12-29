@@ -9,6 +9,7 @@ import { h, btn, img, plural } from './editor-dom.js'
 import { createMap, layout, boxHeight, BOX_W, TYPE_LABEL } from './map.js'
 import { cardForms } from './editor-cards.js'
 import { drawNodePanel, drawSettings, president, portrait } from './editor-panels.js'
+import { pickPuzzle, makePuzzle, tryPuzzle } from './puzzle-box.js'
 
 const W = window
 const VIEW_KEY = 'race.campaign.editview'
@@ -43,7 +44,7 @@ const blank = from => ({
 // an outcome only leads somewhere when it is used: a fight's loss goes on only in "go" mode
 function outsOf(n) {
   const list = D.outs(n)
-  if (n.type !== 'fight' || n.lose?.mode === 'go') return list
+  if ((n.type !== 'fight' && n.type !== 'puzzle') || D.lossGoes(n)) return list
   return list.map(o => (o.key === 'lose' ? { ...o, out: { ...o.out, to: null } } : o))
 }
 function arrange(data) {
@@ -64,7 +65,8 @@ function stored() {
   return { data, edited: !!own, broken: !!raw && !own }
 }
 
-export function openEditor({ node } = {}) {
+// attach: a puzzle that was made for the box "node"
+export function openEditor({ node, attach } = {}) {
   if (current) { if (node) current.openNode(node); return current }
   const CARDS = cardTable()
   const ac = new AbortController(), signal = ac.signal
@@ -129,6 +131,7 @@ export function openEditor({ node } = {}) {
     if (n.type === 'fight') return n.name || president(n.president).name
     if (n.type === 'scene') return n.speaker || clip(n.text[0], 24) || 'New scene'
     if (n.type === 'end') return clip(n.text[0], 24) || 'New ending'
+    if (n.type === 'puzzle') return D.puzzleOf(n)?.name || 'New puzzle'
     return 'Auto branch'
   }
   function boxOptions() {
@@ -150,13 +153,21 @@ export function openEditor({ node } = {}) {
     } else if (n.type === 'scene') {
       info.pic = n.image
       info.sub = clip(n.text.find(t => t.trim()), 44) || 'No text yet'
+    } else if (n.type === 'puzzle') {
+      const p = D.puzzleOf(n)
+      // the box always says which puzzle it holds
+      info.sub = !n.puzzle ? 'No puzzle chosen yet' : !p ? 'This puzzle is missing' : info.title === p.name ? (p.custom ? 'Your own puzzle' : 'Built-in puzzle') : `Puzzle: ${p.name}`
     } else if (n.type === 'branch') info.sub = n.rules.length ? `${plural(n.rules.length, 'rule')}, player sees nothing` : 'Player sees nothing'
     else { info.pic = n.image; info.sub = n.good ? 'Good ending' : 'Bad ending' }
     return info
   }
   function outText(n, o) {
     const kind = o.key.split(':')[0]
-    if (kind === 'win') return { text: 'Win', kind }
+    if (kind === 'win') return { text: n.type === 'puzzle' ? 'Solved' : 'Win', kind }
+    if (kind === 'lose' && n.type === 'puzzle') {
+      if (!D.canFail(n)) return { text: 'Cannot fail', kind: 'lose stay off', off: 'With no limit on tries and no "Give up", this puzzle cannot be failed.' }
+      return n.lose.mode === 'life' ? { text: 'Failed: a life, try again', kind: 'lose stay' } : { text: 'Failed', kind: 'lose' }
+    }
     if (kind === 'lose') return { text: n.lose.mode === 'go' ? 'Lose' : n.lose.mode === 'life' ? 'Lose: a life, try again' : 'Lose: try again', kind: n.lose.mode === 'go' ? 'lose' : 'lose stay' }
     if (kind === 'choice') return { text: (o.out.if ? '(if) ' : '') + (o.out.text.trim() || o.label), kind }
     if (kind === 'rule') return { text: 'If ' + o.label, kind }
@@ -407,7 +418,7 @@ export function openEditor({ node } = {}) {
       h('b', '', b, whereOf(p)); h('span', '', b, p.msg)
     }
   }
-  const SECTION_OF = { win: 'after', lose: 'after', president: 'president', brain: 'president', vp: 'president', deck: 'deck', pick: 'pick', shop: 'shop', policies: 'policies', features: 'features', 'start': 'start', story: 'story', text: 'scene' }
+  const SECTION_OF = { puzzle: 'puzzle', intro: 'intro', win: 'after', lose: 'after', president: 'president', brain: 'president', vp: 'president', deck: 'deck', pick: 'pick', shop: 'shop', policies: 'policies', features: 'features', 'start': 'start', story: 'story', text: 'scene' }
   function sectionFor(p) {
     const key = String(p.path).split('.')[0]
     if (key.startsWith('choice')) return 'choices'
@@ -496,6 +507,9 @@ export function openEditor({ node } = {}) {
     changed, redraw: drawPanel, say, modal, ask, askName, pickPresident, titleOf, boxOptions, connect, openNode: id => (id ? openNode(id) : openPanel(null)),
     openSettings: () => { open.set('lives', true); openPanel({ kind: 'settings' }); scrollToSection('lives') },
     newBoxFor, remove, duplicate, playFrom, problemsAt, focus: focusLater,
+    pickPuzzle: id => pickPuzzle(E, puzzle => attachPuzzle(id, puzzle)),
+    makePuzzle: (id, fresh) => { const n = data.nodes[id]; if (leaveFor()) makePuzzle(id, n, { fresh }) },
+    tryPuzzle: id => { const n = data.nodes[id]; if (leaveFor()) tryPuzzle(id, n) },
     uploads() {
       const found = new Set()
       JSON.stringify(data.nodes, (k, v) => { if (typeof v === 'string' && (v.startsWith('data:image') || v.startsWith('icons/campaign/'))) found.add(v); return v })
@@ -503,6 +517,22 @@ export function openEditor({ node } = {}) {
     },
   }
   E.cards = cardForms(E)
+
+  function attachPuzzle(id, puzzle) {
+    const n = data.nodes[id]
+    if (n?.type !== 'puzzle') return
+    n.puzzle = D.clone(puzzle)
+    changed()
+  }
+  // The puzzle maker and a test game take the editor's place: save first, and stay if that did not work.
+  function leaveFor() {
+    flush()
+    if (saveState === 'failed') { say('This browser cannot store any more, so the editor stays open. Export first.', true); return false }
+    try { sessionStorage.setItem(VIEW_KEY, JSON.stringify(map.view)) } catch (e) { /* blocked */ }
+    close()
+    document.querySelector('#cg .cg-x')?.click()
+    return true
+  }
 
   // ---------- test run ----------
   function playFrom(id) {
@@ -629,6 +659,7 @@ export function openEditor({ node } = {}) {
   if (view && Number.isFinite(view.x) && Number.isFinite(view.z)) map.setView({ x: view.x, y: view.y, z: view.z })
   else map.fit({ min: 0.55, focus: data.start.node })
   if (node && data.nodes[node]) { openPanel({ kind: 'node', id: node }); map.reveal(node) }
+  if (node && attach) { attachPuzzle(node, attach); say('Puzzle added to the box.') }
   if (first.broken) say('Your saved copy in this browser could not be read, so this is the shipped campaign.', true)
   map.el.focus({ preventScroll: true })
   current = { close, el: root, openNode }
@@ -636,7 +667,7 @@ export function openEditor({ node } = {}) {
 }
 
 // "Back to editor" after a test run: the same box, zoom and place
-W.__campaignEditor = ({ node } = {}) => openEditor({ node })
+W.__campaignEditor = ({ node, attach } = {}) => openEditor({ node, attach })
 
 // A button on the campaign screen's header, only when the game runs on this computer.
 function headerButton() {

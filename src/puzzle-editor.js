@@ -3,7 +3,7 @@
 import './puzzle-editor.css'
 import { LIMITS, blankDraft, cleanPosition, cleanPuzzle } from './puzzle-data.js'
 import { getStore, storeReason } from './puzzle-store.js'
-import { loadDraft, saveDraft, draftKey } from './puzzle-draft.js'
+import { loadDraft, saveDraft, draftKey, repair } from './puzzle-draft.js'
 import { startCustom } from './puzzle.js'
 import { openList } from './puzzle-list.js'
 import { el, button, icon, copyLinkButton } from './puzzle-ui.js'
@@ -15,19 +15,26 @@ const POLICIES = () => gl('POLICIES')
 const districtNames = () => gl('DISTRICT_NAMES')
 
 let root, RACE, onStart, draft, store, message = null, busy = false, confirmClear = false
+// Set while a campaign's puzzle box is being made: { load(), save(draft), back(), use(draft, position), test(puzzle) }.
+// The draft is then the box's own (the player's own draft is left alone) and "Use in campaign" takes the place of Publish.
+let box = null
+const keep = d => (box ? box.save(d) : saveDraft(d))
 const open = { details: false, advanced: false, more: false }
 
-export function openEditor(race, start, { publish = false } = {}) {
+export function openEditor(race, start, { publish = false, box: forBox = null } = {}) {
   close()
-  RACE = race; onStart = start; draft = loadDraft(); message = null; busy = false; confirmClear = false
+  box = forBox
+  RACE = race; onStart = start; draft = box ? repair(box.load()) : loadDraft(); message = null; busy = false; confirmClear = false
   root = el('div'); root.id = 'pe'
   root.addEventListener('keydown', e => { e.stopPropagation(); if (e.key === 'Escape') closeModal() })
   document.body.append(root)
   render()
+  if (box) { store = null; return }
   store = getStore().catch(e => { console.warn(e); return null })
   const here = root
   store.then(s => { if (root !== here) return; store = s; render(); if (publish) doPublish() })
 }
+export function closeEditor() { close() }
 function close() { document.getElementById('pe')?.remove(); root = null }
 
 // ---------- the draft ----------
@@ -41,10 +48,10 @@ function changed(redraw = true) {
   })
   if (draft.solved && draftKey(pos) !== draft.solved) { delete draft.solved; delete draft.solution }
   message = null
-  saveDraft(draft)
+  keep(draft)
   if (redraw) return render()
   root.querySelector('.pe-status').replaceWith(statusLine())
-  root.querySelector('.pe-publish').disabled = busy || !isWon() || isPublished() || store === null
+  if (!box) root.querySelector('.pe-publish').disabled = busy || !isWon() || isPublished() || store === null
 }
 const isWon = () => !!draft.solved && draftKey(draft.position) === draft.solved
 const isPublished = () => isWon() && draft.published === draft.solved
@@ -96,21 +103,22 @@ function topBar() {
   const bar = el('div', 'pe-top')
   const title = field('title', 'Title', draft.title, LIMITS.title, 'pe-title')
   const test = button('Test puzzle', 'pe-btn pe-test', doTest)
-  const pub = button(busy ? 'Publishing...' : isPublished() ? 'Published' : 'Publish', 'pe-btn go pe-publish', doPublish)
-  pub.disabled = busy || !isWon() || isPublished() || store === null
+  const pub = box ? button('Use in campaign', 'pe-btn go pe-use', useInBox) : button(busy ? 'Publishing...' : isPublished() ? 'Published' : 'Publish', 'pe-btn go pe-publish', doPublish)
+  if (!box) pub.disabled = busy || !isWon() || isPublished() || store === null
   const clear = el('span', 'pe-clearbox')
   if (confirmClear) {
     clear.append(el('span', '', 'Clear the board?'), button('Yes, clear', 'pe-btn danger pe-clear-yes', () => {
-      draft.position = blankDraft().position; draft.popStart = [null, null]; delete draft.published; confirmClear = false; changed()
+      draft.position = blankDraft().position; draft.popStart = [null, null]; delete draft.published; delete draft.solved; delete draft.solution; confirmClear = false; changed()
     }), button('No', 'pe-btn pe-clear-no', () => { confirmClear = false; render() }))
   } else clear.append(button('Clear board', 'pe-btn pe-clear', () => { confirmClear = true; render() }))
-  bar.append(button('Back', 'pe-btn pe-back', close), title, test, pub, clear)
+  bar.append(button(box ? 'Back to campaign' : 'Back', 'pe-btn pe-back', () => (box ? box.back() : close())), title, test, pub, clear)
   return bar
 }
 function statusLine() {
   const s = el('div', 'pe-status')
   s.setAttribute('role', 'status')
   if (message) { s.classList.toggle('bad', !!message.bad); s.textContent = message.text }
+  else if (box) s.textContent = isWon() ? 'You won this board. Press "Use in campaign".' : 'A puzzle for your campaign. Test it once to be sure it can be solved, then press "Use in campaign".'
   else if (store === null) {
     s.textContent = 'Sharing is not switched on yet. You can still build and test puzzles.'
     if (storeReason() === 'embedded') {
@@ -126,8 +134,9 @@ function statusLine() {
   return s
 }
 function details() {
-  const d = fold('details', 'Details: your name and a hint', 'pe-panel pe-details')
-  d.append(labelled('Your name', field('author', 'Your name', draft.author, LIMITS.author)), labelled('Hint', field('hint', 'Hint for players (optional)', draft.hint, LIMITS.hint)))
+  const d = fold('details', box ? 'Details: a hint' : 'Details: your name and a hint', 'pe-panel pe-details')
+  if (!box) d.append(labelled('Your name', field('author', 'Your name', draft.author, LIMITS.author)))
+  d.append(labelled('Hint', field('hint', 'Hint for players (optional)', draft.hint, LIMITS.hint)))
   return d
 }
 const labelled = (text, input) => { const l = el('label', 'pe-field'); l.append(el('span', '', text), input); return l }
@@ -136,7 +145,7 @@ function field(name, placeholder, value, max, cls = '') {
   const i = el('input', cls); i.type = 'text'; i.value = value; i.maxLength = max; i.placeholder = placeholder; i.autocomplete = 'off'
   i.dataset.key = name; i.setAttribute('aria-label', placeholder)
   i.oninput = () => {
-    draft[name] = i.value; saveDraft(draft)
+    draft[name] = i.value; keep(draft)
     if (message) { message = null; root.querySelector('.pe-status').replaceWith(statusLine()) }
   }
   return i
@@ -363,9 +372,15 @@ function cleaned() { return cleanPosition(draft.position, CARDS(), POLICIES()) }
 function doTest() {
   let position
   try { position = cleaned() } catch (e) { return say(e.message, true) }
-  saveDraft(draft)
+  keep(draft)
   close()
+  if (box) return box.test({ title: draft.title, hint: draft.hint, position })
   startCustom(RACE, onStart, 'draft', { id: 'draft', title: draft.title, author: draft.author, hint: draft.hint, solution: [], position })
+}
+function useInBox() {
+  let position
+  try { position = cleaned() } catch (e) { return say(e.message, true) }
+  box.use(draft, position)
 }
 async function doPublish() {
   if (busy || !isWon() || isPublished()) return

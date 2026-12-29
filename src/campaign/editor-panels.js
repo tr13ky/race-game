@@ -4,6 +4,7 @@ import { h, btn, img, select, stepper, plural } from './editor-dom.js'
 import { ICON } from './editor-cards.js'
 import { effectRows, condEditor, gotoRow } from './editor-rows.js'
 import { pickPicture } from './editor-pictures.js'
+import { preview } from './puzzle-box.js'
 
 const BRAIN_LABEL = { easy: 'Easy (plays like Biden)', medium: 'Medium (plays like Bernie)', hard: 'Hard (plays like Trump)', overthrow: 'Overthrow hunter (DeSantis)', rl: 'Very hard (Obama)', lincoln: 'Hardest (Abe Lincoln)' }
 const FEATURE_LABEL = {
@@ -87,7 +88,7 @@ function pictureRow(E, parent, value, label, set, { faces = false, none, fallbac
 function head(E, parent, id, n) {
   const top = h('div', 'ce-phead', parent)
   const line = h('div', 'ce-row', top)
-  h('i', `ce-kind t-${n.type}`, line, { fight: 'Fight', scene: 'Choice scene', branch: 'Auto branch', end: 'Ending' }[n.type] || n.type)
+  h('i', `ce-kind t-${n.type}`, line, { fight: 'Fight', scene: 'Choice scene', puzzle: 'Puzzle', branch: 'Auto branch', end: 'Ending' }[n.type] || n.type)
   if (E.data.start.node === id) h('i', 'ce-flag start', line, 'The story starts here')
   else btn('ce-btn small', line, 'Start the story here', () => { E.data.start.node = id; E.changed() }).dataset.a = 'set-start'
   h('span', 'ce-sp', line)
@@ -110,6 +111,67 @@ export function drawNodePanel(E, parent, id) {
   else if (n.type === 'fight') fight(E, body, id, n)
   else if (n.type === 'branch') branch(E, body, id, n)
   else if (n.type === 'end') ending(E, body, id, n)
+  else if (n.type === 'puzzle') puzzle(E, body, id, n)
+}
+
+// ---------- puzzle ----------
+function puzzle(E, body, id, n) {
+  const p = D.puzzleOf(n)
+  const which = section(E, body, 'puzzle', 'The puzzle', p ? p.name : 'none yet', { open: true, hint: 'The player gets a board and has to win this turn. Their campaign deck and money are not used and do not change.' })
+  if (which) {
+    if (p) {
+      h('rt-x', 'ce-pzname', which, p.name)
+      preview(which, p.position, E.CARDS)
+    } else h('p', 'ce-note', which, n.puzzle ? 'This puzzle is missing. Choose another.' : 'No puzzle yet.')
+    const row = h('div', 'ce-row', which)
+    btn('ce-btn' + (p ? '' : ' go'), row, p ? 'Choose another' : 'Choose a puzzle', () => E.pickPuzzle(id)).dataset.a = 'choose-puzzle'
+    btn('ce-btn', row, 'Make a new puzzle', () => E.makePuzzle(id, true)).dataset.a = 'new-puzzle'
+    if (p) {
+      if (p.custom) btn('ce-btn', row, 'Edit', () => E.makePuzzle(id, false)).dataset.a = 'edit-puzzle'
+      btn('ce-btn', row, 'Try it', () => E.tryPuzzle(id)).dataset.a = 'try-puzzle'
+    }
+  }
+  const before = section(E, body, 'intro', 'Before the puzzle', n.intro.length ? plural(n.intro.length, 'page') : 'nothing', { open: true, hint: 'Optional. Shown and read out before the puzzle.' })
+  if (before) pages(E, before, n.intro, `intro:${id}`)
+  const rules = section(E, body, 'rules', 'Tries', n.tries ? plural(n.tries, 'try').replace('trys', 'tries') : 'no limit', { open: true })
+  if (rules) {
+    const row = h('div', 'ce-row', rules)
+    h('span', 'ce-word', row, 'Failed tries before it counts as failed')
+    stepper(row, n.tries, { min: 0, max: 20, label: 'tries', onChange: v => { n.tries = v; E.changed() } })
+    h('span', 'ce-word', row, n.tries ? '' : 'No limit')
+    const check = (key, text) => {
+      const l = h('label', 'ce-check', rules)
+      const k = h('input', '', l); k.type = 'checkbox'; k.checked = !!n[key]; k.dataset.a = key
+      h('span', '', l, text)
+      k.onchange = () => { n[key] = k.checked; E.changed() }
+    }
+    check('canSkip', 'The player can give up (that counts as failed)')
+    if (D.canFail(n)) check('countLoss', 'Failing it counts as one loss')
+  }
+  const res = section(E, body, 'after', 'What happens after', '', { open: true })
+  if (!res) return
+  const w = h('div', 'ce-card win', res)
+  h('b', '', w, 'If the player solves it')
+  gotoRow(E, w, id, 'win', n.win)
+  effectRows(E, w, n.win, `eff:${id}:w`)
+  const fails = D.canFail(n)
+  const lo = h('div', 'ce-card lose' + (fails ? '' : ' off'), res)
+  h('b', '', lo, 'If the player fails')
+  if (!fails) {
+    h('p', 'ce-note', lo, 'This cannot happen: tries have no limit and there is no "Give up". Set a number of tries or allow giving up.')
+    return
+  }
+  const seg = h('div', 'ce-seg col', lo)
+  for (const [mode, label] of [['go', 'The story goes somewhere else'], ['life', 'Lose a life, then try the puzzle again']]) {
+    const b = btn('', seg, label, () => { n.lose.mode = mode; E.changed() }); b.dataset.mode = mode
+    b.setAttribute('aria-pressed', String(n.lose.mode === mode))
+  }
+  if (n.lose.mode === 'life' && !E.data.lives) {
+    const note = h('div', 'ce-note', lo, 'Lives are switched off, so the player just tries again. ')
+    btn('ce-link', note, 'Set lives in Campaign settings', () => E.openSettings())
+  }
+  if (n.lose.mode === 'go') gotoRow(E, lo, id, 'lose', n.lose)
+  effectRows(E, lo, n.lose, `eff:${id}:l`)
 }
 
 // ---------- choice scene ----------

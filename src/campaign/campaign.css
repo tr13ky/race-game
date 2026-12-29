@@ -246,3 +246,10 @@ body:has(#ce) #cg-strip{display:none}
   #cg-strip.game{max-width:33vw;top:2px;right:2px;gap:0 6px}
   #cg-strip.game .cg-back{font-size:11px;padding:1px 9px}
 }
+
+/* ---------- puzzle boxes ---------- */
+.cg-puzzle-card{align-self:center;margin:14px 0 4px;padding:14px 34px;text-align:center;border:1px solid #7b62b8;border-radius:14px;background:#1d1730;color:#e6d7b0}
+.cg-puzzle-card b{display:block;font-size:22px;color:#ffe39a;overflow-wrap:anywhere}
+.cg-puzzle-card p{margin:4px 0;font-size:17px}
+.cg-puzzle-card small{color:#b9a6e8}
+.cg-storyrow.cg-puzzlerow{justify-content:center}

@@ -2,6 +2,8 @@
 // tools/puzzle/position.js (shared with the solver; format in tools/puzzle/README.md).
 // Start over, Try again and Leave reload the page (like "New game"), so nothing from the last attempt can be left over.
 // Kinds: 'daily', 'custom' (a player's puzzle from the community list) and 'draft' (the author testing their own).
+// startBoxPuzzle runs a campaign's puzzle box ('campaign', or 'boxtry'/'boxtest' from the campaign editor): it gets hooks,
+// keeps no record, pays nothing, has no Show solution and sends nothing anywhere.
 import '../tools/puzzle/position.js'
 import './puzzle.css'
 import './coins.css'
@@ -205,6 +207,11 @@ function startPuzzle(RACE, onStart, dateKey) {
 export function startCustom(RACE, onStart, kind, puzzle, tab) {
   run(RACE, onStart, { kind, puzzle, tab })
 }
+// puzzle = { title, hint, position, custom } (a custom position already cleaned).
+// hooks = { sub, canSkip, again(), leave(moved), startOver?(moved), giveUp?(), finish?(won), solved?(log) }
+export function startBoxPuzzle(RACE, onStart, kind, puzzle, hooks) {
+  run(RACE, onStart, { kind, puzzle: { id: 'campaign', solution: [], ...puzzle }, hooks })
+}
 function run(RACE, onStart, what) {
   cur = { ...what, start: null, done: false }
   const puzzle = cur.puzzle
@@ -214,7 +221,7 @@ function run(RACE, onStart, what) {
   window.hintDone = () => {}
   guard(RACE)
   try {
-    window.RacePuzzle.load(puzzle, { seeded: cur.kind !== 'daily', onEnd: ({ won }) => finish(won) })
+    window.RacePuzzle.load(puzzle, { seeded: cur.hooks ? !!puzzle.custom : cur.kind !== 'daily', onEnd: ({ won }) => finish(won) })
   } catch (e) {
     console.error(e)
     overlay('<h2>Sorry</h2><p>This puzzle could not be loaded.</p><button type="button" class="dp-leave">Leave</button>')
@@ -236,9 +243,14 @@ function run(RACE, onStart, what) {
 function buildPanel() {
   const el = document.createElement('div'); el.id = 'dp-panel'
   el.innerHTML = `<div class="dp-head"><b>Daily puzzle</b><span>${cur.kind === 'daily' ? nice(cur.key) : ''}</span></div><div class="dp-goal">Win this turn</div>${cur.puzzle.position.rules === 1 ? '<div class="dp-target dp-oldrules">Uses the old rules: local elections cost 2 votes, and an overthrow needs 2 more Districts than the rival.</div>' : ''}${cur.puzzle.position.vpTarget ? `<div class="dp-target">First to ${Number(cur.puzzle.position.vpTarget)} points</div>` : ''}
-    <div class="dp-btns"><button type="button" class="dp-again">Start over</button><button type="button" class="dp-hintbtn">Hint</button><button type="button" class="dp-quit">Leave</button></div>
+    <div class="dp-btns"><button type="button" class="dp-again">Start over</button><button type="button" class="dp-hintbtn">Hint</button>${cur.hooks?.canSkip ? '<button type="button" class="dp-giveup">Give up</button>' : ''}<button type="button" class="dp-quit">Leave</button></div>
     <div class="dp-hint" hidden></div>`
-  if (cur.kind !== 'daily') {
+  if (cur.hooks) {
+    el.classList.add('dp-box2')   // the buttons two by two, so that Give up does not make the panel fold
+    el.querySelector('.dp-head b').replaceChildren(userText(cur.puzzle.title))
+    el.querySelector('.dp-head span').textContent = cur.hooks.sub || ''
+    if (!cur.puzzle.hint) el.querySelector('.dp-hintbtn').remove()
+  } else if (cur.kind !== 'daily') {
     const title = el.querySelector('.dp-head b'), by = el.querySelector('.dp-head span')
     if (cur.kind === 'draft') { title.textContent = 'Testing your puzzle'; by.remove() }
     else {
@@ -249,7 +261,15 @@ function buildPanel() {
   el.querySelector('.dp-head').onclick = () => { if (el.classList.contains('dp-fold')) el.classList.toggle('dp-open') }
   el.querySelector('.dp-again').onclick = startOver
   el.querySelector('.dp-quit').onclick = () => leave()
-  el.querySelector('.dp-hintbtn').onclick = () => {
+  const giveUp = el.querySelector('.dp-giveup')
+  if (giveUp) giveUp.onclick = () => {
+    if (cur.done) return
+    if (!giveUp.dataset.sure) { giveUp.dataset.sure = '1'; giveUp.textContent = 'Really give up?'; return }
+    cur.done = true
+    cur.hooks.giveUp()
+  }
+  const hintButton = el.querySelector('.dp-hintbtn')
+  if (hintButton) hintButton.onclick = () => {
     const h = el.querySelector('.dp-hint')
     if (cur.kind === 'daily') h.textContent = cur.puzzle.hint || 'No hint for this puzzle.'
     else h.replaceChildren(userText(cur.puzzle.hint || 'No hint for this puzzle.'))
@@ -284,17 +304,21 @@ function note(change) {
   if (cur.kind === 'daily') return update(cur.key, change)
   return cur.kind === 'custom' ? updateCustom(cur.puzzle.id, change) : null
 }
+// has a move been made that leaving or starting over would throw away?
+const moved = () => !cur.done && cur.start != null && fingerprint(window.RACE.G) !== cur.start
 function startOver() {
-  const G = window.RACE.G
-  if (!cur.done && cur.start != null && fingerprint(G) !== cur.start) note(r => { r.tries++ })
+  if (cur.hooks?.startOver) return cur.hooks.startOver(moved())
+  if (moved()) note(r => { r.tries++ })
   again()
 }
 function again() {
+  if (cur.hooks) return cur.hooks.again()
   if (cur.kind === 'daily') return reloadInto({ puzzle: cur.key })
   reloadInto({ custom: { kind: cur.kind, puzzle: cur.puzzle, tab: cur.tab } })
 }
 // back to where the puzzle was started from
 function leave(publish) {
+  if (cur?.hooks) return cur.hooks.leave(moved())
   if (cur?.kind === 'custom') { dropPuzzleParam(); return reloadInto({ open: 'list', tab: cur.tab }) }
   if (cur?.kind === 'draft') return reloadInto({ open: 'editor', publish: publish === true })
   location.reload()
@@ -303,6 +327,12 @@ function leave(publish) {
 function finish(won) {
   if (!cur || cur.done) return
   cur.done = true
+  if (cur.hooks) {
+    if (won && window.sfxPlay) window.sfxPlay('win')
+    if (won) cur.hooks.solved?.(window.RACE.G.log)
+    if (cur.hooks.finish) return cur.hooks.finish(won)   // the campaign keeps the result and shows its own box
+    return setTimeout(() => tryBox(won), 700)
+  }
   if (cur.kind === 'draft' && won) markSolved(window.RACE.G.log)
   const before = cur.kind === 'daily' && record(cur.key).solved   // replaying a solved day pays nothing
   const rec = note(r => { r.tries++; if (won) r.solved = true })
@@ -310,6 +340,12 @@ function finish(won) {
   if (won && window.sfxPlay) window.sfxPlay('win')
   // a moment to see the board first
   setTimeout(() => (cur.kind === 'draft' ? draftBox(won) : won ? (cur.kind === 'daily' ? solvedBox(rec, earned) : customSolvedBox(rec)) : failBox()), 700)
+}
+
+// the editor trying a box's puzzle out
+function tryBox(won) {
+  const d = overlay(`<h2>${won ? 'Solved!' : 'Not this time'}</h2><p>${won ? 'This puzzle can be solved.' : 'The turn ended and you did not win.'}</p><div class="dp-btns"><button type="button" class="go dp-retry">${won ? 'Play again' : 'Try again'}</button><button type="button" class="dp-edit">${cur.kind === 'boxtest' ? 'Back to the puzzle maker' : 'Back to the editor'}</button></div>`)
+  d.querySelector('.dp-edit').onclick = () => cur.hooks.leave(false)
 }
 
 // ---------- the author's winning line, from the game log ----------

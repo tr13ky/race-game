@@ -22,7 +22,7 @@ export const draftForReload = () => (blocked ? memory : null)
 export function restoreDraft(d) { if (d) { memory = repair(d); blocked = true } }
 
 // A stored draft may be from anywhere: keep only the parts that have the right shape.
-function repair(d) {
+export function repair(d) {
   const base = blankDraft()
   if (!d || typeof d !== 'object') return { ...base, popStart: [null, null] }
   const str = v => (typeof v === 'string' ? v : '')

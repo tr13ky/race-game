@@ -26,9 +26,17 @@ const check = (name, ok, detail) => { if (ok) { pass++; console.log('ok  ', name
 const errors = []
 let browser, base, ctx, pg, tag = ''
 
+// These checks play the ladder of rounds. Once "Save to game files" has made the shipped rounds.json the branching kind,
+// the game in the test is handed a kept copy of the last ladder instead (data.js reads the global), and the real file
+// only has to start.
+const REAL = JSON.parse(fs.readFileSync(path.join(UI, 'src', 'campaign', 'rounds.json'), 'utf8'))
+const SHIPPED = REAL.v === 2 ? JSON.parse(fs.readFileSync(path.join(UI, 'tests', 'campaign-v1.json'), 'utf8')) : REAL
+const PAGES = SHIPPED.story.opening
+
 async function open(size) {
   if (ctx) await ctx.close()
   ctx = await browser.newContext({ viewport: size })
+  if (REAL.v === 2) await ctx.addInitScript(data => { window.__CAMPAIGN_SHIPPED = data }, SHIPPED)
   pg = await ctx.newPage()
   pg.on('pageerror', e => errors.push(String(e.stack || e)))
   pg.on('console', m => { if (m.type() === 'error') errors.push(m.text() + ' ' + (m.location().url || '')) })
@@ -149,7 +157,6 @@ const labels = () => pg.evaluate(() => {
   walk(window.__table.layers.hud); return out
 })
 const start = async () => { await pg.click('#cg .cg-start'); await inGame() }
-const PAGES = JSON.parse(fs.readFileSync(path.join(UI, 'src', 'campaign', 'rounds.json'), 'utf8')).story.opening
 const skipOpening = async () => { await pg.click('#cg .cg-skip'); await pg.waitForSelector('#cg .cg-start') }
 const robot = () => pg.evaluate(() => RACE.G.players[0].portrait === 'icons/candidate-robot.svg' && RACE.G.players[1].portrait !== RACE.G.players[0].portrait)
 // the opening, page by page: it fits the screen, is spoken from its recording, and ends on "Start"
@@ -350,7 +357,7 @@ async function main() {
   // ---------- a test run, as the editor starts one ----------
   await reload()
   const real = await rawSave()
-  const shipped = JSON.parse(fs.readFileSync(path.join(UI, 'src', 'campaign', 'rounds.json'), 'utf8'))
+  const shipped = SHIPPED
   await pg.evaluate(data => window.__campaignPlayFrom({ data, node: 'jefferson', state: { points: { Fascist: 2 }, losses: 1, deck: ['voter', 'voter', 'militia'], money: 3, turns: 4 } }), shipped)
   await pg.waitForSelector('#cg .cg-testnote')
   check('a test run opens marked, from the box asked for', /Simulation 1 of 8/.test(await pg.textContent('#cg .cg-kicker')) && /Jefferson/i.test(await pg.textContent('.cg-info h3')), await pg.textContent('#cg .cg-kicker'))
@@ -439,6 +446,16 @@ async function main() {
   // ---------- the other screen sizes ----------
   await journey({ width: 1920, height: 1080 }, false)
   await journey({ width: 844, height: 390 }, false)
+
+  if (REAL.v === 2) {
+    await ctx.close()
+    ctx = await browser.newContext({ viewport: { width: 1280, height: 720 } })
+    pg = await ctx.newPage()
+    pg.on('pageerror', e => errors.push(String(e.stack || e)))
+    await pg.goto(base); await ready()
+    await pg.click('.cg-entry .cg-go')
+    check('the shipped branching campaign starts', await pg.waitForSelector('#cg .cg-story, #cg .cg-start', { timeout: 10000 }).then(() => true, () => false))
+  }
 
   await browser.close(); server.close()
   check('no page errors', !errors.length, errors.slice(0, 5))

@@ -12,6 +12,8 @@ globalThis.localStorage = { getItem: k => (store.has(k) ? store.get(k) : null), 
 async function main() {
   const D = await import(at('data.js')), S = await import(at('story.js'))
   const CARDS = D.parseCards(fs.readFileSync(path.join(root, 'core.js'), 'utf8'))
+  // the shipped file may be the branching kind by now: the list-of-rounds checks then use a kept copy of the last list
+  if (D.loadShipped().v === 2) D.setShipped(JSON.parse(fs.readFileSync(path.join(__dirname, 'campaign-v1.json'), 'utf8')))
   const shipped = D.loadShipped()
   const json = JSON.stringify
 
@@ -167,6 +169,56 @@ async function main() {
   const roll = seed => S.enter(S.choose(S.enter(S.begin(rnd, seed, { CARDS })).state, 0)).state.round
   check('rolled on entering: same seed same shop, no doubles, path only', json(roll(9)) === json(roll(9)) && new Set(roll(9).shop.map(x => x.id)).size === 3 && roll(9).shop.every(x => CARDS[x.id].factions.includes('Fascist') && Number.isFinite(x.price))
     && new Set([1, 2, 3, 4].map(k => json(roll(k).shop))).size > 1)
+
+  // ---------- puzzle boxes ----------
+  const builtin = D.builtinPuzzles()[0]
+  const pz = () => {
+    const c = { v: 2, start: { deck: ['protestor', 'voter', 'militia'], money: 1, node: 'p' }, story: { opening: [] }, lives: 0, counters: ['Trust'], nodes: {} }
+    c.nodes.p = { ...D.newNode('puzzle'), title: 'Locked door', intro: ['Solve this.'], puzzle: { from: 'builtin', id: builtin.id } }
+    for (const id of ['good', 'bad']) c.nodes[id] = { ...D.newNode('end'), title: id, text: [id] }
+    c.nodes.p.win = { to: 'good', effects: [pts('Fascist'), { money: 2 }] }
+    c.nodes.p.lose = { mode: 'go', to: 'bad', effects: [{ counter: { name: 'Trust', n: 1 } }] }
+    return c
+  }
+  const enterAt = c => S.enter(S.begin(c, 4, { CARDS })).state
+  let c1 = pz(), p0 = enterAt(c1)
+  check('puzzle: a new box can be given up, so it can fail', D.newNode('puzzle').canSkip === true && D.canFail(c1.nodes.p) && D.validate(c1, CARDS).length === 0, D.validate(c1, CARDS))
+  check('puzzle: two ways out', D.outs(c1.nodes.p).map(o => o.key).join() === 'win,lose' && D.puzzleOf(c1.nodes.p).name === builtin.title)
+  check('puzzle: the view says how many tries are left', S.enter(p0).view.type === 'puzzle' && S.enter(p0).view.left === null)
+  let done1 = S.enter(S.puzzleDone(p0, { solved: true, minutes: 3 }))
+  check('puzzle solved: its own way, effects after it, deck untouched, no turns or losses', done1.view.id === 'good' && done1.state.money === 3 && done1.state.points.Fascist === 1 && done1.state.losses === 0 && done1.state.turns === 0 && done1.state.won === 0 && done1.state.minutes === 3 && json(done1.state.deck) === json(p0.deck) && done1.state.history[0].type === 'puzzle' && done1.state.history[0].won)
+  check('puzzle: with no limit a failed try changes nothing', (() => { const x = S.puzzleDone(p0, { solved: false }); return x.node === 'p' && x.tries === 1 && x.money === 1 && x.losses === 0 && !x.history.length })())
+  let up = S.enter(S.puzzleDone(p0, { gaveUp: true }))
+  check('puzzle given up: the other way, no loss counted unless asked', up.view.id === 'bad' && up.state.counters.Trust === 1 && up.state.losses === 0 && up.state.history[0].won === false)
+  c1 = pz(); c1.nodes.p.tries = 2; c1.nodes.p.countLoss = true; c1.nodes.p.canSkip = false; p0 = enterAt(c1)
+  check('puzzle: no "Give up" means giving up does nothing', S.puzzleDone(p0, { gaveUp: true }) === p0 && S.enter(p0).view.left === 2)
+  const once = S.enter(S.puzzleDone(p0, { solved: false }))
+  check('puzzle: one try gone, still there, kept through entering again', once.view.type === 'puzzle' && once.view.left === 1 && once.state.losses === 0 && json(S.enter(once.state).state) === json(once.state))
+  const second = S.enter(S.puzzleDone(once.state, { solved: false }))
+  check('puzzle: the last try fails it, and counts as one loss when asked', second.view.id === 'bad' && second.state.losses === 1)
+  c1 = pz(); c1.nodes.p.tries = 1; c1.nodes.p.lose = { mode: 'life', to: null, effects: [{ money: 1 }] }; c1.lives = 2; p0 = enterAt(c1)
+  let life = S.puzzleDone(p0, { solved: false })
+  check('puzzle: failing costs a life and it is there again with its tries', life.node === 'p' && life.lives === 1 && life.tries === 0 && life.notice.type === 'life' && life.money === 2 && S.enter(life).view.left === 1)
+  life = S.puzzleDone(life, { solved: false })
+  check('puzzle: the last life goes back to the start', life.node === 'p' && life.lives === 2 && life.money === 1 && life.notice.type === 'checkpoint')
+  c1.lives = 0; p0 = enterAt(c1)
+  check('puzzle: lives off, a failure is just another try', (() => { const x = S.puzzleDone(p0, { solved: false }); return x.node === 'p' && x.tries === 0 && x.money === 2 })())
+
+  // custom puzzles, checks, files
+  c1 = pz(); c1.nodes.p.puzzle = { from: 'custom', position: D.clone(builtin.position), name: 'Mine', hint: 'h', solved: true }
+  check('puzzle: a custom one carries its position through export and import', (() => { const x = D.importJson(D.exportJson(c1)); return json(x.nodes.p.puzzle) === json(c1.nodes.p.puzzle) && D.puzzleOf(x.nodes.p).name === 'Mine' && D.validate(x, CARDS).length === 0 })())
+  const says = (change, level) => { const x = pz(); x.nodes.p.puzzle = D.clone(c1.nodes.p.puzzle); change(x.nodes.p); return D.validate(x, CARDS).filter(q => q.node === 'p' && q.level === level).map(q => q.msg).join(' ') }
+  check('validate: no puzzle', /no puzzle yet/.test(says(n => { n.puzzle = null }, 'error')))
+  check('validate: a built-in one that is gone', /missing/.test(says(n => { n.puzzle = { from: 'builtin', id: 'no-such' } }, 'error')))
+  check('validate: old rules', /old rules/.test(says(n => { n.puzzle.position.rules = 1 }, 'warn')))
+  check('validate: no points to win', /no points to win/.test(says(n => { delete n.puzzle.position.vpTarget }, 'error')))
+  check('validate: never won', /nobody has won/.test(says(n => { n.puzzle.solved = false }, 'warn')))
+  check('validate: it can fail and there is nowhere to go', /Failing it goes nowhere/.test(says(n => { n.lose.to = null }, 'warn')))
+  check('validate: no way to fail, no way to nag about', (() => { const x = pz(); x.nodes.p.canSkip = false; x.nodes.p.lose.to = null; const got = D.validate(x, CARDS); return !got.some(q => /Failing/.test(q.msg)) && got.some(q => q.node === 'bad' && /Nothing leads/.test(q.msg)) })())
+  const ways = pz(); ways.nodes.p.canSkip = false; ways.nodes.p.lose.to = null
+  D.setOut(ways.nodes.p, 'lose', 'bad'); D.setOut(ways.nodes.p, 'lose', null)
+  check('puzzle: disconnecting the loss leaves it "go somewhere"', ways.nodes.p.lose.mode === 'go' && ways.nodes.p.lose.to === null)
+  check('puzzle: with one way on, what follows is shown', S.oneWay(ways.nodes.p) === 'good' && S.oneWay(pz().nodes.p) === undefined)
 
   console.log(`\n${pass} passed, ${fail} failed`)
   process.exit(fail ? 1 : 0)
