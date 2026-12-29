@@ -5,7 +5,7 @@ import { Art } from './art/room.js'
 import { h, button, still } from './dom.js'
 
 // drawn things a room's object can stand for, by its kind or id. computer, bed and paper have no hotspot of their own
-const DRAWN = { ...Art.BOXES, computer: [.47, .67, .17, .11], bed: [.8, .42, .19, .4], paper: Art.BOXES.notes }
+const DRAWN = { ...Art.BOXES, computer: [.45, .70, .2, .09], bed: [.8, .42, .19, .4], paper: Art.BOXES.notes }
 const ALWAYS = { binder: 'Your deck', trash: 'Purge pile', notes: "Jim's rules", tv: 'TV' }
 const JIM = (Art.CROP[0] + Art.CROP[2] / 2) / 1280
 const LOCK = '<svg class="cgd-padlock" viewBox="0 0 60 70" aria-hidden="true" stroke-linejoin="round" stroke-linecap="round"><path d="M17 33Q14 8 30 7Q47 6 44 33" fill="none" stroke="#0b0714" stroke-width="14"/><path d="M17 33Q14 8 30 7Q47 6 44 33" fill="none" stroke="#c4c8da" stroke-width="6"/><rect x="9" y="30" width="42" height="34" rx="6" fill="#f2d95a" stroke="#0b0714" stroke-width="5"/><circle cx="30" cy="44" r="5" fill="#0b0714"/><path d="M30 47v8" stroke="#0b0714" stroke-width="5"/></svg>'
@@ -15,6 +15,19 @@ export function createCam(body, where) {
   const stage = h('div', 'cgd-stage169', view); stage.id = 'stage'
   stage.innerHTML = Art.DEFS + Art.room()
   h('i', 'cgd-rec', body).setAttribute('aria-hidden', 'true')
+  // arrows for a narrow window, where the room is wider than what shows
+  const pans = [['l', -1, 'Pan left', 'M18 5L6 20L18 35'], ['r', 1, 'Pan right', 'M6 5L18 20L6 35']].map(([side, d, label, path]) => {
+    const b = button('cgd-pan ' + side, body, null, () => pan((parseFloat(stage.style.left) || 0) - d * view.clientWidth * .6))
+    b.setAttribute('aria-label', label); b.hidden = true
+    b.innerHTML = `<svg viewBox="0 0 24 40" aria-hidden="true"><path d="${path}" fill="none" stroke="currentColor" stroke-width="5"/></svg>`
+    return b
+  })
+  function pan(left) {
+    const least = Math.min(0, view.clientWidth - 1280 * s), at = Math.min(0, Math.max(least, left))
+    if (1280 * s > view.clientWidth + 4) stage.style.left = at + 'px'
+    const now = parseFloat(stage.style.left) || 0, wide = 1280 * s > view.clientWidth + 4 && where().phone
+    pans[0].hidden = !wide || now > -4; pans[1].hidden = !wide || now < least + 4
+  }
   let ratio = 16 / 9, tvMode = 0, asleep = false, room = null, onScreen = null
 
   const hots = Object.entries(ALWAYS).map(([k, label]) => {
@@ -54,6 +67,7 @@ export function createCam(body, where) {
     const free = w - 1280 * s
     stage.style.left = (free > 0 ? free / 2 : Math.min(0, Math.max(free, w / 2 - JIM * 1280 * s))) + 'px'
     stage.style.top = (hgt - H * s) / 2 + 'px'
+    pan(parseFloat(stage.style.left) || 0)
   }
   const watch = new ResizeObserver(fit); watch.observe(view)
   // drag to look around when the room is wider than the window
@@ -62,14 +76,14 @@ export function createCam(body, where) {
   view.addEventListener('pointermove', e => {
     if (!drag || !e.buttons) return
     moved = Math.abs(e.clientX - drag.x)
-    stage.style.left = Math.min(0, Math.max(view.clientWidth - 1280 * s, drag.left + e.clientX - drag.x)) + 'px'
+    pan(drag.left + e.clientX - drag.x)
   })
   view.addEventListener('click', e => { if (moved > 8) { e.stopPropagation(); e.preventDefault(); moved = 0 } }, true)
   // a thing reached by keyboard is brought into view
   stage.addEventListener('focusin', e => {
     if (!e.target.matches('button:focus-visible')) return
     const at = e.target.offsetLeft * s, left = parseFloat(stage.style.left) || 0
-    if (at + left < 0 || at + e.target.offsetWidth * s + left > view.clientWidth) stage.style.left = Math.min(0, Math.max(view.clientWidth - 1280 * s, view.clientWidth / 2 - at - e.target.offsetWidth * s / 2)) + 'px'
+    if (at + left < 0 || at + e.target.offsetWidth * s + left > view.clientWidth) pan(view.clientWidth / 2 - at - e.target.offsetWidth * s / 2)
   })
 
   function state({ online = false, talk = false, knows = false } = {}) {
