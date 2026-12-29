@@ -16,7 +16,7 @@ export const recentNames = () => [...new Set((recent.groups || []).flatMap(g => 
 const cardsById = () => gl('CARDS')
 const idOfName = n => Object.keys(cardsById()).find(k => cardsById()[k].name === n)
 const isAuto = id => cardsById()[id] && cardsById()[id].status === 'auto'
-const savedHand = () => { try { return JSON.parse(localStorage.getItem(HAND_KEY) || '[]').filter(n => idOfName(n)) } catch (e) { return [] } }
+const savedHand = () => { try { return JSON.parse(localStorage.getItem(HAND_KEY) || '[]').map(n => gl('newName')(n)).filter(n => idOfName(n)) } catch (e) { return [] } }
 const saveHand = a => { try { localStorage.setItem(HAND_KEY, JSON.stringify(a)) } catch (e) {} }
 
 // ids for the opening hand: names -> ids, only cards that run automatically unless nonAuto is on
