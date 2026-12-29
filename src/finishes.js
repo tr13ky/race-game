@@ -1,7 +1,7 @@
 // Card finishes for packs and the collection: finishEl() draws a card with its finish as layered DOM. Cosmetic only.
 // All geometry is in the 400x560 space of the printed card, so every layer lines up at any width. The styles are in finishes.css.
 import './finishes.css'
-import { POSTERS, hex, TEXT_BOX, COST_TAG, STICKER } from './posters.js'
+import { POSTERS, hex, TEXT_BOX, TYPE_COLORS, COST_TAG, STICKER } from './posters.js'
 
 const NS = 'http://www.w3.org/2000/svg'
 const card = id => (0, eval)('CARDS')[id]
@@ -19,8 +19,8 @@ const artMask = atk => svgUrl(cut(PLATE + circles(atk) + TAG, `<path d="${ART}" 
 // The whole card except the coloured stat discs (they keep blue / red); the faction bar is only partly covered so its colour still reads.
 const tintMask = (atk, extra = '') => svgUrl(cut(`<circle cx="37" cy="37" r="27"/>${atk ? '<circle cx="34" cy="104" r="27"/>' : ''}<rect y="282" width="400" height="24" fill="#000" opacity=".6"/>${extra}`) + '<rect width="400" height="560" fill="#fff" mask="url(#m)"/>')
 const MASKS = { true: artMask(true), false: artMask(false) }, TINTS = { true: tintMask(true), false: tintMask(false) }
-// Propaganda: the same without the text box and the "Put in Discard" sticker
-const frameMask = (atk, sticker) => tintMask(atk, `<path d="${TEXT_BOX}"/><path d="${COST_TAG}" fill="#fff"/>${sticker ? `<path d="${STICKER}"/>` : ''}`)
+// Propaganda: the same without the text box, the type line, the bottom corners and the "Put in Discard" sticker
+const frameMask = (atk, sticker) => tintMask(atk, `<path d="${TEXT_BOX} ${TYPE_COLORS}"/><path d="${COST_TAG}" fill="#fff"/>${sticker ? `<path d="${STICKER}"/>` : ''}`)
 const FRAMES = new Map()
 const frameTint = (atk, sticker) => { const k = `${atk}|${sticker}`; if (!FRAMES.has(k)) FRAMES.set(k, frameMask(atk, sticker)); return FRAMES.get(k) }
 // the buy ability printed on the sticker (engine.js reads it the same way)

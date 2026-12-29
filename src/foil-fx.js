@@ -4,7 +4,7 @@
 import { Container, Sprite, Texture, Rectangle } from 'pixi.js'
 import { shownFinish, onChange } from './collection.js'
 import { look } from './look.js'
-import { POSTERS, TEXT_BOX, COST_TAG, STICKER } from './posters.js'
+import { POSTERS, TEXT_BOX, TYPE_COLORS, COST_TAG, STICKER } from './posters.js'
 
 // ---------- which finish a card shows ----------
 const shown = new Map()      // card id -> finish: collection.js reads localStorage on every call
@@ -131,7 +131,7 @@ function posterTex(t, full, finish) {
     return texture(cv)
   })
 }
-// The printed card under the poster art, its frame tinted like the DOM card; the text box, the sticker and the stat circles stay as printed
+// The printed card under the poster art, its frame tinted like the DOM card; the text box, the type colours, the sticker and the stat circles stay as printed
 function frameTex(t, finish) {
   return once(`frame|${finish}|${t.source.uid}`, () => {
     const G = GEO.full, p = POSTERS[finish], f = t.frame, cv = canvas(G.w, G.h), x = cv.getContext('2d')
@@ -141,9 +141,8 @@ function frameTex(t, finish) {
     const s = x.getImageData(306, 516, 1, 1).data, sticker = s[0] > 170 && s[1] > 160   // pale paper instead of the frame
     x.globalCompositeOperation = p.blend; x.globalAlpha = p.alpha; x.fillStyle = p.tint
     x.fillRect(0, 0, G.w, WIN.y + WIN.h); x.fillRect(0, 306, G.w, G.h - 306)
-    x.globalAlpha = p.alpha * 0.4; x.fillRect(0, WIN.y + WIN.h, G.w, 306 - WIN.y - WIN.h)   // the faction bar is only partly tinted
     const printed = d => { x.save(); x.clip(new Path2D(d)); x.globalCompositeOperation = 'source-over'; x.globalAlpha = 1; draw(); x.restore() }
-    printed(TEXT_BOX)
+    printed(TEXT_BOX); printed(TYPE_COLORS)
     if (sticker) printed(STICKER)
     printed(COST_TAG); x.globalAlpha = p.alpha; x.fill(new Path2D(COST_TAG))
     x.globalCompositeOperation = 'source-over'; x.globalAlpha = 1

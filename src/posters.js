@@ -2,7 +2,7 @@
 // foil-fx.js (the inks on the Pixi table). Keys are the finish keys of collection.js.
 // dark / main / light / paper = the inks on the art. edge / line = border and inner line. tint = the frame.
 // All four are built like the first red one: art in the main colour with a dark second ink on cream paper, the frame in the
-// dark ink's hue, and the text box left as printed.
+// dark ink's hue. The text box, the type line and the two faction-coloured bottom corners stay as printed.
 export const POSTERS = {
   poster: {
     dark: [20, 32, 72], main: [196, 40, 32], light: [226, 126, 80], paper: [244, 228, 186],
@@ -24,6 +24,7 @@ export const POSTERS = {
 for (const p of Object.values(POSTERS)) Object.assign(p, { line: '#f3e3bd', blend: 'color', alpha: .75, sweep: '#fff3d255', grain: [.96, .9, .74] })
 // Card areas, in 400 x 560 card pixels
 export const TEXT_BOX = 'M0 331H62L80 349H322L340 331H400V514H331L312 532H88L69 514H0Z'
+export const TYPE_COLORS = 'M0 281H400V307H0Z M0 529H56L72 560H0Z M400 529H346L330 560H400Z'   // the type line and the bottom corners
 export const COST_TAG = 'M326 304L346 296L391 339L368 357L329 322Z'
 export const STICKER = 'M298 494H393V546H298Z'   // "Put in Discard", on some cards
 export const hex = rgb => '#' + rgb.map(v => Math.round(v).toString(16).padStart(2, '0')).join('')
