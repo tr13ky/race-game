@@ -484,3 +484,5 @@ body:has(#cg-strip:not(.game)) .cgd-stage{padding-bottom:48px}
 .cgd.phone:not(.low) .cg-main{flex:1 1 0;min-height:300px}
 @media (max-width:600px){body:has(#cg) #cg-strip{flex-wrap:wrap;white-space:normal;right:2px;gap:2px 10px;font-size:11px}body:has(#cg-strip) .cgd-stage{padding-bottom:64px}}
 @media (prefers-reduced-motion:reduce){.cgd *,.cgd *::before,.cgd *::after,#cg-end.cgd-end *{animation:none!important;transition:none!important}.cgd-chips .drop{display:none}}
+/* a tall narrow screen: the end window keeps its buttons in view */
+@media (max-width:600px) and (min-height:521px){.cgd-jim .bust{height:20vh}.cgd-loser{width:11vh}#cg-end.cgd-end .cg-endbox{gap:10px;padding:44px 16px 18px}}
