@@ -32,8 +32,24 @@ function install(){
   };
 }
 
+// A branching campaign (v2) is played as a plain list: its fights, following each win from the start, then the rest.
+// Choices, branches, lives and effects are not simulated.
+function asLadder(data){
+  if(data.v!==2)return data;
+  const nodes=data.nodes||{},seen=new Set(),order=[],todo=[data.start.node];
+  while(todo.length){
+    const id=todo.shift(),n=nodes[id];if(!n||seen.has(id))continue;seen.add(id);
+    if(n.type==='fight'){order.push(id);todo.unshift(n.win&&n.win.to)}
+    else for(const o of [n.next,n.else,...(n.choices||[]),...(n.rules||[])])if(o&&o.to)todo.push(o.to);
+  }
+  for(const [id,n] of Object.entries(nodes))if(n.type==='fight'&&!order.includes(id))order.push(id);
+  console.log(`branching campaign: playing its ${order.length} fights as a plain list (choices and branches are left out)`);
+  return {v:1,start:{deck:data.start.deck,money:data.start.money},
+    rounds:order.map(id=>({...nodes[id],id,deck:nodes[id].deck||[],pick:nodes[id].pick||[],shop:nodes[id].shop||[]}))};
+}
+
 (async()=>{
-  const data=JSON.parse(fs.readFileSync(file,'utf8'));
+  const data=asLadder(JSON.parse(fs.readFileSync(file,'utf8')));
   const tmp=fs.mkdtempSync(path.join(os.tmpdir(),'campsim-')),page=path.join(tmp,'p.html');
   fs.writeFileSync(page,buildHtml(ROOT,{base:true}));
   const browser=await chromium.launch();

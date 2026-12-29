@@ -11,7 +11,9 @@ Run (from anywhere):
   /tmp/kokoro-venv/bin/python tools/campaign-voice.py [--voice am_michael] [--speed 1.05]
       [--models /tmp/kokoro] [--force] [--dry-run]
 
-Reads every non-empty story.opening page and rounds[].lines string from ui/src/campaign/rounds.json and writes
+Reads ui/src/campaign/rounds.json (or --file), either kind of campaign: every non-empty story.opening page and every
+fight's lines (rounds[].lines, or nodes[].lines), and in a branching campaign the pages of every scene and ending
+(choices are not read out). It writes
 audio/campaign/<key>.mp3 (mono 64 kbps, -16 LUFS) plus index.json, where key is the first
 12 hex of sha256 of the exact line text. Existing files are kept and files for lines that
 no longer exist are deleted. After changing --voice or --speed (or how spoken() reads
@@ -74,6 +76,22 @@ def encode(wav, mp3):
     os.replace(part, mp3)
 
 
+def texts_of(data):
+    """Every line the game reads out, from a ladder of rounds (v1) or a branching campaign (v2)."""
+    texts = list((data.get('story') or {}).get('opening') or [])
+    if data.get('v') == 2:
+        for n in data.get('nodes', {}).values():
+            if n.get('type') == 'fight':
+                texts += (n.get('lines') or {}).values()
+            elif n.get('type') in ('scene', 'end'):
+                texts += n.get('text') or []
+        texts.append('To be continued.')
+    else:
+        for r in data['rounds']:
+            texts += (r.get('lines') or {}).values()
+    return [t for t in texts if isinstance(t, str) and t.strip()]
+
+
 def main():
     ap = argparse.ArgumentParser(description=__doc__.split('\n')[0])
     ap.add_argument('--voice', default='am_michael')
@@ -81,13 +99,11 @@ def main():
     ap.add_argument('--models', default='/tmp/kokoro')
     ap.add_argument('--force', action='store_true', help='record every line again')
     ap.add_argument('--dry-run', action='store_true', help='print what would be said, write nothing')
+    ap.add_argument('--file', default=str(ROUNDS), help='the campaign to record')
     a = ap.parse_args()
 
-    data = json.loads(ROUNDS.read_text(encoding='utf-8'))
-    texts = list((data.get('story') or {}).get('opening') or [])
-    for r in data['rounds']:
-        texts += (r.get('lines') or {}).values()
-    lines = {key(t): t for t in texts if isinstance(t, str) and t.strip()}
+    data = json.loads(Path(a.file).read_text(encoding='utf-8'))
+    lines = {key(t): t for t in texts_of(data)}
     if a.dry_run:
         for k, t in lines.items():
             print(k, spoken(t))
