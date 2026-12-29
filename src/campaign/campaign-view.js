@@ -251,7 +251,7 @@ export function openCampaign({ slot = 'real', askNew = false, opening = false } 
     const hero = h('div', 'cg-hero', scroll)
     face(hero, pres, 'big')
     const info = h('div', 'cg-info', hero)
-    h('div', 'cg-kicker', info, `Simulation ${n.at}${n.of ? ' of ' + n.of : ''}`)
+    h('div', 'cg-kicker', info, `Simulation ${n}`)
     h('h3', '', info, pres.name)
     h('div', 'cg-years', info, pres.years)
     h('div', 'cg-concept', info, words(round.lesson || ''))

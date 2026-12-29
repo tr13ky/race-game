@@ -140,7 +140,7 @@ async function main() {
   // rewind, and steps ahead
   const line = D.migrate(shipped)
   let l = S.enter(S.begin(line, 3, { CARDS })).state
-  check('a straight story shows what is ahead, not the ending', S.ahead(l).map(x => x.id).join() === ids.slice(1).join())
+  check('a straight story shows only the next stop', S.ahead(l).map(x => x.id).join() === ids[1])
   l = S.enter(S.fightDone(l, res(l, true, { money: 4 }))).state
   const back = S.enter(S.rewind(l, 0)).state
   check('rewind to an earlier fight', back.node === ids[0] && back.money === 0 && back.history.length === 0 && back.won === 0 && back.turns === 4)

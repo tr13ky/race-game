@@ -184,7 +184,7 @@ async function journey(size, full) {
   await shot('menu')
   check(`${tag}: the menu says who you are`, /Someone is vibecoding the first robot president\. You are the robot\./.test(await pg.textContent('.cg-entry')))
   await pg.click('.cg-entry .cg-go'); await opening(); await pg.waitForTimeout(500)
-  check(`${tag}: the ladder counts simulations`, /Simulation 1 of/.test(await pg.textContent('#cg .cg-kicker')))
+  check(`${tag}: the ladder counts simulations, with no total`, (await pg.textContent('#cg .cg-kicker')).trim() === 'Simulation 1')
   if (full) {
     await pg.click('.cg-replay'); await pg.waitForSelector('.cg-story')
     check('Replay the opening starts at page 1', /1 of 3/.test(await pg.textContent('.cg-story .cg-kicker')))
@@ -197,8 +197,7 @@ async function journey(size, full) {
     await pg.emulateMedia({ reducedMotion: 'no-preference' })
   }
   let s = await save()
-  const n = s.data.rounds.length
-  check(`${tag}: a ladder of ${n} presidents, round 1 next, the rest locked`, await pg.locator('.cg-rung').count() === n && await pg.locator('.cg-rung.locked').count() === n - 1)
+  check(`${tag}: the ladder shows round 1 and only the next one, locked`, await pg.locator('.cg-rung').count() === 2 && await pg.locator('.cg-rung.locked').count() === 1)
   check(`${tag}: Start is on screen without scrolling`, await pg.evaluate(() => { const r = document.querySelector('#cg .cg-start').getBoundingClientRect(); return r.bottom <= innerHeight && r.top >= 0 }))
   check(`${tag}: round 1 shows no money`, await pg.locator('.cg-money').count() === 0)
   await shot('ladder')
@@ -273,7 +272,7 @@ async function journey(size, full) {
     // reload in the middle of an election: back to the menu, the round starts again
     await playTurns(async st => st.mode === 'activate')
     await reload()
-    check('reload mid-election lands on the menu with Continue on round 2', /Simulation 2 of/.test(await pg.textContent('.cg-entry')), await pg.textContent('.cg-entry'))
+    check('reload mid-election lands on the menu with Continue on round 2', /Simulation 2: /.test(await pg.textContent('.cg-entry')), await pg.textContent('.cg-entry'))
     await pg.click('.cg-entry .cg-go'); await pg.waitForSelector('#cg .cg-start')
     check('a continued campaign has no opening', !(await pg.isVisible('.cg-story')))
     await start()
@@ -388,7 +387,7 @@ async function main() {
   const shipped = SHIPPED
   await pg.evaluate(data => window.__campaignPlayFrom({ data, node: 'jefferson', state: { points: { Fascist: 2 }, losses: 1, deck: ['voter', 'voter', 'militia'], money: 3, turns: 4 } }), shipped)
   await pg.waitForSelector('#cg .cg-testnote')
-  check('a test run opens marked, from the box asked for', /Simulation 1 of 8/.test(await pg.textContent('#cg .cg-kicker')) && /Jefferson/i.test(await pg.textContent('.cg-info h3')), await pg.textContent('#cg .cg-kicker'))
+  check('a test run opens marked, from the box asked for', (await pg.textContent('#cg .cg-kicker')).trim() === 'Simulation 1' && /Jefferson/i.test(await pg.textContent('.cg-info h3')), await pg.textContent('#cg .cg-kicker'))
   check('with the chosen state on its strip', /Fascist 2/.test(await pg.textContent('#cg-strip')) && /Losses 1/.test(await pg.textContent('#cg-strip')) && /Turns 4/.test(await pg.textContent('#cg-strip')) && await pg.textContent('.cg-money b') === '3')
   check('a test run has no opening and no replay link', !(await pg.isVisible('.cg-story')) && !(await pg.locator('.cg-replay').count()))
   await shot('test-run')
@@ -432,7 +431,7 @@ async function main() {
   const was = JSON.parse(oldSave)
   await pg.evaluate(v => { localStorage.clear(); localStorage.setItem('race.campaign', v) }, oldSave)
   await reload()
-  check('an old save continues on the same round', /Simulation 3 of 10/.test(await pg.textContent('.cg-entry')), await pg.textContent('.cg-entry'))
+  check('an old save continues on the same round', /Simulation 3: /.test(await pg.textContent('.cg-entry')), await pg.textContent('.cg-entry'))
   await pg.click('.cg-entry .cg-go'); await pg.waitForSelector('#cg .cg-start')
   check('with its pick still chosen and two elections behind it', !(await pg.isVisible('.cg-story')) && await pg.locator('.cg-rung.done').count() === 2 && await pg.getAttribute('.cg-pick >> nth=1', 'aria-pressed') === 'true' && !(await pg.isDisabled('#cg .cg-start')))
   s = await save()
@@ -448,7 +447,7 @@ async function main() {
   check('an old edit is what a new campaign plays: its opening page', /1 of 4/.test(await pg.textContent('.cg-story .cg-kicker')))
   await skipOpening()
   s = await save()
-  check('its five rounds, its VP target and its own line', s.data.rounds.length === 5 && s.data.rounds[0].vp === 6 && s.data.rounds[0].lines.win === 'My own winning line.' && await pg.locator('.cg-rung').count() === 5)
+  check('its five rounds, its VP target and its own line', s.data.rounds.length === 5 && s.data.rounds[0].vp === 6 && s.data.rounds[0].lines.win === 'My own winning line.' && await pg.locator('.cg-rung').count() === 2)
   check('and the edit itself is left as it was', await pg.evaluate(() => localStorage.getItem('race.campaign.edit')) === oldEdit)
 
   // ---------- a normal game afterwards ----------

@@ -374,15 +374,8 @@ export function refreshEntry() {
   const el = document.getElementById('ui-setup'), old = el?.querySelector('.cg-entry')
   if (old) { old.remove(); campaignEntry(el) }
 }
-// "3 of 10" when there is only one way through, else "3"
-export function count(state) {
-  const fights = state.history.filter(x => x.type === 'fight').length
-  const list = S.ahead(state), tail = list.length ? list[list.length - 1].node : S.nodeOf(state)
-  const to = tail?.type === 'fight' || tail?.type === 'puzzle' ? S.oneWay(tail) : undefined
-  const straight = to !== undefined && (!to || !S.nodeOf(state, to) || S.nodeOf(state, to).type === 'end')
-  const at = fights + 1
-  return { at, of: straight ? fights + 1 + list.filter(x => x.node.type === 'fight').length : null }
-}
+// which simulation this is. No total: the player is not told how much is still to come
+export const count = state => state.history.filter(x => x.type === 'fight').length + 1
 export function campaignEntry(el) {
   const pane = el.querySelector('[data-pane="play"]')
   if (!pane) return
@@ -396,8 +389,8 @@ export function campaignEntry(el) {
     done = !node || node.type === 'end'
     if (done) line = !node || D.toBeContinued(node) ? 'To be continued' : node.good && fights.every(x => x.won) && fights.length ? `All ${fights.length} elections won` : 'The story is over'
     else if (node.type === 'fight') {
-      const pres = opponent(node), n = count(state)
-      line = `Simulation ${n.at}${n.of ? ' of ' + n.of : ''}: ${pres.name}`
+      const pres = opponent(node)
+      line = `Simulation ${count(state)}: ${pres.name}`
       if (pres.portrait) { const im = h('img', 'cg-eface'); im.src = pres.portrait; im.alt = ''; box.prepend(im) }
     } else line = node.title ? `Next: ${node.title}` : node.type === 'puzzle' ? 'Next: a puzzle' : 'Your story goes on'
   }

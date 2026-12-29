@@ -9,7 +9,7 @@
 //   fightDone(state, { won, money, deck, purged, turns, minutes })
 //   purge(state, tags)                the cards picked for a pending purge
 //   rewind(state, index)              play the fight at history[index] again
-import { clone, migrate, PATHS, rollEntry, priceOf, describeEffect, describeCond, random, POLICY_IDS, policyFaction, lossGoes, MAIN, deckById, deckName, fightDeck, hasDecks, boxAt, hasRooms, flagNames, isScreen } from './data.js'
+import { clone, migrate, PATHS, rollEntry, priceOf, describeEffect, describeCond, random, POLICY_IDS, policyFaction, lossGoes, MAIN, deckById, deckName, fightDeck, hasDecks, boxAt, isScreen } from './data.js'
 
 const HISTORY = 200
 const isObj = v => !!v && typeof v === 'object' && !Array.isArray(v)
@@ -382,20 +382,10 @@ export function oneWay(node) {
   if (node?.type === 'scene' && !node.choices.length) return node.next.to
   return undefined
 }
-// The steps ahead while there is only one way on: [{id, node}]. Endings and branches are never shown.
-// In a campaign with rooms or unlocks only the very next stop is shown, so nothing further is given away.
+// The next stop while there is only one way on: [] or [{id, node}]. Nothing further, no ending and no branch is shown.
 export function ahead(state) {
-  const near = hasRooms(state.data) || flagNames(state.data).length > 0
-  const out = [], seen = new Set([state.node])
-  let node = nodeOf(state)
-  while (node) {
-    const to = oneWay(node)
-    const next = to && nodeOf(state, to)
-    if (!next || seen.has(to) || next.type === 'branch' || next.type === 'end') break
-    seen.add(to); out.push({ id: to, node: next }); node = next
-    if (near) break
-  }
-  return out
+  const to = oneWay(nodeOf(state)), next = to && nodeOf(state, to)
+  return next && to !== state.node && next.type !== 'branch' && next.type !== 'end' ? [{ id: to, node: next }] : []
 }
 export const stats = state => ({ won: state.won, losses: state.losses, turns: state.turns, minutes: Math.round(state.minutes), top: topPath(state) })
 
