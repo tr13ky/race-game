@@ -162,6 +162,7 @@ function quote(box, text, { auto = true, type = false, done } = {}) {
 // ---------- the caption during an election ----------
 let R = null, round = null, timer = 0, el = null, rings = null
 let shown = null, queue = [], fired = new Set()
+let laidTurn = null   // the turn in which a card has been laid: the ring round the hand stays away for the rest of it
 
 const G = () => R.G
 const mode = () => G()?.ui?.mode
@@ -186,7 +187,7 @@ const QUEUE = 2   // lines that may wait behind the one on screen
 const TIPS = ['turn2', 'turn3']   // about no one step, so a line about the step on the table goes ahead of them
 
 function begin(race, r) {
-  R = race; round = r; fired = new Set(); queue = []; shown = null
+  R = race; round = r; fired = new Set(); queue = []; shown = null; laidTurn = null
   build()
   // The intro was read out on the campaign screen. If it is still being read, its caption comes along; it is never said twice.
   const at = heard.get(r.lines.intro)
@@ -269,21 +270,29 @@ const domBox = e => {
   const s = getComputedStyle(e), r = e.getBoundingClientRect()
   return s.display !== 'none' && s.visibility !== 'hidden' && r.width > 0 && r.height > 0 && r.left < innerWidth && r.right > 0 ? box(r.left, r.top, r.width, r.height) : null
 }
-const handBox = () => { const t = window.__table; return union(t.layers.hand.children.map(bounds).filter(Boolean)) }
+// Nothing here follows a thing that is moving: cards are measured where they come to rest, drawers once they have slid in.
+const atRest = v => v.cw ? box(v.tx - v.cw * v.tscale / 2, v.ty - v.ch * v.tscale / 2, v.cw * v.tscale, v.ch * v.tscale) : null
+const arrived = e => e && !e.getAnimations().length
+// the dealt cards have reached their places (a hovered or dragged one is away from its own on purpose)
+const dealt = t => !G().busy && t.layers.hand.children.every(v => v.hovered || v.dragging || Math.hypot(v.x - v.tx, v.y - v.ty) < 1)
+const pickedUp = t => G().ui.sel != null || t.dragging?.src === 'hand'
+const laid = () => [...G().districts.flatMap(d => d.cards.filter(c => c.owner === 0)), ...G().players[0].classified].some(c => c.fresh)
 function keepOut() {
   const t = window.__table, m = t.m, s = m.s, hard = [], soft = []
   const add = (list, r) => { if (r) list.push(r) }
-  add(hard, handBox())
+  // the hand at rest, with the room a hovered card rises into
+  const hand = t.handRest, rise = m.H - m.handH * 1.3 - 6 * s
+  if (hand) hard.push(box(hand.x, Math.min(hand.y, rise), hand.w, hand.y + hand.h - Math.min(hand.y, rise)))
   hard.push(box(m.W - 290 * s, m.H - 72 * s, 290 * s, 72 * s))          // the phase button
   hard.push(box(m.W - 420 * s, m.H - 108 * s, 420 * s, 36 * s))         // the turn line
   hard.push(box(0, 0, 420 * s, 46 * s))                                 // Shop, Log, Leave, Settings
   add(hard, t.pilesBox)
   if (G().campaign.features.classified) add(hard, union(t.classRects || []))
   for (const sel of ['#vote-panel', '#modal:not([hidden]) .box', '#pview:not([hidden]) .box', '#tbanner:not([hidden])', '.drawer.open', '#manip-win', '#st-ovl .box']) {
-    for (const e of document.querySelectorAll(sel)) add(hard, domBox(e))
+    for (const e of document.querySelectorAll(sel)) if (arrived(e)) add(hard, domBox(e))
   }
   const cards = []
-  for (const v of t.views.values()) add(cards, bounds(v))
+  for (const v of t.views.values()) if (v.parent !== t.layers.hand && !v.dragging) add(cards, atRest(v))
   for (const p of Object.values(t.hud.portPos || {})) soft.push(box(p.x - 150 * s, p.y - p.r - 8, 330 * s, 2 * p.r + 56 * s))
   for (let i = 0; i < 3; i++) soft.push(box(m.laneL(i, m.stripY), m.stripY, m.laneWd(m.stripY), m.stripH))
   soft.push(box(m.W / 2 - 440 * s, 0, 330 * s, 100 * s))                // the opponent's hand and piles
@@ -324,18 +333,28 @@ function place() {
 }
 // a soft gold ring round what the line is about, while it is about that
 function ring() {
-  const t = window.__table, m = t.m
+  const t = window.__table, m = t.m, g = G()
+  if (mode() === 'lay' && mine() && laid()) laidTurn = g.round
   const key = shown && !shown.closed && WHEN[shown.key].still(shown) ? shown.key : null
+  const up = rings.firstChild?.dataset.ring   // what the ring on screen is round
   let rs = []
-  if (key === 'lay' && mode() === 'lay') rs = [handBox()]
+  if (key === 'lay' && mode() === 'lay') {
+    // fades where it is once a card is picked up or has been laid
+    if (laidTurn === g.round || pickedUp(t)) { if (up === 'lay') rings.firstChild.classList.add('cg-out'); return }
+    if (up === 'lay' || dealt(t)) rs = [t.handRest]
+  }
   else if (key === 'activate') rs = (t.stripObjs || []).map(o => union([o.dot, o.name, ...(o.attack || [])].filter(x => x && !x.destroyed).map(bounds).filter(Boolean)))
   else if (key === 'election') rs = [domBox(document.getElementById('vote-panel'))]
-  else if (key === 'buy') rs = [domBox(document.querySelector('#shopDrawer.open'))]
-  else if (key === 'reveal' && G().campaign.features.popularity !== false) { const p = t.hud.portPos?.[0]; if (p) rs = [box(p.x - 130 * m.s, p.y + p.r + 16 * m.s, 260 * m.s, 36 * m.s)] }
+  else if (key === 'buy') { const d = document.querySelector('#shopDrawer.open'); if (arrived(d)) rs = [domBox(d)] }
+  else if (key === 'reveal' && g.campaign.features.popularity !== false) { const p = t.hud.portPos?.[0]; if (p) rs = [box(p.x - 130 * m.s, p.y + p.r + 16 * m.s, 260 * m.s, 36 * m.s)] }
   rs = rs.filter(Boolean)
   while (rings.children.length < rs.length) rings.append(document.createElement('div'))
   while (rings.children.length > rs.length) rings.lastChild.remove()
-  rs.forEach((r, i) => Object.assign(rings.children[i].style, { left: r.x - 4 + 'px', top: r.y - 4 + 'px', width: r.w + 8 + 'px', height: r.h + 8 + 'px' }))
+  rs.forEach((r, i) => {
+    const d = rings.children[i]
+    d.dataset.ring = key; d.classList.remove('cg-out')
+    Object.assign(d.style, { left: r.x - 6 + 'px', top: r.y - 6 + 'px', width: r.w + 12 + 'px', height: r.h + 12 + 'px' })
+  })
 }
 function stop() {
   clearInterval(timer); timer = 0

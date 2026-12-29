@@ -1,7 +1,6 @@
 import { nextGame } from './testmode.js'
 import { onlineButtons } from './online.js'
 import { LEVELS, botName } from './bots.js'
-import { TUT_LEVEL, TUT_LABEL, startTutorial } from './tutorial.js'
 import { puzzleEntry } from './puzzle.js'
 import { getStore } from './puzzle-store.js'
 import { openList } from './puzzle-list.js'
@@ -12,7 +11,7 @@ import { openPack } from './pack-open.js'
 import { openCollection } from './collection-view.js'
 import { campaignEntry } from './campaign/campaign.js'
 // Start-game screen (DOM overlay, dark/brass themed). Calls RACE.newGame; the Pixi table takes over on the first render().
-let listeners = null, tab = 'play', held = null   // held: the Debug menu's choices, set aside while the tutorial is selected
+let listeners = null, tab = 'play'
 
 const coin = '<i class="coin-ico" aria-hidden="true"></i>'
 const OPEN_PACKS = 'race.openPacks'   // set by the win screen's button before it reloads (hud.js)
@@ -26,16 +25,6 @@ function watchReward(G) {
     if (this !== G || G.sim || !G.over) return   // a copy a bot is searching
     try { const n = awardGame(G, best.idx); if (n) G.coinsWon = n } catch (e) { console.error(e) }
   }
-}
-
-// The tutorial always uses automatic cards and no testing mode; the choices come back afterwards.
-function holdNext(on) {
-  const q = s => nextGame.sec.querySelector(s), pool = q('#ui-pool'), tm = q('#ui-tm')
-  if (on && !held) { held = { pool: pool.value, tm: tm.checked }; pool.value = 'auto'; tm.checked = false }
-  else if (!on && held) { pool.value = held.pool; tm.checked = held.tm; held = null }
-  pool.disabled = tm.disabled = !!held
-  q('#ui-tmopts').hidden = !tm.checked
-  nextGame.note()
 }
 
 export function showSetup(RACE, onStart, startTab) {
@@ -69,7 +58,7 @@ export function showSetup(RACE, onStart, startTab) {
     const n = +el.querySelector('#ui-np').value
     seats.innerHTML = Array.from({ length: n }, (_, i) => i === 0
       ? `<div class="row seat"><label><b style="background:${RACE.PCOLORS[0]}"></b> Seat 1</label><span>You</span></div>`
-      : `<div class="row seat"><label><b style="background:${RACE.PCOLORS[i]}"></b> Seat ${i + 1}</label><select id="ui-lv${i}">${i === 1 ? `<option value="${TUT_LEVEL}">${TUT_LABEL}</option>` : ''}${LEVELS.map(([v, l]) => `<option value="${v}" ${v === 'rl' ? 'selected' : ''}>${l}</option>`).join('')}</select></div>`).join('')
+      : `<div class="row seat"><label><b style="background:${RACE.PCOLORS[i]}"></b> Seat ${i + 1}</label><select id="ui-lv${i}">${LEVELS.map(([v, l]) => `<option value="${v}" ${v === 'rl' ? 'selected' : ''}>${l}</option>`).join('')}</select></div>`).join('')
   }
   el.querySelector('#ui-np').onchange = draw; draw()
   el.hidden = false
@@ -78,25 +67,8 @@ export function showSetup(RACE, onStart, startTab) {
   playerEntry(el, RACE, onStart)   // Player puzzles: the community list and the creator
   onlineButtons(pane('play'), RACE, { back: () => showSetup(RACE, onStart), onStart })   // Play online / Join with a code (online.js)
   packsEntry(el, RACE, showTab, listeners.signal)
-  holdNext(false)
-  // The tutorial is a fixed two-player game to 5 points: lock those choices while it is selected, and put them back after.
-  let saved = null
-  el.addEventListener('change', e => {
-    if (e.target.id !== 'ui-lv1') return
-    const tut = e.target.value === TUT_LEVEL, np = el.querySelector('#ui-np'), vp = el.querySelector('#ui-vp')
-    if (tut && !saved) {
-      saved = { np: np.value, vp: vp.value }
-      if (np.value !== '2') { np.value = '2'; draw(); el.querySelector('#ui-lv1').value = TUT_LEVEL }
-      vp.value = 5; np.disabled = vp.disabled = true; holdNext(true)
-    } else if (!tut && saved) {
-      np.disabled = vp.disabled = false
-      vp.value = saved.vp; holdNext(false)
-      if (saved.np !== np.value) { const lv = e.target.value; np.value = saved.np; draw(); el.querySelector('#ui-lv1').value = lv }
-      saved = null
-    }
-  }, { signal: listeners.signal })
+  nextGame.note()
   el.querySelector('#ui-start').onclick = () => {
-    if (saved) { startTutorial(onStart); return }
     const n = +el.querySelector('#ui-np').value
     const kinds = Array.from({ length: n }, (_, i) => i === 0 ? '' : el.querySelector('#ui-lv' + i).value)
     const ai = kinds.map(k => k ? RACE.makeAI(k) : null)
@@ -135,7 +107,7 @@ function packsPane() {
       <li>Each extra bot: 20 more.</li>
       <li>Daily puzzle: 100. Only 25 after Show solution.</li>
       <li>Another player gives your puzzle 5 stars: 1.</li></ul>
-      <p>Games to under 12 points pay less. Online games, the tutorial, testing and Debug games pay nothing.</p></div>
+      <p>Games to under 12 points pay less. Online games, testing and Debug games pay nothing.</p></div>
     <details class="pk-odds"><summary>Odds</summary>
       <p>A Super PAC has ${PACK_SIZE} different cards. A card you already own in that finish turns into coins.</p>
       <table><tr><th>Finish</th><th>Cards 1-4</th><th>Card 5</th><th>Extra copy</th></tr>${rows}</table></details>`

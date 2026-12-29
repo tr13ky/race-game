@@ -157,7 +157,9 @@
 .cg-pop-in{animation:cg-in .3s ease-out}
 @keyframes cg-in{from{opacity:0;transform:translateY(-8px)}}
 #cg-rings{position:fixed;inset:0;z-index:30;pointer-events:none}
-#cg-rings div{position:fixed;border:2px solid #ffd25a;border-radius:12px;box-shadow:0 0 14px #ffd25a80,inset 0 0 14px #ffd25a40;animation:cg-glow 1.6s ease-in-out infinite}
+#cg-rings div{position:fixed;transition:opacity .25s}
+#cg-rings div.cg-out{opacity:0}
+#cg-rings div::after{content:'';position:absolute;inset:0;box-sizing:border-box;border:2px solid #ffd25a;border-radius:12px;box-shadow:0 0 14px #ffd25a80,inset 0 0 14px #ffd25a40;animation:cg-glow 1.6s ease-in-out infinite}
 @keyframes cg-glow{50%{opacity:.4}}
 
 /* end of an election */

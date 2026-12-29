@@ -65,6 +65,37 @@ const covered = () => pg.evaluate(() => {
   }
   return [...new Set(out)]
 })
+// The ring round the hand: the same place and size whatever the cards do, gone once one is picked up or laid.
+async function handRing() {
+  const ring = () => pg.evaluate(() => { const e = document.querySelector('#cg-rings div[data-ring="lay"]'); if (!e) return null; const r = e.getBoundingClientRect(); return { rect: [r.x, r.y, r.width, r.height], op: +getComputedStyle(e).opacity } })
+  if (!check(`${tag}: a ring round the hand`, await pg.waitForSelector('#cg-rings div[data-ring="lay"]', { timeout: 20000 }).then(() => true, () => false))) return
+  const rest = (await ring()).rect, moved = []
+  const fade = shown => pg.waitForFunction(on => { const e = document.querySelector('#cg-rings div[data-ring="lay"]'), o = e ? +getComputedStyle(e).opacity : 0; return on ? o > 0.9 : o < 0.1 }, shown, { timeout: 5000 }).then(() => true, () => false)
+  const same = async (where, shown) => {
+    for (let i = 0; i < 4; i++) {
+      await pg.waitForTimeout(110)
+      const r = await ring()
+      if (!r || r.rect.some((v, k) => Math.abs(v - rest[k]) > 1)) moved.push({ where, r, rest })
+    }
+    if (!await fade(shown)) moved.push({ where, shown, r: await ring() })
+  }
+  const cards = await pg.evaluate(() => window.__table.layers.hand.children.map(v => [v.x, v.y - v.ch / 4]))
+  for (let i = 0; i < cards.length; i++) { await pg.mouse.move(...cards[i], { steps: 3 }); await same('hover ' + i, true) }
+  await shot('ring-hover')
+  const [x, y] = cards[1]
+  await pg.mouse.move(x, y); await pg.mouse.down(); await pg.mouse.move(x, y - 160, { steps: 8 }); await same('dragging', false)
+  await shot('ring-drag')
+  await pg.mouse.move(5, pg.viewportSize().height - 3, { steps: 8 }); await pg.mouse.up();   // let go off the Districts (on a phone the hand lies over them)
+   await pg.mouse.move(5, 200); await same('put back', true)
+  await shot('ring-rest')
+  await pg.evaluate(() => RACE.laySelect(RACE.G.players[0].hand[0].uid)); await same('selected', false)
+  await pg.evaluate(() => RACE.laySelect(RACE.G.players[0].hand[0].uid)); await same('unselected', true)
+  const uid = await pg.evaluate(() => { const c = RACE.G.players[0].hand[0]; RACE.laySelect(c.uid); RACE.layTo(0); return c.uid })
+  check(`${tag}: the ring fades once a card is laid`, await fade(false), await ring())
+  await pg.evaluate(uid => RACE.layUndo(uid), uid); await pg.waitForTimeout(600)
+  check(`${tag}: and stays away that turn`, ((await ring())?.op ?? 0) < 0.1, await ring())
+  check(`${tag}: the ring keeps still under hover and drag`, !moved.length, moved.slice(0, 4))
+}
 const seen = new Set()
 async function look(name, where) {
   await pg.waitForTimeout(700)
@@ -183,6 +214,7 @@ async function journey(size, full) {
     if (shown.has(mode)) return
     shown.add(mode)
     if (['lay', 'activate', 'vote', 'prompt'].includes(mode)) await look('r1-' + mode, mode)
+    if (mode === 'lay') await handRing()
   })
   if (!(await now()).over) {
     check(`${tag}: popularity, money and shop are not on the table in round 1`, !(await hudBar()) && !(await labels()).some(t => /^Shop/.test(t)) && await pg.evaluate(() => RACE.G.players.every(p => p.money === 0)))
@@ -367,6 +399,10 @@ async function main() {
 
   // ---------- a normal game afterwards ----------
   await start(); await reload()
+  // what the removed tutorial may have left in a browser is ignored
+  await pg.evaluate(() => { sessionStorage.setItem('race.tutorial', '1'); localStorage.setItem('race.tutorial', '1') })
+  await reload()
+  check('old tutorial state: the usual menu with the default opponent', await pg.isVisible('#ui-setup') && await pg.inputValue('#ui-lv1') === 'rl' && !(await pg.locator('#ui-setup option[value="tutorial"]').count()))
   await pg.selectOption('#ui-lv1', 'easy'); await pg.click('#ui-start')
   await pg.waitForFunction(() => RACE.G && RACE.G.ui.mode !== 'idle', null, { timeout: 90000 })
   await pg.waitForTimeout(800)

@@ -15,7 +15,6 @@ import { installTestMode } from './testmode.js'
 import { installAim } from './aim.js'
 import { loadJson, loadScript, showLoading, showBootError } from './loader.js'
 import { installRichDom } from './richtext.js'
-import { installTutorial, startTutorial, tutorialWanted } from './tutorial.js'
 import { resumePuzzle, installShopBlock } from './puzzle.js'
 import { installBotWorker } from './botworker.js'
 import { openList } from './puzzle-list.js'
@@ -36,7 +35,7 @@ async function boot() {
   installFixups()
   installRichDom()
   installSettings(RACE)
-  installSeatGuard(RACE)   // after the bridge and net.js, before the tutorial wraps these
+  installSeatGuard(RACE)   // after the bridge and net.js
   installShopBlock(RACE)   // no free take from the shop outside testing mode (flag in puzzle.js)
   installBotWorker(RACE)   // the strongest bots search in a Web Worker (switch: BOT_WORKER in botworker.js)
   // 3) Pixi
@@ -46,7 +45,6 @@ async function boot() {
   installVotePanel(RACE)
   installManip(RACE)
   installZonePlay(RACE)
-  installTutorial(RACE)   // TUTORIAL opponent: its key filter must be registered before the debug menu's
   installTestMode()   // test panel + debug menu (hidden until testing mode / Ctrl+Shift+D)
   const table = new Table(app, RACE)
   window.__pixiRender = () => { table.invalidate(); syncManip(); syncZonePlay() }
@@ -65,8 +63,7 @@ async function boot() {
     if (resumed?.open === 'editor') openEditor(RACE, onStart, { publish: resumed.publish })   // Leave / Publish after a test
     else if (resumed?.open === 'list') openList(RACE, onStart, { tab: resumed.tab })
     else if (puzzleParam != null) openList(RACE, onStart, { link: puzzleParam })   // a shared puzzle link
-    else if (resumeCampaign()) { /* Next election, Try again or Campaign menu */ }
-    else if (tutorialWanted()) startTutorial(onStart)   // "Replay tutorial"
+    else resumeCampaign()   // Next election, Try again or Campaign menu
   }
   else {   // a friend's link (?join=CODE): straight to the "Join <code>" screen
     const code = window.netCleanCode(joinParam), ctx = { back: () => showSetup(RACE, onStart), onStart }

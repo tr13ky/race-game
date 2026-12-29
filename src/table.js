@@ -179,13 +179,19 @@ export class Table {
     const hand = me.hand, n = hand.length, mid = (n - 1) / 2
     const span = 680 * m.s
     const step = n > 1 ? Math.min(m.handW * 0.8, (span - m.handW) / (n - 1)) : 0
+    const rest = []   // each card's box as it lies at rest: no hover, selection, drag or easing (the campaign's ring goes round it)
     hand.forEach((c, k) => {
       const ar = Math.abs(k - mid)
       const x = m.W / 2 + (k - mid) * step, y = m.handTop + m.handH / 2 + ar * ar * 1.2 * m.s
       const sel = u.sel === c.uid
       const v = place('c' + c.uid, c, 'hand', m.handW, x, sel ? y - 26 * m.s : y, { rot: (k - mid) * 0.03, layer: this.layers.hand, z: k, hand: true, sel })
       v.spec.hover = { scale: 1.3, abs: m.H - m.handH * 1.3 / 2 - 6 * m.s, rot: 0 }
+      const cos = Math.cos((k - mid) * 0.03), sin = Math.abs(Math.sin((k - mid) * 0.03))
+      const bw = m.handW * cos + m.handH * sin, bh = m.handW * sin + m.handH * cos
+      rest.push({ x: x - bw / 2, y: y - bh / 2, w: bw, h: bh })
     })
+    const left = Math.min(...rest.map(r => r.x)), top = Math.min(...rest.map(r => r.y))
+    this.handRest = n ? { x: left, y: top, w: Math.max(...rest.map(r => r.x + r.w)) - left, h: Math.max(...rest.map(r => r.y + r.h)) - top } : null
     for (const [k, v] of this.views) if (!used.has(k)) { if (this.dragging && this.dragging.view === v) this.dragging = null; if (v.hovered) this.hoverEnd(); v.destroy({ children: true }); this.views.delete(k) }
     this.laneInfo = laneInfo
     if (![...this.views.values()].some(v => v.hovered && v.spec && v.spec.mode !== 'hand')) this.hoverEnd()

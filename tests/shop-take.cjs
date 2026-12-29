@@ -1,8 +1,8 @@
 #!/usr/bin/env node
-// The free shop take (click a shop card that cannot be bought -> "Move X out of the shop to your...") is off in normal, tutorial and
+// The free shop take (click a shop card that cannot be bought -> "Move X out of the shop to your...") is off in normal and
 // online games, and stays in testing mode and while the debug panel is open. Everything that uses the shop by the rules still works.
 // Real mouse clicks; the positions are set up in the page first.
-// Usage: node tests/shop-take.cjs [vite build folder] [sections: bot testing tutorial online buy effects]
+// Usage: node tests/shop-take.cjs [vite build folder] [sections: bot testing online buy effects]
 const { start, cardAt, textAt } = require('./puzzle-common.cjs')
 let pass = 0, fail = 0
 const check = (name, ok, detail) => { if (ok) { pass++; console.log('ok  ', name) } else { fail++; console.log('FAIL', name, detail === undefined ? '' : JSON.stringify(detail).slice(0, 900)) } }
@@ -140,27 +140,6 @@ async function main() {
     await newGame({ testing: true, mine: ['AI'] })
     check('testing mode is on', await pg.evaluate(() => !!RACE.G.testMode))
     await takes(pg, 'testing mode')
-  })
-
-  // ---------- the tutorial ----------
-  await section('tutorial', async () => {
-    await pg.goto(t.base); await t.ready()
-    await pg.selectOption('#ui-lv1', 'tutorial'); await pg.click('#ui-start')
-    await pg.waitForFunction(() => RACE.G && window.__tutorial && window.__tutorial.visible, null, { timeout: 90000 })
-    await wait(pg, 1500)
-    const shopBefore = await pg.evaluate(zones)
-    // the player's own click, through whatever the tutorial lets through
-    await openShop(pg).catch(() => {})
-    if (await drawerOpen(pg)) { await shopCard(pg).click({ force: true }); await wait(pg, 900) }
-    check('tutorial, as the coach leaves it: no menu, nothing taken', !await pg.evaluate(offered) && shopBefore === await pg.evaluate(zones))
-    await closeView(pg)
-    // and the shop card's own click handler at an Activate step, past the coach's click guard
-    await pg.evaluate(() => { const G = RACE.G; G.ui = { mode: 'activate', p: 0, done() {} }; G.busy = false; G.target = null; render() })
-    await wait(pg)
-    const before = await pg.evaluate(zones)
-    await pg.evaluate(() => document.querySelector('#shopGrid .card[data-id]').click()); await wait(pg, 900)
-    check('tutorial, Activate step: the card is only shown', !await pg.evaluate(offered) && await pg.evaluate(viewing) && before === await pg.evaluate(zones), await pg.evaluate(seen))
-    check('tutorial: it was the tutorial game', await pg.evaluate(() => !!RACE.G.tutorial))
   })
 
   // ---------- buying and refreshing in the Buy step ----------

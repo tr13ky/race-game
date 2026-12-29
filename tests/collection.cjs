@@ -90,10 +90,10 @@ async function main() {
   check('coins per bot', ['easy', 'overthrow', 'medium', 'hard', 'rl', 'lincoln'].map(l => got([l])).join() === '40,60,60,75,120,130')
   check('strongest bot plus 20 per extra bot', got(['easy', 'lincoln']) === 150 && got(['hard', 'medium', 'easy']) === 115)
   check('fewer points to win pays less', got(['easy'], { vpWin: 6 }) === 20 && got(['lincoln'], { vpWin: 1 }) === 11 && got(['easy'], { vpWin: 1 }) === 3 && got(['rl'], { vpWin: 30 }) === 120)
-  const excluded = { lost: { winner: 1 }, online: { netGuest: true }, tutorial: { tutorial: true }, testing: { testMode: {} }, puzzle: { puzzle: 'p1' }, puzzle0: { puzzle: 0 }, sandbox: { sandbox: true }, sim: { sim: true }, debug: { debugChanged: true } }
+  const excluded = { lost: { winner: 1 }, online: { netGuest: true }, testing: { testMode: {} }, puzzle: { puzzle: 'p1' }, puzzle0: { puzzle: 0 }, sandbox: { sandbox: true }, sim: { sim: true }, debug: { debugChanged: true } }
   for (const [name, more] of Object.entries(excluded)) check('no coins: ' + name, got(['hard'], more) === 0 && C.awardGame(game(['hard'], more), more.winner ?? 0) === 0 && C.coins() === 100)
   globalThis.NETSTATE = { role: 'host' }; check('no coins: online host', got(['hard']) === 0); delete globalThis.NETSTATE
-  check('no coins: tutorial bot, or another human', got(['tutorial']) === 0 && C.rewardForGame({ winner: 0, vpWin: 12, players: [{}, {}] }).coins === 0)
+  check('no coins: an unknown bot level, or another human', got(['nobody']) === 0 && C.rewardForGame({ winner: 0, vpWin: 12, players: [{}, {}] }).coins === 0)
   writes = 0
   const G = game(['hard'])
   check('rewardForGame is pure', C.rewardForGame(G).coins === 75 && writes === 0 && Object.keys(G).join() === 'over,winner,vpWin,players')

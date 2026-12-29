@@ -54,9 +54,9 @@ export function installSettings(R) {
     ovl.addEventListener('mousedown', e => { if (e.target === ovl) close() })
     ovl.querySelector('.st-x').onclick = close
     ovl.querySelector('.st-done').onclick = close
-    // phones have no Ctrl+Shift+D; not offered in online games, puzzles and the tutorial
+    // phones have no Ctrl+Shift+D; not offered in online games and puzzles
     const dbg = ovl.querySelector('.st-dbg')
-    dbg.hidden = !!(window.NETSTATE?.role || document.body.classList.contains('dp-on') || R.G?.tutorial)
+    dbg.hidden = !!(window.NETSTATE?.role || document.body.classList.contains('dp-on'))
     dbg.onclick = () => { close(); R.debug.open() }
     ovl.querySelectorAll('input[data-k]').forEach(el => el.onchange = () => R.setPref(el.dataset.k, el.checked))
     ovl.querySelectorAll('input[data-look]').forEach(el => el.onchange = () => setLook(el.dataset.look, el.checked))

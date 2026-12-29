@@ -107,13 +107,6 @@ async function main() {
   await win(); await winBox(); await pg.waitForTimeout(500)
   check('testing mode pays nothing', await coins() === 100 && await coinText() === '')
 
-  // ---------- the tutorial ----------
-  await open()
-  await pg.selectOption('#ui-lv1', 'tutorial'); await pg.click('#ui-start')
-  await pg.waitForFunction(() => window.RACE.G && RACE.G.tutorial)
-  await win(); await pg.waitForTimeout(1500)
-  check('the tutorial pays nothing', await coins() === 100 && await coinText() === '', await coinText())
-
   // ---------- the daily puzzle ----------
   await open()
   await solveDaily()

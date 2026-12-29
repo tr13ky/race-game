@@ -137,7 +137,6 @@ function reward(G, winner) {
   const no = reason => ({ coins: 0, reason })
   if (!G || !G.players) return no('no game')
   if (globalThis.NETSTATE?.role || G.netGuest) return no('online')
-  if (G.tutorial) return no('tutorial')
   if (G.testMode) return no('testing')
   if (G.puzzle != null) return no('puzzle')
   if (G.campaign) return no('campaign')

@@ -113,7 +113,7 @@ let cur = null   // { kind, key (daily), puzzle, tab (list tab to return to), st
 
 // ---------- the free shop take ----------
 // Clicking a shop card that cannot be bought used to open "Move X out of the shop to your...", which takes it for free.
-// Now it only shows the card: always in a puzzle, and in normal, tutorial and online games. Testing mode keeps the menu, and so does
+// Now it only shows the card: always in a puzzle, and in normal and online games. Testing mode keeps the menu, and so does
 // an offline game while the debug panel is open. Set this to false to give the menu back outside puzzles.
 const BLOCK_SHOP_TAKE = true
 
@@ -124,7 +124,7 @@ export function installShopBlock(RACE) {
     if (!BLOCK_SHOP_TAKE) return true
     const G = RACE.G, debug = document.getElementById('dbg-panel')
     if (G.campaign) return false
-    if (W.NETSTATE?.role || G.tutorial) return false
+    if (W.NETSTATE?.role) return false
     return !!(G.testMode || (debug && !debug.hidden))
   }
   const menu = W.shopMenu

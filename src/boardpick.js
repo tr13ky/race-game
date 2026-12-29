@@ -79,7 +79,7 @@ export function installBoardPick() {
   const found = new WeakMap()      // options list -> shop indexes, until its prompt is on the table
   const choose = W.choose
   W.choose = function (title, options, o = {}) {
-    const g = G(), live = g && !g.sim && !g.tutorial && !o.pick   // the tutorial's steps expect the lists
+    const g = G(), live = g && !g.sim && !o.pick
     const at = live && (multiTargets(title, options) || targetsOf(title, options, o))
     if (!at) return choose.apply(this, arguments)
     if (at.shop.length) found.set(options, at.shop)
