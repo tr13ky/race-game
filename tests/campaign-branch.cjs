@@ -484,7 +484,7 @@ async function computer(size) {
   const apps = () => pg.$$eval('.cgd .kicon', l => l.filter(b => !b.hidden).map(b => b.dataset.app + (b.classList.contains('fresh') ? '*' : '')).join())
   const icon = id => pg.click(`.cgd .kicon[data-app="${id}"]`)
   const things = () => pg.$$eval('.cg-thing', l => l.map(b => b.dataset.id + (b.disabled ? '-' : '')).join())
-  const inside = () => pg.evaluate(() => [...document.querySelectorAll('.cgd .kicon:not([hidden]),.cg-top button,.cgd .kwin.front')].every(e => { const r = e.getBoundingClientRect(); return r.width > 0 && r.left >= 0 && r.right <= innerWidth + 1 && r.top >= 0 && r.bottom <= innerHeight + 1 }))
+  const inside = () => pg.evaluate(() => [...document.querySelectorAll('.cgd .kicon:not([hidden]),.cg-top button:not([hidden]),.cgd .kwin.front')].every(e => { const r = e.getBoundingClientRect(); return r.width > 0 && r.left >= 0 && r.right <= innerWidth + 1 && r.top >= 0 && r.bottom <= innerHeight + 1 }))
   await pg.waitForSelector('.cg-roomview')
   check(`${tag}: the internet icon is marked while there is something unread; no chat icon, and its thing is locked`, await apps() === 'webcam,prompt,map,internet*' && await things() === 'door-,net,bots-' && await inside(), [await apps(), await things()])
   await icon('internet'); await pg.waitForSelector('.cgd-link')

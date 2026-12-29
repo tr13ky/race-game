@@ -141,7 +141,7 @@ export function openCampaign({ slot = 'real', askNew = false, opening = false } 
     drawDock(save)
     if (test) testStrip(state)
     if (at !== `${step.view.type}|${state.node}|${state.chat?.node || ''}`) { draw(); return }
-    view = step.view; at = `${view.type}|${state.node}|${state.chat?.node || ''}`
+    view = step.view
     if (view.type === 'scene') story?.update?.(view)
     if (view.type === 'room') { story?.stop(); story = desk.cam.showRoom(view, { onClose: () => close(), use: id => useThing(view, id) }) }
     if (view.type === 'fight') { main.replaceChildren(); const scroll = h('div', 'cg-scroll', main), foot = h('div', 'cg-foot', main); folder(save, view, '', scroll, foot) }
@@ -273,7 +273,7 @@ export function openCampaign({ slot = 'real', askNew = false, opening = false } 
     const step = advance(slot)
     if (!step) { if (test) return close(); newCampaign(); return draw() }
     const { save } = step, state = save.state
-    view = step.view
+    view = step.view; at = `${view.type}|${state.node}|${state.chat?.node || ''}`
     if (replay) replay.hidden = !openingOf(save.data).length
     if (test) testStrip(state)
     drawLadder(save, view)
