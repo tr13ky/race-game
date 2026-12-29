@@ -2,7 +2,9 @@
 // The rules are story.js (desktop, seeApp, readPage, openChat); this only draws what they say is open.
 import { h, button } from './dom.js'
 import { desktop } from '../story.js'
-import { ROBOT } from '../campaign.js'
+import { boxAt, pageSpeaker } from '../data.js'
+import { faceOf } from '../faces.js'
+import { cpapThumb, cpapDiagram } from './art/cpap.js'
 
 // a campaign without a desktop has the three windows the story itself needs
 export function computer(data, state) {
@@ -17,6 +19,7 @@ const picture = (parent, cls, src) => {
   const i = h('img', cls, parent); i.alt = ''; i.onerror = () => i.remove(); i.src = src
   return i
 }
+const cpap = p => /cpap/i.test(p.title || '')
 const BACK = '<svg viewBox="0 0 34 28" aria-hidden="true"><path d="M30 14H6M15 4L5 14l10 10" fill="none" stroke="currentColor" stroke-width="5" stroke-linecap="round" stroke-linejoin="round"/></svg>'
 
 // The internet. get() -> { data, pages }; read(id) -> the notes of what reading it changed. Stays on the page it is on
@@ -48,14 +51,16 @@ export function internet(body, { get, read }) {
           back.focus({ preventScroll: true })
         })
         b.dataset.page = p.id
-        picture(b, '', p.image)
+        if (!p.image && cpap(p)) h('i', 'cgd-cpap', b).innerHTML = cpapThumb()
+        else picture(b, '', p.image)
         h('b', '', b, p.title || 'Untitled')
       }
       return
     }
     h('h3', '', page, full.title || 'Untitled')
     if (notes.length) h('p', 'cg-changed', page, notes.join(', '))
-    picture(page, 'cgd-pageimg', full.image)
+    if (!full.image && cpap(full)) h('div', 'cgd-diagram', page).innerHTML = cpapDiagram()
+    else picture(page, 'cgd-pageimg', full.image)
     for (const t of [full.body].flat()) if (t) h('p', '', page, t)
     page.scrollTop = 0
   }
@@ -63,14 +68,38 @@ export function internet(body, { get, read }) {
   return { draw, home() { open = null; draw() } }
 }
 
-// The bot chat when no conversation is running: the conversations there are.
+// The bot chat: the bots met in conversations so far, down the side.
+export function seenBots(data, state) {
+  const names = new Set()
+  const add = node => {
+    if (node?.type !== 'scene' || node.style !== 'chat') return
+    for (const p of node.text) { const n = pageSpeaker(p) || node.speaker; if (n) names.add(n) }
+  }
+  for (const x of state.history) if (x.type === 'scene') add(boxAt(data, x.node))
+  const talks = data.desktop?.apps.find(a => a.id === 'chat')?.chats || []
+  for (const c of talks) if (state.read?.includes('chat:' + c.id)) add(boxAt(data, c.to))
+  return [...names]
+}
+export function botList(body, names, ink) {
+  const list = body.querySelector(':scope>.cgd-bots') || h('div', 'cgd-bots', body)
+  const add = name => {
+    if ([...list.children].some(c => c.dataset.name === name)) return
+    const b = h('div', 'cgd-bot', list); b.dataset.name = name
+    b.setAttribute('role', 'img'); b.setAttribute('aria-label', name)
+    faceOf(name, 'cgd-face', b)
+    ink?.(b)
+  }
+  names.forEach(add)
+  return add
+}
+// The conversations there are, when none is running.
 export function chatList(body, chats, start) {
   body.querySelector(':scope>.cgd-chats')?.remove()
   const list = h('div', 'cgd-chats', body)
   for (const c of chats) {
     const b = button('cgd-convo' + (c.read ? '' : ' fresh'), list, null, () => start(c.id))
     b.dataset.chat = c.id
-    const head = h('img', 'cgd-bothead', b); head.alt = ''; head.src = ROBOT
+    faceOf(c.title, 'cgd-bothead', b)
     h('b', '', b, c.title || 'Untitled')
   }
 }

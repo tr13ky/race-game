@@ -25,6 +25,13 @@ const loadDesk = () => (loading ||= Promise.all([import('./desk/index.js'), impo
   }))
 const introSaid = new Set()
 
+// A room behind a door that has no picture and is not Jim's own is the basement hallway.
+function isHall(data, id) {
+  const rooms = data.rooms || {}, room = id?.startsWith('room:') && rooms[id.slice(5)]
+  const own = data.desktop?.apps.find(a => a.id === 'webcam')?.to || 'room:' + Object.keys(rooms)[0]
+  return !!room && !room.picture && id !== own && Object.values(rooms).some(r => r.objects.some(o => o.kind === 'door' && o.to === id))
+}
+
 function h(tag, cls, parent, text) {
   const e = document.createElement(tag)
   if (cls) e.className = cls
@@ -54,20 +61,27 @@ export function openCampaign({ slot = 'real', askNew = false, opening = false } 
 
   const root = h('rt-x', 'cg')   // rt-x: our words stay words
   root.id = 'cg'; root.setAttribute('role', 'dialog'); root.setAttribute('aria-modal', 'true'); root.setAttribute('aria-label', 'Campaign')
-  // the tray at the end of the dock
-  const top = h('div', 'cg-top')
-  if (test) h('span', 'cg-testnote', top, 'Test run. Your real campaign is not touched.')
-  const replay = test ? null : button('cg-link cg-replay', top, 'Replay the opening', () => tell(() => replay.focus({ preventScroll: true })))
+  // a small menu in the corner: the way out and starting over
+  const corner = h('div', 'cg-menu')
+  if (test) h('span', 'cg-testnote', corner, 'Test run. Your real campaign is not touched.')
+  const burger = button('cg-burger', corner, null, () => menu(top.hidden))
+  burger.setAttribute('aria-label', 'Menu'); burger.setAttribute('aria-haspopup', 'true'); burger.setAttribute('aria-expanded', 'false')
+  burger.innerHTML = '<svg viewBox="0 0 20 16" aria-hidden="true"><path d="M2 3h16M2 8h16M2 13h16" stroke="currentColor" stroke-width="3" stroke-linecap="round"/></svg>'
+  const top = h('div', 'cg-top', corner); top.hidden = true
+  const menu = open => { top.hidden = !open; burger.setAttribute('aria-expanded', String(open)) }
+  top.addEventListener('click', () => menu(false))
+  root.addEventListener('pointerdown', e => { if (!corner.contains(e.target)) menu(false) })
+  const replay = test ? null : button('cg-link cg-replay', top, 'Replay the opening', () => tell(() => burger.focus({ preventScroll: true })))
   if (!test) button('cg-plain cg-new', top, 'New campaign', askRestart)
   button('cg-x', top, '\u00d7', () => close()).setAttribute('aria-label', test ? 'End test' : 'Back to start menu')
-  root.append(top)
+  root.append(corner)
   document.body.append(root)
   if (setup) setup.inert = true
   let desk = null, mapBox, ladder, tally, main, log, mapTimer = 0
   let net = null, peek = null   // the internet window; a picture of a room looked at from afar
   let view = null, at = ''      // the step on the screen (null during the opening) and where it is
   function build() {
-    desk = desks.createDesk(root, top, { onApp })
+    desk = desks.createDesk(root, { onApp })
     mapBox = h('div', 'cgd-map', desk.body('map'))
     const paper = desks.sheetArt()
     mapBox.style.setProperty('--holes', paper.side); mapBox.style.setProperty('--rings', paper.rings); mapBox.style.setProperty('--folds', paper.folds)
@@ -128,6 +142,8 @@ export function openCampaign({ slot = 'real', askNew = false, opening = false } 
   // the conversations, unless one is being held
   function drawChats(save) {
     const body = desk.body('chat')
+    const names = desks.seenBots(save.data, save.state)
+    if (names.length) desks.botList(body, names, desks.ink)
     if (save.state.chat || (view?.type === 'scene' && view.node.style === 'chat')) return body.querySelector(':scope>.cgd-chats')?.remove()
     desks.chatList(body, desks.computer(save.data, save.state).chats, id => { move(slot, s => S.openChat(s, id).state); draw() })
   }
@@ -143,7 +159,7 @@ export function openCampaign({ slot = 'real', askNew = false, opening = false } 
     if (at !== `${step.view.type}|${state.node}|${state.chat?.node || ''}`) { draw(); return }
     view = step.view
     if (view.type === 'scene') story?.update?.(view)
-    if (view.type === 'room') { story?.stop(); story = desk.cam.showRoom(view, { onClose: () => close(), use: id => useThing(view, id) }) }
+    if (view.type === 'room') { story?.stop(); story = desk.cam.showRoom(view, { onClose: () => close(), use: id => useThing(view, id), hall: id => isHall(save.data, id) }) }
     if (view.type === 'fight') { main.replaceChildren(); const scroll = h('div', 'cg-scroll', main), foot = h('div', 'cg-foot', main); folder(save, view, '', scroll, foot) }
     net.draw()
   }
@@ -222,6 +238,8 @@ export function openCampaign({ slot = 'real', askNew = false, opening = false } 
 
   // ---------- the list on the left ----------
   function rung(state, kind, { mark, pres, title, sub, onClick, label }) {
+    // only an election carries a name under its stop
+    if (!pres) title = sub = ''
     const li = h('li', 'cg-rung ' + kind, ladder)
     const b = button('', li, null, onClick)
     b.disabled = !onClick && kind !== 'now'
@@ -259,11 +277,10 @@ export function openCampaign({ slot = 'real', askNew = false, opening = false } 
         rung(state, kind, { mark: mark || String(at), pres, title: pres.name, sub: words(n.lesson || ''), label: `Simulation ${at}, ${pres.name}, ${kind === 'now' ? 'next' : 'locked'}` })
       } else {
         const name = n.title || n.speaker || (n.type === 'puzzle' ? 'Puzzle' : n.type === 'room' ? 'Room' : 'Scene')
-        rung(state, `${kind} ${n.type}`, { mark: mark || '\u00b7', title: name, sub: n.type === 'puzzle' ? 'Puzzle' : '', label: `${name}, ${kind === 'now' ? 'next' : 'later'}` })
+        rung(state, `${kind} ${n.type}`, { mark: mark || '\u00b7', label: `${name}, ${kind === 'now' ? 'next' : 'later'}` })
       }
     }
     step(node, 'now')
-    for (const a of S.ahead(state)) step(a.node, 'locked')
   }
   const scrollNow = () => ladder.querySelector('.now')?.scrollIntoView({ block: 'nearest' })
 
@@ -307,13 +324,14 @@ export function openCampaign({ slot = 'real', askNew = false, opening = false } 
       coach.hush()
       desk.cam.state({ online, talk: true })
       const to = windowFor()
-      over(() => showScene(to, { view, note, onClose: () => close(), onChoose: i => { move(slot, s => S.choose(s, i)); draw() } }))
+      const met = where === 'chat' ? desks.botList(to, desks.seenBots(save.data, state), desks.ink) : null
+      over(() => showScene(to, { view, note, ink: desks.ink, onSpeaker: met, onClose: () => close(), onChoose: i => { move(slot, s => S.choose(s, i)); draw() } }))
       return
     }
     if (view.type === 'room') {
       coach.hush()
       desk.show('room')
-      over(() => desk.cam.showRoom(view, { note, onClose: () => close(), use: id => useThing(view, id) }))
+      over(() => desk.cam.showRoom(view, { note, onClose: () => close(), use: id => useThing(view, id), hall: id => isHall(save.data, id) }))
       return
     }
     if (view.type === 'puzzle') {
@@ -479,7 +497,10 @@ export function openCampaign({ slot = 'real', askNew = false, opening = false } 
     if ((editor && editor.offsetParent !== null && root.compareDocumentPosition(editor) & Node.DOCUMENT_POSITION_FOLLOWING) || document.getElementById('st-ovl')?.offsetParent) return
     if (!e.ctrlKey) e.stopPropagation()   // no game hotkeys underneath
     const pop = root.querySelector('.cg-pop')
+    if (e.key === 'Escape' && !top.hidden) { e.preventDefault(); menu(false); burger.focus(); return }
     if (e.key === 'Escape' && pop) { e.preventDefault(); pop.remove(); return }
+    const turn = pop && { ArrowLeft: '.cgd-turn .prev', ArrowRight: '.cgd-turn .next' }[e.key]
+    if (turn) { e.preventDefault(); pop.querySelector(turn)?.click(); return }
     if (!desk) { if (e.key === 'Escape') { e.preventDefault(); close() } return }
     if (!pop && !desk.away && story?.key(e)) { e.preventDefault(); return }
     // Escape comes back from a window looked at on the side, then closes as ever

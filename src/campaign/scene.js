@@ -3,6 +3,7 @@
 import { coach } from './coach.js'
 import { ROBOT } from './campaign.js'
 import { pageText, pageImage, pageSpeaker, hasPage } from './data.js'
+import { faceOf } from './faces.js'
 
 function h(tag, cls, parent, text) {
   const e = document.createElement(tag)
@@ -34,48 +35,83 @@ function picture(parent, src) {
 }
 
 // Pages typed and read out one at a time; after the last one `last(row)` fills the bottom row (choices or buttons).
-// A page with a picture of its own shows it; the others show the box's (image).
-function pages(f, list, last, image, chat) {
-  const said = h('div', 'cg-said', f.talk)
-  let at = 0, finish = null, shown = false, pic = null, src = null
+// What was said before stays above, dimmed (in a chat as the bubbles they were, each with who said it).
+// A page with a picture of its own shows it. The box's picture is shown with the first page that uses it only.
+const DOTS = '<i></i><i></i><i></i>'
+const still = () => !!window.matchMedia?.('(prefers-reduced-motion: reduce)').matches
+function pages(f, list, last, image, chat, { onSpeaker, ink } = {}) {
+  const lines = f.lines = h('div', 'cgd-lines', f.talk)
+  const said = h('div', 'cg-said', lines)
+  let at = 0, finish = null, shown = false, pic = null, src = null, boxShown = false, line = null
   const texts = list.filter(hasPage)
   function show(next) {
     if (next === src) return
     src = next; pic?.remove()
     pic = picture(f.talk, src)
-    if (pic) f.talk.insertBefore(pic, said)
+    if (pic) f.talk.insertBefore(pic, lines)
+  }
+  // the box's own picture: once, then the words get the width
+  const boxPicture = () => {
+    if (boxShown) return null
+    boxShown = !!image
+    return image
   }
   if (!texts.length) show(image)
   // a page may be said by someone else than the box's speaker
   const who = f.root.querySelector('.cg-chathead b'), usual = who.textContent
+  function keep() {
+    if (!line) return
+    const m = h('div', chat ? 'cgd-msg' : 'cgd-past')
+    if (chat) { faceOf(line.who, 'cgd-face', m); h('b', '', m, line.who) }
+    else h('span', 'cg-gt', m, '>').setAttribute('aria-hidden', 'true')
+    h('p', '', m, line.text)
+    lines.insertBefore(m, said)
+    ink?.(m)
+  }
+  function type(words) {
+    finish = coach.quote(said, words, { type: true })
+    const p = said.querySelector('p')
+    line = { who: who.textContent, text: p.textContent }
+    f.read.textContent = p.textContent; p.setAttribute('aria-hidden', 'true'); p.onclick = () => p.finish?.()
+  }
   function page() {
     finish?.(true)
-    // a chat keeps what was said before, each with who said it
-    const was = said.querySelector('p')?.textContent
-    if (chat && was) { const m = h('div', 'cgd-msg'); h('b', '', m, who.textContent); h('p', '', m, was); f.talk.insertBefore(m, said) }
+    keep(); line = null
     said.replaceChildren(); f.row.replaceChildren()
     f.count.textContent = texts.length > 1 ? `${at + 1} of ${texts.length}` : ''
     const words = texts.length ? pageText(texts[at]) : ''
-    if (texts.length) show(pageImage(texts[at]) || image)
+    if (texts.length) show(pageImage(texts[at]) || boxPicture())
     who.textContent = pageSpeaker(texts[at]) || usual
     said.hidden = !words.trim()
     finish = null
     if (words.trim()) {
-      finish = coach.quote(said, words, { type: true })
-      const p = said.querySelector('p')
-      f.read.textContent = p.textContent; p.setAttribute('aria-hidden', 'true'); p.onclick = () => p.finish?.()
+      if (chat) {
+        faceOf(who.textContent, 'cgd-face', said); h('b', 'cgd-who', said, who.textContent)
+        ink?.(said)
+        onSpeaker?.(who.textContent)
+      }
+      // a bot types for a moment before its line appears
+      if (chat && !still()) {
+        const dots = h('span', 'cgd-dots', said); dots.innerHTML = DOTS; dots.setAttribute('aria-hidden', 'true')
+        line = { who: who.textContent, text: words }
+        const run = () => { clearTimeout(wait); dots.remove(); type(words) }
+        const wait = setTimeout(run, 450)
+        finish = () => clearTimeout(wait)
+      } else type(words)
     }
     shown = at >= texts.length - 1
     if (shown) last(f.row)
     else button(f.row, 'cg-go cg-next', 'Next', step).focus({ preventScroll: true })
-    f.talk.scrollTop = chat ? f.talk.scrollHeight : 0
+    scroll()
   }
+  // the newest line in view; with nothing said before, the top
+  const scroll = () => { f.talk.scrollTop = lines.querySelector('.cgd-msg, .cgd-past') ? f.talk.scrollHeight : 0 }
   function step() { if (shown) return false; at++; page(); return true }
   page()
   return { step, last: () => shown, stop: () => finish?.(true) }
 }
 
-export function showScene(parent, { view, note, onChoose, onClose }) {
+export function showScene(parent, { view, note, onChoose, onClose, onSpeaker, ink }) {
   let choices = view.choices
   const node = view.node
   const f = frame(parent, 'cg-scene' + (node.style === 'chat' ? ' cgd-chat' : ''), node.speaker || node.title || 'New chat', { onClose, note })
@@ -92,7 +128,7 @@ export function showScene(parent, { view, note, onChoose, onClose }) {
     })
     if (!view.choices.length || view.stuck) picks.push(button(row, 'cg-go cg-next', 'Continue', () => onChoose(-1)))
     picks.find(b => !b.disabled)?.focus({ preventScroll: true })
-  }, node.image, node.style === 'chat')
+  }, node.image, node.style === 'chat', { onSpeaker, ink })
   return {
     // something learnt at the computer may open or shut a choice; the words stay as they are
     update(next) {
@@ -117,7 +153,7 @@ export function showEnding(parent, { title, text, image, good, stats, note, acti
   const f = frame(parent, 'cg-ending ' + (good ? 'good' : 'bad'), title, { onClose, note })
   const flow = pages(f, text, row => {
     if (stats) {
-      const list = h('dl', 'cg-stats', f.talk)
+      const list = h('dl', 'cg-stats', f.lines)
       for (const [label, value] of stats) { const d = h('div', '', list); h('dt', '', d, label); h('dd', '', d, String(value)) }
       list.scrollIntoView({ block: 'nearest' })
     }
@@ -131,7 +167,7 @@ export function showPuzzle(parent, { view, info, note, onPlay, onGiveUp, onMissi
   const node = view.node
   const f = frame(parent, 'cg-puzzlebox', node.title || 'Puzzle', { onClose, note })
   const flow = pages(f, node.intro || [], row => {
-    const card = h('div', 'cg-puzzle-card', f.talk)
+    const card = h('div', 'cg-puzzle-card', f.lines)
     h('b', '', card, info ? info.name : 'This puzzle is missing.')
     h('p', '', card, info ? 'Win this turn.' : 'You can go on without it.')
     if (info) h('small', '', card, view.left ? `${view.left} ${view.left === 1 ? 'try' : 'tries'} left` : 'No limit on tries')

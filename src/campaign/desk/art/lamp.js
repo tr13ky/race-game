@@ -1,0 +1,4 @@
+// The desk lamp beside Jim on the result window, as the desktop prototype drew it. Art only.
+export const lamp = () => `<svg class="cgd-lamp" viewBox="-70 -60 240 190" aria-hidden="true"><path d="M-60 -40 L34 22 L70 46" stroke="#0b0714" stroke-width="20" fill="none" stroke-linecap="round"/><path d="M-60 -40 L34 22 L70 46" stroke="#4f7a6c" stroke-width="9" fill="none"/><circle cx="34" cy="22" r="12" fill="#c99a62" stroke="#0b0714" stroke-width="6"/>
+  <path d="M58 40 Q96 14 122 46 L150 96 Q104 130 42 112Z" fill="#2f4a44" stroke="#0b0714" stroke-width="7" stroke-linejoin="round"/><path d="M62 44Q94 24 112 44L122 62Q92 40 58 60Z" fill="#5f9484"/><path d="M122 56L146 96Q132 106 118 110Z" fill="url(#htk)"/>
+  <ellipse cx="96" cy="105" rx="55" ry="15" transform="rotate(8 96 105)" fill="#ffd9a0" stroke="#0b0714" stroke-width="5"/><ellipse cx="96" cy="107" rx="27" ry="9" transform="rotate(8 96 107)" fill="#fff6dd"/></svg>`

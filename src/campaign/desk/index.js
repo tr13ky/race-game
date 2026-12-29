@@ -23,14 +23,13 @@ export function ink(root) {
   for (const img of root.querySelectorAll('img')) inkedURL(img.getAttribute('src') || '').then(u => { if (u) img.src = u })
 }
 
-export function createDesk(root, tray, { onApp } = {}) {
+export function createDesk(root, { onApp } = {}) {
   root.classList.add('cgd')
   textures(root)
   root.insertAdjacentHTML('beforeend', wallpaper())
   const stage = h('div', 'cgd-stage', root)
   const dock = h('nav', 'cgd-dock', stage); dock.setAttribute('aria-label', 'Dock')
   const icons = h('div', 'kdock', dock)
-  dock.append(tray)
   const area = h('div', 'cgd-wins', stage)
   const wins = {}, apps = {}
   let layout = 'idle', home = 'idle'

@@ -2,6 +2,7 @@
 // drawn room always work; its other things only when a room has an object for them. A room with its own picture shows
 // that picture with glowing outlines. No words are drawn on anything.
 import { Art } from './art/room.js'
+import { hallwaySVG } from './art/hallway.js'
 import { h, button, still } from './dom.js'
 
 // drawn things a room's object can stand for, by its kind or id. computer, bed and paper have no hotspot of their own
@@ -93,8 +94,9 @@ export function createCam(body, where) {
   state()
 
   // ---------- a room of the story ----------
-  // showRoom(view, { use(objectId), note, onClose }) -> { key(event) -> handled, stop() }
-  function showRoom(data, { use, note, onClose }) {
+  // showRoom(view, { use(objectId), note, onClose, hall(roomId) }) -> { key(event) -> handled, stop() }
+  // hall: is that room the one seen as the basement hallway (a room behind a door, with no picture of its own)
+  function showRoom(data, { use, note, onClose, hall = () => false }) {
     stop()
     const root = h('div', 'cg-story cg-roomview cg-roomstage', stage)
     room = root
@@ -109,12 +111,27 @@ export function createCam(body, where) {
       i.alt = ''; i.onload = () => { ratio = i.naturalWidth / i.naturalHeight || 16 / 9; fit() }
       i.onerror = () => { i.remove(); stage.classList.remove('pictured') }
       i.src = picture
+    } else if (hall(data.id)) {
+      stage.classList.add('pictured')
+      root.insertAdjacentHTML('beforeend', hallwaySVG().replace('class="hallway"', 'class="cg-roompic hallway"'))
+    }
+    const hallway = !picture && hall(data.id)
+    // through a door to the hallway: it opens out of the door until it fills the window
+    let through = false
+    function enter(o, [x, y, w, hgt]) {
+      if (o.kind !== 'door' || !hall(o.to) || still()) return use(o.id)
+      if (through) return
+      through = true
+      const over = h('div', 'cgd-push', root); over.innerHTML = hallwaySVG()
+      const pc = v => Math.max(0, v * 100) + '%'
+      const run = over.animate([{ clipPath: `inset(${pc(y)} ${pc(1 - x - w)} ${pc(1 - y - hgt)} ${pc(x)})` }, { clipPath: 'inset(0% 0% 0% 0%)' }], { duration: 520, easing: 'steps(7)', fill: 'forwards' })
+      run.onfinish = () => { if (root.isConnected) use(o.id) }
     }
     const taken = new Set()
     const things = data.objects.map(o => {
-      const key = picture ? null : [o.kind, o.id].find(k => DRAWN[k] && !taken.has(k))
+      const key = picture || hallway ? null : [o.kind, o.id].find(k => DRAWN[k] && !taken.has(k))
       if (key) taken.add(key)
-      const b = button(`cg-thing k-${o.kind}${o.open ? '' : ' locked'}${key && drawn(key) ? ' drawn' : ''}`, root, null, () => { push(box); use(o.id) })
+      const b = button(`cg-thing k-${o.kind}${o.open ? '' : ' locked'}${key && drawn(key) ? ' drawn' : ''}`, root, null, () => { push(box); enter(o, box) })
       const box = key ? DRAWN[key] : o.box
       b.dataset.id = o.id; b.disabled = !o.open
       b.setAttribute('aria-label', o.open ? o.label || o.kind : `${o.label || o.kind}, ${o.reason}`)

@@ -52,10 +52,13 @@
 @keyframes cgd-arrive{0%{filter:brightness(3);translate:-9px -12px;opacity:0}30%{opacity:1;filter:drop-shadow(-9px 0 0 #ff2d73) drop-shadow(9px 0 0 #2dd7ff)}60%{translate:5px 0}}
 .cgd .kicon.new{box-shadow:0 0 0 3px #8dffa7,0 0 14px 4px rgba(125,255,154,.5)}
 .cgd .kicon.new::after{content:"";position:absolute;right:-8px;top:-8px;width:13px;height:13px;border-radius:50%;background:#ff4438;border:3px solid #0b0714}
-.cg-top{display:flex;flex-wrap:wrap;align-items:center;justify-content:center;gap:10px}
-.cgd .cg-x{width:34px;height:34px;padding:0;border-radius:8px;background:#e3d2a6;border:3px solid #0b0714;color:#0b0714;font-size:22px;line-height:1;cursor:pointer}
-.cgd .cg-link{font-size:13px;color:#cfc2e6}
-.cg-testnote{padding:3px 10px;border:1px solid #3f7f8a;border-radius:12px;color:#8fe0e8;font-size:12px}
+.cg-menu{position:absolute;right:16px;top:11px;z-index:15;display:flex;flex-direction:row-reverse;align-items:flex-start;gap:8px}
+.cgd button.cg-burger{display:grid;place-items:center;width:32px;height:28px;padding:0;color:#0b0714;background:#e3d2a6;border:3px solid #0b0714;border-radius:7px;cursor:pointer}
+.cg-burger svg{width:18px;height:15px}
+.cg-top{position:absolute;right:0;top:36px;display:flex;flex-direction:column;align-items:stretch;gap:12px;width:max-content;min-width:200px;padding:14px;background:#1a1428;border:5px solid #0b0714;border-radius:13px;box-shadow:0 0 0 2px #7a6aa0,8px 10px 0 rgba(8,3,14,.55)}
+.cgd .cg-x{height:34px;padding:0;border-radius:8px;background:#e3d2a6;border:3px solid #0b0714;color:#0b0714;font-size:22px;line-height:1;cursor:pointer}
+.cgd .cg-link{font-size:14px;color:#cfc2e6;background:none;border:0;text-decoration:underline;cursor:pointer}
+.cg-testnote{padding:4px 10px;border:1px solid #3f7f8a;border-radius:12px;color:#8fe0e8;background:#10262b;font-size:12px}
 .cgd .cg-plain{color:#f0e6d2;background:#2b2147;border:3px solid #0b0714;border-radius:8px;box-shadow:0 0 0 2px #7a6aa0;padding:7px 14px}
 .cgd .cg-go{font:400 19px 'Desk Marker',system-ui,sans-serif;color:#fff3dc;text-shadow:2px 2px 0 #0b0714;background:radial-gradient(circle,rgba(70,0,12,.45) 30%,transparent 36%) 0 0/8px 8px,linear-gradient(174deg,#f0524a 0 38%,#cc2930 38%);border:4px solid #0b0714;border-radius:10px;box-shadow:0 5px 0 #6d0f14,0 6px 0 3px #0b0714;padding:9px 24px}
 .cgd .cg-go:disabled{filter:grayscale(.8) brightness(.65)}
@@ -97,7 +100,7 @@
 .cg-chat{display:flex;flex-direction:column;width:100%;min-height:0}
 .cg-chathead{display:flex;justify-content:flex-end;align-items:center;gap:10px;padding:8px 12px 0;font-size:14px;color:#8dffa7}
 .cg-chathead b{margin-right:auto;font-family:'Desk Mono',monospace}
-.cg-scene:not(.cgd-chat) .cg-chathead b,.cg-puzzlebox .cg-chathead b{position:absolute;width:1px;height:1px;overflow:hidden;clip-path:inset(50%)}
+.cg-scene .cg-chathead b,.cg-puzzlebox .cg-chathead b{position:absolute;width:1px;height:1px;overflow:hidden;clip-path:inset(50%)}
 .cg-ending .cg-chathead b{font:400 clamp(20px,4.5cqh,40px) 'Desk Marker',cursive;color:#f2d95a;text-shadow:3px 3px 0 #0b0714}
 .cg-chathead .cg-kicker{color:#8fe0e8;font-family:'Desk Mono',monospace}
 .cg-story .cg-x{width:28px;height:28px;font-size:18px}
@@ -281,48 +284,6 @@
 @keyframes cgd-ink{from{stroke-dashoffset:60;opacity:0}}
 @keyframes cgd-slam{from{scale:2.6;opacity:0}}
 
-/* ---------- the end of an election, as a window on Jim's desk ---------- */
-#cg-end.cgd-end .cg-endbox{position:relative;display:flex;flex-direction:column;align-items:center;gap:14px;width:min(760px,94vw);max-height:96vh;overflow:auto;padding:52px 26px 26px;font-family:'Desk Inter',system-ui,sans-serif;background:radial-gradient(ellipse 60% 55% at 50% 45%,rgba(255,183,101,.16),transparent 70%),var(--wood),#3d2718;background-size:cover;border:5px solid #0b0714;border-radius:13px;box-shadow:0 0 0 2px #7a6aa0,12px 14px 0 rgba(8,3,14,.6)}
-#cg-end.cgd-end .cg-endbox::before{content:"";position:absolute;left:0;right:0;top:0;height:28px;background:radial-gradient(circle,rgba(11,7,20,.55) 30%,transparent 36%) 0 0/7px 7px,#5a4880;border-bottom:4px solid #0b0714;border-radius:8px 8px 0 0}
-.cgd-head{flex:none;max-width:100%;padding:18px 40px 20px;text-align:center;background:var(--paper),#e3d2a6;background-size:cover;border:5px solid #0b0714;rotate:-2deg;clip-path:polygon(0 6%,7% 2%,16% 7%,29% 1%,43% 5%,58% 0,70% 6%,84% 2%,100% 7%,98% 30%,100% 52%,97% 74%,99% 95%,86% 100%,72% 94%,57% 99%,44% 93%,30% 100%,17% 95%,2% 100%,3% 72%,0 50%,2% 27%)}
-#cg-end.cgd-end .cgd-head h2{margin:0;font:400 clamp(24px,3.6vw,36px)/1.25 'Desk Marker',cursive;color:#17100a;text-shadow:none;text-decoration:underline #d3262a 5px;text-underline-offset:8px}
-#cg-end.cgd-end .cgd-head .cg-score{margin:10px 0 0;font:24px 'Desk Elite',monospace;color:#17100a}
-.cgd-loser{position:relative;flex:none;width:clamp(84px,14vh,132px);aspect-ratio:1;padding:6px;background:#eee3c4;border:4px solid #0b0714;rotate:6deg;box-shadow:6px 7px 0 rgba(8,3,14,.5),-2px 0 0 rgba(255,45,115,.6),2px 0 0 rgba(45,215,255,.55)}
-#cg-end.cgd-end .cgd-loser img{display:block;width:100%;height:100%;margin:0;border:0;border-radius:0;object-fit:cover;filter:grayscale(1) contrast(1.2) sepia(.22)}
-#cg-end.cgd-end.won .cgd-loser::after{content:"";position:absolute;inset:8%;background:linear-gradient(45deg,transparent 45%,#d3262a 45% 55%,transparent 55%),linear-gradient(-45deg,transparent 45%,#d3262a 45% 55%,transparent 55%)}
-.cgd-jim{flex:none;line-height:0}
-.cgd-jim .bust{width:auto;height:clamp(150px,40vh,400px);aspect-ratio:1;filter:drop-shadow(5px 0 0 #8dffa7) drop-shadow(-2px 0 0 rgba(255,45,115,.8)) drop-shadow(0 0 14px rgba(125,255,154,.45))}
-/* wide enough: Jim at the left, what happened and what to do at the right */
-@media (min-width:900px) and (min-height:521px){
-  #cg-end.cgd-end.won .cg-endbox{display:grid;grid-template-columns:auto minmax(0,1fr);justify-items:center;align-content:center;column-gap:26px;width:min(1040px,94vw)}
-  #cg-end.cgd-end.won .cg-endbox>*{grid-column:2}
-  #cg-end.cgd-end.won .cg-endbox>.cgd-jim{grid-column:1;grid-row:1/span 6;align-self:end}
-}
-#cg-end.cgd-end .cg-quote{width:100%;margin:0;text-align:left;background:#0f1c14;border:0;border-left:5px solid #ffb347;font-family:'Desk Mono',monospace}
-#cg-end.cgd-end .cg-endbtns{flex:none;margin:6px 0 0;gap:22px}
-#cg-end.cgd-end .cg-go{font:400 22px 'Desk Marker',cursive;color:#fff3dc;padding:12px 30px;background:radial-gradient(circle,rgba(70,0,12,.45) 30%,transparent 36%) 0 0/8px 8px,linear-gradient(174deg,#f0524a 0 38%,#cc2930 38%);border:4px solid #0b0714;border-radius:10px;box-shadow:0 5px 0 #6d0f14,0 6px 0 3px #0b0714}
-#cg-end.cgd-end .cg-plain{background:#2b2147;border:3px solid #0b0714;border-radius:8px;box-shadow:0 0 0 2px #7a6aa0}
-.cgd-chips{display:flex;justify-content:center;margin:6px 0;padding-right:12px}
-.cgd-chips .drop{animation:cgd-drop .6s .4s steps(5) both}
-@keyframes cgd-drop{to{translate:14px 40px;rotate:60deg;opacity:0}}
-.cgd-winpicks{display:flex;gap:16px;justify-content:center;margin-top:10px}
-.cgd-winpick{padding:0;background:none;border:5px solid #0b0714;border-radius:14px;line-height:0;cursor:pointer}
-.cgd-winpick img{height:min(280px,34vh);aspect-ratio:5/7;border-radius:9px}
-.cgd-winpick[aria-pressed=true]{border-color:#ffd25a;box-shadow:0 0 24px 6px rgba(255,200,90,.7)}
-
-@media (max-height:520px){
-  #cg-end.cgd-end .cg-endbox{padding:30px 14px 8px}
-  #cg-end.cgd-end .cg-endbox::before{height:18px}
-  .cgd-loser,.cgd-jim{display:none}
-  #cg-end.cgd-end .cg-endbox{gap:6px}
-  .cgd-head{padding:8px 20px}
-  #cg-end.cgd-end .cgd-head h2{font-size:19px}
-  #cg-end.cgd-end .cgd-head .cg-score{margin:4px 0 0;font-size:14px}
-  #cg-end.cgd-end .cg-quote{margin:4px 0;padding:4px 8px;font-size:12px}
-  #cg-end.cgd-end .cgd-chips i{width:18px;height:18px;border-width:2px}
-  .cgd-winpicks{margin-top:4px}
-  .cgd-winpick img{height:110px}
-}
 .cgd-pan{position:absolute;top:42%;z-index:4;width:40px;height:62px;display:flex;align-items:center;justify-content:center;padding:0;color:#f4ecd8;background:rgba(20,14,34,.82);border:3px solid #0b0714;border-radius:10px;box-shadow:0 0 0 2px #7a6aa0}
 .cgd-pan svg{width:18px;height:30px}
 .cgd-pan.l{left:4px}.cgd-pan.r{right:4px}
@@ -336,9 +297,6 @@
 .cgd.phone .kdock{gap:7px;padding:4px 8px 6px;border-width:3px}
 .cgd.phone .kicon{width:52px;height:44px}
 .cgd.phone .kicon svg{width:34px;height:34px}
-.cgd.phone .cg-top{gap:6px;font-size:12px}
-.cgd.phone .cg-top .cg-plain{padding:4px 8px;font-size:12px}
-.cgd.phone .cg-top .cg-x{width:30px;height:30px}
 .cgd.phone .cgd-map{display:flex;flex-direction:column-reverse;justify-content:flex-end;overflow:auto;gap:8px;padding:6px}
 .cgd.phone .cg-main{flex:1 0 auto;max-height:100%}
 .cgd.phone .cgd-left{flex:none}
@@ -352,7 +310,6 @@
 .cgd.phone.low .cgd-stage{flex-direction:row}
 .cgd.phone.low .cgd-dock{order:0;flex-direction:column;flex:none;width:92px;justify-content:center}
 .cgd.phone.low .kdock{flex-direction:column;align-items:center}
-.cgd.phone.low .cg-top{flex-direction:column;text-align:center}
 .cgd.phone.low .cgd-map{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1.4fr)}
 .cgd.phone.low .cgd-map:has(>.cg-main[hidden]){grid-template-columns:minmax(0,1fr)}
 .cgd.phone.low .cg-main{max-height:none;min-height:0}
@@ -480,9 +437,222 @@
 /* a test run's strip keeps to the bottom edge; the desk ends above it */
 body:has(#cg-strip:not(.game)) .cgd-stage{padding-bottom:48px}
 @media (max-width:600px){#cg-strip:not(.game){flex-wrap:wrap;left:0;right:0;gap:4px 10px;font-size:11px}body:has(#cg-strip:not(.game)) .cgd-stage{padding-bottom:64px}}
-@media (max-height:520px){#cg-end.cgd-end .cgd-head .cg-score{margin-top:12px}}
 .cgd.phone:not(.low) .cg-main{flex:1 1 0;min-height:300px}
 @media (max-width:600px){body:has(#cg) #cg-strip{flex-wrap:wrap;white-space:normal;right:2px;gap:2px 10px;font-size:11px}body:has(#cg-strip) .cgd-stage{padding-bottom:64px}}
 @media (prefers-reduced-motion:reduce){.cgd *,.cgd *::before,.cgd *::after,#cg-end.cgd-end *{animation:none!important;transition:none!important}.cgd-chips .drop{display:none}}
-/* a tall narrow screen: the end window keeps its buttons in view */
-@media (max-width:600px) and (min-height:521px){.cgd-jim .bust{height:20vh}.cgd-loser{width:11vh}#cg-end.cgd-end .cg-endbox{gap:10px;padding:44px 16px 18px}}
+
+/* ---------- the corner menu on small screens ---------- */
+.cgd.phone .cg-menu{right:6px;top:5px}
+.cgd.phone button.cg-burger{width:30px;height:24px}
+.cgd.phone .cg-top{top:30px}
+.cgd.phone .cg-testnote{font-size:10px;padding:2px 6px}
+
+/* ---------- what is being said: the lines before stay above, dimmed ---------- */
+.cgd-lines{display:flex;flex-direction:column;flex:none;gap:clamp(8px,1.8cqh,16px);min-width:0}
+.cgd-lines>.cg-reply{margin-top:0}
+.cg-story .cg-talk>.cgd-lines:last-child:has(>.cg-reply){flex:1 0 auto}
+.cg-story .cg-talk>.cgd-lines>.cg-reply{margin-top:auto}
+.cgd-past{display:flex;gap:12px;padding:0 .7em;border-left:5px solid rgba(255,179,71,.3);opacity:.55;font-size:clamp(14px,2.6cqw,19px);color:#f7ead0}
+.cgd-past p{margin:0;font-family:'Desk Mono',monospace;line-height:1.4;max-width:46em}
+.cg-story .cg-talk:has(>.cg-pic){display:flex;flex-direction:column;flex-wrap:nowrap}
+.cg-talk:has(>.cg-pic)>.cgd-lines{display:contents}
+.cg-talk:has(>.cg-pic)>.cg-pic{order:1}
+.cg-talk:has(>.cg-pic)>.cgd-lines>:is(.cg-said,.cg-puzzle-card,.cg-stats,.cg-reply){order:2}
+@container (min-width:600px) and (min-height:401px){
+  .cg-said,.cgd-log .cg-quote,.cgd-chat .cg-said{font-size:24px}
+  .cg-story .cg-talk:has(>.cg-pic){flex-direction:row;align-items:flex-start;gap:18px}
+  .cg-talk:has(>.cg-pic)>.cgd-lines{display:flex;flex:1}
+  .cg-talk:has(>.cg-pic)>.cg-pic{order:2;position:sticky;top:0}
+  .cg-talk>.cg-pic img{max-width:38cqw;height:auto;max-height:64cqh;min-width:min(280px,38cqw)}
+}
+@container (max-height:400px){
+  .cgd-lines{flex:1;gap:5px}
+  .cg-talk:has(>.cg-pic)>.cgd-lines{display:flex}
+  .cg-story .cg-talk:has(>.cg-pic){flex-direction:row}
+  .cgd-past{font-size:12px}
+}
+
+/* ---------- bot chat: the bots down the side, inked bubbles ---------- */
+.cgd-bots{position:absolute;left:0;top:0;bottom:0;z-index:3;width:82px;display:flex;flex-direction:column;align-items:center;gap:14px;overflow:auto;padding:14px 0;background:radial-gradient(circle,rgba(10,5,22,.65) 28%,transparent 34%) 0 0/8px 8px,#3a2f5c;border-right:4px solid #0b0714}
+.cgd-face,img.cgd-bothead{flex:none;width:52px;height:52px;object-fit:cover;background:#7ea6d8;border:4px solid #0b0714;border-radius:12px;box-shadow:-2px 0 0 1px rgba(255,45,115,.6),2px 0 0 1px rgba(45,215,255,.55),4px 5px 0 rgba(8,3,14,.5)}
+.cgd-bot{line-height:0}
+.cgd-w-chat .kbody:has(>.cgd-bots)>:is(.cg-story,.cgd-chats){left:82px}
+.cgd-chat .cg-talk{padding-top:16px}
+.cgd-chat .cg-said,.cgd-msg{position:relative;display:flex;flex-wrap:wrap;align-items:center;gap:0 10px;margin-left:68px;max-width:calc(92% - 68px);min-width:min(260px,70%);margin-top:24px;padding:.45em .8em;background:#eee2be;border:4px solid #0b0714;border-radius:16px 20px 18px 22px/20px 16px 22px 18px;box-shadow:5px 6px 0 rgba(8,3,14,.5),-2px 0 0 1px rgba(255,45,115,.6),2px 0 0 1px rgba(45,215,255,.55);color:#17121f}
+.cgd-chat .cg-said::before,.cgd-msg::before{content:"";position:absolute;left:-16px;top:10px;width:14px;height:20px;background:#0b0714;clip-path:polygon(100% 0,0 25%,100% 100%)}
+.cgd-chat .cg-said>.cgd-face,.cgd-msg>.cgd-face{position:absolute;left:-72px;top:-22px}
+.cgd-chat .cg-said>.cgd-who,.cgd-msg>b{position:absolute;left:2px;top:-25px;white-space:nowrap;font:700 15px 'Desk Inter',sans-serif;color:#a9d8ff;text-shadow:2px 2px 0 #0b0714}
+.cgd-msg>p{width:100%;margin:0;line-height:1.4;font-family:'Desk Inter',sans-serif}
+.cgd-msg{opacity:.72;font-size:18px}
+.cgd-chat .cg-said p{flex:1;font-family:'Desk Inter',sans-serif}
+.cgd-chat .cg-said .cg-gt{display:none}
+.cgd-chat .cg-speaker{order:3}
+.cgd-dots{display:flex;gap:7px;padding:12px 4px}
+.cgd-dots i{width:11px;height:11px;border-radius:50%;background:#17121f;animation:cgd-dot .45s steps(3) infinite}
+.cgd-dots i:nth-child(2){animation-delay:.12s}.cgd-dots i:nth-child(3){animation-delay:.24s}
+@keyframes cgd-dot{50%{translate:0 -6px}}
+.cgd.phone .cgd-bots{width:52px;gap:8px;padding:8px 0}
+.cgd.phone .cgd-bots .cgd-face{width:36px;height:36px;border-width:3px}
+.cgd.phone .cgd-w-chat .kbody:has(>.cgd-bots)>:is(.cg-story,.cgd-chats){left:52px}
+.cgd.phone .cgd-chat .cg-said,.cgd.phone .cgd-msg{margin-left:40px;max-width:calc(100% - 46px);min-width:0;font-size:15px}
+.cgd.phone .cgd-chat .cg-said>.cgd-face,.cgd.phone .cgd-msg>.cgd-face{left:-48px;width:30px;height:30px;border-width:2px;top:-8px}
+
+/* ---------- the internet: the CPAP page ---------- */
+i.cgd-cpap{display:block;flex:none;width:126px;height:84px;border:4px solid #0b0714;box-shadow:4px 4px 0 rgba(8,3,14,.45);overflow:hidden}
+i.cgd-cpap>svg{display:block;width:100%;height:100%}
+.cgd-diagram{flex:none;container-type:inline-size;width:100%;max-width:900px}
+.cgd-diagram svg.kdia{display:none;width:100%;height:auto}
+.cgd-diagram svg.wide{display:block}
+@container (max-width:560px){.cgd-diagram svg.wide{display:none}.cgd-diagram svg.tall{display:block;max-width:420px;margin:0 auto}}
+
+/* ---------- through the door ---------- */
+.cgd-push{position:absolute;inset:0;z-index:6}
+.cgd-push svg{display:block;width:100%;height:100%}
+
+/* ---------- the binder turns pages ---------- */
+.cgd-turn{display:flex;justify-content:center;align-items:center;gap:18px}
+.cgd .cgd-turn button{width:64px;height:40px;display:grid;place-items:center;padding:0;color:#0b0714;background:#e3d2a6;border:4px solid #0b0714;border-radius:10px;cursor:pointer}
+.cgd .cgd-turn button:disabled{opacity:.4;cursor:default}
+.cgd-turn svg{width:16px;height:24px}
+.cgd-sheet{margin:0;min-width:5em;font:400 19px 'Desk Marker',cursive;color:#fff3dc;text-shadow:2px 2px 0 #0b0714}
+
+/* ---------- Jim's sticky notes ---------- */
+.cgd-close.s-rules .cg-popbox{max-width:min(1100px,95vw)}
+.cgd-stickies{display:flex;flex-wrap:wrap;justify-content:center;align-content:flex-start;gap:20px;width:100%;max-height:70vh;overflow:auto;padding:14px 6px}
+.cgd-sticky{flex:0 1 250px;margin:0;padding:22px 16px 18px;min-height:150px;font:400 17px/1.35 'Desk Marker',cursive;color:#1b120c;text-align:left;white-space:pre-line;background:linear-gradient(180deg,rgba(0,0,0,.12) 0 14px,transparent 14px),#f2d95a;border:4px solid #0b0714;box-shadow:6px 8px 0 rgba(8,3,14,.55);rotate:-1.4deg}
+.cgd-sticky:nth-child(4n+2){background-color:#8fe0c8;rotate:1.2deg}
+.cgd-sticky:nth-child(4n+3){background-color:#f2a0b4;rotate:-.5deg}
+.cgd-sticky:nth-child(4n){background-color:#9ac8f0;rotate:1.8deg}
+.cgd button.cgd-allrules{flex:0 0 150px;display:grid;place-items:center;background-color:#eee2be;cursor:pointer}
+.cgd button.cgd-allrules:hover,.cgd button.cgd-allrules:focus-visible{translate:0 -4px}
+.cgd-allrules svg{width:96px;height:96px}
+.cgd-stickies+.cgd-notes,.cg-screen>.cgd-notes{max-height:70vh}
+.cgd.phone .cgd-sticky{flex-basis:150px;min-height:110px;font-size:13px;padding:18px 10px 10px}
+.cgd.phone button.cgd-allrules{flex-basis:110px}
+.cgd.phone .cgd-allrules svg{width:64px;height:64px}
+
+/* ---------- phones: the map fits without sideways scrolling ---------- */
+.cgd.phone .cg-ladder{flex-wrap:wrap;align-content:safe center;justify-content:center;overflow-x:hidden;padding:18px 44px 14px}
+.cgd.phone .cgd-map,.cgd.phone .cg-scroll{overflow-x:hidden}
+.cgd.phone .cg-main,.cgd.phone .cgd-left{min-width:0;max-width:100%}
+.cgd.phone .cg-picks .cg-pickrow{flex-wrap:wrap}
+
+/* ---------- the end of an election, as a window on Jim's desk ---------- */
+#cg-end.cgd-end .cg-endbox{position:relative;display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1.25fr);grid-template-rows:minmax(0,1fr);gap:22px;width:min(1240px,97vw);max-width:none;height:min(690px,96vh);max-height:none;overflow:hidden;padding:44px 24px 18px;font-family:'Desk Inter',system-ui,sans-serif;background:radial-gradient(ellipse 60% 55% at 30% 55%,rgba(255,183,101,.16),transparent 70%),var(--wood),#3d2718;background-size:cover;border:5px solid #0b0714;border-radius:13px;box-shadow:0 0 0 2px #7a6aa0,12px 14px 0 rgba(8,3,14,.6)}
+#cg-end.cgd-end.lost .cg-endbox{background:var(--wood),#3d2718;background-size:cover}
+#cg-end.cgd-end .cg-endbox::before{content:"";position:absolute;left:0;right:0;top:0;height:28px;background:radial-gradient(circle,rgba(11,7,20,.55) 30%,transparent 36%) 0 0/7px 7px,#5a4880;border-bottom:4px solid #0b0714;border-radius:8px 8px 0 0}
+.cgd-l{display:flex;flex-direction:column;min-height:0;min-width:0}
+.cgd-r{display:flex;flex-direction:column;justify-content:center;align-items:center;gap:12px;min-height:0;min-width:0;overflow:auto;padding:14px 8px 8px}
+.cgd-top{display:flex;flex:none;align-items:center;gap:14px;padding:6px 8px 0}
+.cgd-head{flex:1;min-width:0;padding:16px 22px 18px;text-align:center;background:var(--paper),#e3d2a6;background-size:cover;rotate:-2deg;clip-path:polygon(0 6%,7% 2%,16% 7%,29% 1%,43% 5%,58% 0,70% 6%,84% 2%,100% 7%,98% 30%,100% 52%,97% 74%,99% 95%,86% 100%,72% 94%,57% 99%,44% 93%,30% 100%,17% 95%,2% 100%,3% 72%,0 50%,2% 27%)}
+#cg-end.cgd-end .cgd-head h2{margin:0;font:400 clamp(20px,2.5vw,32px)/1.25 'Desk Marker',cursive;color:#17100a;text-shadow:none;text-decoration:underline #d3262a 5px;text-underline-offset:7px}
+#cg-end.cgd-end.lost .cgd-head h2{text-decoration-color:#4f4434}
+#cg-end.cgd-end .cgd-head .cg-score{margin:9px 0 0;font:22px 'Desk Elite',monospace;color:#17100a}
+.cgd-loser{position:relative;flex:none;width:clamp(78px,14vh,118px);aspect-ratio:1;padding:6px;background:#eee3c4;border:4px solid #0b0714;rotate:6deg;box-shadow:6px 7px 0 rgba(8,3,14,.5),-2px 0 0 rgba(255,45,115,.6),2px 0 0 rgba(45,215,255,.55)}
+#cg-end.cgd-end .cgd-loser img{display:block;width:100%;height:100%;margin:0;border:0;border-radius:0;object-fit:cover;filter:grayscale(1) contrast(1.2) sepia(.22)}
+#cg-end.cgd-end.won .cgd-loser::after{content:"";position:absolute;inset:8%;background:linear-gradient(45deg,transparent 45%,#d3262a 45% 55%,transparent 55%),linear-gradient(-45deg,transparent 45%,#d3262a 45% 55%,transparent 55%)}
+.cgd-scene{position:relative;flex:1;min-height:0}
+.cgd-jim{position:absolute;inset:8px 0 0 70px;line-height:0}
+.cgd-jim>.bust{width:100%;height:100%}
+.won .cgd-jim>.bust{filter:drop-shadow(5px 0 0 #8dffa7) drop-shadow(-2px 0 0 rgba(255,45,115,.8)) drop-shadow(0 0 14px rgba(125,255,154,.45))}
+.lost .cgd-jim>.bust{filter:brightness(.72) saturate(.7)}
+.cgd-lamp{position:absolute;left:-4px;bottom:-14px;width:clamp(110px,13vw,170px);z-index:1;filter:drop-shadow(-2px 0 0 rgba(255,45,115,.75)) drop-shadow(2px 0 0 rgba(45,215,255,.7))}
+.cgd-desk{position:relative;display:flex;flex:none;justify-content:center;align-items:center;gap:26px;min-height:82px;padding:10px 8px;background:#7a5030;border:5px solid #0b0714;border-radius:6px;box-shadow:inset 0 5px 0 #d99a5a}
+.cgd-desk>*{display:flex;align-items:center}
+.cgd-desk b{margin-left:14px;font:400 22px 'Desk Marker',cursive;color:#17100a;background:var(--paper),#e3d2a6;border:4px solid #0b0714;border-radius:4px;padding:0 10px}
+.cgd-desk .cgd-chips{margin:0;padding:0}
+.cgd-desk .cgd-chips b{margin-left:30px}
+.cgd-desk .cgd-coins b{margin-left:22px}
+.cgd-desk .cgd-deck img{margin-right:-30px}
+.cgd-desk .cgd-deck b{margin-left:40px}
+.cgd-desk b.tick{animation:cgd-tick .2s steps(3)}
+@keyframes cgd-tick{50%{translate:0 -9px;background:#f2d95a}}
+.cgd-chips .drop{animation:cgd-drop .7s .4s steps(6) both}
+@keyframes cgd-drop{to{translate:30px 90px;rotate:120deg;opacity:0}}
+.cgd-pickhead{flex:none;margin:0;padding:4px 18px;font:19px 'Desk Elite',monospace;color:#17100a;background:var(--paper),#e3d2a6;border:4px solid #0b0714;rotate:-.6deg}
+.cgd-winpicks{display:flex;flex:none;gap:14px;justify-content:center;width:100%;padding-top:10px}
+.cgd-pickslot{position:relative;flex:0 1 280px;min-width:0;max-width:min(280px,39.5vh)}
+.cgd button.cgd-winpick,#cg-end button.cgd-winpick{display:block;width:100%;margin:0;padding:0;background:none;border:5px solid #0b0714;border-radius:16px;line-height:0;cursor:pointer;box-shadow:8px 10px 0 rgba(8,3,14,.55);transition:translate .12s}
+#cg-end button.cgd-winpick img{display:block;width:100%;height:auto;aspect-ratio:5/7;border-radius:11px}
+#cg-end button.cgd-winpick[aria-pressed=true]{translate:0 -12px;border-color:#ffd25a;box-shadow:0 0 0 4px #0b0714,0 14px 0 4px rgba(8,3,14,.45),0 0 28px 8px rgba(255,200,90,.7)}
+#cg-end button.cgd-winpick[aria-pressed=true]::after{content:"\2713";position:absolute;right:-10px;top:-24px;width:42px;height:42px;display:grid;place-items:center;font:700 26px/1 'Desk Inter',sans-serif;color:#0b0714;background:#8dffa7;border:4px solid #0b0714;border-radius:50%}
+#cg-end button.cgd-loupe{position:absolute;right:8px;bottom:8px;width:34px;height:34px;min-width:0;display:grid;place-items:center;margin:0;padding:5px;color:#0b0714;background:#e3d2a6;border:3px solid #0b0714;border-radius:50%;cursor:pointer}
+.cgd-loupe svg{width:100%;height:100%}
+.cgd-pickslot.gone{visibility:hidden}
+.cgd-pickslot.drop{animation:cgd-fall .45s steps(6) forwards}
+@keyframes cgd-fall{to{translate:0 110px;rotate:14deg;opacity:0}}
+#cg-end .cgd-fly{position:fixed;z-index:5;margin:0;border:5px solid #0b0714;border-radius:16px}
+#cg-end button.cgd-bigcard{position:fixed;inset:0;z-index:10;display:grid;place-items:center;width:100%;margin:0;padding:12px;background:rgba(6,3,14,.86);border:0;border-radius:0;cursor:zoom-out}
+#cg-end .cgd-bigcard img{height:min(640px,92vh);max-width:92vw;object-fit:contain;border-radius:18px}
+#cg-end.cgd-end .cg-quote{width:100%;margin:0;text-align:left;background:#0f1c14;border:0;border-left:5px solid #ffb347;font-family:'Desk Mono',monospace;flex:none}
+#cg-end.cgd-end:not(.picking) .cg-quote{font-size:22px}
+#cg-end.cgd-end .cgd-r>.cg-small,#cg-end.cgd-end .cgd-r>.cg-changed{margin:0;padding:3px 12px;font-size:15px;color:#fff3dc;background:rgba(11,7,20,.75);border-radius:8px}
+#cg-end.cgd-end .cg-endbtns{flex:none;margin:4px 0 0;gap:22px}
+#cg-end.cgd-end .cg-go{font:400 22px 'Desk Marker',cursive;color:#fff3dc;padding:12px 30px;background:radial-gradient(circle,rgba(70,0,12,.45) 30%,transparent 36%) 0 0/8px 8px,linear-gradient(174deg,#f0524a 0 38%,#cc2930 38%);border:4px solid #0b0714;border-radius:10px;box-shadow:0 5px 0 #6d0f14,0 6px 0 3px #0b0714}
+#cg-end.cgd-end .cg-plain{background:#2b2147;border:3px solid #0b0714;border-radius:8px;box-shadow:0 0 0 2px #7a6aa0}
+/* with a pick the cards need the width */
+#cg-end.cgd-end.picking .cg-endbox{grid-template-columns:minmax(0,300px) minmax(0,1fr);gap:14px;width:min(1260px,98.5vw)}
+#cg-end.cgd-end.picking .cgd-head{padding:14px 12px 16px}
+#cg-end.cgd-end.picking .cgd-head h2{font-size:22px}
+#cg-end.cgd-end.picking .cgd-loser{width:76px}
+#cg-end.cgd-end.picking .cgd-desk{gap:14px}
+#cg-end.cgd-end.picking .cgd-r{padding:8px 4px}
+/* a tall narrow screen: one column, the scene small */
+@media (max-width:700px) and (min-height:521px){
+  #cg-end.cgd-end .cg-endbox,#cg-end.cgd-end.picking .cg-endbox{display:flex;flex-direction:column;gap:10px;height:96vh;overflow:auto;padding:40px 12px 12px}
+  .cgd-l{flex:none}
+  .cgd-scene{height:20vh;flex:none}
+  .cgd-jim{inset:4px 0 0}
+  .cgd-lamp{width:80px}
+  .cgd-desk{gap:14px;min-height:66px}
+  .cgd-r{flex:none;overflow:visible;padding:8px 0}
+  .cgd-winpicks{gap:8px}
+  .cgd-pickslot{max-width:min(280px,46%)}
+}
+/* a phone on its side: no scene, the desk things under the result */
+@media (max-height:520px){
+  #cg-end.cgd-end .cg-endbox,#cg-end.cgd-end.picking .cg-endbox{grid-template-columns:minmax(0,1fr) minmax(0,1.3fr);gap:10px;height:96vh;padding:24px 12px 8px}
+  #cg-end.cgd-end .cg-endbox::before{height:16px}
+  .cgd-scene,.cgd-loser{display:none}
+  .cgd-l{justify-content:center;gap:12px}
+  .cgd-desk{min-height:56px;gap:12px;flex-wrap:wrap;padding:6px}
+  .cgd-desk b{font-size:15px}
+  .cgd-desk .cgd-chips i{width:22px;height:22px;border-width:2px}
+  .cgd-desk .cgd-coins img{width:28px;height:28px}
+  .cgd-desk .cgd-deck img{width:26px;height:36px}
+  .cgd-head{padding:8px 14px}
+  #cg-end.cgd-end .cgd-head h2{font-size:18px}
+  #cg-end.cgd-end .cgd-head .cg-score{margin-top:12px;font-size:14px}
+  .cgd-r{gap:6px;padding:4px;justify-content:safe center}
+  #cg-end.cgd-end .cg-quote,#cg-end.cgd-end:not(.picking) .cg-quote{padding:4px 8px;font-size:13px}
+  .cgd-pickhead{font-size:13px;padding:1px 10px;border-width:2px}
+  .cgd-winpicks{padding-top:14px}
+  .cgd-pickslot{flex:0 0 auto;width:118px}
+  #cg-end button.cgd-loupe{width:26px;height:26px;right:4px;bottom:4px}
+  #cg-end.cgd-end .cg-go{font-size:16px;padding:6px 18px}
+  #cg-end.cgd-end .cg-plain{padding:5px 10px;font-size:13px}
+}
+@media (prefers-reduced-motion:reduce){.cgd *,.cgd *::before,.cgd *::after,#cg-end.cgd-end *{animation:none!important;transition:none!important}.cgd-chips .drop{display:none}}
+
+/* the binder on a phone: held upright its pages sit one under the other; on its side the scraps make room */
+.cgd.phone:not(.low) .cgd-pages{grid-template-columns:minmax(0,1fr);gap:10px}
+.cgd.phone:not(.low) .cgd-rings{display:none}
+.cgd.phone:not(.low) .cgd-sleeve img{width:min(130px,32vw,16vh)}
+.cgd.phone .cgd-leaf{padding:8px}
+.cgd.phone .cgd-screencards,.cgd.phone .cgd-leaf .cg-screencards{flex-wrap:nowrap;gap:10px}
+.cgd.phone .cgd-scraps span{height:clamp(40px,7vh,60px)}
+.cgd.phone.low .cgd-scraps{display:none}
+.cgd.phone.low .cgd-close.s-deck .cg-popbox{padding:8px;gap:6px}
+.cgd.phone.low .cgd-sleeve img{width:min(120px,30vh)}
+.cgd.phone.low .cgd-binder{gap:6px}
+.cgd.phone .cgd-turn button{height:32px}
+.cgd.phone .cgd-stickies{gap:12px}
+.cgd.phone .cgd-sticky{flex-basis:130px}
+/* two buttons under the folder share the line */
+.cg-foot:has(>.cg-plain+.cg-start){align-items:center;gap:26px;padding-inline:12px}
+.cgd .cg-foot>.cg-plain+.cg-start{width:auto;min-width:0;flex:1;max-width:420px}
+@media (max-width:700px) and (min-height:521px){
+  #cg-end.cgd-end.picking .cgd-scene{height:11vh}
+  #cg-end.cgd-end.picking .cgd-lamp{display:none}
+  #cg-end.cgd-end.picking .cgd-desk{min-height:56px}
+}

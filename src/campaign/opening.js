@@ -23,8 +23,9 @@ export function showOpening(parent, pages, done) {
   h('b', '', head, 'New chat')
   const count = h('div', 'cg-kicker', head)
   const talk = h('div', 'cg-talk', chat)
-  const text = h('div', 'cg-said', talk)
-  const reply = h('div', 'cg-reply', talk)
+  const lines = h('div', 'cgd-lines', talk)
+  const text = h('div', 'cg-said', lines)
+  const reply = h('div', 'cg-reply', lines)
   const bot = h('div', 'cg-bot', reply)
   const face = h('img', '', bot); face.src = ROBOT; face.alt = 'You: a friendly robot in a suit'
   const think = h('div', 'cg-think', reply, 'Thinking...'); think.setAttribute('aria-hidden', 'true')
@@ -38,6 +39,13 @@ export function showOpening(parent, pages, done) {
   const quiet = () => { finish?.(true); clearTimeout(timer); think.classList.remove('on') }
   function page() {
     quiet()
+    // what was said before stays above, dimmed
+    const was = text.querySelector('p')?.textContent
+    if (was) {
+      const m = h('div', 'cgd-past')
+      h('span', 'cg-gt', m, '>').setAttribute('aria-hidden', 'true'); h('p', '', m, was)
+      lines.insertBefore(m, text)
+    }
     text.replaceChildren()
     count.textContent = `${at + 1} of ${pages.length}`
     next.textContent = at === pages.length - 1 ? 'Start' : 'Next'
@@ -46,9 +54,10 @@ export function showOpening(parent, pages, done) {
     if (src) {
       const box = pic = h('div', 'cg-pic', talk), i = h('img', '', box)
       i.alt = ''; i.onerror = () => box.remove(); i.src = src
-      talk.insertBefore(box, text)
+      talk.insertBefore(box, lines)
     }
     finish = null; read.textContent = ''
+    if (at) requestAnimationFrame(() => { talk.scrollTop = talk.scrollHeight })
     if (!words.trim()) return
     finish = coach.quote(text, words, { type: true, done: () => {
       think.classList.add('on')
