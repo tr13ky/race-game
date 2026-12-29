@@ -1,6 +1,6 @@
 // The puzzle a player is building: kept in localStorage race.puzzle.draft (in memory only when storage is blocked).
 // Draft = { title, author, hint, position, popStart: [n|null, n|null], solved?: positionKey, solution?: [], published?: positionKey, publishedId? }
-import { blankDraft, cleanPosition, positionKey } from './puzzle-data.js'
+import { RULES, blankDraft, cleanPosition, positionKey } from './puzzle-data.js'
 
 const KEY = 'race.puzzle.draft'
 let memory = null, blocked = false
@@ -30,7 +30,7 @@ function repair(d) {
   try {
     // too many points is allowed while editing (Test says so), everything else must be a real position
     const p = d.position, target = p.vpTarget
-    position = cleanPosition({ ...p, vpTarget: 99, players: p.players.map(x => ({ ...x, vp: Math.min(98, x.vp) })) }, gl('CARDS'), gl('POLICIES'))
+    position = cleanPosition({ ...p, rules: RULES, vpTarget: 99, players: p.players.map(x => ({ ...x, vp: Math.min(98, x.vp) })) }, gl('CARDS'), gl('POLICIES'))
     position.vpTarget = target >= 1 && target <= 99 ? Math.trunc(target) : 12
     position.players.forEach((x, i) => { x.vp = Math.max(0, Math.min(99, Math.trunc(p.players[i].vp) || 0)) })
   } catch (e) { /* damaged: start with an empty board */ }

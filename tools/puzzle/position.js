@@ -69,6 +69,7 @@
     finally { loop = realLoop }
     const g = G
     g.puzzle = puzzle.id; g.learned = true              // never train the bots from a puzzle
+    g.oldRules = pos.rules === 1                        // a player-made puzzle from before the 1-vote local election (core.js localCost)
     g.round = pos.round || 5; g.president = pos.president || 0; g.seat = 0; g.viewer = 0
     g.vpWinner = null; g.losing = []; g.log = []; g.policyDeck = []; g.policyDiscard = []; g.shop = []; g.shopDeck = []
     // Upkeep runs on empty piles and an empty board, so it draws nothing and triggers nothing.

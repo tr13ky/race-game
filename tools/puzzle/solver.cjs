@@ -103,7 +103,7 @@ function decision(){
     list.push({label:'done activating',kind:'done',run(){endStep()}});
     return {stable:true,type:'activate',options:uniq(list)}}
   if(u.mode==='vote'){const list=[];const ctl=u.locs||[];
-    for(let amt=u.fist;amt>=0;amt--)for(let m=0;m<(1<<ctl.length);m++){const locs=ctl.filter((_,i)=>m>>i&1);if(amt+2*locs.length>u.fist)continue;
+    for(let amt=u.fist;amt>=0;amt--)for(let m=0;m<(1<<ctl.length);m++){const locs=ctl.filter((_,i)=>m>>i&1);if(amt+localCost()*locs.length>u.fist)continue;
       list.push({label:'vote: '+amt+' for President'+(locs.length?', local election in '+locs.map(i=>G.districts[i].name).join(' and '):''),kind:'vote',amt,locs,run(){endStep({cand:0,amt,locs,store:0})}})}
     return {stable:false,type:'vote',def:{amt:u.amt,locs:u.plan},options:list}}
   return null;
@@ -233,7 +233,7 @@ async function greedy(puzzle, style) {
 
 // The rival's votes: the live game always commits them all for the rival. Here the solution is replayed against EVERY way the
 // rival could use them: how many to commit, which local elections to take, what to store, and where held and leftover votes go.
-run("(()=>{H.rivalCommits=(info)=>{const out=[],locs=info.locs||[];for(let amt=info.fist;amt>=0;amt--)for(let m=0;m<(1<<locs.length);m++){const l=locs.filter((_,i)=>m>>i&1);const rest=info.fist-amt-2*l.length;if(rest<0)continue;for(let st=0;st<=(info.canStore?rest:0);st++)out.push({cand:1,amt,locs:l,store:st})}return out}})()")
+run("(()=>{H.rivalCommits=(info)=>{const out=[],locs=info.locs||[];for(let amt=info.fist;amt>=0;amt--)for(let m=0;m<(1<<locs.length);m++){const l=locs.filter((_,i)=>m>>i&1);const rest=info.fist-amt-localCost()*l.length;if(rest<0)continue;for(let st=0;st<=(info.canStore?rest:0);st++)out.push({cand:1,amt,locs:l,store:st})}return out}})()")
 const fnWrap = run("(()=>{const inner=step;step=async(ph,p,info)=>{if(ph==='vote'&&p.idx===1&&H.pickRival)return H.pickRival(H.rivalCommits(info));return inner(ph,p,info)}})")
 async function everyRival(puzzle, labels, { max = 600 } = {}) {
   let prefix = [], lines = 0

@@ -43,6 +43,8 @@ Load after the game scripts (core.js, engine.js, data/*.js):
         "requires": ["shopBuy", "handPlay"],        // optional: there is no win without this kind of choice
         "position": {
           "phase": "Activate",                      // the only value accepted
+          "rules": 2,                               // 1 = the old rules (local election 2 votes, overthrow with 2 more
+                                                    // Districts); no tag in a player's puzzle means 1
           "round": 5, "president": 0, "vpTarget": 10,
           "seed": 1,                                // optional; puzzles must not depend on it
           "players": [ {                            // 0 = you, 1 = rival

@@ -202,5 +202,105 @@
     "lose": "Tyler wins, and not by accident. Rebooting. You already know everything you need."
    }
   }
+ },
+ {
+  "from": "de37782",
+  "opening": [],
+  "rounds": {
+   "washington": {
+    "intro": "Meet George Washington. He won every electoral vote, twice. Your goal is smaller: be first to 5 VP, using votes and Attack.",
+    "lay": "Click a card, then a District. Cards are played face down. Attack wins Districts, votes win elections. Where they go is up to you.",
+    "reveal": "Cards flip together. Count the Attack in each District. That decides who runs the place.",
+    "activate": "Most Attack in a District controls it. A tie controls nothing. A Protestor can Activate for 1 more Attack.",
+    "election": "Most votes for President wins 2 VP. Or spend 1 vote in a District you control to win 1 VP there.",
+    "turn2": "Attack takes Districts and votes cash them in. You need both. Washington would call this teamwork, not a party.",
+    "turn3": "President is worth 2 VP, each local election 1. Count his votes before you spend yours.",
+    "win": "You beat George Washington. He gave up power voluntarily anyway, but still. Nicely done.",
+    "lose": "Washington wins. Try again: get some Attack into one District, then spend 1 vote there."
+   },
+   "john-adams": {
+    "intro": "John Adams got suddenly popular in 1798 by standing up to France. It did not last. Today you learn popularity.",
+    "lay": "Each card has a popularity number. Play it and your popularity moves by that much, up or down.",
+    "reveal": "Up 3 popularity in one turn earns a vote. Down 3 earns 1 Attack. Cards revealed together add up.",
+    "activate": "His policy sits in one District. Control it and you gain 2 popularity when the turn ends.",
+    "election": "Popularity breaks ties, and anyone who hits -10 picks up no votes that turn. Stay out of the basement.",
+    "turn2": "Protestor and two Voters make +3 together, a free vote. Add the Militia and it is only +2.",
+    "turn3": "Falling on purpose is allowed. A net -3 turn hands you 1 Attack. Adams would not approve.",
+    "bonus": "You earned a popularity bonus. Click one of your glowing cards to place it.",
+    "win": "Adams is out. He left town early rather than watch Jefferson take over. You may stay.",
+    "lose": "Adams keeps the job. Try again, and remember: up 3 popularity in a turn is a free vote."
+   },
+   "jefferson": {
+    "intro": "Thomas Jefferson doubled the country with one purchase. You have smaller plans. Today you learn money and the shop.",
+    "lay": "Cards still in your hand at the end of a turn are discarded for 1 money each. Sometimes waiting pays.",
+    "reveal": "His policy sits in one District. Whoever controls it when the turn ends gains 1 money.",
+    "activate": "Dark Money, if you took it, can Activate to give any player 3 money. Choose yourself. Generosity is optional.",
+    "election": "Elections work as before: most votes for President, or 1 vote in a District you control.",
+    "buy": "Buy with your money. Bought cards go on top of your deck. Foreigners, like the Intern, go to your discard pile.",
+    "turn2": "Cards you buy, except Foreigners, go on top of your deck, so you draw them next turn. Plan ahead.",
+    "turn3": "Your money, new cards and purged cards all follow you to the next election. Shop wisely.",
+    "bonus": "You earned a popularity bonus. Click one of your glowing cards to place it.",
+    "win": "You beat Jefferson. He once received a cheese weighing over 1,200 pounds. You get a win, which keeps better.",
+    "lose": "Jefferson wins, and keeps Louisiana. Try again: your deck and money are back to how you arrived."
+   },
+   "madison": {
+    "intro": "James Madison paid 50,000 dollars for a spy's secret letters. They were a disappointment. Today's lesson is Classified cards.",
+    "lay": "Once a turn you can hide a card in Classified, which holds 2. It stays face down until you reveal it.",
+    "reveal": "After an ability is used, you may reveal a Classified card into a District. Its popularity counts then.",
+    "activate": "Purge removes a card for the whole campaign. HOA purges a card you control. Silence purges itself.",
+    "election": "Hidden cards add no Attack and no votes. Only cards in a District count. Reveal in time.",
+    "buy": "A smaller deck is often better. Purge weak cards and your good ones come around sooner.",
+    "turn2": "A revealed card can still Activate when you act. Silence can switch off a card's abilities until end of turn.",
+    "turn3": "A hidden Militia can flip a District at the last moment. Surprise is a fine foreign policy.",
+    "win": "You beat Madison. The British only burned his house. You took his job.",
+    "lose": "Madison wins. Small man, big finish. Try again, and use what you hid. Secrets help nobody unrevealed."
+   },
+   "monroe": {
+    "intro": "James Monroe told Europe to keep its hands off. His District says the same. Today's lesson is Manipulate.",
+    "reveal": "Cards in his Monroe Doctrine District cannot be targeted. Not yours, not his. Hands off.",
+    "activate": "Manipulate 2 means look at your top 2 cards, then keep or discard each. Shadow does Manipulate 1.",
+    "turn2": "Weather in the shop Manipulates 3, then draws a card. Knowing your next card beats hoping.",
+    "win": "You beat Monroe. The Era of Good Feelings is over, mostly for him.",
+    "lose": "Monroe wins. Try again, and throw away the cards you do not want to draw."
+   },
+   "john-quincy-adams": {
+    "intro": "John Quincy Adams wanted roads, canals and a national bank. Big projects need big companies. Meet corporations.",
+    "reveal": "A corporation in his District pays 2 money when you Activate it. Infrastructure, at last.",
+    "activate": "Each of your corporations can Activate once a turn. It gives what its District's policy shows. No policy, no payout.",
+    "buy": "Fast Food and Tech Bro create corporations. A corporation stays in its District from turn to turn.",
+    "win": "You beat John Quincy Adams. He went on to serve 17 years in the House. Some people stay.",
+    "lose": "Adams wins. Try again, and build a corporation where it pays."
+   },
+   "jackson": {
+    "intro": "Andrew Jackson's inauguration party nearly wrecked the White House, and guests would not leave. Meet Entrenched cards.",
+    "lay": "Entrenched cards stay in play after the turn while their condition holds. Blonde has no condition. She just stays.",
+    "reveal": "In his District, popularity decides control, not Attack. Your Militia will not impress anyone there.",
+    "turn2": "A card that stays can Activate again next turn. Build on it.",
+    "win": "You beat Jackson. He did not take losing well, so maybe do not wait around.",
+    "lose": "Jackson wins, loudly. Try again, and get a card that sticks around."
+   },
+   "van-buren": {
+    "intro": "Martin Van Buren, known as Old Kinderhook, helped make OK popular. From now on, election winners draw new policies.",
+    "activate": "His Panic of 1837 District allows no corporations, neither created nor sold. Banks were like that.",
+    "election": "Win the presidency and put a new policy in any District. Win a local election and put one there.",
+    "turn2": "A policy stays until another replaces it. Pick ones that help your cards, not his.",
+    "win": "You beat Van Buren. He ran again later and lost again, so he has practice.",
+    "lose": "Van Buren wins. Try again, and pick policies that help your cards, not his."
+   },
+   "william-henry-harrison": {
+    "intro": "William Henry Harrison gave the longest inaugural speech ever, then served just 31 days. Today's lesson is overthrow.",
+    "activate": "Control all 3 Districts and you overthrow: President and 2 VP, with no vote at all.",
+    "election": "No overthrow this time? Then votes decide as usual. Watch his Districts, because he can overthrow too.",
+    "turn2": "Kill puts a unit in its owner's discard pile, so it can come back. Purge is far more permanent.",
+    "win": "You beat Harrison. It took you less than 31 days, so you were both brief.",
+    "lose": "Harrison wins. Try again, and never let him hold all 3 Districts."
+   },
+   "tyler": {
+    "intro": "John Tyler took over when Harrison died. Critics called him His Accidency. He is your final test, for now.",
+    "reveal": "When an Election starts, each player may swap one of their cards in his District for their top deck card. Succession planning.",
+    "win": "You beat John Tyler and finished the campaign so far. He had 15 children, so expect a rematch from somebody.",
+    "lose": "Tyler wins, and not by accident. Try again. You already know everything you need."
+   }
+  }
  }
 ]

@@ -44,6 +44,17 @@ async function main() {
     for (const p of list) D.cleanPosition(p.position, cards, policies)
     assert.ok(list.length > 0)
   })
+  test('a puzzle without the rules tag is an old one; new drafts are tagged with the current rules', () => {
+    assert.equal(D.blankDraft().position.rules, D.RULES)
+    const untagged = base(); delete untagged.rules
+    assert.equal(clean(untagged).rules, 1)
+    assert.equal(clean(base()).rules, D.RULES)
+    assert.equal(clean({ ...base(), rules: 99 }).rules, 1)
+    assert.equal(D.cleanPuzzle(puzzle({ position: untagged }), cards, policies).position.rules, 1)
+  })
+  test('the daily puzzles are tagged with the current rules', () => {
+    for (const p of require('../src/puzzles.json').puzzles) assert.equal(p.position.rules, D.RULES, p.id)
+  })
   test('a minimal position is filled in', () => {
     const p = clean({ players: [{ pop: 4, net: 3 }, {}] })
     assert.equal(p.phase, 'Activate'); assert.equal(p.players[0].popStart, 1); assert.equal(p.districts.length, 3); assert.deepEqual(p.shop, []); assert.deepEqual(p.players[1].classified, [])
