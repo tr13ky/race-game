@@ -4,6 +4,7 @@ import { coach } from './coach.js'
 import { ROBOT } from './campaign.js'
 import { pageText, pageImage, pageSpeaker, hasPage } from './data.js'
 import { faceOf } from './faces.js'
+import { cardShaped } from './desk/dom.js'
 
 function h(tag, cls, parent, text) {
   const e = document.createElement(tag)
@@ -30,7 +31,7 @@ function frame(parent, cls, title, { onClose, note } = {}) {
 function picture(parent, src) {
   if (!src) return null
   const box = h('div', 'cg-pic', parent), i = h('img', '', box)
-  i.alt = ''; i.onerror = () => box.remove(); i.src = src
+  i.alt = ''; i.onload = () => box.classList.toggle('card', cardShaped(i)); i.onerror = () => box.remove(); i.src = src
   return box
 }
 

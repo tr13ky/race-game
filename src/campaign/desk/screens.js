@@ -13,7 +13,7 @@ function cards(parent, entries, table, features, zoom) {
     const b = button('cgd-sleeve', row, null, () => zoom(e.id))
     const i = h('img', '', b); i.src = artFor(table, e.id, features); i.alt = table[e.id].name
   }
-  if (!entries.length && !parent.classList.contains('cgd-leaf')) h('p', '', parent, 'Nothing here.')
+  if (!entries.length && !parent.matches('.cgd-leaf, .s-purge')) h('p', '', parent, 'Nothing here.')
 }
 // A ring binder: four cards in sleeves on two pages, the scraps on lined paper under them. A bigger deck turns pages.
 const PER = 4

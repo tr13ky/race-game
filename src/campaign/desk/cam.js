@@ -26,7 +26,7 @@ export function createCam(body, where) {
   function pan(left) {
     const least = Math.min(0, view.clientWidth - 1280 * s), at = Math.min(0, Math.max(least, left))
     if (1280 * s > view.clientWidth + 4) stage.style.left = at + 'px'
-    const now = parseFloat(stage.style.left) || 0, wide = 1280 * s > view.clientWidth + 4 && where().phone
+    const now = parseFloat(stage.style.left) || 0, wide = 1280 * s > view.clientWidth + 4 && where().phone && where().layout !== 'cam' && !room
     pans[0].hidden = !wide || now > -4; pans[1].hidden = !wide || now < least + 4
   }
   let ratio = 16 / 9, tvMode = 0, asleep = false, room = null, onScreen = null
@@ -57,18 +57,31 @@ export function createCam(body, where) {
 
   // ---------- size: the whole room when it is the main window, around Jim when it is at the side ----------
   let s = 1
+  let boxes = []   // where the things of a room with its own picture (or the hallway) are
   function fit() {
     const w = view.clientWidth, hgt = view.clientHeight
     if (!w || !hgt) return
     const { layout, phone } = where(), H = 1280 / ratio
     const whole = (room || layout === 'cam') && !(phone && hgt > w)
+    const pictured = stage.classList.contains('pictured')
     s = whole ? Math.min(w / 1280, hgt / H) : Math.max(w / 1280, hgt / H)
+    // a picture of its own fills the window when that cuts little off it and none of its things
+    if (whole && pictured) {
+      const c = Math.max(w / 1280, hgt / H), vw = w / c, vh = hgt / c, x0 = (1280 - vw) / 2, y0 = (H - vh) / 2
+      if (Math.min(vw / 1280, vh / H) >= .78 && boxes.every(([x, y, bw, bh]) => x * 1280 >= x0 && (x + bw) * 1280 <= x0 + vw && y * H >= y0 && (y + bh) * H <= y0 + vh)) s = c
+    }
+    const free = w - 1280 * s, spare = hgt - H * s
+    const left = whole || free > 0 ? free / 2 : Math.min(0, Math.max(free, w / 2 - JIM * 1280 * s))
+    // the drawn room has floor to spare below only a little: a taller window gets more wall
+    const top = whole && !pictured && spare > 0 ? Math.max(spare / 2, spare - 40 * s) : spare / 2
     stage.style.width = '1280px'; stage.style.height = H + 'px'
     stage.style.transform = `scale(${s})`
-    const free = w - 1280 * s
-    stage.style.left = (free > 0 ? free / 2 : Math.min(0, Math.max(free, w / 2 - JIM * 1280 * s))) + 'px'
-    stage.style.top = (hgt - H * s) / 2 + 'px'
-    pan(parseFloat(stage.style.left) || 0)
+    stage.style.left = left + 'px'
+    stage.style.top = top + 'px'
+    // the drawn room's walls and floor carry on to the window's edges, and its shading with them
+    stage.classList.toggle('wide', whole && !pictured && (free > 1 || spare > 1))
+    for (const [k, v] of [['--vx', -left / s], ['--vy', -top / s], ['--vw', w / s], ['--vh', hgt / s]]) stage.style.setProperty(k, v + 'px')
+    pan(left)
   }
   const watch = new ResizeObserver(fit); watch.observe(view)
   // drag to look around when the room is wider than the window
@@ -105,12 +118,15 @@ export function createCam(body, where) {
     if (onClose) button('cg-x', head, '\u00d7', onClose).setAttribute('aria-label', 'Close the campaign (your place is kept)')
     if (note) h('div', 'cg-changed', body, note)
     const picture = data.room.picture
+    boxes = picture || hall(data.id) ? data.objects.map(o => o.box) : []
     if (picture) {
       stage.classList.add('pictured')
       const i = h('img', 'cg-roompic', root)
       i.alt = ''; i.onload = () => { ratio = i.naturalWidth / i.naturalHeight || 16 / 9; fit() }
-      i.onerror = () => { i.remove(); stage.classList.remove('pictured') }
+      i.onerror = () => { i.remove(); stage.classList.remove('pictured'); view.style.removeProperty('--behind'); fit() }
       i.src = picture
+      // where the picture cannot fill the window, a dim copy of it does
+      view.style.setProperty('--behind', `url("${new URL(picture, document.baseURI).href.replace(/["\\]/g, '\\$&')}")`)
     } else if (hall(data.id)) {
       stage.classList.add('pictured')
       root.insertAdjacentHTML('beforeend', hallwaySVG().replace('class="hallway"', 'class="cg-roompic hallway"'))
@@ -167,6 +183,7 @@ export function createCam(body, where) {
     room?.remove(); room = null; ratio = 16 / 9
     body.querySelector('.cg-changed')?.remove()
     stage.classList.remove('pictured')
+    view.style.removeProperty('--behind'); boxes = []
     fit()
   }
 

@@ -12,3 +12,5 @@ export function button(cls, parent, label, onClick) {
   return b
 }
 export const still = () => !!window.matchMedia?.('(prefers-reduced-motion: reduce)').matches
+// a picture of a card (5 by 7) is shown large enough to read
+export const cardShaped = img => { const k = img.naturalHeight / img.naturalWidth; return k > 1.3 && k < 1.55 }

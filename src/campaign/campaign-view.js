@@ -116,7 +116,7 @@ export function openCampaign({ slot = 'real', askNew = false, opening = false } 
     p.wrap.classList.add('cgd-close', 's-' + name)
     const features = save.state.round?.features
     desks.fillScreen(p.box, name, { state: save.state, data: save.data, cards: CARDS, features, zoom: id => zoom(id, features) })
-    button('cg-plain', p.box, 'Close', p.close).focus()
+    button('cg-go cgd-done', p.box, 'Close', p.close).focus()
   }
   // the dock: what the computer has now, plus the window the story is using
   function drawDock(save) {
@@ -219,7 +219,7 @@ export function openCampaign({ slot = 'real', askNew = false, opening = false } 
     const p = popup()
     p.wrap.classList.add('cg-zoom')
     const i = h('img', '', p.box); i.src = artFor(CARDS, id, features); i.alt = CARDS[id].name
-    button('cg-plain', p.box, 'Close', p.close).focus()
+    button('cg-go cgd-done', p.box, 'Close', p.close).focus()
   }
   function cardThumb(parent, id, n, features) {
     const b = button('cg-thumb', parent, null, () => zoom(id, features))

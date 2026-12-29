@@ -36,9 +36,10 @@
 [data-layout=idle] .cgd-w-prompt{display:flex;left:calc(62% + 8px)}
 [data-layout=cam] .cgd-w-cam,[data-layout=room] .cgd-w-cam{display:flex;width:auto;right:0}
 [data-layout=map] .cgd-w-map,[data-layout=net] .cgd-w-net{display:flex}
-/* the small live picture in the corner of the map and the internet */
-.cgd:not(.phone)[data-layout=map] .cgd-w-cam,.cgd:not(.phone)[data-layout=net] .cgd-w-cam{display:flex;z-index:3;top:auto;bottom:10px;left:10px;width:230px;height:140px}
-.cgd:not(.phone)[data-layout=map] .cgd-w-cam .kbar,.cgd:not(.phone)[data-layout=net] .cgd-w-cam .kbar{display:none}
+/* the small live picture in the corner of the map, in a place of its own under the sheet */
+.cgd:not(.phone)[data-layout=map] .cgd-w-cam{display:flex;z-index:3;top:auto;bottom:17px;left:17px;width:230px;height:140px}
+.cgd:not(.phone)[data-layout=map] .cgd-w-cam .kbar{display:none}
+.cgd:not(.phone)[data-layout=map] .cgd-tally{min-height:140px;padding-left:244px;align-content:center}
 .cgd .kwin{animation:cgd-open .2s steps(4)}
 @keyframes cgd-open{from{translate:0 24px;opacity:0}}
 
@@ -401,7 +402,7 @@
 .cgd .cgd-addr .cgd-home{flex:none;align-self:center;width:46px;height:36px;padding:3px 7px;color:#17121f;background:#efe6ca;box-shadow:none;cursor:pointer}
 .cgd .cgd-home:disabled{opacity:.45;cursor:default}
 .cgd-home svg{display:block;width:100%;height:100%}
-.cgd-wpage{flex:1;min-height:0;overflow:auto;display:flex;flex-direction:column;gap:16px;padding:24px 30px 170px}
+.cgd-wpage{flex:1;min-height:0;overflow:auto;display:flex;flex-direction:column;gap:16px;padding:24px 30px}
 .cgd-links{display:flex;flex-direction:column;gap:26px;width:100%;max-width:860px}
 .cgd button.cgd-link{position:relative;font-size:clamp(20px,2.4vw,34px);color:#1b2fa8;text-decoration:underline;text-underline-offset:6px;background:#f6efd8;box-shadow:6px 7px 0 rgba(8,3,14,.4),-2px 0 0 1px rgba(255,45,115,.6),2px 0 0 1px rgba(45,215,255,.55);rotate:-.6deg;min-height:96px}
 .cgd button.cgd-link:nth-child(2n){rotate:.6deg}
@@ -665,3 +666,47 @@ i.cgd-cpap>svg{display:block;width:100%;height:100%}
   #cg-end.cgd-end .cg-go{font-size:18px;padding:10px 16px}
   #cg-end.cgd-end .cg-plain{padding:8px 10px;font-size:13px}
 }
+
+/* ---------- the webcam fills its window ---------- */
+.cgd-view{background:linear-gradient(rgba(8,5,16,.66),rgba(8,5,16,.66)),var(--behind,none) center/cover,#0b0814}
+#stage.wide{overflow:visible}
+#stage.wide .rfx:is(.dots,.vig,.grain){left:var(--vx);top:var(--vy);width:var(--vw);height:var(--vh)}
+#stage.wide .foresvg{display:none}
+.cg-roomview .cg-x{top:max(60px,calc(var(--vy,0px) + 40px))}
+
+/* ---------- the prompt window's buttons sit at the bottom right ---------- */
+.cg-storyrow{justify-content:flex-end}
+.cg-choices .cg-next{justify-self:end}
+.cgd-log .cgd-tomap{align-self:flex-end;margin-top:auto}
+
+/* ---------- the opening: one robot, large beside the first words ---------- */
+.cg-bot[hidden]{display:none}
+.cgd-lines.first .cg-reply{flex-direction:column;align-items:center}
+.cgd-lines.first .cg-bot img{width:clamp(150px,min(44cqw,52cqh),380px);height:auto}
+@container (min-width:520px) and (min-height:401px){
+  .cg-talk>.cgd-lines.first{display:grid;grid-template-columns:minmax(0,1fr) auto;align-content:start;align-items:start;column-gap:20px}
+}
+
+/* ---------- a picture of a card is large enough to read ---------- */
+.cg-talk>.cg-pic.card img{width:min(200px,60cqw);min-width:0;max-width:none;height:auto;max-height:none}
+
+/* ---------- a wide prompt window: large words, choices as index cards side by side ---------- */
+@container (min-width:600px) and (min-height:401px){
+  .cg-said,.cgd-log .cg-quote,.cgd-chat .cg-said,.cgd-past,.cg-purgetext,.cg-puzzle-card p,.cg-think{font-size:26px}
+  .cg-talk>.cg-pic.card img{width:clamp(280px,38cqw,340px)}
+  .cg-storyrow.cg-choices,.cg-storyrow.cg-choices.many{grid-template-columns:repeat(2,minmax(0,1fr));gap:22px 28px;max-height:62cqh;padding:14px 24px 22px}
+  .cg-storyrow.cg-choices:has(>:only-child){grid-template-columns:minmax(0,1fr)}
+  .cg-storyrow.cg-choices>.cg-next{grid-column:1/-1}
+  .cgd button.cg-choice{min-height:134px;padding:20px 18px 14px;font-size:26px;column-gap:14px;rotate:-1.5deg}
+  .cgd button.cg-choice:nth-child(2n){rotate:1.6deg}
+  .cg-choice small{font-size:15px}
+  .cg-num{width:34px;height:34px;font-size:18px}
+}
+.cgd.phone.low .cg-chathead{padding-right:48px}
+
+/* the index card's red rule stays above the words, however small the card */
+.cgd button.cg-choice{background:linear-gradient(180deg,transparent 7px,rgba(200,40,40,.5) 7px 9px,transparent 9px),var(--index),#eee2be;padding-top:12px}
+@container (min-width:600px) and (min-height:401px){
+  .cgd button.cg-choice{background:linear-gradient(180deg,transparent 16px,rgba(200,40,40,.5) 16px 18px,transparent 18px),var(--index),#eee2be;padding-top:24px}
+}
+.cgd.phone.low .cg-roomview .cg-x{top:120px}

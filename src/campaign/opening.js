@@ -4,6 +4,7 @@
 import { coach } from './coach.js'
 import { ROBOT } from './campaign.js'
 import { pageText, pageImage } from './data.js'
+import { cardShaped } from './desk/dom.js'
 
 const THINK_MS = 1400
 
@@ -50,10 +51,14 @@ export function showOpening(parent, pages, done) {
     count.textContent = `${at + 1} of ${pages.length}`
     next.textContent = at === pages.length - 1 ? 'Start' : 'Next'
     pic?.remove(); pic = null
-    const src = pageImage(pages[at]), words = pageText(pages[at])
+    const own = pageImage(pages[at]), words = pageText(pages[at])
+    // one robot only: large beside the words on the first page, gone after it
+    const src = own === ROBOT ? null : own
+    lines.classList.toggle('first', at === 0 && !src)
+    bot.hidden = at > 0
     if (src) {
       const box = pic = h('div', 'cg-pic', talk), i = h('img', '', box)
-      i.alt = ''; i.onerror = () => box.remove(); i.src = src
+      i.alt = ''; i.onload = () => box.classList.toggle('card', cardShaped(i)); i.onerror = () => box.remove(); i.src = src
       talk.insertBefore(box, lines)
     }
     finish = null; read.textContent = ''

@@ -201,6 +201,16 @@ const hands=()=>svg(690,520,210,100,`<g class="hand hl">${hand(1)}</g><g class="
 const FL=440; /* where the back wall meets the floor */
 const cab=(d,c,w)=>L(d,INK,w+4)+L(d,c,w);
 const shadow=(cx,cy,rx,ry,o=.55)=>EL(cx,cy,rx,ry,'#05030a',0,`opacity="${o}"`);
+// wall and floor carried on past the 1280x720 picture, for a window of another shape (no random marks: back() keeps its own)
+function beyond(){
+  const L0=-900,W=3080,side=(x,w,c)=>`<rect x="${x}" y="-600" width="${w}" height="${FL+600}" fill="${c}"/>`;
+  let s=side(L0,900+1,'#151126')+side(1279,901,'#130f22')+side(0,1280,'#1b1630')+`<rect x="${L0}" y="${FL}" width="${W}" height="${1100-FL}" fill="#4a2f2c"/><rect x="${L0}" y="${FL}" width="${W}" height="40" fill="#3a242a"/>`;
+  for(let x=-850;x<2180;x+=124)if(x<-40||x>1320)s+=L(`M${x} -600V${FL}`,'#0b0716',2.6,'opacity=".8"')+L(`M${x+5} -600V${FL}`,'#463d66',1.4,'opacity=".5"');
+  s+=F(`M${L0} -600H-40V280L${L0} 660Z`,'url(#hatch)','opacity=".55"')+F(`M2180 -600H1320V250L2180 640Z`,'url(#hatch)','opacity=".55"');
+  s+=F(`M${L0} ${FL}H-40V700L${L0} 1100Z`,'url(#hatch)','opacity=".35"')+F(`M2180 ${FL}H1320V660L2180 1060Z`,'url(#hatch)','opacity=".35"');
+  s+=`<rect x="${L0}" y="${FL-18}" width="${W}" height="18" fill="#2e2342" stroke="${INK}" stroke-width="3.2"/>`+L(`M${L0} ${FL-15}H2180`,'#6a5a90',2,'opacity=".7"')+L(`M${L0} ${FL+2}H2180`,INK,5);
+  return s;
+}
 function back(){
   let s=`<rect x="-40" y="-30" width="1360" height="${FL+30}" fill="#1b1630"/>`;
   s+=F(`M-40 -30H300L240 ${FL}H-40Z`,'#151126')+F(`M1010 -30H1320V${FL}H1070Z`,'#130f22');
@@ -365,7 +375,7 @@ const grain=(()=>{try{const c=document.createElement('canvas');c.width=c.height=
 function room(){
   const layer=(d,h)=>`<div class="depth" data-d="${d}">${h}</div>`;
   const glow=(x,y,w,h,c,extra='')=>`<div ${extra} style="left:${x-w/2}px;top:${y-h/2}px;width:${w}px;height:${h}px;background:radial-gradient(closest-side,${c},transparent)"></div>`;
-  return layer(-5,svg(-40,-30,1360,790,back()+far(windowHigh(),.3)+far(poster(),.6)+bed())+door()+tv()+notes()+cpap())
+  return layer(-5,svg(-40,-30,1360,790,beyond()+back()+far(windowHigh(),.3)+far(poster(),.6)+bed())+door()+tv()+notes()+cpap())
     +layer(-7,chairBack())
     +layer(4,desk()+full(`<g transform="${JT}">${heavy(keyboard())}${jimBody()}</g>`,'jimsvg')+full(`<g transform="${JT}">${arm(1)}${arm(-1)}</g>`,'jimsvg')+full(`<g transform="${JT}"><g class="hand hl">${hand(1)}</g><g class="hand hr">${hand(-1)}</g></g>`,'handsvg')+props()+binder()+trash()+votedNote()+hose())
     +layer(10,fore())
