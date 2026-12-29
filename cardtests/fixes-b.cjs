@@ -9,7 +9,7 @@ const NOPLAY=['probe','noplay',"(G.districts[0].policy={...POLICIES.find(p=>p.te
 // B1: Florida Man's "from a card effect"
 C['Florida Man']=[
   t('discarded from hand by a card effect (AI): still plays',{me:{hand:['Florida Man']},d0:['AI']},[['act',0,'AI']],{loc:{S:['d0','d1','d2']}},{picks:['S','d1']}),
-  t('at Clean up, other discard triggers still fire (Chinese Businessman)',{phase:'Clean up',me:{hand:['Chinese Businessman']}},[['discardHand','S']],{loc:{S:'me.discard'},d:{'d0.corps':1}},{subject:'Chinese Businessman',picks:['d0']})];
+  t('at Clean up, other discard triggers still fire (Chinese Businesswoman)',{phase:'Clean up',me:{hand:['Chinese Businesswoman']}},[['discardHand','S']],{loc:{S:'me.discard'},d:{'d0.corps':1}},{subject:'Chinese Businesswoman',picks:['d0']})];
 
 // B2: the Classify of Assassinate only applies to the unit that died from it
 C['Assassinate']=[
@@ -32,8 +32,8 @@ const KILL=['act',0,'Assassinate'];
 C['Deep State']=[
   DS('kill, then to hand: costs 1 popularity, the kill trigger still fires (Insurance CEO draw)',{president:'opp',me:{pop:3,deck:['Voter']},d0:['Deep State','Insurance CEO',OV('o')],d1:['Assassinate']},[KILL],
     {d:{'me.pop':-1,'me.hand':1},loc:{o:'opp.hand'},check:[ASKED(2)]},{picks:['o','Hand','me']}),
-  DS('the discard ability still happens (Chinese Businessman discarded by AI, then sent to the purge pile)',{me:{pop:3,hand:['Chinese Businessman']},d0:['Deep State','AI']},[['act',0,'AI']],
-    {d:{'me.pop':-1,'d2.corps':1},loc:{'Chinese Businessman':'me.purged'}},{picks:['Chinese Businessman','Purge','d2']}),
+  DS('the discard ability still happens (Chinese Businesswoman discarded by AI, then sent to the purge pile)',{me:{pop:3,hand:['Chinese Businesswoman']},d0:['Deep State','AI']},[['act',0,'AI']],
+    {d:{'me.pop':-1,'d2.corps':1},loc:{'Chinese Businesswoman':'me.purged'}},{picks:['Chinese Businesswoman','Purge','d2']}),
   DS('to In Play: played under its owner\'s control, popularity added, activated',BOARD({d0:['Deep State',{c:'AI',o:'opp'}],opp:{pop:0,hand:['Voter']}}),[KILL],
     {d:{'me.pop':-1,'opp.pop':-1,'opp.money':2},loc:{AI:'d2','Voter':'opp.discard'},card:{AI:{ctl:'opp',act:true}}},{picks:['AI','In play','d2','Activate','Voter']}),
   DS('GOD cannot be Classified, a card that cannot leave play is not offered',{me:{pop:3,discard:['Voter']},d0:['Deep State','Exorcist'],opp:{purged:['GOD']}},[['aprobe','z',"const c=opp.purged[0];return moveZonesFor({c,to:'purge'})"]],

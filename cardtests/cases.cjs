@@ -113,9 +113,9 @@ C['Cancel']=[
     {card:{ov:{sil:true}},d:{'me.hand':1,'opp.hand':1},eq:{'me.skipDiscard':true,'opp.skipDiscard':true}},{picks:['ov']}),
   t('no legal target (only Progressive cards): nothing happens, no draws',{me:{deck:['Molotov Cocktail']},opp:{deck:['Molotov Cocktail']},d0:['Cancel'],d1:[{c:'Molotov Cocktail',o:'opp'}]},[ACT()],
     {d:{'me.hand':0,'opp.hand':0},eq:{'me.skipDiscard':false}},{note:'audit: still draws and skips discard when nothing was targeted'})];
-C['Chinese Businessman']=[
-  t('when put in discard (from hand): create a corporation',{me:{hand:['Chinese Businessman']}},[['discardHand','S']],{d:{'d1.corps':1}},{picks:['d1']}),
-  t('when put in discard (by effect from play): create a corporation',{d0:['Chinese Businessman']},[['discardEffect','S']],{d:{'d2.corps':1}},{picks:['d2']})];
+C['Chinese Businesswoman']=[
+  t('when put in discard (from hand): create a corporation',{me:{hand:['Chinese Businesswoman']}},[['discardHand','S']],{d:{'d1.corps':1}},{picks:['d1']}),
+  t('when put in discard (by effect from play): create a corporation',{d0:['Chinese Businesswoman']},[['discardEffect','S']],{d:{'d2.corps':1}},{picks:['d2']})];
 C['Clockwork Elves']=t('play top card of each player\'s deck under my control, and cards from my hand',{me:{deck:['Voter'],hand:['Protestor']},opp:{deck:['Rally']},d0:['Clockwork Elves']},[ACT()],
   {loc:{Voter:['d0','d1','d2'],Rally:['d0','d1','d2'],Protestor:['d0','d1','d2']},card:{Rally:{ctl:'me'}}},{picks:[]});
 C['Coyote']=[
@@ -375,13 +375,13 @@ C['Subversive Socialist']=[
   t('pop 3: 1 vote, printed attack',{me:{pop:3},d0:['Subversive Socialist']},[],{card:{S:{votesOn:'=1',atk:'=2'}}}),
   t('pop -2: no vote, attack 4',{me:{pop:-2},d0:['Subversive Socialist']},[],{card:{S:{votesOn:'=0',atk:'=4'}}}),
   t('pop 0: 1 vote and attack 4',{me:{pop:0},d0:['Subversive Socialist']},[],{card:{S:{votesOn:'=1',atk:'=4'}}})];
-C['Supreme Commander']=[
-  t('PE: no enemy units here: gain 1 VP',{d0:['Supreme Commander']},[['pe']],{d:{'me.vp':1}}),
-  t('PE: enemy unit here: no VP',{d0:['Supreme Commander',OV('o')]},[['pe']],{d:{'me.vp':0}}),
-  t('PE: the VP reaches the target: wins right away',{me:{vp:11},d0:['Supreme Commander']},[['pe'],['probe','w',"[G.over,G.winner]"]],{d:{'me.vp':1},probe:{w:[true,0]}}),
-  t('PE: below the target: the game goes on',{me:{vp:10},d0:['Supreme Commander']},[['pe']],{d:{'me.vp':1},eq:{over:false}}),
-  t('PE: both reach the target: the President\'s card goes first and wins, the other gains nothing',{president:'opp',me:{vp:11},opp:{vp:11},d0:['Supreme Commander'],d1:['opp:Supreme Commander']},[['pe'],['probe','w',"[G.over,G.winner]"]],{d:{'me.vp':0,'opp.vp':1},probe:{w:[true,1]}}),
-  ENT('Supreme Commander',1)];
+C['Confederate Statue']=[
+  t('PE: no enemy units here: gain 1 VP',{d0:['Confederate Statue']},[['pe']],{d:{'me.vp':1}}),
+  t('PE: enemy unit here: no VP',{d0:['Confederate Statue',OV('o')]},[['pe']],{d:{'me.vp':0}}),
+  t('PE: the VP reaches the target: wins right away',{me:{vp:11},d0:['Confederate Statue']},[['pe'],['probe','w',"[G.over,G.winner]"]],{d:{'me.vp':1},probe:{w:[true,0]}}),
+  t('PE: below the target: the game goes on',{me:{vp:10},d0:['Confederate Statue']},[['pe']],{d:{'me.vp':1},eq:{over:false}}),
+  t('PE: both reach the target: the President\'s card goes first and wins, the other gains nothing',{president:'opp',me:{vp:11},opp:{vp:11},d0:['Confederate Statue'],d1:['opp:Confederate Statue']},[['pe'],['probe','w',"[G.over,G.winner]"]],{d:{'me.vp':0,'opp.vp':1},probe:{w:[true,1]}}),
+  ENT('Confederate Statue',1)];
 C['Synthetic Flock']=[
   t('enters District A: gain $1',{me:{hand:['Synthetic Flock']}},[['play','S',0]],{d:{'me.money':1}}),
   t('enters District B: gain 1 atk',{me:{hand:['Synthetic Flock']}},[['play','S',1]],{card:{S:{atk:'=1'}}}),
@@ -474,7 +474,7 @@ C['Ghostly Grifter']=[].concat(C['Ghostly Grifter']||[],[t('Buy: all-types card 
 // Cards whose own 'When put in Discard' trigger legitimately fires when bought into the discard are not given the generic buy check.
 const NOGEN=['Education Camp','Fish Ins','Houthi Pirates','Florida Man'];
 // Buy box: Foreigner cards go to the discard pile when bought (rule-wide), everything else on top of the deck.
-['Cartel','UFO','Alien','Asylum Seeker','Bat','Brat','Chinese Businessman','Coyote','Education Camp','Ex CEO','Fentanyl','Fish Ins','Florida Man','Foreign Aid','GOD','Houthi Pirates','Israel','Migrant Worker','Plane 2-4','Russian Bot FARM','Satan','Terrorist','Trading Card Scalper','Unalive Vest','Unhoused'].forEach(n=>{
+['Cartel','UFO','Alien','Asylum Seeker','Bat','Brat','Chinese Businesswoman','Coyote','Education Camp','Ex CEO','Fentanyl','Fish Ins','Florida Man','Foreign Aid','GOD','Houthi Pirates','Israel','Migrant Worker','Plane 2-4','Russian Bot FARM','Satan','Terrorist','Trading Card Scalper','Unalive Vest','Unhoused'].forEach(n=>{
   if(!C[n])C[n]=[];if(!Array.isArray(C[n]))C[n]=C[n].manualOnly?C[n]:[C[n]];
   if(Array.isArray(C[n])&&!NOGEN.includes(n))C[n].push(t('Buy: put in discard',{me:{money:9}},[['buy',n]],{loc:{bought:'me.discard'}},{subject:false}));
 });
