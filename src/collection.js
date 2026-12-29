@@ -6,9 +6,9 @@
 export const FINISHES = [
   { key: 'foil', name: 'Foil', short: 'Foil', color: '#8fe3ff', dup: 5 },
   { key: 'poster', name: 'Propaganda Red', short: 'Red', color: '#e8503c', dup: 15 },
-  { key: 'poster-blue', name: 'Propaganda Blue', short: 'Blue', color: '#4d94ff', dup: 15 },
-  { key: 'poster-green', name: 'Propaganda Green', short: 'Green', color: '#9dbb3c', dup: 15 },
-  { key: 'poster-purple', name: 'Propaganda Purple', short: 'Purple', color: '#d65ae6', dup: 15 },
+  { key: 'poster-blue', name: 'Propaganda Blue', short: 'Blue', color: '#3b78d8', dup: 15 },
+  { key: 'poster-green', name: 'Propaganda Green', short: 'Green', color: '#6f9138', dup: 15 },
+  { key: 'poster-purple', name: 'Propaganda Purple', short: 'Purple', color: '#a94fc4', dup: 15 },
   { key: 'gold', name: 'Gold', short: 'Gold', color: '#ffd25a', dup: 40 },
   { key: 'poster-bw', name: 'Propaganda Black & White', short: 'Black & White', color: '#ffffff', dup: 100 },
 ]
