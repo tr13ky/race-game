@@ -7,6 +7,7 @@ export const POSTERS = {
   poster: {
     dark: [20, 32, 72], main: [196, 40, 32], light: [226, 126, 80], paper: [244, 228, 186],
     edge: ['#b51e27'], glow: '#e0343455', tint: '#27458f', rays: ['#ffe9a8', '#5c0a12'], dots: '#7d86b4',
+    table: { edge: ['#c8281f'], line: '#f4e3b6' },   // in a game Red keeps the printed frame, as in its first version (Colin, Dec 29)
   },
   'poster-blue': {
     dark: [8, 16, 50], main: [24, 76, 164], light: [104, 156, 208], paper: [244, 228, 186],

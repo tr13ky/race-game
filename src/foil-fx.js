@@ -46,7 +46,7 @@ function punch(x, ox, oy, sx = 1, sy = sx) {
 function grad(x, w, h, stops) { const g = x.createLinearGradient(0, 0, w, h); stops.forEach((c, i) => g.addColorStop(i / (stops.length - 1), c)); return g }
 const EDGE = {
   foil: [[1, ['#7ff6ff', '#c08bff', '#ff8fc4', '#ffe98a', '#8dffb0', '#7ff6ff']]],
-  ...Object.fromEntries(Object.entries(POSTERS).map(([key, { edge, line }]) => [key, [[1.25, edge.length > 1 ? edge : edge[0]], [0.3, line]]])),
+  ...Object.fromEntries(Object.entries(POSTERS).map(([key, p]) => [key, p.table || p]).map(([key, { edge, line }]) => [key, [[1.25, edge.length > 1 ? edge : edge[0]], [0.3, line]]])),
   gold: [[1.3, ['#8a5a10', '#fff0ae', '#c58a1c', '#fff8d4', '#9a6512', '#ffe38a', '#8a5a10']]],
 }
 // the finish's border, drawn inside the card with a dark line each side so it never merges with the owner colour or a highlight ring
@@ -177,7 +177,7 @@ export class FinishLayer extends Container {
     const add = (t, x, y, ww, hh) => { const s = new Sprite(t); s.position.set(x, y); s.width = ww; s.height = hh; this.addChild(s); return s }
     if (!muted) {
       if (POSTERS[finish]) {
-        if (full) { this.frame = add(Texture.EMPTY, 0, 0, w, h); this.frame.visible = false }
+        if (full && !POSTERS[finish].table) { this.frame = add(Texture.EMPTY, 0, 0, w, h); this.frame.visible = false }
         this.picture = full ? add(Texture.EMPTY, WIN.x * k, WIN.y * k, WIN.w * k, WIN.h * k) : add(Texture.EMPTY, 0, 0, w, h)
         this.picture.visible = false; this.size = full ? [WIN.w * k, WIN.h * k] : [w, h]
       }
