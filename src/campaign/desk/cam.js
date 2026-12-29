@@ -1,0 +1,153 @@
+// The webcam window: Jim's drawn room, or a story room of its own. The binder, trash can, notes and television of the
+// drawn room always work; its other things only when a room has an object for them. A room with its own picture shows
+// that picture with glowing outlines. No words are drawn on anything.
+import { Art } from './art/room.js'
+import { h, button, still } from './dom.js'
+
+// drawn things a room's object can stand for, by its kind or id. computer, bed and paper have no hotspot of their own
+const DRAWN = { ...Art.BOXES, computer: [.47, .67, .17, .11], bed: [.8, .42, .19, .4], paper: Art.BOXES.notes }
+const ALWAYS = { binder: 'Your deck', trash: 'Purge pile', notes: "Jim's rules", tv: 'TV' }
+const JIM = (Art.CROP[0] + Art.CROP[2] / 2) / 1280
+const LOCK = '<svg class="cgd-padlock" viewBox="0 0 60 70" aria-hidden="true" stroke-linejoin="round" stroke-linecap="round"><path d="M17 33Q14 8 30 7Q47 6 44 33" fill="none" stroke="#0b0714" stroke-width="14"/><path d="M17 33Q14 8 30 7Q47 6 44 33" fill="none" stroke="#c4c8da" stroke-width="6"/><rect x="9" y="30" width="42" height="34" rx="6" fill="#f2d95a" stroke="#0b0714" stroke-width="5"/><circle cx="30" cy="44" r="5" fill="#0b0714"/><path d="M30 47v8" stroke="#0b0714" stroke-width="5"/></svg>'
+
+export function createCam(body, where) {
+  const view = h('div', 'cgd-view', body)
+  const stage = h('div', 'cgd-stage169', view); stage.id = 'stage'
+  stage.innerHTML = Art.DEFS + Art.room()
+  h('i', 'cgd-rec', body).setAttribute('aria-hidden', 'true')
+  let ratio = 16 / 9, tvMode = 0, asleep = false, room = null, onScreen = null
+
+  const hots = Object.entries(ALWAYS).map(([k, label]) => {
+    const b = button('cgd-hot', stage, null, () => {
+      if (room) return
+      if (k === 'tv') { tvMode = (tvMode + 1) % 3; Art.drawTV(tvMode, 1) }
+      else { push(Art.BOXES[k]); onScreen?.(k) }
+    })
+    b.dataset.hot = k; b.setAttribute('aria-label', label); place(b, Art.BOXES[k])
+    glow(b, k)
+    return b
+  })
+  const drawn = k => stage.querySelector(`[data-obj="${k}"]`)
+  function glow(b, k) {
+    const set = on => drawn(k)?.classList.toggle('on', on)
+    for (const [ev, on] of [['pointerenter', true], ['pointerleave', false], ['focus', true], ['blur', false]]) b.addEventListener(ev, () => set(on))
+  }
+  function place(e, [x, y, w, hgt]) { Object.assign(e.style, { left: x * 100 + '%', top: y * 100 + '%', width: w * 100 + '%', height: hgt * 100 + '%' }) }
+  // the camera leans in on what was clicked, then comes back
+  function push([x, y, w, hgt]) {
+    if (still()) return
+    const ox = (x + w / 2) * 100, oy = (y + hgt / 2) * 100
+    for (const a of stage.getAnimations()) a.cancel()
+    stage.animate([{ scale: '1', transformOrigin: `${ox}% ${oy}%` }, { scale: '1.25', transformOrigin: `${ox}% ${oy}%` }, { scale: '1', transformOrigin: `${ox}% ${oy}%` }], { duration: 420, easing: 'steps(6)', composite: 'add' })
+  }
+
+  // ---------- size: the whole room when it is the main window, around Jim when it is at the side ----------
+  let s = 1
+  function fit() {
+    const w = view.clientWidth, hgt = view.clientHeight
+    if (!w || !hgt) return
+    const { layout, phone } = where(), H = 1280 / ratio
+    const whole = (room || layout === 'cam') && !(phone && hgt > w)
+    s = whole ? Math.min(w / 1280, hgt / H) : Math.max(w / 1280, hgt / H)
+    stage.style.width = '1280px'; stage.style.height = H + 'px'
+    stage.style.transform = `scale(${s})`
+    const free = w - 1280 * s
+    stage.style.left = (free > 0 ? free / 2 : Math.min(0, Math.max(free, w / 2 - JIM * 1280 * s))) + 'px'
+    stage.style.top = (hgt - H * s) / 2 + 'px'
+  }
+  const watch = new ResizeObserver(fit); watch.observe(view)
+  // drag to look around when the room is wider than the window
+  let drag = null, moved = 0
+  view.addEventListener('pointerdown', e => { moved = 0; drag = 1280 * s > view.clientWidth + 4 ? { x: e.clientX, left: parseFloat(stage.style.left) || 0 } : null })
+  view.addEventListener('pointermove', e => {
+    if (!drag || !e.buttons) return
+    moved = Math.abs(e.clientX - drag.x)
+    stage.style.left = Math.min(0, Math.max(view.clientWidth - 1280 * s, drag.left + e.clientX - drag.x)) + 'px'
+  })
+  view.addEventListener('click', e => { if (moved > 8) { e.stopPropagation(); e.preventDefault(); moved = 0 } }, true)
+  // a thing reached by keyboard is brought into view
+  stage.addEventListener('focusin', e => {
+    if (!e.target.matches('button:focus-visible')) return
+    const at = e.target.offsetLeft * s, left = parseFloat(stage.style.left) || 0
+    if (at + left < 0 || at + e.target.offsetWidth * s + left > view.clientWidth) stage.style.left = Math.min(0, Math.max(view.clientWidth - 1280 * s, view.clientWidth / 2 - at - e.target.offsetWidth * s / 2)) + 'px'
+  })
+
+  function state({ online = false, talk = false, knows = false } = {}) {
+    asleep = online && !talk
+    for (const [cls, on] of Object.entries({ online, talk, sleep: asleep, red: asleep, 'knows-cpap': knows, n1: true, n2: true, n3: true })) stage.classList.toggle(cls, on)
+  }
+  state()
+
+  // ---------- a room of the story ----------
+  // showRoom(view, { use(objectId), note, onClose }) -> { key(event) -> handled, stop() }
+  function showRoom(data, { use, note, onClose }) {
+    stop()
+    const root = h('div', 'cg-roomview', stage)
+    room = root
+    h('b', 'cg-sr', root, data.node.title || 'A room')
+    if (onClose) button('cg-x', root, '\u00d7', onClose).setAttribute('aria-label', 'Close the campaign (your place is kept)')
+    if (note) h('div', 'cg-changed', body, note)
+    const picture = data.room.picture
+    if (picture) {
+      stage.classList.add('pictured')
+      const i = h('img', 'cg-roompic', root)
+      i.alt = ''; i.onload = () => { ratio = i.naturalWidth / i.naturalHeight || 16 / 9; fit() }
+      i.onerror = () => { i.remove(); stage.classList.remove('pictured') }
+      i.src = picture
+    }
+    const taken = new Set()
+    const things = data.objects.map(o => {
+      const key = picture ? null : [o.kind, o.id].find(k => DRAWN[k] && !taken.has(k))
+      if (key) taken.add(key)
+      const b = button(`cg-thing k-${o.kind}${o.open ? '' : ' locked'}${key && drawn(key) ? ' drawn' : ''}`, root, null, () => { push(box); use(o.id) })
+      const box = key ? DRAWN[key] : o.box
+      b.dataset.id = o.id; b.disabled = !o.open
+      b.setAttribute('aria-label', o.open ? o.label || o.kind : `${o.label || o.kind}, ${o.reason}`)
+      h('b', '', b, o.label || o.kind)
+      if (!o.open) { h('small', '', b, o.reason); b.insertAdjacentHTML('beforeend', LOCK) }
+      place(b, box)
+      if (key && drawn(key)) glow(b, key)
+      return b
+    })
+    const shake = b => {
+      for (const e of [b, drawn(DRAWN[b.dataset.id] ? b.dataset.id : b.classList[1].slice(2))]) if (e) { e.classList.remove('shake'); void e.offsetWidth; e.classList.add('shake') }
+    }
+    // a locked thing takes no click itself: the room behind it feels for it
+    root.addEventListener('pointerdown', e => {
+      for (const b of things) {
+        const r = b.getBoundingClientRect()
+        if (b.disabled && e.clientX >= r.left && e.clientX <= r.right && e.clientY >= r.top && e.clientY <= r.bottom) shake(b)
+      }
+    })
+    fit()
+    things.find(b => !b.disabled)?.focus({ preventScroll: true })
+    return {
+      key(e) {
+        if (!/^[1-9]$/.test(e.key)) return false
+        const b = things[+e.key - 1]
+        if (b) b.disabled ? shake(b) : b.click()
+        return true
+      },
+      stop,
+    }
+  }
+  function stop() {
+    room?.remove(); room = null; ratio = 16 / 9
+    body.querySelector('.cg-changed')?.remove()
+    stage.classList.remove('pictured')
+    fit()
+  }
+
+  return {
+    fit, state, showRoom, stopRoom: stop,
+    onScreen: run => { onScreen = run },
+    hots,
+    step: (tick, typing) => {
+      if (typing && asleep) state({ online: true, talk: true })
+      else if (!typing && stage.classList.contains('talk') && stage.classList.contains('online')) state({ online: true })
+      stage.classList.toggle('talk', typing)
+      Art.step(tick, { typing, tvMode })
+    },
+    destroy: () => watch.disconnect(),
+  }
+}

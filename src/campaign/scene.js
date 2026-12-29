@@ -1,4 +1,4 @@
-// The full-screen chat windows of the story: a scene with its choices, an ending, and picking cards to purge.
+// What the story says, inside a window of the desk: a scene with its choices, an ending, and picking cards to purge.
 // Same look as the opening. Each returns { key(event) -> handled, stop() }.
 import { coach } from './coach.js'
 import { ROBOT } from './campaign.js'
@@ -35,7 +35,7 @@ function picture(parent, src) {
 
 // Pages typed and read out one at a time; after the last one `last(row)` fills the bottom row (choices or buttons).
 // A page with a picture of its own shows it; the others show the box's (image).
-function pages(f, list, last, image) {
+function pages(f, list, last, image, chat) {
   const said = h('div', 'cg-said', f.talk)
   let at = 0, finish = null, shown = false, pic = null, src = null
   const texts = list.filter(hasPage)
@@ -50,6 +50,9 @@ function pages(f, list, last, image) {
   const who = f.root.querySelector('.cg-chathead b'), usual = who.textContent
   function page() {
     finish?.(true)
+    // a chat keeps what was said before, each with who said it
+    const was = said.querySelector('p')?.textContent
+    if (chat && was) { const m = h('div', 'cgd-msg'); h('b', '', m, who.textContent); h('p', '', m, was); f.talk.insertBefore(m, said) }
     said.replaceChildren(); f.row.replaceChildren()
     f.count.textContent = texts.length > 1 ? `${at + 1} of ${texts.length}` : ''
     const words = texts.length ? pageText(texts[at]) : ''
@@ -65,7 +68,7 @@ function pages(f, list, last, image) {
     shown = at >= texts.length - 1
     if (shown) last(f.row)
     else button(f.row, 'cg-go cg-next', 'Next', step).focus({ preventScroll: true })
-    f.root.querySelector('.cg-talk').scrollTop = 0
+    f.talk.scrollTop = chat ? f.talk.scrollHeight : 0
   }
   function step() { if (shown) return false; at++; page(); return true }
   page()
@@ -74,7 +77,7 @@ function pages(f, list, last, image) {
 
 export function showScene(parent, { view, note, onChoose, onClose }) {
   const node = view.node
-  const f = frame(parent, 'cg-scene', node.speaker || node.title || 'New chat', { onClose, note })
+  const f = frame(parent, 'cg-scene' + (node.style === 'chat' ? ' cgd-chat' : ''), node.speaker || node.title || 'New chat', { onClose, note })
   let picks = []
   const flow = pages(f, node.text, row => {
     row.classList.add('cg-choices')
@@ -88,7 +91,7 @@ export function showScene(parent, { view, note, onChoose, onClose }) {
     })
     if (!view.choices.length || view.stuck) picks.push(button(row, 'cg-go cg-next', 'Continue', () => onChoose(-1)))
     picks.find(b => !b.disabled)?.focus({ preventScroll: true })
-  }, node.image)
+  }, node.image, node.style === 'chat')
   return {
     key(e) {
       if (e.key === 'ArrowRight') { flow.step(); return true }

@@ -187,6 +187,7 @@ const QUEUE = 2   // lines that may wait behind the one on screen
 const TIPS = ['turn2', 'turn3']   // about no one step, so a line about the step on the table goes ahead of them
 
 function begin(race, r) {
+  import('./desk/win.js').then(m => m.watchEnd())   // the end of this election is shown as a window of the desk
   R = race; round = r; fired = new Set(); queue = []; shown = null; laidTurn = null
   build()
   // The intro was read out on the campaign screen. If it is still being read, its caption comes along; it is never said twice.

@@ -1,7 +1,9 @@
-// The campaign screen: what you have done and where you are on the left; on the right the next opponent, the card pick,
-// your cards and Start. Scenes, purges and endings (scene.js) open over it. Also used for a test run (slot 'test').
+// The campaign screen: everything happens on the desktop inside Jim's computer (desk/). The map window has what you have
+// done and the next stop, its folder the next opponent, the card pick, your cards and Start. Scenes, purges and endings
+// (scene.js) open in the prompt or chat window, rooms in the webcam window. Also used for a test run (slot 'test').
+// The desk is loaded when the campaign is first opened, so the start menu stays fast.
 import './campaign.css'
-import { load, newCampaign, advance, move, replayFrom, setPick, play, clearTest, opponent, cardTable, refreshEntry, count, backToEditor, livesLine } from './campaign.js'
+import { ROBOT, load, newCampaign, advance, move, replayFrom, setPick, play, clearTest, opponent, cardTable, refreshEntry, count, backToEditor, livesLine } from './campaign.js'
 import { coach } from './coach.js'
 import { openingOf, puzzleOf, deckName, hasDecks, toBeContinued } from './data.js'
 import { artFor } from './art.js'
@@ -9,11 +11,13 @@ import * as S from './story.js'
 import { showOpening } from './opening.js'
 import { showScene, showEnding, showPurge, showPuzzle } from './scene.js'
 import { testStrip } from './strip.js'
-import { showRoom, fillScreen } from './room.js'
 
 const DISTRICTS = ['Capital', 'Heartland', 'Coast']
 const words = t => String(t).replace(/\{(\w+)\}/g, (_, k) => ({ money: 'money', vote: 'votes', pop: 'popularity', atk: 'Attack', corp: 'corporations' }[k] || k))
 let current = null
+let desks = null, loading = null   // the desk's code, once loaded
+const loadDesk = () => (loading ||= Promise.all([import('./desk/index.js'), import('./desk/screens.js'), import('./desk/apps.js'), import('./desk/intro.js')])
+  .then(([a, b, c, d]) => (desks = { ...a, ...b, ...c, ...d })))
 const introSaid = new Set()
 
 function h(tag, cls, parent, text) {
@@ -45,19 +49,47 @@ export function openCampaign({ slot = 'real', askNew = false, opening = false } 
 
   const root = h('rt-x', 'cg')   // rt-x: our words stay words
   root.id = 'cg'; root.setAttribute('role', 'dialog'); root.setAttribute('aria-modal', 'true'); root.setAttribute('aria-label', 'Campaign')
-  const top = h('div', 'cg-top', root)
-  h('h2', '', top, 'Campaign')
+  // the tray at the end of the dock
+  const top = h('div', 'cg-top')
   if (test) h('span', 'cg-testnote', top, 'Test run. Your real campaign is not touched.')
-  const lives = h('span', 'cg-hearts', top)
-  h('span', 'cg-sp', top)
   const replay = test ? null : button('cg-link cg-replay', top, 'Replay the opening', () => tell(() => replay.focus({ preventScroll: true })))
   if (!test) button('cg-plain cg-new', top, 'New campaign', askRestart)
   button('cg-x', top, '\u00d7', () => close()).setAttribute('aria-label', test ? 'End test' : 'Back to start menu')
-  const body = h('div', 'cg-body', root)
-  const ladder = h('ol', 'cg-ladder', body)
-  const main = h('div', 'cg-main', body)
+  root.append(top)
   document.body.append(root)
   if (setup) setup.inert = true
+  let desk = null, mapBox, ladder, tally, main, log, mapTimer = 0
+  function build() {
+    desk = desks.createDesk(root, top, { onApp })
+    mapBox = h('div', 'cgd-map', desk.body('map'))
+    const left = h('div', 'cgd-left', mapBox)
+    ladder = h('ol', 'cg-ladder', left)
+    tally = h('div', 'cgd-tally', left)
+    main = h('div', 'cg-main', mapBox)
+    log = h('div', 'cgd-log', desk.body('prompt'))
+    desk.cam.onScreen(name => screen({ binder: 'deck', trash: 'purge', notes: 'rules' }[name]))
+  }
+  // the screens close up: the binder, the trash can, the notes
+  function screen(name) {
+    const save = load(slot)
+    if (!save) return
+    if (name === 'map') return desk.open('map')
+    if (name === 'internet') return desk.open('net')
+    if (name === 'chat') return desk.open('chat')
+    const p = popup()
+    p.wrap.classList.add('cgd-close', 's-' + name)
+    const features = save.state.round?.features
+    desks.fillScreen(p.box, name, { state: save.state, data: save.data, cards: CARDS, features, zoom: id => zoom(id, features) })
+    button('cg-plain', p.box, 'Close', p.close).focus()
+  }
+  function onApp() {}
+  function drawApps(save) {
+    const apps = desks.desktopApps(save.data, save.state)
+    desk.app('internet', apps.internet)
+    desk.app('chat', apps.chat || boxStyle === 'chat')
+    if (apps.internet) desks.drawInternet(desk.body('net'), apps.pages, { read: p => { if (p.effects?.length) { move(slot, s => S.apply(s, p.effects)); drawApps(load(slot)) } } })
+  }
+  let boxStyle = null
 
   function popup(title) {
     const wrap = h('div', 'cg-pop', root), box = h('div', 'cg-popbox', wrap)
@@ -79,11 +111,13 @@ export function openCampaign({ slot = 'real', askNew = false, opening = false } 
 
   function clearStory() {
     story?.stop(); story = null
-    top.inert = body.inert = false
+    clearTimeout(mapTimer)
+    if (mapBox) mapBox.inert = false
+    log?.replaceChildren()
   }
   function over(make) {
     story?.stop()
-    top.inert = body.inert = true
+    mapBox.inert = true
     story = make()
   }
   // The opening scene over this screen, then the campaign. Never for a test run.
@@ -96,8 +130,11 @@ export function openCampaign({ slot = 'real', askNew = false, opening = false } 
     }
     if (!pages.length) return done()
     coach.hush()
+    log.replaceChildren()
+    desk.show('talk')
+    desk.cam.state({ talk: true })
     over(() => {
-      const o = showOpening(root, pages, done)
+      const o = showOpening(desk.body('prompt'), pages, done)
       return { ...o, key: e => (e.key === 'Escape' ? (o.skip(), true) : e.key === 'ArrowRight' ? (o.next(), true) : false) }
     })
   }
@@ -175,25 +212,36 @@ export function openCampaign({ slot = 'real', askNew = false, opening = false } 
     if (!step) { if (test) return close(); newCampaign(); return draw() }
     const { save, view } = step, state = save.state
     if (replay) replay.hidden = !openingOf(save.data).length
-    lives.textContent = save.data.lives ? `Lives ${state.lives}` : ''
-    lives.hidden = !save.data.lives
     if (test) testStrip(state)
     drawLadder(save, view)
-    scrollNow()
+    drawTally(save)
+    boxStyle = view.node?.style || null
+    drawApps(save)
+    const online = !!state.flags?.includes('online')
+    desk.cam.stopRoom()
+    desk.cam.state({ online })
+    desk.next(null)
 
     const note = [state.notice ? livesLine(state.notice) : '', state.notes.join(', ')].filter(Boolean).join('  ')
     main.replaceChildren()
+    main.hidden = !['fight', 'end', 'tbc'].includes(view.type)
     const scroll = h('div', 'cg-scroll', main), foot = h('div', 'cg-foot', main)
     if (view.type === 'fight') return drawFight(save, view, note, scroll, foot)
+    // a chat scene is in the bot chat, everything else that is said in the prompt window
+    const where = view.type === 'scene' && view.node.style === 'chat' ? 'chat' : 'prompt'
+    const windowFor = () => { desk.show(where === 'chat' ? 'chat' : 'talk'); return desk.body(where) }
 
     if (view.type === 'scene') {
       coach.hush()
-      over(() => showScene(root, { view, note, onClose: () => close(), onChoose: i => { move(slot, s => S.choose(s, i)); draw() } }))
+      desk.cam.state({ online, talk: true })
+      const to = windowFor()
+      over(() => showScene(to, { view, note, onClose: () => close(), onChoose: i => { move(slot, s => S.choose(s, i)); draw() } }))
       return
     }
     if (view.type === 'room') {
       coach.hush()
-      over(() => showRoom(root, view, { note, onClose: () => close(), use: id => useThing(view, id) }))
+      desk.show('room')
+      over(() => desk.cam.showRoom(view, { note, onClose: () => close(), use: id => useThing(view, id) }))
       return
     }
     if (view.type === 'puzzle') {
@@ -201,13 +249,15 @@ export function openCampaign({ slot = 'real', askNew = false, opening = false } 
       const p = puzzleOf(view.node)
       // a puzzle that is gone (a built-in one that no longer ships) is passed as solved, so the story goes on
       const settle = what => { move(slot, s => S.puzzleDone(s, what)); draw() }
-      over(() => showPuzzle(root, { view, info: p && { name: p.name }, note, onClose: () => close(),
+      const to = windowFor()
+      over(() => showPuzzle(to, { view, info: p && { name: p.name }, note, onClose: () => close(),
         onPlay: () => { close(true); play(slot) }, onGiveUp: () => settle({ gaveUp: true }), onMissing: () => settle({ solved: true }) }))
       return
     }
     if (view.type === 'purge') {
       coach.hush()
-      over(() => showPurge(root, { n: view.n, deck: view.deck, deckName: view.deckName, cards: CARDS, note, onClose: () => close(), onDone: tags => { move(slot, s => S.purge(s, tags)); draw() } }))
+      const to = windowFor()
+      over(() => showPurge(to, { n: view.n, deck: view.deck, deckName: view.deckName, cards: CARDS, note, onClose: () => close(), onDone: tags => { move(slot, s => S.purge(s, tags)); draw() } }))
       return
     }
     // an ending, or nowhere to go
@@ -220,28 +270,26 @@ export function openCampaign({ slot = 'real', askNew = false, opening = false } 
     else button('cg-plain', foot, 'Back to editor', backToEditor)
     const show = () => {
       const st = S.stats(state)
-      over(() => showEnding(root, {
+      desk.show('talk')
+      over(() => showEnding(desk.body('prompt'), {
         title: tbc ? 'To be continued' : node.title || 'The end', good, note, onClose: () => close(),
         text: tbc ? ['To be continued.'] : node.text, image: tbc ? null : node.image,
         stats: [['Elections won', st.won], ['Losses', st.losses], ['Turns', st.turns], ['Minutes', st.minutes], ['Top path', st.top || 'None']],
-        actions: [['Look back', () => { looking = true; clearStory() }],
+        actions: [['Look back', () => { looking = true; clearStory(); desk.show('map') }],
           test ? ['Back to editor', backToEditor, 'cg-go cg-start'] : ['New campaign', restart, 'cg-go cg-start']],
       }))
     }
     button('cg-go cg-start', foot, 'Show the ending', () => { looking = false; show() })
+    desk.show('map')
     if (!looking) show()
   }
 
   // a thing clicked in a room: what it changes happens, then it leads on, or opens a screen over the room
   function useThing(view, id) {
     const to = view.objects.find(o => o.id === id)?.to
-    const save = move(slot, s => S.use(s, id))
+    move(slot, s => S.use(s, id))
     draw()
-    if (to?.startsWith('screen:')) {
-      const p = popup()
-      fillScreen(p.box, to.slice(7), { state: save.state, data: save.data, cards: CARDS })
-      button('cg-plain', p.box, 'Close', p.close).focus()
-    }
+    if (to?.startsWith('screen:')) screen(to.slice(7))
   }
 
   function drawFight(save, view, note, scroll, foot) {
@@ -258,8 +306,18 @@ export function openCampaign({ slot = 'real', askNew = false, opening = false } 
     h('div', 'cg-goal', info, `First to ${round.vp} VP wins`)
     if (round.turns) h('div', 'cg-goal cg-limit', info, `Win in ${round.turns} ${round.turns === 1 ? 'turn' : 'turns'}`)
     if (state.switched) h('div', 'cg-using', info, `You're using: ${deckName(save.data, state.deckId)}`)
-    if (round.lines.intro) coach.quote(h('div', 'cg-quote', info), round.lines.intro, { auto: !introSaid.has(said) })
+    // Jim says his line in the prompt window first; the map opens when it is typed, or at once if it was said before
+    const fresh = !introSaid.has(said)
     introSaid.add(said)
+    const toMap = () => { clearTimeout(mapTimer); next?.remove(); desk.show('map'); desk.next('map'); desk.cam.state({ online: !!state.flags?.includes('online') }); if (start && !start.disabled) start.focus({ preventScroll: true }) }
+    let next = null, start = null
+    if (round.lines.intro) {
+      if (fresh) { desk.show('talk'); desk.cam.state({ talk: true }) }
+      const quote = h('div', 'cg-quote', log)
+      if (fresh) next = button('cg-go cgd-tomap', log, 'Next', () => toMap())
+      coach.quote(quote, round.lines.intro, { auto: fresh, type: fresh, done: () => { if (fresh) mapTimer = setTimeout(toMap, 1200) } })
+      next?.focus({ preventScroll: true })
+    }
 
     const policies = (round.policies || []).map((id, d) => ({ p: (0, eval)('POLICIES').find(x => x.id === id), d })).filter(x => x.p)
     if (policies.length) {
@@ -273,7 +331,6 @@ export function openCampaign({ slot = 'real', askNew = false, opening = false } 
     }
 
     const picked = round.pick.includes(state.pick) ? state.pick : null
-    let start = null
     if (round.pick.length) {
       const box = h('div', 'cg-picks', scroll)
       h('h4', '', box, round.pick.length > 1 ? 'Choose one card for your deck' : 'A card for your deck')
@@ -291,9 +348,27 @@ export function openCampaign({ slot = 'real', askNew = false, opening = false } 
     }
     yours(scroll, state, feats.money !== false, { data: save.data, features: feats })
     const need = round.pick.length > 0 && !picked
-    start = button('cg-go cg-start', foot, need ? 'Choose a card first' : 'Start election', () => { close(true); play(slot) })
+    start = button('cg-go cg-start', foot, need ? 'Choose a card first' : 'Start election', () => {
+      start.disabled = true
+      desks.fightIntro(root, { you: ROBOT, them: pres.portrait, goal: `First to ${round.vp} VP wins` }, () => { if (current?.el !== root) return; close(true); play(slot) })
+    })
     start.disabled = need
-    if (!need) start.focus({ preventScroll: true })
+    if (!next) toMap()
+  }
+  // lives, money and the deck, as things on the desk with a number each
+  function drawTally(save) {
+    const state = save.state
+    tally.replaceChildren()
+    if (save.data.lives) {
+      const l = h('div', 'cg-hearts', tally)
+      h('span', 'cg-sr', l, `Lives ${state.lives}`)
+      for (let i = 0; i < state.lives; i++) h('i', '', l).setAttribute('aria-hidden', 'true')
+      h('b', '', l, String(state.lives)).setAttribute('aria-hidden', 'true')
+    }
+    const deck = button('cgd-deck', tally, null, () => screen('deck'))
+    deck.setAttribute('aria-label', `Your deck, ${state.deck.length} cards`)
+    for (const e of state.deck.slice(0, 3)) { const i = h('img', '', deck); i.src = artFor(CARDS, e.id, state.round?.features); i.alt = '' }
+    h('b', '', deck, String(state.deck.length))
   }
   function yours(parent, state, showMoney, { data, features } = {}) {
     const box = h('div', 'cg-yours', parent)
@@ -314,12 +389,13 @@ export function openCampaign({ slot = 'real', askNew = false, opening = false } 
     if (!e.ctrlKey) e.stopPropagation()   // no game hotkeys underneath
     const pop = root.querySelector('.cg-pop')
     if (e.key === 'Escape' && pop) { e.preventDefault(); pop.remove(); return }
+    if (!desk) { if (e.key === 'Escape') { e.preventDefault(); close() } return }
     if (!pop && story?.key(e)) { e.preventDefault(); return }
     if (e.key === 'Escape') { e.preventDefault(); close() }
   }, { capture: true, signal: ac.signal })
 
   function close(toGame) {
-    story?.stop(); story = null; ac.abort(); root.remove(); current = null
+    clearTimeout(mapTimer); story?.stop(); story = null; desk?.destroy(); ac.abort(); root.remove(); current = null
     if (setup) setup.inert = false
     if (toGame) return
     coach.hush()
@@ -328,10 +404,19 @@ export function openCampaign({ slot = 'real', askNew = false, opening = false } 
   }
   current = { close, el: root }
   openCampaign.close = () => current?.close()
-  if (opening) tell()
+  const start = () => {
+    if (ac.signal.aborted) return
+    build()
+    if (opening) tell()
+    else {
+      draw()
+      if (askNew) askRestart()
+    }
+  }
+  if (desks) start()
   else {
-    draw()
-    if (askNew) askRestart()
+    if (!opening) advance(slot)   // the story moves on at once; only the looks are loaded after
+    loadDesk().then(start)
   }
   return current
 }
