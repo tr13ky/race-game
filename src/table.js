@@ -258,6 +258,7 @@ export class Table {
       if (this.ctx && this.ctx.resp && this.ctx.resp.ids.includes(c.uid)) { R.respArm(c.uid); return }      // Classified controls B: click arms / un-arms
       if (R.tgtOkCard(c) && R.G.target) { R.tgtCard(c.uid); return }
       if (false && v.spec.acts.length === 1) { if (!v.spec.acts[0].used && v.spec.onAct) v.spec.onAct(v.spec.acts[0]); return }
+      if (e.button === 2) return      // Pixi taps on right-click too: the menu is 'rightclick''s job, or a second one queues behind it
       R.cardClick(c.uid)
     })
     v.on('rightclick', e => { const c = v.card; if (!c) return; if (!this.R.G.target && !this.R.G.busy) this.R.openCardMenu(c.uid); else if (c.faceUp || this.R.canSee(c, this.R.G.viewer)) this.R.showCard(c.id) })

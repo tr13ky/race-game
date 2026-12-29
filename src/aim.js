@@ -9,6 +9,7 @@ import { tokenize, iconSprite } from './richtext.js'
 import { installAimState, textOf } from './aimstate.js'
 import { installBoardPick } from './boardpick.js'
 import { FinishLayer, finishFor } from './foil-fx.js'
+import { pileCardCloser } from './pilecard.js'
 
 export const TONE = { bad: 0xff3b30, good: 0x2fc6f0 }
 const BOXBG = 0x231b1b
@@ -53,6 +54,34 @@ export function installAim() {
   document.addEventListener('contextmenu', e => {
     const G = R().G, t = G && !G.sim && G.target
     if (t && t.src == null && t.cancel && !t.polPick && R().tgtMine()) { e.preventDefault(); R().pickTarget(t.back ? '__back' : null) }
+  }, true)
+}
+
+// With an enlarged card open (card menu or card viewer), a right-click anywhere only closes it. Decided on pointerdown, because
+// contextmenu comes before pointerup on Mac / Linux and after it on Windows (where the opening click's lands on the new view).
+// Caught on window, so the closing click opens nothing and cancels no targeting. Install BEFORE Pixi starts: it listens for
+// pointerup on window too, and keeps the last right-press, so a release it sees over that card would reopen it.
+export function installRightClose() {
+  let closing = false
+  const typing = e => e.target.closest?.('input, textarea, [contenteditable]')
+  const closer = () => {
+    const front = pileCardCloser()      // a card in front of a pile list
+    if (front) return front
+    if (document.querySelector('#pview:not([hidden]) .insp')) return () => window.RACE.hidePview()
+    if (window.RACE.pviewOpen()) return null      // a pile list on top
+    const b = [...document.querySelectorAll('#modal:not([hidden]) .box:has(.insp .tools) .opts button')].find(b => /^close$/i.test(b.textContent.trim()))
+    return b ? () => b.click() : null
+  }
+  window.addEventListener('pointerdown', e => {
+    const close = e.button === 2 && !typing(e) && closer()
+    closing = !!close
+    if (close) { e.stopImmediatePropagation(); close() }
+  }, true)
+  window.addEventListener('pointerup', e => { if (closing && e.button === 2) e.stopImmediatePropagation() }, true)
+  window.addEventListener('contextmenu', e => {
+    if (typing(e)) return
+    if (closing) { e.preventDefault(); e.stopImmediatePropagation() }
+    else if (closer()) e.preventDefault()
   }, true)
 }
 

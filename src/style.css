@@ -164,3 +164,14 @@ img.ric{width:1.15em;height:1.15em;vertical-align:-.22em;margin:0 .08em}
 #ui-loading { position: fixed; inset: 0; display: grid; place-items: center; color: #e6c36a; background: #0b0907; font: 700 20px 'Segoe UI', sans-serif; letter-spacing: 1px; z-index: 50 }
 #ui-setup #ui-settings{position:fixed;left:12px;top:10px;width:auto;flex:none;padding:7px 16px}
 @media(max-width:600px){#ui-setup:has(#ui-settings){box-sizing:border-box;padding:54px 0 12px}}
+
+/* ---- a card opened from a pile list (pilecard.js): in front of the list ---- */
+html body.card-over-list #modal{z-index:48;pointer-events:auto}
+#cardfront{position:fixed;inset:0;z-index:48;background:rgba(0,0,0,.55);display:grid;place-items:center;font-size:15px;color:#f0e6d2}
+#cardfront .box{background:#1d150e;border:1px solid #8a6a32;border-radius:14px;padding:14px 16px;max-width:min(820px,95vw);max-height:88vh;overflow:auto;min-width:300px;box-shadow:0 10px 40px #000}
+#cardfront h3{margin:0 0 4px;color:#e8c46a}
+#cardfront button{background:#d9a93a;color:#1b1206;border:1px solid #f6dd9a;border-radius:6px;font-size:14px;font-weight:700}
+/* the Activate step's list, moved to the viewer: docked where it was */
+#pview.docked{place-items:end center;padding:0 10px var(--dock,190px)}
+#pview.docked .box{max-height:46vh;max-width:min(980px,98vw)}
+#pview.docked .box .mhtml p{margin-top:0}
