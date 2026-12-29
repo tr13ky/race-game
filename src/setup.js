@@ -94,8 +94,14 @@ function checkFives(el) {
 
 // ---------- the Packs tab ----------
 function packsPane() {
-  const odds = [['foil', '80%', ''], ['poster', '15%', '75%'], ['gold', '4.2%', '21%'], ['black', '0.8%', '4%']]
-  const rows = odds.map(([k, a, b]) => { const f = FINISHES.find(x => x.key === k); return `<tr><th><i class="pk-dot" style="background:${f.color}"></i>${f.name}</th><td>${a}</td><td>${b || '-'}</td><td>${f.dup}</td></tr>` }).join('')
+  // one row for the four coloured posters: same odds, same refund
+  const odds = [[['foil'], '80%', ''], [['poster', 'poster-blue', 'poster-green', 'poster-purple'], '3.75%', '18.75%'], [['gold'], '4.2%', '21%'], [['poster-bw'], '0.8%', '4%']]
+  const rows = odds.map(([keys, a, b]) => {
+    const fs = keys.map(k => FINISHES.find(x => x.key === k)), f = fs[0]
+    const dots = fs.map(x => `<i class="pk-dot" style="background:${x.color}"></i>`).join('')
+    const name = fs.length > 1 ? `Propaganda ${fs.map(x => x.short).join(', ')} <small>(each)</small>` : f.name
+    return `<tr><th>${dots}${name}</th><td>${a}</td><td>${b || '-'}</td><td>${f.dup}</td></tr>`
+  }).join('')
   return `<div class="pk-balance">${coin}<b class="pk-coins"></b> coins</div>
     <div class="pk-progress"></div>
     <div class="pk-fives" role="status" hidden></div>

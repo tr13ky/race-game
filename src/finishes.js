@@ -1,6 +1,7 @@
 // Card finishes for packs and the collection: finishEl() draws a card with its finish as layered DOM. Cosmetic only.
 // All geometry is in the 400x560 space of the printed card, so every layer lines up at any width. The styles are in finishes.css.
 import './finishes.css'
+import { POSTERS, hex } from './posters.js'
 
 const NS = 'http://www.w3.org/2000/svg'
 const card = id => (0, eval)('CARDS')[id]
@@ -16,10 +17,9 @@ const circles = atk => `<circle cx="37" cy="37" r="41"/>${atk ? '<ellipse cx="34
 const TAG = '<path d="M326 304L346 296L391 339L368 357L329 322Z"/>'
 const artMask = atk => svgUrl(cut(PLATE + circles(atk) + TAG, `<path d="${ART}" fill="#fff"/>`) + '<rect width="400" height="560" fill="#fff" mask="url(#m)"/>')
 // The whole card except the coloured stat discs (they keep blue / red); the faction bar is only partly covered so its colour still reads.
-const tintMask = atk => svgUrl(cut(`<circle cx="37" cy="37" r="27"/>${atk ? '<circle cx="34" cy="104" r="27"/>' : ''}<rect y="282" width="400" height="24" fill="#000" opacity=".6"/>`) + '<rect width="400" height="560" fill="#fff" mask="url(#m)"/>')
-// Thin lines around the art window and the text box (Black Budget's prism line).
-const LINE = svgUrl('<g fill="none" stroke="#fff" stroke-width="3.5" stroke-linejoin="round"><path d="M19 150V282M381 20V282M80 20H106M294 20H381"/><path d="M0 313H68L88 332H312L335 313H400"/><path d="M0 519H64L86 537H314L336 519H400"/><path d="M19 313V519M381 313V519" stroke-width="2"/></g>')
+const tintMask = (atk, bar) => svgUrl(cut(`<circle cx="37" cy="37" r="27"/>${atk ? '<circle cx="34" cy="104" r="27"/>' : ''}${bar ? '' : '<rect y="282" width="400" height="24" fill="#000" opacity=".6"/>'}`) + '<rect width="400" height="560" fill="#fff" mask="url(#m)"/>')
 const MASKS = { true: artMask(true), false: artMask(false) }, TINTS = { true: tintMask(true), false: tintMask(false) }
+const WHOLE = { true: tintMask(true, true), false: tintMask(false, true) }
 
 // Gradient maps: luminance -> a fixed palette.
 function defs() {
@@ -30,8 +30,10 @@ function defs() {
   const s = document.createElementNS(NS, 'svg')
   s.id = 'fin-defs'; s.setAttribute('width', '0'); s.setAttribute('height', '0'); s.setAttribute('aria-hidden', 'true')
   s.style.position = 'absolute'
+  // seven flat steps from the darkest ink to the paper
+  const steps = p => p.steps || [p.dark, p.main, p.main, p.main, p.light, p.paper, p.paper].map(c => c.map(v => +(v / 255).toFixed(3)))
   s.innerHTML =
-    map('fin-poster', 'discrete', '.10 .76 .78 .84 .95 .96 .97', '.14 .11 .12 .20 .72 .90 .93', '.31 .14 .14 .15 .48 .74 .80') +
+    Object.entries(POSTERS).map(([key, p]) => map('fin-' + key, 'discrete', ...[0, 1, 2].map(i => steps(p).map(c => c[i]).join(' ')))).join('') +
     map('fin-gold', 'table', '.14 .56 .84 .97 1', '.08 .36 .62 .81 .97', '.01 .03 .12 .34 .80')
   document.body.append(s)
 }
@@ -56,11 +58,11 @@ function sparks(parent, id, finish, n) {
   const box = el('fin-sparks', parent), r = seeded(id + finish)
   for (let i = 0; i < n; i++) {
     const s = el('', box, 'i')
-    // gold sparkles hug the art and the frame; black glints drift anywhere
+    // sparkles hug the art and the frame
     const side = i % 3 === 0
     const x = side ? (r() < .5 ? 3 + r() * 6 : 91 + r() * 6) : 8 + r() * 84
-    const y = side ? 8 + r() * 84 : finish === 'gold' ? 8 + r() * 46 : 6 + r() * 86
-    s.style.cssText = `left:${x.toFixed(1)}%;top:${y.toFixed(1)}%;--s:${(finish === 'gold' ? 4.5 + r() * 6 : 2.5 + r() * 4.5).toFixed(1)}cqw;--d:${(-r() * 4).toFixed(2)}s;--t:${(2.2 + r() * 2.4).toFixed(2)}s`
+    const y = side ? 8 + r() * 84 : 8 + r() * 46
+    s.style.cssText = `left:${x.toFixed(1)}%;top:${y.toFixed(1)}%;--s:${(4.5 + r() * 6).toFixed(1)}cqw;--d:${(-r() * 4).toFixed(2)}s;--t:${(2.2 + r() * 2.4).toFixed(2)}s`
   }
 }
 
@@ -78,25 +80,38 @@ function tilt(root) {
   root.addEventListener('pointercancel', () => set(.5, .5, false))
 }
 
+// finishes.css draws every poster from these
+function posterVars(root, p) {
+  const grain = `<filter id='n'><feTurbulence baseFrequency='.8' numOctaves='2' stitchTiles='stitch'/><feColorMatrix values='0 0 0 0 ${p.grain[0]} 0 0 0 0 ${p.grain[1]} 0 0 0 0 ${p.grain[2]} 0 0 0 .55 0'/></filter><rect width='120' height='120' filter='url(#n)'/>`
+  const vars = {
+    edge: p.edge.length > 1 ? `linear-gradient(165deg,${p.edge.join()})` : p.edge[0], line: p.line, glow: p.glow, tint: p.tint, blend: p.blend, alpha: p.alpha,
+    'ray-a': p.rays[0], 'ray-b': p.rays[1], dots: p.dots, sweep: p.sweep, paper: hex(p.paper),
+    grain: `url("data:image/svg+xml,${encodeURIComponent(`<svg xmlns='${NS}' width='120' height='120'>${grain}</svg>`)}")`,
+  }
+  for (const [k, v] of Object.entries(vars)) root.style.setProperty('--p-' + k, v)
+}
+
 // The card with its finish (finish null = the plain card). width: px number or CSS length (default: fill the parent).
 // art: only the art window. live: false = no animation and no tilt (grids).
 export function finishEl(id, finish, { width, art = false, live = true } = {}) {
   defs()
   const d = card(id), f = finish && finish !== 'none' ? finish : null
   const src = d?.img || `cards/${id}.webp`, atk = d ? d.atk != null : true
-  const root = el(`fin${f ? ' fin-' + f : ' fin-plain'}${live ? ' live' : ' still'}${art ? ' fin-artonly' : ''}`)
+  const poster = POSTERS[f]
+  const root = el(`fin${f ? ' fin-' + f : ' fin-plain'}${poster ? ' fin-print' : ''}${live ? ' live' : ' still'}${art ? ' fin-artonly' : ''}`)
   root.dataset.id = id; root.dataset.finish = f || ''
   root.setAttribute('role', 'img'); root.setAttribute('aria-label', d?.name || id)
   if (width != null) root.style.setProperty('--w', typeof width === 'number' ? width + 'px' : width)
   const t = el('fin-tilt', root), c = el('fin-card', t)
   img(src, c, 'fin-face')
   if (f) {
-    root.style.setProperty('--m-art', MASKS[atk]); root.style.setProperty('--m-tint', TINTS[atk]); root.style.setProperty('--m-line', LINE)
+    root.style.setProperty('--m-art', MASKS[atk]); root.style.setProperty('--m-tint', (poster?.bar ? WHOLE : TINTS)[atk])
+    if (poster) posterVars(root, poster)
     if (f !== 'foil') el('fin-tint', c)
-    img(src, el('fin-art', c))
+    const art = img(src, el('fin-art', c))
+    if (poster) art.style.filter = `brightness(1.12) url(#fin-${f})`
     for (const k of ['a', 'b', 'c']) el('fin-fx fin-' + k, c)
     if (f === 'gold') sparks(c, id, f, 9)
-    if (f === 'black') sparks(c, id, f, 11)
     el('fin-edge', t)
   }
   if (live) { el('fin-glare', t); tilt(root) }

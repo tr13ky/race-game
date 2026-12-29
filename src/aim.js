@@ -9,11 +9,11 @@ import { tokenize, iconSprite } from './richtext.js'
 import { installAimState, textOf } from './aimstate.js'
 import { installBoardPick } from './boardpick.js'
 import { FinishLayer, finishFor } from './foil-fx.js'
+import { POSTERS } from './posters.js'
 import { pileCardCloser } from './pilecard.js'
 
 export const TONE = { bad: 0xff3b30, good: 0x2fc6f0 }
 const BOXBG = 0x231b1b
-const BLACKBG = 0x0b0812      // the text box of a Black Budget card
 const ECHO_MS = 2200      // how long another player's targeting stays up after it has resolved
 const flat = (str, size, fill, weight) => { const n = mkText(str, size, fill, weight); n.style.stroke = { color: 0, width: 0 }; return n }
 const hexOf = c => parseInt(String(c).slice(1), 16)
@@ -497,7 +497,7 @@ export class Aim {
     this.frame(md, P, h)
     const size = Math.max(13, Math.round(w * 0.052))
     const bx = x + Math.round(w * 0.035), bw = w - 2 * (bx - x), pad = Math.round(w * 0.03)
-    const bg = md.finish === 'black' ? BLACKBG : BOXBG
+    const bg = POSTERS[md.finish]?.box ?? BOXBG   // a tinted poster has its own text box colour
     const body = this.text(md, bw - 2 * pad, size, bg)
     const head = md.sub ? flat(md.title, size, 0xf6dd9a, '800') : null
     const headH = head ? head.height : 0

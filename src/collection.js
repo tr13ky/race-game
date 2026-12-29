@@ -2,20 +2,39 @@
 // online protocol. Everything lives in one localStorage key, read again before every write so two tabs do not lose coins.
 // No top-level DOM access: tests/collection.cjs runs it in node.
 
-// low to high; color = glow, dup = coins for a copy already owned
+// low to high; color = glow, short = the name in tight places, dup = coins for a copy already owned
 export const FINISHES = [
-  { key: 'foil', name: 'Foil', color: '#8fe3ff', dup: 5 },
-  { key: 'poster', name: 'Propaganda', color: '#e8503c', dup: 15 },
-  { key: 'gold', name: 'Gold', color: '#ffd25a', dup: 40 },
-  { key: 'black', name: 'Black Budget', color: '#b06cff', dup: 100 },
+  { key: 'foil', name: 'Foil', short: 'Foil', color: '#8fe3ff', dup: 5 },
+  { key: 'poster', name: 'Propaganda Red', short: 'Red', color: '#e8503c', dup: 15 },
+  { key: 'poster-blue', name: 'Propaganda Blue', short: 'Blue', color: '#4d94ff', dup: 15 },
+  { key: 'poster-green', name: 'Propaganda Green', short: 'Green', color: '#9dbb3c', dup: 15 },
+  { key: 'poster-purple', name: 'Propaganda Purple', short: 'Purple', color: '#d65ae6', dup: 15 },
+  { key: 'gold', name: 'Gold', short: 'Gold', color: '#ffd25a', dup: 40 },
+  { key: 'poster-bw', name: 'Propaganda Black & White', short: 'Black & White', color: '#ffffff', dup: 100 },
 ]
 export const PACK_COST = 100, PACK_SIZE = 5
 
 const KEY = 'race.collection', START = 100
-const ODDS = { foil: 0.8, poster: 0.15, gold: 0.042, black: 0.008 }   // slots 1-4
-const LAST = { poster: 0.75, gold: 0.21, black: 0.04 }                // slot 5
+const ODDS = { foil: 0.8, poster: 0.0375, 'poster-blue': 0.0375, 'poster-green': 0.0375, 'poster-purple': 0.0375, gold: 0.042, 'poster-bw': 0.008 }   // slots 1-4
+const LAST = { poster: 0.1875, 'poster-blue': 0.1875, 'poster-green': 0.1875, 'poster-purple': 0.1875, gold: 0.21, 'poster-bw': 0.04 }             // slot 5
 const BOT = { easy: 40, overthrow: 60, medium: 60, hard: 75, rl: 120, lincoln: 130 }
 const KEYS = FINISHES.map(f => f.key)
+// which look a card uses when several are owned, highest first; 'none' = the plain card
+const ORDER = [...KEYS].reverse().concat('none')
+const OLD = 'race.collection.old'   // one copy of the storage as it was before Black Budget became Black & White
+const renamed = k => (k === 'black' ? 'poster-bw' : k)
+// drop unknown and repeated keys; a missing one goes right below its neighbour in the default order
+function fixOrder(list) {
+  const out = [...new Set(list.map(renamed).filter(k => ORDER.includes(k)))]
+  ORDER.forEach((k, i) => {
+    if (out.includes(k)) return
+    if (k === 'none') return out.push(k)
+    const above = ORDER.slice(0, i).reverse().find(x => out.includes(x))
+    const first = out.findIndex(x => x !== 'none')   // the new top finish: a Default the player put first stays first
+    out.splice(above ? out.indexOf(above) + 1 : first < 0 ? out.length : first, 0, k)
+  })
+  return out
+}
 
 // core.js's CARDS is a classic-script global, not there before the scripts have loaded.
 const cards = () => { try { return (0, eval)('CARDS') || null } catch (e) { return null } }
@@ -29,10 +48,11 @@ function clean(v) {
   if (!v || typeof v !== 'object' || Array.isArray(v)) return { v: 1, coins: START, packs: 0, cards: {}, show: {}, daily: {}, fives: {} }
   const out = { v: 1, coins: count(v.coins), packs: count(v.packs), cards: {}, show: {}, daily: {}, fives: {} }
   for (const [id, f] of Object.entries(obj(v.cards))) {
-    const got = KEYS.filter(k => obj(f)[k])
+    const mine = obj(f), got = KEYS.filter(k => mine[k] || (k === 'poster-bw' && mine.black))
     if (got.length) out.cards[id] = Object.fromEntries(got.map(k => [k, 1]))
   }
-  for (const [id, k] of Object.entries(obj(v.show))) if (k === 'none' || KEYS.includes(k)) out.show[id] = k
+  for (const [id, k] of Object.entries(obj(v.show))) if (k === 'none' || KEYS.includes(renamed(k))) out.show[id] = renamed(k)
+  if (Array.isArray(v.order)) out.order = fixOrder(v.order)
   for (const d of Object.keys(obj(v.daily))) out.daily[d] = 1
   for (const [id, n] of Object.entries(obj(v.fives))) if (count(n)) out.fives[id] = count(n)
   return out
@@ -51,9 +71,18 @@ function read() {
   }
   return memory || (memory = clean(null))
 }
+function backup() {
+  try {
+    const raw = localStorage.getItem(KEY)
+    if (raw?.includes('"black"') && localStorage.getItem(OLD) === null) localStorage.setItem(OLD, raw)
+  } catch (e) { /* the copy is a courtesy */ }
+}
 function write(s) {
   memory = s
-  if (!blocked) { try { localStorage.setItem(KEY, JSON.stringify(s)) } catch (e) { blocked = true } }
+  if (!blocked) {
+    backup()
+    try { localStorage.setItem(KEY, JSON.stringify(s)) } catch (e) { blocked = true }
+  }
   emit()
 }
 
@@ -114,7 +143,16 @@ export function shownFinish(id) {
   const s = read(), mine = ownedIn(s, id), want = has(s.show, id) ? s.show[id] : null
   if (want === 'none') return null
   if (want && mine[want]) return want
-  return [...KEYS].reverse().find(k => mine[k]) || null
+  const first = (s.order || ORDER).find(k => k === 'none' || mine[k])
+  return first && first !== 'none' ? first : null
+}
+export function skinOrder() { return [...(read().order || ORDER)] }
+// null = back to the default
+export function setSkinOrder(list) {
+  const s = read(), next = Array.isArray(list) ? fixOrder(list) : null
+  if (next && next.join() !== ORDER.join()) s.order = next
+  else delete s.order
+  write(s)
 }
 export function setShown(id, key) {
   const s = read()

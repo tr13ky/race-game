@@ -1,7 +1,8 @@
 // The collection: every card in the pool with the best finish owned, filters and totals, and a large view to pick what games show.
 import './collection-view.css'
-import { FINISHES, coins, owned, shownFinish, setShown, totals, onChange } from './collection.js'
-import { finishEl, coinIcon } from './finishes.js'
+import { FINISHES, coins, owned, shownFinish, setShown, skinOrder, setSkinOrder, totals, onChange } from './collection.js'
+import { finishEl, coinIcon, reducedMotion } from './finishes.js'
+import { POSTERS } from './posters.js'
 
 const KEY = 'race.collection'
 let current = null
@@ -20,6 +21,123 @@ function button(cls, parent, label, onClick) {
   return b
 }
 const best = own => [...FINISHES].reverse().find(f => own[f.key])?.key || null
+const DEFAULT_ORDER = [...FINISHES].reverse().map(f => f.key).concat('none').join()
+const skinName = k => FINISHES.find(f => f.key === k)?.short || 'Default'
+// a finish's marker: a dot, or a tiny poster for the Propaganda ones
+function mark(key, parent, on = true) {
+  const p = POSTERS[key], e = h('i', `cv-m cv-m-${key}${p ? ' cv-m-print' : ''}${on ? ' on' : ''}`, parent)
+  if (p) { e.style.setProperty('--mk', p.edge[0]); e.style.setProperty('--ml', p.line) }
+  return e
+}
+
+// The "Skin order" row: chips dragged with mouse or finger, or moved with the arrow keys. Saved on drop.
+function orderRow(parent) {
+  const box = h('div', 'cv-order', parent)
+  const top = h('div', 'cv-orderhead', box)
+  h('h3', '', top, 'Skin order')
+  const hint = h('p', '', top, 'Drag to choose which look your cards use first.'); hint.id = 'cv-orderhint'
+  const reset = button('cv-reset', top, 'Reset', () => { setSkinOrder(null); row.firstChild.focus({ preventScroll: true }) })
+  const row = h('div', 'cv-skins', box)
+  row.setAttribute('role', 'group'); row.setAttribute('aria-label', 'Skin order, first is used first'); row.setAttribute('aria-describedby', hint.id)
+  const live = h('div', 'cv-sr', box); live.setAttribute('aria-live', 'polite')
+  let drag = null
+  const chips = [...FINISHES.map(f => f.key), 'none'].map(key => {
+    const c = button('cv-skin', row)
+    c.dataset.k = key
+    h('b', '', c)
+    mark(key, c)
+    h('span', '', c, skinName(key))
+    c.addEventListener('pointerdown', e => {
+      if (drag || e.button !== 0) return
+      const r = c.getBoundingClientRect()
+      drag = { c, id: e.pointerId, x: e.clientX, y: e.clientY, gx: e.clientX - r.left, gy: e.clientY - r.top, moved: false, before: [...row.children] }
+      c.setPointerCapture(e.pointerId)
+    })
+    c.addEventListener('pointermove', move)
+    c.addEventListener('pointerup', e => { if (drag?.id === e.pointerId) end(true) })
+    for (const type of ['pointercancel', 'lostpointercapture']) c.addEventListener(type, e => { if (drag?.id === e.pointerId) end(false) })
+    return c
+  })
+  const keys = () => [...row.children].map(c => c.dataset.k)
+
+  // run a reorder, and let the chips that changed place slide there
+  function slide(change, skip) {
+    const from = new Map(chips.map(c => [c, c.getBoundingClientRect()]))
+    change()
+    number()
+    if (reducedMotion()) return
+    for (const c of chips) {
+      if (c === skip) continue
+      c.getAnimations().forEach(a => a.cancel())
+      const a = from.get(c), b = c.getBoundingClientRect()
+      if (a.left !== b.left || a.top !== b.top) c.animate([{ transform: `translate(${a.left - b.left}px,${a.top - b.top}px)` }, { transform: 'none' }], { duration: 160, easing: 'ease-out' })
+    }
+  }
+  function number() {
+    [...row.children].forEach((c, i) => {
+      c.firstChild.textContent = i + 1
+      c.setAttribute('aria-label', `${skinName(c.dataset.k)}${POSTERS[c.dataset.k] ? ' Propaganda' : ''}, position ${i + 1} of ${chips.length}`)
+    })
+  }
+  function move(e) {
+    if (drag?.id !== e.pointerId) return
+    if (!drag.moved) {
+      if (Math.hypot(e.clientX - drag.x, e.clientY - drag.y) < 5) return
+      drag.moved = true
+      drag.c.getAnimations().forEach(a => a.cancel())
+      drag.c.classList.add('dragging')
+    }
+    const c = drag.c, at = row.getBoundingClientRect()
+    const x = e.clientX - at.left - drag.gx, y = e.clientY - at.top - drag.gy
+    // all chips are one size, so the places do not move: the nearest one wins, across wrapped rows too
+    const gap = el => Math.hypot(el.offsetLeft - x, el.offsetTop - y)
+    const now = [...row.children], to = now.reduce((best, el, i) => (gap(el) < gap(now[best]) ? i : best), 0)
+    if (to !== now.indexOf(c)) slide(() => {
+      const others = now.filter(el => el !== c)
+      c.before(...others.slice(0, to)); c.after(...others.slice(to))   // the dragged chip stays put, or it loses the pointer
+    }, c)
+    c.style.transform = `translate(${x - c.offsetLeft}px,${y - c.offsetTop}px)`
+  }
+  function end(keep) {
+    const { c, moved, before } = drag
+    drag = null
+    if (!moved) return
+    slide(() => {
+      c.classList.remove('dragging'); c.style.transform = ''
+      if (!keep) { const i = before.indexOf(c); c.before(...before.slice(0, i)); c.after(...before.slice(i + 1)) }
+    })
+    if (!keep) return
+    setSkinOrder(keys())
+    live.textContent = `${skinName(c.dataset.k)}, position ${keys().indexOf(c.dataset.k) + 1} of ${chips.length}`
+  }
+
+  return {
+    render() {
+      if (drag?.moved) return
+      const order = skinOrder()
+      if (keys().join() !== order.join()) {
+        const had = document.activeElement
+        row.append(...order.map(k => chips.find(c => c.dataset.k === k)))
+        if (chips.includes(had)) had.focus({ preventScroll: true })
+      }
+      number()
+      reset.hidden = order.join() === DEFAULT_ORDER
+    },
+    // the window handler below keeps keys from the page, so it hands ours over; true = used
+    key(e) {
+      if (e.key === 'Escape' && drag) { const moved = drag.moved; end(false); return moved }
+      const step = { ArrowLeft: -1, ArrowRight: 1 }[e.key], c = e.target
+      if (!step || !chips.includes(c)) return false
+      const other = step < 0 ? c.previousElementSibling : c.nextElementSibling
+      if (other && !drag) {
+        slide(() => (step < 0 ? c.after(other) : c.before(other)))
+        setSkinOrder(keys())
+        live.textContent = `${skinName(c.dataset.k)}, position ${keys().indexOf(c.dataset.k) + 1} of ${chips.length}`
+      }
+      return true
+    },
+  }
+}
 
 // What the player picked: null = automatic, 'none' = plain, or a finish key.
 function choice(id) {
@@ -46,6 +164,7 @@ export function openCollection({ onClose } = {}) {
   const chip = h('div', 'cv-chip', head); chip.title = 'Your coins'
   button('cv-x', head, '\u00d7', () => close()).setAttribute('aria-label', 'Close')
   const scroll = h('div', 'cv-scroll', root)
+  const order = orderRow(scroll)
   const progress = h('div', 'cv-progress', scroll)
   const bar = h('div', 'cv-bar', scroll)
   const seg = h('div', 'cv-seg', bar)
@@ -71,7 +190,7 @@ export function openCollection({ onClose } = {}) {
     const el = button('cv-cell', grid, null, () => openDetail(id))
     const art = h('div', 'cv-card', el)
     const marks = h('div', 'cv-marks', el)
-    const dots = FINISHES.map(f => h('i', 'cv-m cv-m-' + f.key, marks))
+    const dots = FINISHES.map(f => mark(f.key, marks, false))
     h('div', 'cv-name', el, CARDS[id].name)
     return { id, el, art, dots, own: null, drawn: undefined }
   })
@@ -85,13 +204,14 @@ export function openCollection({ onClose } = {}) {
     const meter = h('div', 'cv-meter', all); h('span', '', meter).style.width = (t.all ? t.have / t.all * 100 : 0) + '%'
     h('div', 'cv-packs', all, `${t.packs} ${t.packs === 1 ? 'pack' : 'packs'} opened`)
     for (const f of FINISHES) {
-      const box = h('div', 'cv-stat', progress)
-      h('i', 'cv-m on cv-m-' + f.key, box); h('span', '', box, f.name); h('b', '', box, `${t.byFinish[f.key]}/${n}`)
+      const box = h('div', 'cv-stat', progress); box.title = f.name
+      mark(f.key, box); h('span', '', box, f.short); h('b', '', box, `${t.byFinish[f.key]}/${n}`)
     }
     for (const c of cells) {
       c.own = owned(c.id)
       FINISHES.forEach((f, i) => { c.dots[i].classList.toggle('on', !!c.own[f.key]) })
     }
+    order.render()
     apply(false)
     detail?.draw()
   }
@@ -104,12 +224,12 @@ export function openCollection({ onClose } = {}) {
       const vis = (status === 'all' || (status === 'owned') === got) && (!query || CARDS[c.id].name.toLowerCase().includes(query))
       c.el.hidden = !vis
       if (vis) shown++
-      // the finish on show: the filtered one, otherwise the best owned
-      const want = finish ? (got ? finish : null) : best(c.own)
-      const key = got ? want : 'missing'
+      // the finish on show: the filtered one, otherwise what games show
+      const want = !got ? null : finish || shownFinish(c.id)
+      const key = got ? want || 'plain' : 'missing'
       if (c.drawn === key) continue
       c.drawn = key
-      c.art.replaceChildren(finishEl(c.id, got ? want : null, { live: false }))
+      c.art.replaceChildren(finishEl(c.id, want, { live: false }))
       c.el.classList.toggle('none', !got)
       const list = FINISHES.filter(f => c.own[f.key]).map(f => f.name).join(', ')
       c.el.setAttribute('aria-label', `${CARDS[c.id].name}. ${list ? 'Owned: ' + list : 'Not owned'}`)
@@ -136,20 +256,22 @@ export function openCollection({ onClose } = {}) {
     const uses = h('div', 'cv-chips', side)
     const note = h('p', 'cv-note', side)
     const back = button('cv-back', side, 'Back', closeDetail)
-    let view = (finish && owned(id)[finish]) ? finish : shownFinish(id) || best(owned(id)), drawn
+    let view = (finish && owned(id)[finish]) ? finish : shownFinish(id), drawn
 
     const chipBtn = (parent, key, label, { on, locked, click }) => {
       const b = button('cv-pick', parent, null, click)
       b.dataset.k = key
-      if (FINISHES.some(f => f.key === key)) h('i', 'cv-m on cv-m-' + key, b)
-      b.append(label)
+      const f = FINISHES.find(x => x.key === key)
+      if (f) mark(key, b)
+      b.append(f ? f.short : label)
+      if (f) b.setAttribute('aria-label', label)
       b.setAttribute('aria-pressed', String(on))
       if (locked) { b.disabled = true; b.classList.add('locked'); b.setAttribute('aria-label', `${label}: locked`) }
       return b
     }
     function draw() {
       const own = owned(id), any = !!best(own), sel = choice(id)
-      if (view && !own[view]) view = best(own)
+      if (view && !own[view]) view = shownFinish(id)
       if (drawn !== (view || '')) {
         drawn = view || ''
         stage.replaceChildren(finishEl(id, view, {}))
@@ -164,12 +286,12 @@ export function openCollection({ onClose } = {}) {
       for (const x of FINISHES) chipBtn(views, x.key, x.name, { on: view === x.key, locked: !own[x.key], click: () => { view = x.key; draw() } })
       const use = key => () => {
         chosenHere.set(id, key)
-        view = key === 'none' ? null : key || best(owned(id))
         setShown(id, key)   // onChange redraws the grid and this panel
+        view = shownFinish(id)
         draw()
       }
       const effective = sel && (sel === 'none' || own[sel]) ? sel : null
-      chipBtn(uses, 'auto', 'Automatic (best)', { on: any && !effective, locked: !any, click: use(null) })
+      chipBtn(uses, 'auto', 'Automatic (skin order)', { on: any && !effective, locked: !any, click: use(null) })
       for (const x of FINISHES) if (own[x.key]) chipBtn(uses, x.key, x.name, { on: effective === x.key, click: use(x.key) })
       chipBtn(uses, 'none', 'Plain', { on: effective === 'none', locked: !any, click: use('none') })
       const now = FINISHES.find(x => x.key === shownFinish(id))
@@ -194,7 +316,8 @@ export function openCollection({ onClose } = {}) {
   window.addEventListener('keydown', e => {
     if (document.getElementById('st-ovl')?.offsetParent) return
     e.stopPropagation()   // no game hotkeys underneath
-    if (e.key === 'Escape') {
+    if (!detail && order.key(e)) e.preventDefault()
+    else if (e.key === 'Escape') {
       e.preventDefault()
       if (detail) closeDetail()
       else close()
