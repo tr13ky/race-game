@@ -339,3 +339,14 @@
 .cgd.phone.low .cg-picks .cg-pick img{height:130px}
 
 @media (prefers-reduced-motion:reduce){.cgd *,.cgd-end *{animation:none!important;transition:none!important}}
+
+/* ---------- the computer: icons with something new, a window called up again, internet, conversations ---------- */
+.cgd .kicon.fresh::after{content:"";position:absolute;right:-8px;top:-8px;width:13px;height:13px;border-radius:50%;background:#ff4438;border:3px solid #0b0714}
+.cgd .kwin.flash{animation:cgd-flash .45s steps(4)}
+@keyframes cgd-flash{0%{filter:brightness(1.8)}}
+.cgd-peek{position:absolute;inset:0;z-index:5;width:100%;height:100%;object-fit:contain;background:#0b0814}
+.cgd-chats{position:absolute;inset:0;z-index:1;display:flex;flex-direction:column;align-items:flex-start;gap:16px;overflow:auto;padding:22px}
+.cgd button.cgd-convo{display:flex;align-items:center;gap:14px;max-width:100%;min-height:64px;padding:10px 20px 10px 12px;text-align:left;font-size:20px;color:#17121f;background:#eee2be;border:4px solid #0b0714;border-radius:6px 22px 22px 22px;box-shadow:5px 6px 0 rgba(8,3,14,.6),-2px 0 0 1px rgba(255,45,115,.6),2px 0 0 1px rgba(45,215,255,.55);cursor:pointer}
+.cgd button.cgd-convo:hover,.cgd button.cgd-convo:focus-visible{translate:0 -3px;background:#fff5d8}
+.cgd button.cgd-convo.fresh::after{content:"";width:13px;height:13px;margin-left:6px;border-radius:50%;background:#ff4438;border:3px solid #0b0714}
+.cgd-bothead{flex:none;width:44px;height:44px;border:4px solid #0b0714;border-radius:10px;background:#3c2f63}

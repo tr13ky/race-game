@@ -74,6 +74,7 @@ export function createDesk(root, tray, { onApp } = {}) {
   const show = name => { home = name; apply(name) }
   function open(id) {
     apply(FRONT[home] === id ? home : id === 'prompt' ? 'talk' : id)
+    wins[id].el.classList.remove('flash'); void wins[id].el.offsetWidth; wins[id].el.classList.add('flash')
   }
 
   // ---------- size ----------
@@ -103,10 +104,27 @@ export function createDesk(root, tray, { onApp } = {}) {
     root, area, cam, show, open,
     win: id => wins[id],
     body: id => wins[id].body,
-    app(id, on) { apps[id].hidden = !on },
+    // which icons there are and in what order; the ones with something new are marked
+    dock(list) {
+      const ids = list.map(a => a.id)
+      for (const [id, b] of Object.entries(apps)) b.hidden = !ids.includes(id)
+      let prev = null
+      for (const a of list) {
+        const b = apps[a.id], at = prev ? prev.nextSibling : icons.firstChild
+        // moving a button drops its focus, so only the ones out of place are moved
+        if (b !== at) icons.insertBefore(b, at)
+        prev = b
+        b.classList.toggle('fresh', !!a.fresh)
+        const name = WINDOWS.find(w => w[2] === a.id)[1]
+        b.setAttribute('aria-label', a.fresh ? `${name}, something new` : name)
+      }
+    },
     // the one thing to do next glows
     next(app) { for (const [id, b] of Object.entries(apps)) b.classList.toggle('new', id === app) },
     get layout() { return layout },
+    // looking at another window than the story's
+    get away() { return FRONT[layout] !== FRONT[home] },
+    back() { if (FRONT[layout] === FRONT[home]) return false; apply(home); return true },
     destroy() { clearInterval(timer); window.removeEventListener('resize', size); cam.destroy() },
   }
 }

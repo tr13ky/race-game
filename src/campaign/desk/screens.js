@@ -28,27 +28,3 @@ export function fillScreen(box, name, { state, data, cards: table, features, zoo
     notes.innerHTML = (0, eval)('typeof RULES_HTML !== "undefined" ? RULES_HTML : "<p>The rules are on the start menu.</p>"')
   } else h('p', '', list, 'Nothing is here yet.')
 }
-
-// the internet: the campaign's pages; opening one has its effects
-export function drawInternet(body, pages, { read }) {
-  body.replaceChildren()
-  const web = h('div', 'cgd-web', body)
-  const list = () => {
-    web.replaceChildren()
-    for (const p of pages) {
-      const b = button('cgd-link', web, null, () => page(p))
-      if (p.image) { const i = h('img', '', b); i.alt = ''; i.src = p.image; i.onerror = () => i.remove() }
-      h('b', '', b, p.title || p.id)
-    }
-  }
-  function page(p) {
-    web.replaceChildren()
-    const home = button('cg-plain cgd-home', web, 'Back', () => { list(); web.querySelector('button')?.focus() })
-    h('h3', '', web, p.title || '')
-    if (p.image) { const i = h('img', 'cgd-pageimg', web); i.alt = ''; i.src = p.image; i.onerror = () => i.remove() }
-    for (const t of [p.body].flat()) if (t) h('p', '', web, t)
-    home.focus({ preventScroll: true })
-    read(p)
-  }
-  list()
-}

@@ -76,6 +76,7 @@ function pages(f, list, last, image, chat) {
 }
 
 export function showScene(parent, { view, note, onChoose, onClose }) {
+  let choices = view.choices
   const node = view.node
   const f = frame(parent, 'cg-scene' + (node.style === 'chat' ? ' cgd-chat' : ''), node.speaker || node.title || 'New chat', { onClose, note })
   let picks = []
@@ -83,7 +84,7 @@ export function showScene(parent, { view, note, onChoose, onClose }) {
     row.classList.add('cg-choices')
     row.classList.toggle('many', view.choices.length > 2)
     picks = []
-    view.choices.forEach((c, n) => {
+    choices.forEach((c, n) => {
       const b = button(row, 'cg-choice', null, () => onChoose(c.i))
       h('span', 'cg-num', b, String(n + 1)); h('span', 'cg-ctext', b, c.text || 'Continue')
       if (!c.ok) { b.disabled = true; h('small', '', b, c.reason) }
@@ -93,6 +94,16 @@ export function showScene(parent, { view, note, onChoose, onClose }) {
     picks.find(b => !b.disabled)?.focus({ preventScroll: true })
   }, node.image, node.style === 'chat')
   return {
+    // something learnt at the computer may open or shut a choice; the words stay as they are
+    update(next) {
+      choices = next.choices
+      picks.forEach((b, n) => {
+        const c = choices[n]
+        if (!c || !b.classList.contains('cg-choice')) return
+        b.disabled = !c.ok; b.querySelector('small')?.remove()
+        if (!c.ok) h('small', '', b, c.reason)
+      })
+    },
     key(e) {
       if (e.key === 'ArrowRight') { flow.step(); return true }
       if (/^[1-9]$/.test(e.key) && flow.last()) { const b = picks[+e.key - 1]; if (b && !b.disabled) b.click(); return true }

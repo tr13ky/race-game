@@ -3,7 +3,7 @@
 // (scene.js) open in the prompt or chat window, rooms in the webcam window. Also used for a test run (slot 'test').
 // The desk is loaded when the campaign is first opened, so the start menu stays fast.
 import './campaign.css'
-import { ROBOT, load, newCampaign, advance, move, replayFrom, setPick, play, clearTest, opponent, cardTable, refreshEntry, count, backToEditor, livesLine } from './campaign.js'
+import { ROBOT, load, newCampaign, advance, move, replayFrom, setPick, play, clearTest, opponent, cardTable, refreshEntry, count, backToEditor, livesLine, takeWanted } from './campaign.js'
 import { coach } from './coach.js'
 import { openingOf, puzzleOf, deckName, hasDecks, toBeContinued } from './data.js'
 import { artFor } from './art.js'
@@ -17,7 +17,12 @@ const words = t => String(t).replace(/\{(\w+)\}/g, (_, k) => ({ money: 'money', 
 let current = null
 let desks = null, loading = null   // the desk's code, once loaded
 const loadDesk = () => (loading ||= Promise.all([import('./desk/index.js'), import('./desk/screens.js'), import('./desk/apps.js'), import('./desk/intro.js')])
-  .then(([a, b, c, d]) => (desks = { ...a, ...b, ...c, ...d })))
+  .then(async ([a, b, c, d]) => {
+    // the robot is there as soon as the first window is
+    const robot = new Image(); robot.src = ROBOT
+    await robot.decode().catch(() => {})
+    return (desks = { ...a, ...b, ...c, ...d })
+  }))
 const introSaid = new Set()
 
 function h(tag, cls, parent, text) {
@@ -59,6 +64,8 @@ export function openCampaign({ slot = 'real', askNew = false, opening = false } 
   document.body.append(root)
   if (setup) setup.inert = true
   let desk = null, mapBox, ladder, tally, main, log, mapTimer = 0
+  let net = null, peek = null   // the internet window; a picture of a room looked at from afar
+  let view = null, at = ''      // the step on the screen (null during the opening) and where it is
   function build() {
     desk = desks.createDesk(root, top, { onApp })
     mapBox = h('div', 'cgd-map', desk.body('map'))
@@ -68,6 +75,16 @@ export function openCampaign({ slot = 'real', askNew = false, opening = false } 
     main = h('div', 'cg-main', mapBox)
     log = h('div', 'cgd-log', desk.body('prompt'))
     desk.cam.onScreen(name => screen({ binder: 'deck', trash: 'purge', notes: 'rules' }[name]))
+    net = desks.internet(desk.body('net'), {
+      get: () => { const s = load(slot); return { data: s.data, pages: desks.computer(s.data, s.state).pages } },
+      read: id => {
+        let out
+        move(slot, s => (out = S.readPage(s, id)).state)
+        const changed = out.changed && out.page.effects.length > 0
+        if (changed) refresh(); else drawDock(load(slot))
+        return changed ? out.state.notes : []
+      },
+    })
   }
   // the screens close up: the binder, the trash can, the notes
   function screen(name) {
@@ -75,23 +92,58 @@ export function openCampaign({ slot = 'real', askNew = false, opening = false } 
     if (!save) return
     if (name === 'map') return desk.open('map')
     // the internet and the chat are windows of their own once the desktop has them
-    const apps = desks.desktopApps(save.data, save.state)
-    if (name === 'internet' && apps.internet) return desk.open('net')
-    if (name === 'chat' && apps.chat) return desk.open('chat')
+    const has = id => desks.computer(save.data, save.state).apps.some(a => a.id === id)
+    if ((name === 'internet' || name === 'chat') && has(name)) { desk.open(name === 'chat' ? 'chat' : 'net'); return onApp(name) }
     const p = popup()
     p.wrap.classList.add('cgd-close', 's-' + name)
     const features = save.state.round?.features
     desks.fillScreen(p.box, name, { state: save.state, data: save.data, cards: CARDS, features, zoom: id => zoom(id, features) })
     button('cg-plain', p.box, 'Close', p.close).focus()
   }
-  function onApp() {}
-  function drawApps(save) {
-    const apps = desks.desktopApps(save.data, save.state)
-    desk.app('internet', apps.internet)
-    desk.app('chat', apps.chat || boxStyle === 'chat')
-    if (apps.internet) desks.drawInternet(desk.body('net'), apps.pages, { read: p => { if (p.effects?.length) { move(slot, s => S.apply(s, p.effects)); drawApps(load(slot)) } } })
+  // the dock: what the computer has now, plus the window the story is using
+  function drawDock(save) {
+    const list = view ? [...desks.computer(save.data, save.state).apps] : ['webcam', 'prompt', 'map'].map(id => ({ id }))
+    const need = view?.type === 'scene' && view.node.style === 'chat' ? 'chat' : view?.type === 'room' ? 'webcam' : view?.type === 'fight' ? 'map' : 'prompt'
+    if (!list.some(a => a.id === need)) list.push({ id: need })
+    desk.dock(list)
   }
-  let boxStyle = null
+  // an icon was pressed: the window is open, now put in it what it shows
+  function onApp(id) {
+    peek?.remove(); peek = null
+    let save = load(slot)
+    if (!view || !save?.data.desktop) return
+    const before = desks.computer(save.data, save.state).apps.find(a => a.id === id)
+    if (before?.fresh) { move(slot, s => S.seeApp(s, id)); save = load(slot) }
+    if (id === 'internet') net.draw()
+    if (id === 'chat') drawChats(save)
+    if (id === 'webcam' && before?.to && before.to !== save.state.node) {
+      const picture = S.nodeOf({ ...save.state, chat: null, node: before.to })?.room?.picture
+      if (picture) { peek = h('img', 'cgd-peek', desk.body('cam')); peek.alt = ''; peek.onerror = () => peek?.remove(); peek.src = picture }
+    }
+    drawDock(save)
+  }
+  // the conversations, unless one is being held
+  function drawChats(save) {
+    const body = desk.body('chat')
+    if (save.state.chat || (view?.type === 'scene' && view.node.style === 'chat')) return body.querySelector(':scope>.cgd-chats')?.remove()
+    desks.chatList(body, desks.computer(save.data, save.state).chats, id => { move(slot, s => S.openChat(s, id).state); draw() })
+  }
+  // something done at the computer changed things: everything is brought up to date, the scene underneath is not restarted
+  function refresh() {
+    const step = advance(slot)
+    if (!step || !view) return
+    const { save } = step, state = save.state
+    drawLadder(save, step.view)
+    drawTally(save)
+    drawDock(save)
+    if (test) testStrip(state)
+    if (at !== `${step.view.type}|${state.node}|${state.chat?.node || ''}`) { draw(); return }
+    view = step.view; at = `${view.type}|${state.node}|${state.chat?.node || ''}`
+    if (view.type === 'scene') story?.update?.(view)
+    if (view.type === 'room') { story?.stop(); story = desk.cam.showRoom(view, { onClose: () => close(), use: id => useThing(view, id) }) }
+    if (view.type === 'fight') { main.replaceChildren(); const scroll = h('div', 'cg-scroll', main), foot = h('div', 'cg-foot', main); folder(save, view, '', scroll, foot) }
+    net.draw()
+  }
 
   function popup(title) {
     const wrap = h('div', 'cg-pop', root), box = h('div', 'cg-popbox', wrap)
@@ -133,6 +185,8 @@ export function openCampaign({ slot = 'real', askNew = false, opening = false } 
     if (!pages.length) return done()
     coach.hush()
     log.replaceChildren()
+    view = null
+    drawDock(load(slot))
     desk.show('talk')
     desk.cam.state({ talk: true })
     over(() => {
@@ -211,13 +265,16 @@ export function openCampaign({ slot = 'real', askNew = false, opening = false } 
     clearStory()
     const step = advance(slot)
     if (!step) { if (test) return close(); newCampaign(); return draw() }
-    const { save, view } = step, state = save.state
+    const { save } = step, state = save.state
+    view = step.view
     if (replay) replay.hidden = !openingOf(save.data).length
     if (test) testStrip(state)
     drawLadder(save, view)
     drawTally(save)
-    boxStyle = view.node?.style || null
-    drawApps(save)
+    peek?.remove(); peek = null
+    desk.body('chat').replaceChildren()
+    net.home()
+    drawDock(save)
     const online = !!state.flags?.includes('online')
     desk.cam.stopRoom()
     desk.cam.state({ online })
@@ -227,6 +284,13 @@ export function openCampaign({ slot = 'real', askNew = false, opening = false } 
     main.replaceChildren()
     main.hidden = !['fight', 'end', 'tbc'].includes(view.type)
     const scroll = h('div', 'cg-scroll', main), foot = h('div', 'cg-foot', main)
+    const wanted = takeWanted()
+    // after the step is on the screen: the computer opens where it was asked for
+    if (wanted !== null) queueMicrotask(() => {
+      const c = desks.computer(save.data, load(slot).state)
+      const id = c.apps.find(a => a.id === wanted)?.id || c.apps.find(a => a.fresh)?.id || c.apps[0]?.id
+      if (id && !ac.signal.aborted) { desk.open(id === 'internet' ? 'net' : id === 'webcam' ? 'cam' : id); onApp(id) }
+    })
     if (view.type === 'fight') return drawFight(save, view, note, scroll, foot)
     // a chat scene is in the bot chat, everything else that is said in the prompt window
     const where = view.type === 'scene' && view.node.style === 'chat' ? 'chat' : 'prompt'
@@ -286,16 +350,18 @@ export function openCampaign({ slot = 'real', askNew = false, opening = false } 
   }
 
   // a thing clicked in a room: what it changes happens, then it leads on, or opens a screen over the room
-  function useThing(view, id) {
-    const to = view.objects.find(o => o.id === id)?.to
+  function useThing(room, id) {
+    const to = room.objects.find(o => o.id === id)?.to
     move(slot, s => S.use(s, id))
     draw()
     if (to?.startsWith('screen:')) screen(to.slice(7))
   }
 
-  function drawFight(save, view, note, scroll, foot) {
+  // the next opponent's folder: who, the goal, the card pick, your cards and Start
+  function folder(save, view, note, scroll, foot) {
     const state = save.state, round = view.round, pres = opponent(round), feats = round.features || {}
-    const n = count(state), said = `${slot}|${state.node}|${state.visits[state.node]}`
+    const n = count(state)
+    let start = null
     if (note) h('div', 'cg-changed', scroll, note)
     const hero = h('div', 'cg-hero', scroll)
     face(hero, pres, 'big')
@@ -307,18 +373,6 @@ export function openCampaign({ slot = 'real', askNew = false, opening = false } 
     h('div', 'cg-goal', info, `First to ${round.vp} VP wins`)
     if (round.turns) h('div', 'cg-goal cg-limit', info, `Win in ${round.turns} ${round.turns === 1 ? 'turn' : 'turns'}`)
     if (state.switched) h('div', 'cg-using', info, `You're using: ${deckName(save.data, state.deckId)}`)
-    // Jim says his line in the prompt window first; the map opens when it is typed, or at once if it was said before
-    const fresh = !introSaid.has(said)
-    introSaid.add(said)
-    const toMap = () => { clearTimeout(mapTimer); next?.remove(); desk.show('map'); desk.next('map'); desk.cam.state({ online: !!state.flags?.includes('online') }); if (start && !start.disabled && !root.querySelector('.cg-pop')) start.focus({ preventScroll: true }) }
-    let next = null, start = null
-    if (round.lines.intro) {
-      if (fresh) { desk.show('talk'); desk.cam.state({ talk: true }) }
-      const quote = h('div', 'cg-quote', log)
-      if (fresh) next = button('cg-go cgd-tomap', log, 'Next', () => toMap())
-      coach.quote(quote, round.lines.intro, { auto: fresh, type: fresh, done: () => { if (fresh) mapTimer = setTimeout(toMap, 1200) } })
-      next?.focus({ preventScroll: true })
-    }
 
     const policies = (round.policies || []).map((id, d) => ({ p: (0, eval)('POLICIES').find(x => x.id === id), d })).filter(x => x.p)
     if (policies.length) {
@@ -355,6 +409,28 @@ export function openCampaign({ slot = 'real', askNew = false, opening = false } 
     })
     start.disabled = need
     desks.ink(mapBox)
+    return start
+  }
+  function drawFight(save, view, note, scroll, foot) {
+    const state = save.state, round = view.round, said = `${slot}|${state.node}|${state.visits[state.node]}`
+    // Jim says his line in the prompt window first; the map opens when it is typed, or at once if it was said before
+    const fresh = !introSaid.has(said)
+    introSaid.add(said)
+    let next = null
+    const toMap = () => {
+      clearTimeout(mapTimer); next?.remove()
+      desk.show('map'); desk.next('map'); desk.cam.state({ online: !!load(slot).state.flags?.includes('online') })
+      const start = main.querySelector('.cg-start')
+      if (start && !start.disabled && !root.querySelector('.cg-pop')) start.focus({ preventScroll: true })
+    }
+    folder(save, view, note, scroll, foot)
+    if (round.lines.intro) {
+      if (fresh) { desk.show('talk'); desk.cam.state({ talk: true }) }
+      const quote = h('div', 'cg-quote', log)
+      if (fresh) next = button('cg-go cgd-tomap', log, 'Next', () => toMap())
+      coach.quote(quote, round.lines.intro, { auto: fresh, type: fresh, done: () => { if (fresh) mapTimer = setTimeout(toMap, 1200) } })
+      next?.focus({ preventScroll: true })
+    }
     if (!next) toMap()
   }
   // lives, money and the deck, as things on the desk with a number each
@@ -392,8 +468,9 @@ export function openCampaign({ slot = 'real', askNew = false, opening = false } 
     const pop = root.querySelector('.cg-pop')
     if (e.key === 'Escape' && pop) { e.preventDefault(); pop.remove(); return }
     if (!desk) { if (e.key === 'Escape') { e.preventDefault(); close() } return }
-    if (!pop && story?.key(e)) { e.preventDefault(); return }
-    if (e.key === 'Escape') { e.preventDefault(); close() }
+    if (!pop && !desk.away && story?.key(e)) { e.preventDefault(); return }
+    // Escape comes back from a window looked at on the side, then closes as ever
+    if (e.key === 'Escape') { e.preventDefault(); if (!desk.back()) close() }
   }, { capture: true, signal: ac.signal })
 
   function close(toGame) {

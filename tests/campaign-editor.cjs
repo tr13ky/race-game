@@ -843,8 +843,8 @@ const post = (body, headers, at = 'save', method = 'POST') => new Promise((done,
     await $('.ce-phead [data-a="play-from"]').click()
     await $('.ce-modal [data-a="at-computer"]').check()
     await $('.ce-modal [data-a="start-test"]').click()
-    await $('.cg-desk').waitFor()
-    check("the test panel can open Jim's computer", await $('.cg-app').count() === 5, await $('.cg-app').count())
+    await $('.cgd .kicon[data-app=chat]').waitFor()
+    check("the test panel can open Jim's computer", await $('.cgd .kicon:visible').count() === 5, await $('.cgd .kicon:visible').count())
     await pg.keyboard.press('Escape')
     await $('#cg-strip .cg-back').click(); await $('#ce').waitFor()
 
