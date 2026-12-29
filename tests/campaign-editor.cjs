@@ -331,7 +331,7 @@ const post = (body, headers, at = 'save', method = 'POST') => new Promise((done,
       // the campaign screen has its own button on this computer
       const headerButton = $('#cg [data-a="campaign-editor"]')
       check('the campaign screen has a Campaign editor button', await headerButton.count() === 1)
-      await headerButton.click()
+      await $('#cg .cg-burger').click(); await headerButton.click()
       check('which opens the editor', await $('#ce').count() === 1)
       await $('.ce-top [data-a="close"]').click()
       await pg.reload(); await ready(); await open()

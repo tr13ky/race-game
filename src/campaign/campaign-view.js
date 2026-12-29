@@ -62,7 +62,7 @@ export function openCampaign({ slot = 'real', askNew = false, opening = false } 
   const root = h('rt-x', 'cg')   // rt-x: our words stay words
   root.id = 'cg'; root.setAttribute('role', 'dialog'); root.setAttribute('aria-modal', 'true'); root.setAttribute('aria-label', 'Campaign')
   // a small menu in the corner: the way out and starting over
-  const corner = h('div', 'cg-menu')
+  const corner = h('div', 'cg-menu'); corner.hidden = true   // until the desk's styles are here
   if (test) h('span', 'cg-testnote', corner, 'Test run. Your real campaign is not touched.')
   const burger = button('cg-burger', corner, null, () => menu(top.hidden))
   burger.setAttribute('aria-label', 'Menu'); burger.setAttribute('aria-haspopup', 'true'); burger.setAttribute('aria-expanded', 'false')
@@ -82,6 +82,7 @@ export function openCampaign({ slot = 'real', askNew = false, opening = false } 
   let view = null, at = ''      // the step on the screen (null during the opening) and where it is
   function build() {
     desk = desks.createDesk(root, { onApp })
+    corner.hidden = false
     mapBox = h('div', 'cgd-map', desk.body('map'))
     const paper = desks.sheetArt()
     mapBox.style.setProperty('--holes', paper.side); mapBox.style.setProperty('--rings', paper.rings); mapBox.style.setProperty('--folds', paper.folds)

@@ -1,6 +1,8 @@
 /* The Presidents campaign: what is up outside the desktop screen (desk/desk.css): start menu entry, caption, end box. */
 .cg,.cg-end,#cg-coach{font:14px system-ui,Segoe UI,sans-serif;color:#f0e6d2;box-sizing:border-box}
 .cg *,.cg-end *,#cg-coach *,.cg-entry *{box-sizing:border-box}
+/* over the menu at once, while the desk's code is still on its way */
+#cg{position:fixed;inset:0;z-index:55;background:#14192c}
 .cg-go{font:700 15px system-ui,Segoe UI,sans-serif;color:#1b1206;background:linear-gradient(#f0cd73,#c99a37);border:1px solid #f6dd9a;border-radius:22px;padding:9px 22px;cursor:pointer}
 .cg-go:hover:not(:disabled){filter:brightness(1.08)}
 .cg-go:disabled{filter:grayscale(.8) brightness(.65);cursor:not-allowed}
