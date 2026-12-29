@@ -844,7 +844,7 @@ function cardSheet(c){
   const atk=!isUnit(c)?'—':ip?`${atkOf(c)}${atkOf(c)!==baseAtk(c)?` <span class="muted">(printed ${d.atk})</span>`:''}`:d.atk;
   const rows=[
     ['Name',esc(d.name)],['Faction',factionsOf(c).join(', ')],['Unit',isUnit(c)?'Yes':'No'],
-    ['Popularity',(d.pop>0?'+':'')+d.pop],['Attack',atk],['Votes',ip?votesOn(c):(d.votes||0)],
+    ...(popOff()?[]:[['Popularity',(d.pop>0?'+':'')+d.pop]]),['Attack',atk],['Votes',ip?votesOn(c):(d.votes||0)],
     ['Controller',`<b style="color:${o.color}">${esc(o.name)}</b>${c.retTo!=null?` (until end of turn, then ${esc(G.players[c.retTo].name)})`:''}`],['Zone',zoneName(c)],...(c.prev?[['Last left play',`turn ${c.prev.round}, with ${c.prev.votes} vote(s) and ${c.prev.atk} Attack${c.prev.district>=0?' in '+esc(G.districts[c.prev.district].name):''}`]]:[]),
     ['Activated',c.activated?'Yes':'No'],['Entrenched X',c.entX>0?`${c.entX} more clean up${c.entX>1?'s':''}`:'No'],['Entrenched',staysEntrenched(c)?'Yes':'No'],
   ];
