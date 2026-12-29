@@ -46,6 +46,10 @@ if (!allow && (committed.status !== 0 || text(committed.stdout) !== text(fs.read
 
 const fresh = walk(tmp), have = new Set(fresh)
 let added = 0, changed = 0, removed = 0
+// the campaign's voice files are named after their lines: clear the ones this build no longer has, so none pile up
+for (const f of walk(path.join(out, 'audio', 'campaign'))) {
+  if (!have.has('audio/campaign/' + f)) { fs.rmSync(path.join(out, 'audio', 'campaign', f)); removed++ }
+}
 for (const f of fresh) {
   const to = path.join(out, f), data = fs.readFileSync(path.join(tmp, f))
   if (!fs.existsSync(to)) added++
@@ -60,6 +64,6 @@ for (const f of walk(out)) {
   if (/^assets\/[^/]+-[\w-]{8}\.(js|css)$/.test(f)) { fs.rmSync(path.join(out, f)); removed++ } else left.push(f)
 }
 cleanup()
-console.log(`${out}: ${added} added, ${changed} changed, ${removed} old bundles removed.`)
+console.log(`${out}: ${added} added, ${changed} changed, ${removed} old bundles and voice files removed.`)
 if (left.length) console.log('not made by this build, left in place:\n  ' + left.join('\n  '))
 console.log('Nothing was committed or pushed.')

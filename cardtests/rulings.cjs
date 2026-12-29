@@ -56,9 +56,10 @@ R['R12 -10 lockout']=[
 ];
 // ---- R11 overthrow is decided before votes are picked up; Panther's attack (from its votes) counts ----
 R['R11 overthrow check']=[
-  t('Panther wins District A through its votes (attack = votes) and I control 2 more Districts than anyone: overthrow before votes are picked up',{d0:['Panther',OV('o')],d1:[V('v')]},[['election']],{check:[['overthrew (+2 VP, nobody voted)',(a)=>a.me.vp>=2],['log says OVERTHROWS',(a)=>a.log.some(l=>/OVERTHROWS/.test(l))]]},NS),
-  t('popularity does not matter: at -10 popularity the overthrow still happens',{me:{pop:-10},d0:[V('a')],d1:[V('b')]},[['election']],{check:[['overthrew',(a)=>a.me.vp>=2&&a.log.some(l=>/OVERTHROWS/.test(l))]]},NS),
+  t('Panther wins District A through its votes (attack = votes) and I control all 3 Districts: overthrow before votes are picked up',{d0:['Panther',OV('o')],d1:[V('v')],d2:[V('w')]},[['election']],{check:[['overthrew (+2 VP, nobody voted)',(a)=>a.me.vp>=2],['log says OVERTHROWS',(a)=>a.log.some(l=>/OVERTHROWS/.test(l))]]},NS),
+  t('popularity does not matter: at -10 popularity the overthrow still happens',{me:{pop:-10},d0:[V('a')],d1:[V('b')],d2:[V('c')]},[['election']],{check:[['overthrew',(a)=>a.me.vp>=2&&a.log.some(l=>/OVERTHROWS/.test(l))]]},NS),
   t('only 1 District more is not enough',{d0:[V('a')],d1:[OV('b')],d2:[V('c')]},[['election']],{check:[['no overthrow',(a)=>!a.log.some(l=>/OVERTHROWS/.test(l))]]},NS),
+  t('2 Districts against 0, the third empty, is not enough',{d0:[V('a')],d1:[V('b')]},[['election']],{check:[['no overthrow',(a)=>!a.log.some(l=>/OVERTHROWS/.test(l))]]},NS),
 ];
 // ---- R13 District control rewards come before any new policy ----
 R['R13 rewards before new policy']=[

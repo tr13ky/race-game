@@ -561,8 +561,8 @@ function _simFastPresCommit(p, f) {
   const VW = typeof vpWin === 'function' ? vpWin() : 12;
   const pNeed = VW - p.vp, oNeed = VW - o.vp;
   const holdBest = (rem, cDist) => {
-    const k = Math.min(cDist, Math.floor(rem / 2));
-    return k + (rem - 2 * k) * 0.25;
+    const k = Math.min(cDist, Math.floor(rem / localCost()));
+    return k + (rem - localCost() * k) * 0.25;
   };
   const pay = (a, b) => {
     const winA = a > b || (a === b && p.pop > o.pop);
@@ -765,8 +765,8 @@ function _simElectionStep(forcedCommits) {
   }
   for (const p of order(G.president)) {
     for (let di = 0; di < G.districts.length; di++) {
-      if (ctl[di] === p.idx && fist[p.idx] >= 2) {
-        fist[p.idx] -= 2;
+      if (ctl[di] === p.idx && fist[p.idx] >= localCost()) {
+        fist[p.idx] -= localCost();
         p.vp += 1;
       }
     }
@@ -1427,7 +1427,7 @@ function ismctsPick(type, p, opts, net, gene) {
 }
 
 function ismctsPickVote(p, fistAmt, presRec) {
-  if (!ismctsShouldRun(p, 'vote') || fistAmt < 2) {
+  if (!ismctsShouldRun(p, 'vote') || fistAmt < localCost()) {
     RL_SEARCH.stats.skipped++;
     return presRec;
   }
@@ -1435,7 +1435,7 @@ function ismctsPickVote(p, fistAmt, presRec) {
   const ctlN = G.districts.filter((_, d) => controller(d) === p.idx).length;
   const maxOppFist = Math.max(0, ...G.players.filter(q => q !== p).map(q => (G.fist && G.fist[q.idx]) || 0));
   const candSet = new Set([0, fistAmt, presRec != null ? presRec : fistAmt]);
-  for (let k = 1; k <= ctlN && 2 * k <= fistAmt; k++) candSet.add(Math.max(0, fistAmt - 2 * k));
+  for (let k = 1; k <= ctlN && localCost() * k <= fistAmt; k++) candSet.add(Math.max(0, fistAmt - localCost() * k));
   if (maxOppFist > 0 && maxOppFist <= fistAmt) {
     candSet.add(maxOppFist);
     if (maxOppFist + 1 <= fistAmt) candSet.add(maxOppFist + 1);

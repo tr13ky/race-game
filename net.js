@@ -137,14 +137,17 @@ function netHostRecv(conn,m){
   }
 }
 function netReject(conn,reason){netSend(conn,{t:'reject',reason})}
+// Both sides must play by the same rules: a tab opened before a rules change would price its vote panel wrongly.
+const NET_RULES=2; // raise it when a rule the guest's screen works out for itself changes
 function netHostHello(conn,m){
   const tok=typeof m.tok==='string'&&/^[\w-]{8,64}$/.test(m.tok)?m.tok:null;if(!tok)return;
+  if(m.v!==NET_RULES)return netReject(conn,'version');
   let mem=NET.members.find(x=>x.tok===tok);
   if(mem){// the same guest again (reload, dropped connection)
     if(mem.conn&&mem.conn!==conn)delete NET.byConn[mem.conn];
     mem.conn=conn;NET.byConn[conn]=mem;mem.lastSeen=Date.now();
     if(m.name&&!NET.started)mem.name=netCleanName(m.name,mem.name);
-    netSend(conn,{t:'welcome',code:NET.code,hostName:NET.name,started:NET.started,seat:mem.seat,name:mem.name});
+    netSend(conn,{t:'welcome',v:NET_RULES,code:NET.code,hostName:NET.name,started:NET.started,seat:mem.seat,name:mem.name});
     netMemberReturn(mem);
     return;
   }
@@ -152,7 +155,7 @@ function netHostHello(conn,m){
   if(NET.members.length>=NET.capacity)return netReject(conn,'full');
   const names=NET.members.map(x=>x.name).concat(NET.name);let name=netCleanName(m.name,'Friend'),base=name,k=2;while(names.includes(name))name=base.slice(0,13)+' '+(k++);
   mem={tok,name,conn,seat:null,state:'connected',lastSeen:Date.now(),timer:null};NET.members.push(mem);NET.byConn[conn]=mem;
-  netSend(conn,{t:'welcome',code:NET.code,hostName:NET.name,started:false,seat:null,name:name});
+  netSend(conn,{t:'welcome',v:NET_RULES,code:NET.code,hostName:NET.name,started:false,seat:null,name:name});
   netBroadcast(netLobbyMsg());netUi('lobby',netLobbyMsg());netStatus(name+' joined.');
 }
 function netConnClosed(conn){delete NET.conns[conn];const mem=netMember(conn);if(mem&&mem.conn===conn)netMemberAway(mem,'closed')}
@@ -322,7 +325,7 @@ function netAfterStart(){
 }
 
 /* ---------- host: remote decisions (modal prompts) ---------- */
-function netSendAsk(a){netSend(NET.members.find(m=>m.seat===a.seat)?.conn,{t:'ask',id:a.id,title:String(a.title),html:String(a.html||''),options:a.options.map(o=>({label:String(o.label),disabled:!!o.disabled,primary:!!o.primary}))})}
+function netSendAsk(a){netSend(NET.members.find(m=>m.seat===a.seat)?.conn,{t:'ask',id:a.id,title:String(a.title),html:String(a.html||''),options:a.options.map(o=>({label:String(o.label),disabled:!!o.disabled,primary:!!o.primary,loc:o.loc}))})}
 function netAsk(p,title,options,html,fallback){
   return new Promise(res=>{const id=++NET.askN;const a=NET.asks[id]={id,seat:p.idx,options,res,fallback,title,html};
     const mem=NET.members.find(m=>m.seat===p.idx);if(mem&&mem.state==='connected')netSendAsk(a);
@@ -348,15 +351,15 @@ function netVoteOpen(seat){const V=NET.vote;return V&&G&&V.g===G&&V.open[seat]||
 function netVoteClamp(u,v,seat){
   v=v&&typeof v==='object'?v:{};const fist=u.fist||0;
   const amt=Math.max(0,Math.min(fist,intIn(v.amt,0,1e9)?v.amt:0));let rem=fist-amt;const locs=[];
-  if(Array.isArray(v.locs))for(const i of v.locs.slice(0,6))if(intIn(i,0,G.districts.length-1)&&!locs.includes(i)&&(u.locs||[]).includes(i)&&rem>=2){locs.push(i);rem-=2}
+  if(Array.isArray(v.locs))for(const i of v.locs.slice(0,6))if(intIn(i,0,G.districts.length-1)&&!locs.includes(i)&&(u.locs||[]).includes(i)&&rem>=localCost()){locs.push(i);rem-=localCost()}
   const store=u.canStore?Math.max(0,Math.min(rem,intIn(v.store,0,1e9)?v.store:0)):0;
   const cand=G.players.length===2?seat:(intIn(v.cand,0,G.players.length-1)?v.cand:seat);
   return {cand,amt,locs,store};
 }
 // what one player may do with their votes (the same numbers election() works out for them)
 function netVoteInfo(p){
-  const fist=(G.fist&&G.fist[p.idx])||0,locs=G.districts.map((_,i)=>controller(i)===p.idx?i:-1).filter(i=>i>=0),amt=Math.max(0,fist-2*locs.length);
-  return {fist,cand:p.idx,amt,locs,canStore:G.districts.flatMap(d=>d.cards).some(c=>c.owner===p.idx&&c.faceUp&&staysEntrenched(c)),plan:locs.slice(0,Math.floor((fist-amt)/2)),store:0};
+  const fist=(G.fist&&G.fist[p.idx])||0,locs=G.districts.map((_,i)=>controller(i)===p.idx?i:-1).filter(i=>i>=0),amt=Math.max(0,fist-localCost()*locs.length);
+  return {fist,cand:p.idx,amt,locs,canStore:G.districts.flatMap(d=>d.cards).some(c=>c.owner===p.idx&&c.faceUp&&staysEntrenched(c)),plan:locs.slice(0,Math.floor((fist-amt)/localCost())),store:0};
 }
 function netVoteStart(){
   const V=NET.vote={g:G,round:G.round,open:{},ans:{}},people=G.players.filter(p=>!p.ai);
@@ -446,7 +449,7 @@ NET.hostConn=()=>NET_LOCAL?netId(NET.code):(NET.host&&NET.host.open?'x':null);
 function guestSend(msg){if(NET.role!=='guest')return;if(NET_LOCAL)netTx(netId(NET.code),msg);else if(NET.host&&NET.host.open)netTx('x',msg)}
 let _gUnload=false;
 function netStartGuestUnload(){if(_gUnload)return;_gUnload=true;addEventListener('pagehide',()=>{if(NET.role==='guest')guestSend({t:'bye'})})}
-function netGuestHello(){guestSend({t:'hello',tok:NET.tok,name:NET.name,v:1})}
+function netGuestHello(){guestSend({t:'hello',tok:NET.tok,name:NET.name,v:NET_RULES})}
 function netGuestBeat(){
   if(NET.role!=='guest')return;
   if(NET.gstate==='connecting'&&NET_LOCAL){netGuestHello();return}
@@ -485,9 +488,9 @@ function netGuestRecv(from,m){
   if(!m||typeof m!=='object'||typeof m.t!=='string')return;
   NET.lastHost=Date.now();
   switch(m.t){
-    case 'welcome':{NET.everWelcomed=true;clearTimeout(NET.gTimeout);NET.hostName=m.hostName;if(typeof m.name==='string')NET.name=m.name;if(m.seat!=null)NET.seat=m.seat|0;
+    case 'welcome':{if(m.v!==NET_RULES)return netGuestFail('version');NET.everWelcomed=true;clearTimeout(NET.gTimeout);NET.hostName=m.hostName;if(typeof m.name==='string')NET.name=m.name;if(m.seat!=null)NET.seat=m.seat|0;
       if(m.started){NET.gstate='playing';netGState('playing')}else{netGState('lobby')}return}
-    case 'reject':{const r=m.reason==='full'?'full':m.reason==='started'?'started':'failed';netGuestFail(r);return}
+    case 'reject':{const r=m.reason==='full'?'full':m.reason==='started'?'started':m.reason==='version'?'version':'failed';netGuestFail(r);return}
     case 'lobby':{NET.lobby=m;if(NET.gstate==='connecting'||NET.gstate==='lost')netGState('lobby');netUi('lobby',m);return}
     case 'start':{NET.seat=m.seat|0;NET.gstate='playing';netGState('playing');netShowGame();syncAutoPassToHost();return}
     case 'hb':if(NET.gstate==='lost'){netGState(NET.started?'playing':(G?'playing':'lobby'))}if(NET.gstate==='playing'&&typeof m.n==='number'&&m.n!==NET.snapGot&&Date.now()-(NET.resyncAt||0)>3000){NET.resyncAt=Date.now();guestSend({t:'resync'})}return;
@@ -519,7 +522,7 @@ function netApplySnap(str){
   G=g;netShowGame();render();
 }
 function netGuestAsk(m){
-  const opts=(m.options||[]).map((o,i)=>({label:safeHTML(o.label),disabled:!!o.disabled,primary:!!o.primary,value:i}));
+  const opts=(m.options||[]).map((o,i)=>({label:safeHTML(o.label),disabled:!!o.disabled,primary:!!o.primary,loc:intIn(o.loc,0,2)?o.loc:null,value:i}));
   _netChoose(safeHTML(m.title),opts,{html:safeHTML(m.html)}).then(i=>guestSend({t:'ans',id:m.id,i,txt:String(window.__chooseText||'').slice(0,60)}));
 }
 // Manipulate: the guest answers from the real Manipulate window (ui/src/manip.js), not from a pop-up.

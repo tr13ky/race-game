@@ -33,7 +33,7 @@ Very big, with very long lines: search (`grep -n "function name" file | cut -c1-
 | small visual or menu change | `node tools/check.cjs --ui` once, then look at the screenshot it prints |
 | card, rule, policy, engine or bot | `node tools/check.cjs` (~30 s), plus related browser tests with `--only` |
 | online play | `node tools/check.cjs --only online` |
-| campaign | `--only campaign,campaign-data,campaign-ui` |
+| campaign | `--only campaign,campaign-data,campaign-story,campaign-ui,campaign-branch,campaign-editor` |
 | puzzles | `--only puzzle,puzzle-real,puzzle-guard` |
 | large or risky change | `node tools/check.cjs --full` (about 30 min on 4 cores; run in the background) |
 

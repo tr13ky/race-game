@@ -238,7 +238,7 @@ function aiChoose(p,title,options,desc){
       if(aff.length&&(hasRally||aff.some(id=>cardValue(id,p)>=w.layMin+1)))return buyOpt.value}
   }
   if(kind==='voteSpend'){const loc=vals.find(v=>v&&v.loc!=null);if(p._locR!==G.round){p._locR=G.round;p._locN=0}
-    /* a local election (2 votes = 1 VP now) always beats storing 2 votes */if(loc){p._locN++;return loc}const cs=vals.filter(v=>v&&v.uid);return cs.find(c=>staysEntrenched(c))||cs[0]||loc||null}
+    /* a local election (1 VP now) always beats storing the votes */if(loc){p._locN++;return loc}const cs=vals.filter(v=>v&&v.uid);return cs.find(c=>staysEntrenched(c))||cs[0]||loc||null}
   if(kind==='policy'){
     const ds=vals.filter(v=>v>=0);if(!ds.length)return vals[0];
     const pol=desc&&desc.policy;const y=pol&&typeof PFAC!=='undefined'&&PFAC[pol.f]?PFAC[pol.f].yield:null;
@@ -399,7 +399,7 @@ async function aiStep(mode,p){
   try{
     if(mode==='lay')await aiLay(p);
     else if(mode==='activate')await aiActivate(p);
-    else if(mode==='vote'){const f=G.ui.fist||0;if(typeof isRL==='function'&&isRL(p)&&typeof rlVote==='function'){const amt=rlVote(p,f);G.actor=prev;endStep({cand:p.idx,amt});return}pickStrat(p);const w={...p.ai.w,...sMods(p)};let keep=0;{let gt=presCommit(p,f);if(gt!=null){if(f>=2&&typeof ismctsShouldRun==='function'&&ismctsShouldRun(p,'vote')&&typeof ismctsPickVote==='function')gt=ismctsPickVote(p,f,gt);G.actor=prev;endStep({cand:p.idx,amt:gt});return}}if(f>=2&&G.districts.some((_,i)=>controller(i)===p.idx)&&Math.random()<(w.gLocal??w.local))keep=2*Math.max(1,Math.round(Math.floor(f/2)*(w.gLocal??0.5)*(1-(w.gPres??0.5)*0.5)));G.actor=prev;endStep({cand:p.idx,amt:Math.max(0,f-keep)});return}
+    else if(mode==='vote'){const f=G.ui.fist||0;if(typeof isRL==='function'&&isRL(p)&&typeof rlVote==='function'){const amt=rlVote(p,f);G.actor=prev;endStep({cand:p.idx,amt});return}pickStrat(p);const w={...p.ai.w,...sMods(p)};let keep=0;{let gt=presCommit(p,f);if(gt!=null){if(f>=2&&typeof ismctsShouldRun==='function'&&ismctsShouldRun(p,'vote')&&typeof ismctsPickVote==='function')gt=ismctsPickVote(p,f,gt);G.actor=prev;endStep({cand:p.idx,amt:gt});return}}if(f>=2&&G.districts.some((_,i)=>controller(i)===p.idx)&&Math.random()<(w.gLocal??w.local))keep=localCost()*Math.max(1,Math.round(Math.floor(f/localCost())*(w.gLocal??0.5)*(1-(w.gPres??0.5)*0.5)));G.actor=prev;endStep({cand:p.idx,amt:Math.max(0,f-keep)});return}
     else if(mode==='buy'){G.actor=prev;endStep(aiBuy(p));return}
   }finally{G.actor=prev}
   if(G.ui.mode===mode&&G.ui.p===p.idx)endStep();
@@ -466,7 +466,7 @@ async function aiLay(p){
         if(P.foreignEntrench&&def(c).factions.includes('Foreigner'))s+=1.2;
         if(P.holdShop===2&&flips)s+=1.0*w.shopLookW;
         if(w.threatW&&((dCtl!=null&&dCtl!==p.idx&&flips)||(hold&&gap>-2&&ctx.oppBuyAtk>=6)))s+=w.threatW*1.5;
-        if(w.lookahead&&(flips||(ctx.myCtl+1>=ctx.oppMaxCtl+2&&flips)))s+=w.lookahead*(ctx.myCtl+1>=ctx.oppMaxCtl+2?2.4:1.4);
+        if(w.lookahead&&(flips||(ctx.myCtl+1>=overthrowNeed(ctx.oppMaxCtl)&&flips)))s+=w.lookahead*(ctx.myCtl+1>=overthrowNeed(ctx.oppMaxCtl)?2.4:1.4);
         if(w.tempoW&&ctx.leadOpp>=0.65)s+=w.tempoW*ctx.leadOpp*(a>0&&gap>=0?1.2:0.5);
         if(w.comboW&&(G.districts[d].cards.some(x=>x.owner===p.idx&&def(x).factions.some(f=>def(c).factions.includes(f)))||def(c).factions.some(f=>ctx.topFacs.has(f))))s+=w.comboW*0.7;
         if(w.vpPush&&(p.vp>=ctx.VW*0.7||(dCtl===p.idx&&vts>0))&&(vts>0||flips))s+=w.vpPush*1.1;
@@ -748,7 +748,7 @@ Avoided cards: ${esc(Object.entries(AI_DATA.w.cv||{}).sort((a,b)=>a[1]-b[1]).sli
 
 // President commit as a small zero-sum game against the opponent with the most picked-up votes:
 // each side splits its votes between President (2 VP to the higher total, ties by popularity) and
-// local elections (2 votes = 1 VP, once per District it controls). Solved by fictitious play; the AI
+// local elections (localCost() votes = 1 VP, once per District it controls). Solved by fictitious play; the AI
 // samples its commit from the resulting mixed strategy, so it sometimes holds votes back for locals.
 function presCommit(p,f){
   if(!G.fist||f<=0)return null;
@@ -766,8 +766,8 @@ function presCommit(p,f){
   const hasPresPayoff=q=>inPlayCards(q).some(c=>['assassinate','ice','mk-ultra','operative','phase-end-police'].includes(c.id))||q.hand.some(c=>['assassinate','ice','mk-ultra','operative','phase-end-police'].includes(c.id));
   const pPresBonus=presW&&hasPresPayoff(p)?0.8*presW:0;
   const oPresBonus=presW&&hasPresPayoff(o)?0.8*presW:0;
-  const holdBest=(rem,cDist,bankRate)=>{let best=0;const maxL=Math.min(cDist,Math.floor(rem/2));
-    for(let k=0;k<=maxL;k++){const v=k+(rem-2*k)*bankRate;if(v>best)best=v}return best};
+  const holdBest=(rem,cDist,bankRate)=>{let best=0;const maxL=Math.min(cDist,Math.floor(rem/localCost()));
+    for(let k=0;k<=maxL;k++){const v=k+(rem-localCost()*k)*bankRate;if(v>best)best=v}return best};
   const pay=(a,b)=>{
     const winA=a>b||(a===b&&p.pop>o.pop),winB=b>a||(a===b&&o.pop>p.pop);
     const pBank=(pOtherEnt||(!winA&&pProt>0))?0.55:0;

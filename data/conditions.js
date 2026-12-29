@@ -14,7 +14,7 @@ const CTRL_HERE={eq:[V('here.ctl'),V('me.idx')]};
 const COND_ALIASES={
   '':{label:'Always',e:null},
   did:{label:'If the step before worked',e:V('did')},
-  overthrowing:{label:'You would overthrow the election (control 2+ more Districts than anyone, and nothing stops you)',e:V('me.wouldOverthrow')},
+  overthrowing:{label:'You would overthrow the election (control all 3 Districts, and nothing stops you)',e:V('me.wouldOverthrow')},
   notOverthrowing:{label:'You would not overthrow the election',e:{not:V('me.wouldOverthrow')}},
   canOverthrow:{label:'You are allowed to overthrow elections',e:V('me.canOverthrow')},
   overthrew:{label:'You overthrew the election this turn',e:V('me.overthrew')},
