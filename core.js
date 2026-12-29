@@ -8,7 +8,7 @@ Adderall|2||0|Corporate Conspiracy
 Adrenochrome|-3||1|Conspiracy
 AI|-1|1||Foreigner Parasite|token=1
 AI Creative Cosiety|1||2|Corporate Progressive Conspiracy
-AI Polycule|0|1|1|Corporate Progressive
+AI Polycule|1|1|1|Corporate Progressive
 Alcohol|1||0|Fascist Conspiracy
 Alien|-2|1|2|Foreigner Conspiracy
 All Natural Test|-2||3|Fascist
@@ -30,7 +30,7 @@ Brat|1|1|1|Progressive Foreigner
 Bull|3|3|3|Corporate
 Bureaucrat|-4|1|3|Corporate
 Cancel|-1||1|Progressive
-Chinese Businessman|-1|2|3|Corporate Foreigner
+Chinese Businesswoman|1|2|3|Corporate Foreigner
 Clockwork Elves|-2|2|5|Conspiracy
 Coyote|0|2|2|Foreigner
 Crisis Actor|1|1|1|Conspiracy Citizen
@@ -110,7 +110,7 @@ Space Laser|-2||2|Conspiracy
 State-Assigned Body|1|1|2|Child
 Student Activist|0|2|1|Progressive
 Subversive Socialist|0|2|2|Progressive
-Supreme Commander|-3|4|3|Fascist
+Confederate Statue|-3|4|3|Fascist
 Synthetic Flock|0|0|2|Corporate Fascist Progressive
 T.A.R.O.T. W.I.T.C.H.|0|2|2|Progressive Conspiracy
 Tech Bro|0|1|1|Corporate Citizen
@@ -151,12 +151,17 @@ Wall Street Wolf|-4|4|2|Corporate
 Luigi|2|3|2|Child
 Paranoia|1||3|Cabal Parasite
 Insurance CEO|-3|1|2|Corporate
-Militia|-1|2|0|Citizen|campaign=1`;
+Militia|-1|2|0|Citizen|campaign=1
+PEPE|4|2|2|Child`;
 
 const PCOLORS=['#e5533d','#3d8fe5','#3fc46c','#e5c33d'];
 const DISTRICT_NAMES=['Capital','Heartland','Coast']; // GUESS
 // A card whose printed name was corrected keeps its old id (art file, learned AI rows, saved games).
-const ID_KEEP={'russian-bot-farm':'russain-bot-farm'};
+const ID_KEEP={'russian-bot-farm':'russain-bot-farm','chinese-businesswoman':'chinese-businessman','confederate-statue':'supreme-commander'};
+// Data a player saved under a card's old printed name (card editor edits, notes, images, test hand) is moved to the new name.
+const OLD_NAMES={'Chinese Businessman':'Chinese Businesswoman','Supreme Commander':'Confederate Statue'};
+const newName=n=>OLD_NAMES[n]||n;
+function renameKeys(o){for(const [a,b] of Object.entries(OLD_NAMES))if(o&&Object.prototype.hasOwnProperty.call(o,a)){if(!Object.prototype.hasOwnProperty.call(o,b))o[b]=o[a];delete o[a]}return o}
 const slug=n=>{const s=n.toLowerCase().replace(/[^a-z0-9]+/g,'-').replace(/^-|-$/g,'');return ID_KEEP[s]||s};
 
 const CARDS={};

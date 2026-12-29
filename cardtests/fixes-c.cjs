@@ -25,7 +25,7 @@ C['Baby Rattler']=[
   t('C2 a final total of -10 still locks vote pickup',{me:{pop:-8},d0:[{c:'Baby Rattler',fd:true}]},[['reveal'],['probe','hit','!!me.hit10']],{d:{'me.pop':-2},probe:{hit:true}},{subject:false})];
 C['Black Bloc']=[
   t('C3 counts for "exactly 3 units here" in another District',{d0:['Black Bloc'],d1:['Anunnaki',OV('o')]},[ACT],{card:{o:{ctl:'me'}}},{picks:['o'],subject:'Anunnaki'}),
-  t('C3 an enemy Black Bloc is an enemy unit in every District (Supreme Commander)',{d2:['opp:Black Bloc'],d0:['Supreme Commander']},[['pe']],{d:{'me.vp':0}},{subject:'Supreme Commander'}),
+  t('C3 an enemy Black Bloc is an enemy unit in every District (Confederate Statue)',{d2:['opp:Black Bloc'],d0:['Confederate Statue']},[['pe']],{d:{'me.vp':0}},{subject:'Confederate Statue'}),
   t('C3 kill all units in a District hits it (Bat)',{d0:['Black Bloc'],d2:['Bat'],d1:[V('m')]},[['discardEffect','Bat']],{loc:{'Black Bloc':'me.discard',m:'me.discard'}},{picks:['d1'],subject:false}),
   t('C3 all units in a District lose Attack (Gay Frogs)',{d0:[{c:'Black Bloc',atkMod:3}],d1:['Gay Frogs']},[ACT],{card:{'Black Bloc':{atk:-1}}},{picks:['d1','No'],subject:'Gay Frogs'}),
   t('C3 an effect run over several Districts hits it once',{d0:['Black Bloc'],d1:[V('m')]},

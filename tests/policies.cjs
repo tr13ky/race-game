@@ -86,7 +86,8 @@ S.base=async n=>{PT.reset(n);
 // ---- 2 start of turn: the player(s) with the most VP play an AI here
 S.p2=async n=>{const res={};
   for(const [name,vp] of [['tie',[2,2]],['lead',[3,1]]]){
-    PT.reset(n,{keepDecks:true});G.players[0].vp=vp[0];G.players[1].vp=vp[1];G.president=0;window.__stepStub=null;
+    PT.reset(n,{keepDecks:true});G.players.forEach(p=>p.deck=Array.from({length:10},()=>mk('voter',p.idx))); // the AI discards a card: a plain one, whatever the shuffle (Intern would pay $1)
+    G.players[0].vp=vp[0];G.players[1].vp=vp[1];G.president=0;window.__stepStub=null;
     try{await playRound()}catch(e){if(e!=='STOP')throw e}
     const z=PT.snap();const tok=G.districts.map(d=>[0,1].map(i=>d.cards.filter(c=>c.owner===i&&c.id===(typeof TOKEN_ID!=='undefined'?TOKEN_ID:'ai')).length));
     res[name]={tokens:tok,pop:z.pop,money:z.money,hand:z.hand.map(h=>h.length),discard:z.discard.map(h=>h.length)}}

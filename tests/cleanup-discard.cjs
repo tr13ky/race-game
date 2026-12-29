@@ -42,9 +42,9 @@ for(const d of ['cards','icons','rl'])if(fs.existsSync(path.join(dir,d)))fs.syml
   // Coyote copies discard triggers: sees the hand discard (2 copies), not the in-play clean-up move
   t('Coyote + Proletariat from hand: doubled',await run('Proletariat','hand',true),2);
   t('Coyote + Proletariat in play at clean up: nothing',await run('Proletariat','play',true),0);
-  // Chinese Businessman: printed "When put in discard" (any move), fires from hand and from play at clean up
-  t('Chinese Businessman: hand at clean up fires',await run('Chinese Businessman','hand'),1);
-  t('Chinese Businessman: in play at clean up fires (any move into discard, per earlier ruling)',await run('Chinese Businessman','play'),1);
+  // Chinese Businesswoman: printed "When put in discard" (any move), fires from hand and from play at clean up
+  t('Chinese Businesswoman: hand at clean up fires',await run('Chinese Businesswoman','hand'),1);
+  t('Chinese Businesswoman: in play at clean up fires (any move into discard, per earlier ruling)',await run('Chinese Businesswoman','play'),1);
   if(errs.length){console.log('PAGE ERRORS',errs.slice(0,3));fail++}
   console.log(`\n${pass} passed, ${fail} failed`);await b.close();process.exit(fail?1:0);
 })();
