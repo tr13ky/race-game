@@ -656,3 +656,12 @@ i.cgd-cpap>svg{display:block;width:100%;height:100%}
   #cg-end.cgd-end.picking .cgd-lamp{display:none}
   #cg-end.cgd-end.picking .cgd-desk{min-height:56px}
 }
+/* held upright: the buttons share one line */
+.cgd.phone .cg-foot>.cg-plain+.cg-start{font-size:17px;padding-inline:10px}
+@media (max-width:700px) and (min-height:521px){
+  #cg-end.cgd-end .cg-endbox,#cg-end.cgd-end.picking .cg-endbox{gap:6px}
+  #cg-end.cgd-end .cgd-r{gap:8px}
+  #cg-end.cgd-end .cg-endbtns{flex-wrap:nowrap;gap:12px}
+  #cg-end.cgd-end .cg-go{font-size:18px;padding:10px 16px}
+  #cg-end.cgd-end .cg-plain{padding:8px 10px;font-size:13px}
+}
