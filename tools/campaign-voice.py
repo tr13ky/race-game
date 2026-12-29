@@ -51,6 +51,8 @@ def spoken(text):
     t = re.sub(r'\b1 VP\b', '1 victory point', t)
     t = re.sub(r'\bVP\b', 'victory points', t)
     t = re.sub(r'\$(\d+)', lambda m: f'{m.group(1)} dollar{"" if m.group(1) == "1" else "s"}', t)
+    # the sleep machine is one word, "see-pap", not four letters
+    t = re.sub(r'\bCPAP\b', 'see-pap', t)
     # years are said in two halves: "1837" -> "18 37". "1,200" has a comma and is left alone
     t = re.sub(r'\b(1[5-9])([1-9]\d)\b', r'\1 \2', t)
     left = re.findall(r'\{\w*\}', t)
