@@ -102,6 +102,8 @@ async function main() {
       const bot = RACE.G.players[1], clear = c => { c.faceUp = false; c.fresh = false; bot.deck.unshift(c) }
       for (const d of RACE.G.districts) { for (const c of d.cards.filter(c => c.owner === 1)) clear(c); d.cards = d.cards.filter(c => c.owner !== 1) }
       for (const z of ['hand', 'classified']) while (bot[z].length) clear(bot[z].pop())
+      // no policies: which one the shuffle enacts is not what is being tested, and some of them change or end a step
+      for (const d of RACE.G.districts) d.policy = { ...g('NO_POLICY') }
       render(); RACE.endStep()
       return out
     }, [...new Set([...mine, 'Russian Bot FARM'])])
@@ -171,6 +173,8 @@ async function main() {
     await openShop(pg)
     const refresh = pg.locator('#shopRefreshBar button', { hasText: /refresh shop cards/ })
     check('Buy step: Bull offers a shop refresh', await refresh.count() === 1)
+    // the card the refresh draws is the one bought below, so it is one with a price, whatever the shuffle (a $0 card moves no money)
+    await pg.evaluate(() => { const C = (0, eval)('CARDS'); RACE.G.shopDeck.push(...['Hawk', 'FOX', 'Hawk', 'FOX'].map(n => Object.keys(C).find(k => C[k].name === n))) })
     const shopWas = await pg.evaluate(() => RACE.G.shop.slice())
     await refresh.click(); await wait(pg)
     await shopCard(pg).click(); await wait(pg)
