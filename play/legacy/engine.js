@@ -347,6 +347,8 @@ const pickFaction=async(x,t,s)=>s.gfac==='choose'?await choose(`${cn(x)}: which 
 function giveFaction(x,t,s,f){const k=s.dur==='perm'?'extraFac':'extraFacTurn';t[k]=t[k]||[];if(!t[k].includes(f))t[k].push(f);log(`${cardLabel(t)} gains the ${f} faction type${s.dur==='perm'?' while in play':' until end of turn'} (${cn(x)}).`)}
 /* control: take a card over */
 PRIM.control={cat:'control',label:'Take control of target card',params:[P_TGT,['until','until','Until']],ai:{w:2.5,harm:1,tags:['control']},pre:s=>true,run:async(x,s)=>{const t=await pickT(x,s.tgt,'switches to your side',c=>inPlay(c)&&c.owner!==x.p.idx);x.did=!!t;if(!t)x.last=null;if(t){x.last=t;takeControl(t,x.p,s.until||'turn')}}};
+// PEPE: the District's controller is read when this resolves; nobody in control (a tie) or already theirs: nothing happens.
+PRIM.giveControl={cat:'control',label:"The District's controller gains control of target card (for good)",params:[P_TGT],ai:{w:0,harm:0},run:async(x,s)=>{const t=await pickT(x,s.tgt||'self','goes to whoever controls its District',c=>inPlay(c));x.did=false;if(!t||!inPlay(t)){x.last=null;return}x.last=t;const w=controller(districtOf(t));if(w==null||w===t.owner)return;takeControl(t,G.players[w],'leaves');x.did=true}};
 /* create: new cards (the token, or a copy of "that card") and corporations */
 PRIM.createCard={cat:'create',label:'Create a card (the token, or a copy of that card) in a zone',params:[['to','zoneNew','Into'],['where','wherePlay','District'],P_WHO,['later','check','Activate it after the effect has finished (queued)']],ai:{w:1.5,tags:['create']},run:async(x,s)=>{
   const tk=CARDS[s.id||TOKEN_ID];const L=await whoList(x,s.who,tk?`plays ${an(tk.name)} ${tk.name}`:'gets a card');for(const q of L){
@@ -442,7 +444,7 @@ PRIM.buy={cat:'game',label:'Buy a card from the shop',params:[],ai:{w:1,tags:['s
 // loseGame: marks the player as having lost; the game ends when the ability that did it has finished resolving (endIfLost, end of runAbility).
 PRIM.loseGame={cat:'game',label:'You lose the game (when this ability has finished resolving; the leader among the other players wins)',params:[],ai:{w:-9,tags:['lose'],suicide:true},text:()=>'you lose the game',run:async(x,s)=>{x.did=true;(G.losing=G.losing||[]).push(x.p.idx);log(`${x.p.name} loses the game (${cn(x)}).`)}};
 async function endIfLost(){
-  // VP from a card wins at once when it reaches the target (Prophecy, Supreme Commander): gameWon is not awaited, so the ability finishes unwinding before the end screen is answered
+  // VP from a card wins at once when it reaches the target (Prophecy, Confederate Statue): gameWon is not awaited, so the ability finishes unwinding before the end screen is answered
   if(!G.over&&G.vpWinner!=null){const w=G.players[G.vpWinner];G.vpWinner=null;log(`${w.name} reaches ${vpWin()} VP and wins RACE!`);gameWon(w);return}
   if(G.over||!G.losing||!G.losing.length)return;const q=G.players[G.losing[0]];G.losing=[];
   const best=[...G.players.filter(p=>p!==q)].sort((a,b)=>b.vp-a.vp||b.pop-a.pop)[0];if(!best)return;
@@ -471,7 +473,7 @@ function resolveStep(s){
   r=PRIM[a]?[{...t,a}]:KEYWORDS[a]?expandKw(KEYWORDS[a],t):[];EXP.set(s,r);return r}
 const actionDef=a=>{if(PRIM[a])return PRIM[a];if(KEYWORDS[a])return KEYWORDS[a];const al=ACTION_ALIASES[a];return al?actionDef(al.to):null};
 const kwCat=a=>{const d=actionDef(a);if(!d)return null;if(d.cat)return d.cat;const f=d.steps&&d.steps[0];return f&&PRIM[f.a]?PRIM[f.a].cat:null};
-const NEW_STEP={gain:{res:'money',n:1,who:'me'},modify:{stat:'atk',n:1,on:'target',tgt:'self'},setStatus:{status:'silenced',tgt:{kind:'card',where:'any',owner:'any',anyZone:true}},moveZone:{tgt:{kind:'card',where:'any',owner:'any'},to:'hand'},createCard:{to:'play',who:'me'},createCorp:{n:1,where:'here'},choose:{what:'cardName'},set:{as:'x',value:1},loseGame:{},auction:{res:'pop',do:[]},forEach:{over:'districts',do:[]},inDistrict:{do:[]},activate:{which:'activate',tgt:{kind:'card',where:'any',owner:'me',notSelf:true},reuse:true},money:{n:1,who:'me'},pop:{n:1,who:'me'},draw:{n:1,who:'me'},votes:{n:1,on:'target',tgt:'self'},atk:{n:1,on:'target',tgt:'self'},play:{tgt:{kind:'card',where:'any',owner:'me',zones:['hand']},n:1,where:'choose',ctl:'owner'},manipulate:{n:1},corp:{n:1,where:'here'},playAI:{who:'me'},kill:{tgt:{kind:'unit',where:'any',owner:'any'}},purge:{tgt:'self'},purgeTop:{n:1},purgeHand:{n:1},discardHand:{n:1},toZone:{tgt:{kind:'card',where:'any',owner:'any'},zone:'hand'},move:{tgt:'self'},silence:{tgt:{kind:'card',where:'any',owner:'any',anyZone:true}},removeVote:{n:1,tgt:{kind:'card',where:'any',owner:'any'}},classifyTop:{n:1},deckToDiscard:{who:'choose'},playFromHand:{n:1},vp:{n:1},chooseOne:{options:[{label:'Option 1',do:[]},{label:'Option 2',do:[]}]},byDistrict:{A:[],B:[],C:[]},manual:{text:''},skipDiscard:{who:'me'},entrench:{tgt:'self',n:1},unentrench:{tgt:{kind:'card',where:'any',owner:'opp'}},discardTop:{n:1,who:'me'},shuffleDeck:{who:'me'},discardRandom:{n:1,who:'opponents'},stealMoney:{n:1,who:'choose'},stealPop:{n:1,who:'choose'},moveVotes:{n:1,tgt:{kind:'card',where:'here',owner:'any'}},holdVotes:{n:1},halfVote:{n:1},untap:{tgt:{kind:'card',where:'any',owner:'me'}},copyCard:{tgt:{kind:'card',where:'any',owner:'any'}},target:{tgt:{kind:'card',where:'any',owner:'any'}},reveal:{tgt:{kind:'card',where:'any',owner:'opp',zones:['hand','classified']},to:'me'},shuffleIn:{tgt:{kind:'card',where:'any',owner:'any',zones:['play','hand','discard']}},search:{tgt:{kind:'card',where:'any',owner:'me',zones:['deck','discard']},n:1,zone:'hand'},massZone:{tgt:{kind:'card',where:'any',owner:'any',notSelf:true},zone:'hand'},destroyCorp:{where:'any',owner:'any'},stealCorp:{where:'here'},control:{tgt:{kind:'unit',where:'any',owner:'opp'},until:'turn'},trigAct:{tgt:{kind:'card',where:'any',owner:'me',notSelf:true},reuse:true},trigPE:{tgt:{kind:'card',where:'any',owner:'me',notSelf:true},reuse:true}};
+const NEW_STEP={giveControl:{tgt:'self'},gain:{res:'money',n:1,who:'me'},modify:{stat:'atk',n:1,on:'target',tgt:'self'},setStatus:{status:'silenced',tgt:{kind:'card',where:'any',owner:'any',anyZone:true}},moveZone:{tgt:{kind:'card',where:'any',owner:'any'},to:'hand'},createCard:{to:'play',who:'me'},createCorp:{n:1,where:'here'},choose:{what:'cardName'},set:{as:'x',value:1},loseGame:{},auction:{res:'pop',do:[]},forEach:{over:'districts',do:[]},inDistrict:{do:[]},activate:{which:'activate',tgt:{kind:'card',where:'any',owner:'me',notSelf:true},reuse:true},money:{n:1,who:'me'},pop:{n:1,who:'me'},draw:{n:1,who:'me'},votes:{n:1,on:'target',tgt:'self'},atk:{n:1,on:'target',tgt:'self'},play:{tgt:{kind:'card',where:'any',owner:'me',zones:['hand']},n:1,where:'choose',ctl:'owner'},manipulate:{n:1},corp:{n:1,where:'here'},playAI:{who:'me'},kill:{tgt:{kind:'unit',where:'any',owner:'any'}},purge:{tgt:'self'},purgeTop:{n:1},purgeHand:{n:1},discardHand:{n:1},toZone:{tgt:{kind:'card',where:'any',owner:'any'},zone:'hand'},move:{tgt:'self'},silence:{tgt:{kind:'card',where:'any',owner:'any',anyZone:true}},removeVote:{n:1,tgt:{kind:'card',where:'any',owner:'any'}},classifyTop:{n:1},deckToDiscard:{who:'choose'},playFromHand:{n:1},vp:{n:1},chooseOne:{options:[{label:'Option 1',do:[]},{label:'Option 2',do:[]}]},byDistrict:{A:[],B:[],C:[]},manual:{text:''},skipDiscard:{who:'me'},entrench:{tgt:'self',n:1},unentrench:{tgt:{kind:'card',where:'any',owner:'opp'}},discardTop:{n:1,who:'me'},shuffleDeck:{who:'me'},discardRandom:{n:1,who:'opponents'},stealMoney:{n:1,who:'choose'},stealPop:{n:1,who:'choose'},moveVotes:{n:1,tgt:{kind:'card',where:'here',owner:'any'}},holdVotes:{n:1},halfVote:{n:1},untap:{tgt:{kind:'card',where:'any',owner:'me'}},copyCard:{tgt:{kind:'card',where:'any',owner:'any'}},target:{tgt:{kind:'card',where:'any',owner:'any'}},reveal:{tgt:{kind:'card',where:'any',owner:'opp',zones:['hand','classified']},to:'me'},shuffleIn:{tgt:{kind:'card',where:'any',owner:'any',zones:['play','hand','discard']}},search:{tgt:{kind:'card',where:'any',owner:'me',zones:['deck','discard']},n:1,zone:'hand'},massZone:{tgt:{kind:'card',where:'any',owner:'any',notSelf:true},zone:'hand'},destroyCorp:{where:'any',owner:'any'},stealCorp:{where:'here'},control:{tgt:{kind:'unit',where:'any',owner:'opp'},until:'turn'},trigAct:{tgt:{kind:'card',where:'any',owner:'me',notSelf:true},reuse:true},trigPE:{tgt:{kind:'card',where:'any',owner:'me',notSelf:true},reuse:true}};
 
 /* ---------- runtime helpers ---------- */
 const cn=x=>def(x.card).name;
@@ -1069,8 +1071,9 @@ async function entrenchCosts(){
   }
 }
 async function cardsPhaseEnd(){
+  const done=new Map(); // once each: a card that changes sides during Phase End (PEPE) does not run again for its new controller
   for(const p of order(G.president))for(const c of allInPlay().filter(c=>c.owner===p.idx&&!c.silenced&&def(c).rule.abilities.some(a=>a.on==='phaseEnd'))){
-    if(!inPlay(c))continue;log(`Phase End: ${p.name}'s ${def(c).name}.`);await runTrigger(c,'phaseEnd');if(G.over)return;await flushPending();if(G.over)return;render();
+    if(!inPlay(c)||done.get(c)===(c.zgen||0))continue;done.set(c,c.zgen||0);log(`Phase End: ${p.name}'s ${def(c).name}.`);await runTrigger(c,'phaseEnd');if(G.over)return;await flushPending();if(G.over)return;render();
   }
 }
 
@@ -1094,7 +1097,7 @@ async function runDistrictTrigger(d,on,p){
 const entXOf=r=>r.entX||(r.ent1?1:0);
 const clone=o=>JSON.parse(JSON.stringify(o));
 let RULE_OVR={};
-try{RULE_OVR=JSON.parse(localStorage.getItem(RULES_KEY)||'{}')}catch(e){RULE_OVR={}}
+try{RULE_OVR=renameKeys(JSON.parse(localStorage.getItem(RULES_KEY)||'{}'))}catch(e){RULE_OVR={}}
 const PRINTED={};Object.entries(CARDS).forEach(([k,d])=>PRINTED[k]={pop:d.pop,atk:d.atk,cost:d.cost,factions:[...d.factions]});
 function ruleFor(name){return RULE_OVR[name]||DEFAULT_RULES[name]||POLICY_RULES[name]||{abilities:[]}}
 function entrOpts(){const o={'':'No','always':'Always','cost':'If you pay a cost at clean up'};for(const [k,v] of Object.entries(CONDS))if(k&&k!=='did')o[k]='While: '+v.toLowerCase();o.manual='Condition checked by hand at clean up';return o}
@@ -1223,6 +1226,7 @@ function stepText(s){
     case 'noTargetUnits':t="until end of turn, units can't be targeted";break;
     case 'destroyCorp':t=`destroy ${({any:'target',me:'target',opp:'target'})[s.owner||'any']} ${s.owner==='me'?'corporation you control':s.owner==='opp'?"opponent's corporation":'corporation'}${s.where==='here'?' here':''}`;break;
     case 'control':t=`take control of ${tgtText(s.tgt)} ${s.until==='leaves'?'':'until end of turn'}`.trim();break;
+    case 'giveControl':t=`the player who controls this District gains control of ${tgtText(s.tgt||'self')}`;break;
     case 'stealCorp':t=`take control of an opponent's corporation${s.where==='here'?' here':''}`;break;
     case 'trigAct':t=s.copy?`${s.byOwner?'its controller copies':'copy'} ${s.all?'all the Activates':'the Activate'} of ${tgtText(s.tgt)}${s.byOwner?'':' (even if it was already activated)'}`:`activate ${tgtText(s.tgt)}${s.reuse?' (even if already activated)':''}`;break;
     case 'trigPE':t=s.copy?`${s.byOwner?'its controller copies':'copy'} the Phase End of ${tgtText(s.tgt)}`:`trigger the Phase End abilities of ${tgtText(s.tgt)}${s.reuse?' (even if already triggered)':''}`;break;
@@ -1537,9 +1541,9 @@ function edImport(){
 function edDoImport(){
   try{const j=JSON.parse($('#edTxt').value);
     if(j&&j.format==='race-card-images'){edImportImages(j);return}
-    if(j&&j.format==='race-card-notes'){const m={};(j.notes||[]).forEach(e=>{if(e&&e.name&&e.note)m[e.name]={text:e.note,updated:e.updated||new Date().toISOString()}});const k=Object.keys(m).length;Object.assign(CARD_NOTES,m);edNotesSave();$('#edIO').hidden=true;edRender();$('#edMsg').textContent=`Imported ${k} notes.`;return}
-    if(j&&j.notes&&typeof j.notes==='object'&&!Array.isArray(j.notes)){for(const [nm,e] of Object.entries(j.notes)){if(e&&typeof e.text==='string'&&e.text)CARD_NOTES[nm]={text:e.text,updated:e.updated||new Date().toISOString()}}edNotesSave()}
-    const rules=j.rules||(j.notes?{}:j);let n=0;
+    if(j&&j.format==='race-card-notes'){const m={};(j.notes||[]).forEach(e=>{if(e&&e.name&&e.note)m[newName(e.name)]={text:e.note,updated:e.updated||new Date().toISOString()}});const k=Object.keys(m).length;Object.assign(CARD_NOTES,m);edNotesSave();$('#edIO').hidden=true;edRender();$('#edMsg').textContent=`Imported ${k} notes.`;return}
+    if(j&&j.notes&&typeof j.notes==='object'&&!Array.isArray(j.notes)){for(const [nm,e] of Object.entries(j.notes)){if(e&&typeof e.text==='string'&&e.text)CARD_NOTES[newName(nm)]={text:e.text,updated:e.updated||new Date().toISOString()}}edNotesSave()}
+    const rules=renameKeys(j.rules||(j.notes?{}:j));let n=0;
     for(const [name,r] of Object.entries(rules)){if(!(edCards().some(d=>d.name===name)||isPolName(name))||!r||typeof r!=='object')continue;
       if(JSON.stringify(r)===JSON.stringify(DEFAULT_RULES[name]||POLICY_RULES[name]))delete RULE_OVR[name];else RULE_OVR[name]=r;n++}
     localStorage.setItem(RULES_KEY,JSON.stringify(RULE_OVR));compileAll();$('#edIO').hidden=true;edRender();$('#edMsg').textContent=`Imported ${n} cards.`;
@@ -1549,7 +1553,7 @@ function edDoImport(){
 /* ---------- Card notes (bug reports for Claude) ---------- */
 const NOTES_KEY='race-card-notes-v1';
 let CARD_NOTES={};
-try{CARD_NOTES=JSON.parse(localStorage.getItem(NOTES_KEY)||'{}')||{}}catch(e){CARD_NOTES={}}
+try{CARD_NOTES=renameKeys(JSON.parse(localStorage.getItem(NOTES_KEY)||'{}')||{})}catch(e){CARD_NOTES={}}
 let _noteT=null;
 function edNotesSave(){clearTimeout(_noteT);_noteT=null;try{localStorage.setItem(NOTES_KEY,JSON.stringify(CARD_NOTES))}catch(e){}}
 function edNoteFlush(){if(_noteT)edNotesSave()}
@@ -1583,7 +1587,7 @@ function imgDB(){return new Promise((res,rej)=>{if(typeof indexedDB==='undefined
 async function imgAll(){const db=await imgDB();return new Promise((res,rej)=>{const o={};const c=db.transaction('images').objectStore('images').openCursor();c.onsuccess=()=>{const cur=c.result;if(cur){o[cur.key]=cur.value;cur.continue()}else res(o)};c.onerror=()=>rej(c.error)})}
 async function imgPut(name,val){const db=await imgDB();return new Promise((res,rej)=>{const t=db.transaction('images','readwrite');if(val)t.objectStore('images').put(val,name);else t.objectStore('images').delete(name);t.oncomplete=()=>res();t.onerror=()=>rej(t.error)})}
 function imgApply(){Object.entries(CARDS).forEach(([k,d])=>{const o=IMG_OVR[d.name];d.img=o&&o.dataUrl?o.dataUrl:`cards/${k}.webp`})}
-async function imgLoad(){try{IMG_OVR=await imgAll()}catch(e){IMG_OVR={}}imgApply();if(typeof _nameRe!=='undefined')try{_nameRe=null}catch(e){}
+async function imgLoad(){try{IMG_OVR=await imgAll();for(const [a,b] of Object.entries(OLD_NAMES))if(IMG_OVR[a]){if(!IMG_OVR[b])await imgPut(b,IMG_OVR[a]);await imgPut(a,null)}renameKeys(IMG_OVR)}catch(e){IMG_OVR=renameKeys(IMG_OVR)}imgApply();if(typeof _nameRe!=='undefined')try{_nameRe=null}catch(e){}
   if(!$('#editor').hidden)edRender();if(typeof G!=='undefined'&&G)render()}
 imgLoad();window.addEventListener('load',imgLoad);
 function edImageBlock(d){const o=IMG_OVR[d.name],n=Object.keys(IMG_OVR).length;
@@ -1603,7 +1607,7 @@ function edImgExport(){const images={};Object.entries(IMG_OVR).forEach(([n,o])=>
   $('#edIO').hidden=false;$('#edIO').innerHTML=`<h3>Export images</h3><p class="muted">${Object.keys(images).length} replaced image(s).</p><textarea id="edTxt" rows="6">${esc(txt)}</textarea><div class="srow"><button onclick="edDownload('race-card-images.json')">Download .json</button><button onclick="$('#edIO').hidden=true">Close</button></div>`;
   edDownload('race-card-images.json',txt)}
 function edImgImportOpen(){edImport()}
-async function edImportImages(j){let n=0;for(const [name,dataUrl] of Object.entries(j.images||{})){if(!edImgSlug(name)||typeof dataUrl!=='string'||!dataUrl.startsWith('data:image/'))continue;
+async function edImportImages(j){let n=0;for(const [name,dataUrl] of Object.entries(renameKeys(j.images||{}))){if(!edImgSlug(name)||typeof dataUrl!=='string'||!dataUrl.startsWith('data:image/'))continue;
     const v={dataUrl,updated:new Date().toISOString()};try{await imgPut(name,v);IMG_OVR[name]=v;n++}catch(e){}}
   imgApply();$('#edIO').hidden=true;edRender();if(G)render();$('#edMsg').textContent=`Imported ${n} images.`}
 
