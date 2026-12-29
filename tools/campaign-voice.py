@@ -11,7 +11,8 @@ Run (from anywhere):
   /tmp/kokoro-venv/bin/python tools/campaign-voice.py [--voice am_michael] [--speed 1.05]
       [--models /tmp/kokoro] [--force] [--dry-run]
 
-Reads ui/src/campaign/rounds.json (or --file), either kind of campaign: every non-empty story.opening page and every
+Reads ui/src/campaign/rounds.json and every draft in ui/src/campaign/drafts/, either kind of campaign (--file: just that
+one, and nothing is deleted): every non-empty story.opening page and every
 fight's lines (rounds[].lines, or nodes[].lines), and in a branching campaign the pages of every scene and ending
 and the pages before every puzzle (choices are not read out). It writes
 audio/campaign/<key>.mp3 (mono 64 kbps, -16 LUFS) plus index.json, where key is the first
@@ -29,6 +30,7 @@ from pathlib import Path
 
 ROOT = Path(__file__).resolve().parent.parent
 ROUNDS = ROOT / 'ui/src/campaign/rounds.json'
+DRAFTS = ROOT / 'ui/src/campaign/drafts'
 OUT = ROOT / 'audio/campaign'
 LOUD = 'I=-16:TP=-1.5:LRA=11'
 # token -> (singular, plural)
@@ -93,6 +95,8 @@ def texts_of(data):
     else:
         for r in data['rounds']:
             texts += (r.get('lines') or {}).values()
+    # a page is a line, or {"text", "image"} when it has a picture of its own
+    texts = [t.get('text') if isinstance(t, dict) else t for t in texts]
     return [t for t in texts if isinstance(t, str) and t.strip()]
 
 
@@ -103,11 +107,15 @@ def main():
     ap.add_argument('--models', default='/tmp/kokoro')
     ap.add_argument('--force', action='store_true', help='record every line again')
     ap.add_argument('--dry-run', action='store_true', help='print what would be said, write nothing')
-    ap.add_argument('--file', default=str(ROUNDS), help='the campaign to record')
+    ap.add_argument('--file', help='record only this campaign, and delete nothing')
     a = ap.parse_args()
 
-    data = json.loads(Path(a.file).read_text(encoding='utf-8'))
-    lines = {key(t): t for t in texts_of(data)}
+    files = [Path(a.file)] if a.file else [ROUNDS, *sorted(DRAFTS.glob('*.json'))]
+    lines = {}
+    for f in files:
+        data = json.loads(f.read_text(encoding='utf-8-sig'))
+        # a draft file is {id, name, data}
+        lines.update({key(t): t for t in texts_of(data.get('data', data))})
     if a.dry_run:
         for k, t in lines.items():
             print(k, spoken(t))
@@ -129,10 +137,11 @@ def main():
                 sf.write(wav, samples, rate, subtype='FLOAT')
                 encode(wav, OUT / f'{k}.mp3')
                 print(f'{i}/{len(todo)} {k} {lines[k][:60]}', flush=True)
-    orphans = [p for p in OUT.glob('*.mp3') if re.fullmatch(r'[0-9a-f]{12}', p.stem) and p.stem not in lines]
+    orphans = [] if a.file else [p for p in OUT.glob('*.mp3') if re.fullmatch(r'[0-9a-f]{12}', p.stem) and p.stem not in lines]
     for p in orphans:
         p.unlink()
-    (OUT / 'index.json').write_text(json.dumps({'v': 1, 'keys': sorted(lines)}, separators=(',', ':')) + '\n')
+    have = sorted(p.stem for p in OUT.glob('*.mp3') if re.fullmatch(r'[0-9a-f]{12}', p.stem))
+    (OUT / 'index.json').write_text(json.dumps({'v': 1, 'keys': have}, separators=(',', ':')) + '\n')
     print(f'{len(lines)} lines, {len(todo)} recorded, {len(orphans)} deleted, '
           f'{sum(p.stat().st_size for p in OUT.glob("*.mp3")) / 1e6:.2f} MB in {OUT}')
 

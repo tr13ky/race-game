@@ -609,7 +609,7 @@ function newGame(names,handoffOn,cfg={}){
   G.players.forEach(p=>{if(p.ai)speak(p.idx,'start')});
   loop();
 }
-async function loop(){const g=G;while(!g.over&&G===g){g.round++;if(!g.sim&&g.round>1)g.players.forEach(p=>{if(p.ai&&g.players.some(o=>o!==p&&o.vp-p.vp>=3))speak(p.idx,'losing')});await playRound();if(g.sim&&g.round>=40&&!g.over){g.over=true;g.winner=null;if(g.onOver)g.onOver(null)}}}
+async function loop(){const g=G;while(!g.over&&G===g){g.round++;if(!g.sim&&g.round>1)g.players.forEach(p=>{if(p.ai&&g.players.some(o=>o!==p&&o.vp-p.vp>=3))speak(p.idx,'losing')});await playRound();if(g.campaign&&G===g)campaignTimeUp(g);if(g.sim&&g.round>=40&&!g.over){g.over=true;g.winner=null;if(g.onOver)g.onOver(null)}}}
 
 // R8: simultaneous placement. Pass 1 flips EVERY face-down card (and applies its popularity); pass 2 fires the played/entering triggers (same order as before),
 // so every unit played this phase is already face up and visible to effects like Viking.

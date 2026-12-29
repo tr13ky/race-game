@@ -6,7 +6,8 @@ const {chromium}=require('./pw.cjs');
 const dir=path.resolve(process.argv[2]||path.join(__dirname,'..'));
 const tmp=fs.mkdtempSync(path.join(os.tmpdir(),'camptest-'));
 fs.writeFileSync(path.join(tmp,'p.html'),require(path.join(__dirname,'../pagebuild.cjs')).buildHtml(dir,{base:true}));
-const roundsFile=path.join(dir,'ui','src','campaign','rounds.json');
+// the ten rounds played by bots below: a kept list, not whatever rounds.json holds today
+const roundsFile=path.join(dir,'ui','tests','campaign-v1.json');
 const rounds=fs.existsSync(roundsFile)?JSON.parse(fs.readFileSync(roundsFile,'utf8')):null;
 
 async function tests(rounds){
@@ -157,6 +158,31 @@ async function tests(rounds){
     let ok=true;try{JSON.stringify(G);structuredClone(G.campaign)}catch(x){ok=String(x)}T('campaign state is plain data',ok===true,ok);
   }
 
+  // ---- the turn limit: win by the end of turn N ----
+  {window.loop=realLoop;
+    // playRound is replaced: each "turn" only counts, and on turn winOn the player wins, as an election would
+    const realRound=window.playRound;
+    const run=async(turns,{winOn=0,sim=true}={})=>{let played=0,overs=0;
+      window.playRound=async()=>{played++;if(played===winOn){G.players[0].vp=7;G.over=true;G.winner=0;campaignFinish()}else if(played>=30){G.over=true;G.winner=null}};
+      window.loop=realLoop;
+      const res=await new Promise(res=>{let done=false;const end=x=>{if(done)return;done=true;res(x)};
+        const cfg=JSON.parse(JSON.stringify(base));if(turns!==undefined)cfg.turns=turns;
+        newGame(['Me','President'],false,{ai:[makeAI('easy'),makeAI('easy')],vp:7,campaign:cfg,sim,onEnd:end,onOver:b=>{if(b&&b.idx===1)overs++}});setTimeout(()=>end(null),1500)});
+      const out={played,won:res&&res.won,timeUp:res&&res.timeUp,winner:G.winner,over:G.over,overs};await sleep(30);return out};
+    const lost=await run(3);
+    T('turn limit: lost at the end of turn N, not before',lost.played===3&&lost.won===false&&lost.timeUp===true&&lost.winner===1&&lost.overs===1,lost);
+    const just=await run(3,{winOn:3});
+    T('turn limit: winning on turn N is a win',just.played===3&&just.won===true&&just.timeUp===false&&just.winner===0,just);
+    const none=await run(0,{winOn:12});
+    T('turn limit: 0 means none',none.played===12&&none.won===true,none);
+    const free=await run(undefined,{winOn:9});
+    T('turn limit: a game given no turns has none',free.played===9&&free.won===true,free);
+    window.playRound=realRound;window.loop=async()=>{};
+    const r={id:'t',features:{},deck:[],shop:[],policies:[null,null,null],vp:5},st={deck:[],money:0};
+    const of=x=>campaignConfig({...r,...x},st).turns;
+    T('turn limit: older data gets max(8, VP + 3); a number is kept',of({})===8&&of({vp:3})===8&&of({vp:9})===12&&of({turns:0})===0&&of({turns:4})===4,[of({}),of({vp:9}),of({turns:0})]);
+  }
+
   // ---- random slots ----
   {const rnd2=campaignPool({cost:1,faction:'Fascist'});
     T('random: filters by cost and faction',rnd2.length&&rnd2.every(k=>CARDS[k].cost===1&&CARDS[k].factions.includes('Fascist')&&CARDS[k].status==='auto'),rnd2);
@@ -206,7 +232,7 @@ async function tests(rounds){
   await browser.close();fs.rmSync(tmp,{recursive:true,force:true});
   for(const r of res)if(!r.ok)console.log(`FAIL ${r.name} ${r.extra.slice(0,700)}`);
   for(const e of errors)console.log('FAIL page error: '+e);
-  if(!rounds)console.log('(ui/src/campaign/rounds.json not found: shipped rounds not played)');
+  if(!rounds)console.log('(ui/tests/campaign-v1.json not found: the ten rounds were not played)');
   const bad=res.filter(r=>!r.ok).length+errors.length;
   console.log(`campaign: ${res.filter(r=>r.ok).length} pass, fail ${bad}`);
   process.exit(bad?1:0);

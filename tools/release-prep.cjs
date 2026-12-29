@@ -2,7 +2,7 @@
 // Build the ui and put the result into play/ (the live site). Local only: never commits, never pushes.
 //   node tools/release-prep.cjs [--out <dir>] [--allow-weights]
 // --out writes somewhere else than play/ (to look first). --allow-weights lets the bot weights in play/ change.
-const fs = require('fs'), path = require('path'), os = require('os')
+const fs = require('fs'), path = require('path'), os = require('os'), crypto = require('crypto')
 const { spawnSync } = require('child_process')
 
 const ROOT = path.resolve(__dirname, '..'), UI = path.join(ROOT, 'ui'), VITE = path.join(UI, 'node_modules', 'vite', 'bin', 'vite.js')
@@ -44,11 +44,36 @@ if (!allow && (committed.status !== 0 || text(committed.stdout) !== text(fs.read
   die(`the bot weights (ui/bot/rl-weights.js) differ from the committed play/${WEIGHTS}: nothing was changed.\nIf the new bot is meant to ship, run again with --allow-weights.`)
 }
 
+// The live site carries only what the players' campaign uses: its recordings, and of the pictures loaded in the editor its
+// own (a draft's would give its story away). Recordings and pictures of drafts stay here.
+function onlyPlayers(dir) {
+  const text = fs.readFileSync(path.join(UI, 'src', 'campaign', 'rounds.json'), 'utf8').replace(/^\uFEFF/, ''), data = JSON.parse(text)
+  const words = p => (p && typeof p === 'object' ? p.text : p)
+  const lines = [...(data.story?.opening || []), 'To be continued.']
+  for (const n of Object.values(data.nodes || {})) lines.push(...Object.values(n.lines || {}), ...(n.text || []), ...(n.intro || []))
+  for (const r of data.rounds || []) lines.push(...Object.values(r.lines || {}))
+  const keys = new Set(lines.map(words).filter(Boolean).map(t => crypto.createHash('sha256').update(t, 'utf8').digest('hex').slice(0, 12)))
+  const voice = path.join(dir, 'audio', 'campaign'), index = path.join(voice, 'index.json')
+  if (fs.existsSync(index)) {
+    const had = JSON.parse(fs.readFileSync(index, 'utf8')).keys
+    for (const f of fs.readdirSync(voice)) if (/^[0-9a-f]{12}\.mp3$/.test(f) && !keys.has(f.slice(0, 12))) fs.rmSync(path.join(voice, f))
+    fs.writeFileSync(index, JSON.stringify({ v: 1, keys: had.filter(k => keys.has(k)) }) + '\n')
+    const missing = [...keys].filter(k => !had.includes(k)).length
+    if (missing) console.log(`note: ${missing} campaign lines have no recording (tools/campaign-voice.py); the browser's own voice reads them.`)
+  }
+  const pictures = path.join(dir, 'icons', 'campaign')
+  for (const f of walk(pictures)) if (/^[0-9a-f]{16}\.(webp|jpg|png)$/.test(f) && !text.includes('icons/campaign/' + f)) fs.rmSync(path.join(pictures, f))
+}
+onlyPlayers(tmp)
+
 const fresh = walk(tmp), have = new Set(fresh)
 let added = 0, changed = 0, removed = 0
 // the campaign's voice files are named after their lines: clear the ones this build no longer has, so none pile up
 for (const f of walk(path.join(out, 'audio', 'campaign'))) {
   if (!have.has('audio/campaign/' + f)) { fs.rmSync(path.join(out, 'audio', 'campaign', f)); removed++ }
+}
+for (const f of walk(path.join(out, 'icons', 'campaign'))) {
+  if (/^[0-9a-f]{16}\./.test(f) && !have.has('icons/campaign/' + f)) { fs.rmSync(path.join(out, 'icons', 'campaign', f)); removed++ }
 }
 for (const f of fresh) {
   const to = path.join(out, f), data = fs.readFileSync(path.join(tmp, f))
