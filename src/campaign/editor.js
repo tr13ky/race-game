@@ -3,7 +3,7 @@
 // form. There is a list of campaigns (library.js); players get one of them. Every change is saved in this browser at once, in
 // that campaign's own copy, and can be undone. On the dev server each campaign can also be written to its own file.
 // Files: map.js (the map), editor-panels.js (forms), editor-rows.js (effects, conditions, goes-to), editor-cards.js
-// (decks, shops, policies, voice lines), editor-pictures.js.
+// (decks, shops, policies, voice lines), editor-pictures.js, editor-desktop.js (Jim's computer).
 import './editor.css'
 import './editor-room.css'
 import * as D from './data.js'
@@ -11,7 +11,7 @@ import { openLibrary, devServer } from './library.js'
 import { h, btn, img, select, plural } from './editor-dom.js'
 import { createMap, layout, boxHeight, BOX_W, TYPE_LABEL } from './map.js'
 import { cardForms } from './editor-cards.js'
-import { drawNodePanel, drawSettings, president, portrait } from './editor-panels.js'
+import { drawNodePanel, drawSettings, drawDesktop, president, portrait } from './editor-panels.js'
 import { pickPuzzle, makePuzzle, tryPuzzle } from './puzzle-box.js'
 
 const W = window
@@ -76,7 +76,7 @@ export function openEditor({ node, attach } = {}) {
   const first = lib.entry(openId)
   let data = first.data, campName = first.name
   if (hist.id !== openId || pack(data) !== hist.cur) Object.assign(hist, { id: openId, past: [], future: [], cur: pack(data), key: null })
-  let panel = null   // null | { kind: 'node', id } | { kind: 'settings' } | { kind: 'warnings' }
+  let panel = null   // null | { kind: 'node', id } | { kind: 'settings' } | { kind: 'desktop' } | { kind: 'warnings' }
   let problems = [], modals = [], closed = false
   let saveTimer = 0, checkTimer = 0, mapTimer = 0, toastTimer = 0, saveState = first.edited ? 'saved' : 'shipped'
 
@@ -109,6 +109,7 @@ export function openEditor({ node, attach } = {}) {
   h('span', 'ce-gap', bar)
   tool(bar, 'tidy', 'Tidy up', tidy, 'Put the boxes in neat columns')
   tool(bar, 'fit', 'Fit', () => map.fit(), 'Show the whole map')
+  tool(bar, 'computer', "Jim's computer", () => openPanel(panel?.kind === 'desktop' ? null : { kind: 'desktop' }), "Jim's computer: its apps, internet pages and conversations")
   tool(bar, 'scratch', 'Start from scratch', scratch, 'An empty map with one scene. Undo brings everything back.')
   h('span', 'ce-sp', bar)
   const warnBtn = tool(bar, 'warnings', 'Warnings', () => openPanel(panel?.kind === 'warnings' ? null : { kind: 'warnings' }), 'What still needs fixing', 'ce-warnbtn')
@@ -157,6 +158,7 @@ export function openEditor({ node, attach } = {}) {
       const deck = D.fightDeck(data, n)
       if (deck !== D.MAIN) info.flags.push(clip(D.deckName(data, deck), 18))
     } else if (n.type === 'scene') {
+      if (D.chatsOf(data).some(c => c.to === id)) info.flags.push('chat')   // its way in is the computer
       info.pic = n.image || n.text.map(D.pageImage).find(Boolean)
       info.sub = clip(n.text.map(D.pageText).find(t => t.trim()), 44) || 'No text yet'
     } else if (n.type === 'room') {
@@ -371,6 +373,9 @@ export function openEditor({ node, attach } = {}) {
       if (!D.hasRooms(data)) delete data.rooms
     } else delete data.nodes[id]
     if (data.start.node === id) data.start.node = after || Object.keys(all())[0] || null
+    for (const c of D.chatsOf(data)) if (c.to === id) c.to = null
+    const cam = D.deskApp(data, 'webcam')
+    if (cam?.to === id) delete cam.to
     if (panel?.id === id) panel = null
     changed()
     say(`Deleted "${clip(name, 30)}".`, false, { undo: true })
@@ -428,13 +433,15 @@ export function openEditor({ node, attach } = {}) {
     if (!panel) return
     if (panel.kind === 'node') drawNodePanel(E, side, panel.id)
     else if (panel.kind === 'settings') drawSettings(E, side)
+    else if (panel.kind === 'desktop') drawDesktop(E, side)
     else drawWarnings()
     E.flash = null
     const now = side.querySelector('.ce-pbody')
     if (now) now.scrollTop = scrollMemo.get(key) || 0
     if (place >= 0) side.querySelectorAll('button,input,select,textarea')[place]?.focus({ preventScroll: true })
   }
-  const whereOf = p => (p.node && boxOf(p.node) ? titleOf(p.node) : 'Campaign settings')
+  const atDesk = p => !p.node && String(p.path).startsWith('desktop')
+  const whereOf = p => (p.node && boxOf(p.node) ? titleOf(p.node) : atDesk(p) ? "Jim's computer" : 'Campaign settings')
   function drawWarnings() {
     const head = h('div', 'ce-phead', side)
     const line = h('div', 'ce-row', head)
@@ -451,7 +458,8 @@ export function openEditor({ node, attach } = {}) {
   }
   const SECTION_OF = { decks: 'decks', puzzle: 'puzzle', intro: 'intro', win: 'after', lose: 'after', president: 'president', brain: 'president', vp: 'president', deck: 'deck', pick: 'pick', shop: 'shop', policies: 'policies', features: 'features', 'start': 'start', story: 'story', text: 'scene' }
   function sectionFor(p) {
-    const key = String(p.path).split('.')[0]
+    const [key, part] = String(p.path).split('.')
+    if (key === 'desktop') return part
     if (key.startsWith('obj')) return 'things'
     if (key.startsWith('choice')) return 'choices'
     return SECTION_OF[key]
@@ -463,20 +471,21 @@ export function openEditor({ node, attach } = {}) {
   }
   function jump(p) {
     if (p.node && boxOf(p.node)) openNode(p.node)
-    else openPanel({ kind: 'settings' })
+    else openPanel({ kind: atDesk(p) ? 'desktop' : 'settings' })
     scrollToSection(sectionFor(p))
   }
   function fillProblems(box) {
     const id = box.dataset.node || null
-    const mine = problems.filter(p => (p.node || null) === id)
+    const mine = problems.filter(p => (p.node || null) === id && atDesk(p) === !!box.dataset.desk)
     box.replaceChildren(); box.hidden = !mine.length
     for (const p of mine) {
       const b = btn('ce-problem ' + p.level, box, null, () => scrollToSection(sectionFor(p)))
       h('b', '', b, p.level === 'error' ? 'Fix this' : 'Check this'); h('span', '', b, p.msg)
     }
   }
-  function problemsAt(parent, id) {
+  function problemsAt(parent, id, { desk = false } = {}) {
     const box = h('div', 'ce-problems', parent); box.dataset.node = id || ''
+    if (desk) box.dataset.desk = '1'
     fillProblems(box)
   }
 
@@ -540,12 +549,19 @@ export function openEditor({ node, attach } = {}) {
     openSettings: () => { open.set('lives', true); openPanel({ kind: 'settings' }); scrollToSection('lives') },
     openDecks: () => { open.set('decks', true); openPanel({ kind: 'settings' }); scrollToSection('decks') },
     newBoxFor, remove, duplicate, playFrom, problemsAt, focus: focusLater,
+    // a new scene shown as a chat, put on the map and named by this conversation; the panel stays
+    newChatScene: c => {
+      const n = { ...D.newNode('scene'), style: 'chat', title: c.title.trim() }
+      Object.assign(n, freeSpot(map.centre(), boxHeight(outsOf(n))))
+      c.to = place('scene', n)
+      changed(); map.reveal(c.to); say('Chat scene added to the map. "Open" writes what is said.')
+    },
     pickPuzzle: id => pickPuzzle(E, puzzle => attachPuzzle(id, puzzle)),
     makePuzzle: (id, fresh) => { const n = data.nodes[id]; if (leaveFor()) makePuzzle(id, n, { fresh }) },
     tryPuzzle: id => { const n = data.nodes[id]; if (leaveFor()) tryPuzzle(id, n) },
     uploads() {
       const found = new Set()
-      JSON.stringify([data.story, data.nodes, data.rooms], (k, v) => { if (typeof v === 'string' && (v.startsWith('data:image') || v.startsWith('icons/campaign/'))) found.add(v); return v })
+      JSON.stringify([data.story, data.nodes, data.rooms, data.desktop], (k, v) => { if (typeof v === 'string' && (v.startsWith('data:image') || v.startsWith('icons/campaign/'))) found.add(v); return v })
       return found
     },
   }
@@ -618,6 +634,12 @@ export function openEditor({ node, attach } = {}) {
       forms.deckEditor(deckBox, t.deck, { key: 'test', what: 'the test deck' })
     }
     drawDeck()
+    let computer = false
+    if (data.desktop) {
+      const l = h('label', 'ce-check', m.body), k = h('input', '', l); k.type = 'checkbox'; k.dataset.a = 'at-computer'
+      h('span', '', l, "Open Jim's computer first")
+      k.onchange = () => { computer = k.checked }
+    }
     const row = h('div', 'ce-row end ce-sticky', m.body)
     btn('ce-btn', row, 'Cancel', m.close)
     const go = btn('ce-btn go', row, '\u25b6 Start test', () => {
@@ -625,7 +647,7 @@ export function openEditor({ node, attach } = {}) {
       if (!hook) return say('Playing from a box is not ready in this version yet.', true)
       lists[t.deckId] = t.deck
       lastTest = D.clone({ ...t, deck: undefined, lists })
-      const args = { data: D.clone(data), node: id, state: D.clone(t) }
+      const args = { data: D.clone(data), node: id, state: D.clone(t), computer }
       keepView(map.view)
       close()
       hook(args)

@@ -18,6 +18,9 @@
 // rooms (optional; absent in campaigns without any) = { id: {name, picture, x, y, objects:[Thing]} }
 // Thing = { id, kind, label, box:[x,y,w,h] as fractions of the picture, if: Cond|null, hide, once, to, effects }
 // Any "to" = box id | 'room:<id>' | for things also 'screen:map|deck|purge|rules|chat|internet' (the story stays where it is).
+// desktop (optional; missing = no computer) = { apps:[App], pages:[Page] }   Jim's computer
+// App = { id: 'webcam'|'prompt'|'map'|'internet'|'chat', if: Cond|null, to?: 'room:<id>' (webcam), chats?: [Chat] (chat) }   order = dock order
+// Chat = { id, title, if, once, to: scene id }   Page = { id, title, image, body:[paragraph], if, effects (given once; no purge) }
 // Unlocks: effect {flag:'name'} or {flag:'name', off:true}; condition {what:'flag:name', op:'=', value:1|0}.
 // A scene may have style 'chat'|'terminal' (none = window) and its pages a speaker of their own.
 // old data (v1) = { v:1, story?, start:{deck,money}, rounds:[Round] }; migrate() turns it into v2.
@@ -395,7 +398,7 @@ export function deckRefs(data, id, visit = () => {}) {
     if (v.deck === id && (v.card !== undefined || v.purge !== undefined || v.what === 'deck')) hit(v, 'deck')
     Object.values(v).forEach(walk)
   }
-  walk(data.nodes); walk(data.rooms)
+  walk(data.nodes); walk(data.rooms); walk(data.desktop)
   return count
 }
 
@@ -532,6 +535,43 @@ function normRoom(r) {
   })
   return { ...r, name: str(r.name), picture: str(r.picture) || null, x: num(r.x), y: num(r.y), objects }
 }
+// ---------- Jim's computer ----------
+export const APPS = [['webcam', 'Webcam'], ['prompt', 'Prompt'], ['map', 'Map'], ['internet', 'Internet'], ['chat', 'Bot chat']]
+export const appName = id => APPS.find(a => a[0] === id)?.[1] || id
+export const deskApp = (data, id) => data?.desktop?.apps.find(a => a.id === id) || null
+export const chatsOf = data => deskApp(data, 'chat')?.chats || []
+export const pagesOf = data => data?.desktop?.pages || []
+export function newDeskId(list, stem) {
+  let n = 1
+  while (list.some(x => x.id === `${stem}-${n}`)) n++
+  return `${stem}-${n}`
+}
+export const newApp = id => ({ id, if: null, ...(id === 'chat' ? { chats: [] } : {}) })
+export const newPage = data => ({ id: newDeskId(pagesOf(data), 'page'), title: '', image: null, body: [], if: null, effects: [] })
+export const newChat = data => ({ id: newDeskId(chatsOf(data), 'chat'), title: '', if: null, once: false, to: null })
+function normList(list, stem, shape) {
+  const seen = new Set()
+  return arr(list).filter(isObj).map(x => {
+    let id = str(x.id) || newDeskId([...seen].map(i => ({ id: i })), stem)
+    while (seen.has(id)) id += '-b'
+    seen.add(id)
+    return { ...x, id, ...shape(x) }
+  })
+}
+function normDesktop(d) {
+  const apps = []
+  for (const a of arr(d.apps).filter(isObj)) {
+    if (!APPS.some(x => x[0] === a.id) || apps.some(x => x.id === a.id)) continue
+    const out = { ...a, if: a.if || null }
+    if (a.id !== 'webcam' || !isRoom(a.to)) delete out.to
+    if (a.id === 'chat') out.chats = normList(a.chats, 'chat', c => ({ title: str(c.title), if: c.if || null, once: !!c.once, to: str(c.to) || null }))
+    apps.push(out)
+  }
+  const pages = normList(d.pages, 'page', p => ({ title: str(p.title), image: str(p.image) || null, body: arr(p.body).filter(t => typeof t === 'string'), if: p.if || null,
+    effects: arr(p.effects).filter(e => isObj(e) && !e.purge) }))
+  return { ...d, apps, pages }
+}
+
 // every unlock named anywhere in the campaign
 export function flagNames(data) {
   const out = new Set()
@@ -541,7 +581,7 @@ export function flagNames(data) {
     if (typeof v.what === 'string' && v.what.startsWith('flag:') && v.what.length > 5) out.add(v.what.slice(5))
     Object.values(v).forEach(walk)
   }
-  walk(data?.nodes); walk(data?.rooms)
+  walk(data?.nodes); walk(data?.rooms); walk(data?.desktop)
   return [...out].sort((a, b) => a.localeCompare(b))
 }
 
@@ -553,6 +593,7 @@ export function shapeError2(d) {
   if (d.decks !== undefined && !(Array.isArray(d.decks) && d.decks.every(x => isObj(x) && typeof x.id === 'string' && x.id && x.id !== MAIN && Array.isArray(x.cards) && x.cards.every(isEntry)))) return "The player's decks are broken."
   for (const [id, n] of Object.entries(d.nodes)) if (!isObj(n) || !NODE_TYPES.includes(n.type)) return `The box "${id}" is broken.`
   if (d.rooms !== undefined && !(isObj(d.rooms) && Object.values(d.rooms).every(r => isObj(r) && Array.isArray(r.objects)))) return 'The rooms are broken.'
+  if (d.desktop !== undefined && !(isObj(d.desktop) && Array.isArray(d.desktop.apps) && Array.isArray(d.desktop.pages))) return "Jim's computer is broken."
   return null
 }
 
@@ -589,6 +630,7 @@ export function migrate(any) {
     d.story = d.story || { opening: clone(base.story?.opening || []) }
     for (const [id, n] of Object.entries(d.nodes)) d.nodes[id] = normNode(n)
     for (const [id, r] of Object.entries(d.rooms || {})) d.rooms[id] = normRoom(r)
+    if (d.desktop) d.desktop = normDesktop(d.desktop)
     upgradeLines(d)
     return d
   }
@@ -672,6 +714,27 @@ function validate2(data, CARDS) {
     seen.add(id)
     for (const o of outs(all[id])) if (o.key !== 'lose' || lossGoes(all[id])) todo.push(o.out?.to)
   }
+  // the story as it is without the computer, then the scenes its conversations start and what they lead on to
+  const inStory = new Set(seen)
+  const inChat = new Set()   // here "goes nowhere" means back to the computer
+  const chatTodo = chatsOf(d).map(c => c.to)
+  while (chatTodo.length) {
+    const id = chatTodo.pop()
+    const b = has(id) ? all[id] : null
+    if (!b || inChat.has(id)) continue
+    inChat.add(id)
+    for (const o of outs(b)) {
+      const next = has(o.out?.to) ? all[o.out.to] : null
+      if (next && (next.type === 'branch' || (next.type === 'scene' && next.style === 'chat'))) chatTodo.push(o.out.to)
+    }
+  }
+  todo.push(...chatsOf(d).map(c => c.to))
+  while (todo.length) {
+    const id = todo.pop()
+    if (!has(id) || seen.has(id)) continue
+    seen.add(id)
+    for (const o of outs(all[id])) if (o.key !== 'lose' || lossGoes(all[id])) todo.push(o.out?.to)
+  }
   const add = (node, path, msg, level = 'error') => out.push({ node, path, msg, level: node && !seen.has(node) ? 'warn' : level })
   const card = (node, e, path, where, opts) => {
     if (typeof e === 'string') { if (!known(cards, e)) add(node, path, `${where}: there is no card called "${e}".`) }
@@ -696,6 +759,7 @@ function validate2(data, CARDS) {
   }
   const given = new Set()
   for (const b of Object.values(all)) for (const o of outs(b)) for (const e of arr(o.out?.effects)) if (e.flag && !e.off) given.add(e.flag)
+  for (const p of pagesOf(d)) for (const e of p.effects) if (e.flag && !e.off) given.add(e.flag)
   const effectCheck = (node, o, path) => arr(o?.effects).forEach((e, i) => {
     if (e.flag !== undefined && !e.flag) add(node, `${path}.effects.${i}`, 'A change unlocks something but none is named.', 'warn')
     if (e.card !== undefined) { if (isEntry(e.card)) card(node, e.card, `${path}.effects.${i}`, 'New card'); else add(node, `${path}.effects.${i}`, 'An effect adds a card but none is picked.', 'warn') }
@@ -705,6 +769,7 @@ function validate2(data, CARDS) {
     if (e.counter && !d.counters.includes(e.counter.name)) add(node, `${path}.effects.${i}`, `There is no counter called "${e.counter.name}".`, 'warn')
   })
   const target = (node, o, path, what) => {
+    if (!o?.to && inChat.has(node) && !inStory.has(node)) return
     if (!o?.to) add(node, path, `${what} goes nowhere. The story will end there with "To be continued".`, 'warn')
     else if (!has(o.to)) add(node, path, `${what} points to a box that is gone.`, 'warn')
   }
@@ -775,8 +840,8 @@ function validate2(data, CARDS) {
         if (!r.if) add(id, `rule:${i}.if`, `Rule ${i + 1} has no condition, so it always wins.`, 'warn')
         target(id, r, `rule:${i}`, `Rule ${i + 1}`); condCheck(id, r.if, `rule:${i}.if`); effectCheck(id, r, `rule:${i}`)
       })
-      if (!n.else.to) add(id, 'else', `${name} has no "otherwise".`, 'warn')
-      else target(id, n.else, 'else', 'Otherwise')
+      if (!n.else.to && !(inChat.has(id) && !inStory.has(id))) add(id, 'else', `${name} has no "otherwise".`, 'warn')
+      else if (n.else.to) target(id, n.else, 'else', 'Otherwise')
       effectCheck(id, n.else, 'else')
     } else if (n.type === 'puzzle') {
       puzzleCheck(id, n, name)
@@ -804,6 +869,41 @@ function validate2(data, CARDS) {
     const ways = r.objects.filter(o => o.to && o.to !== id && has(o.to))
     if (!ways.length) add(id, 'objects', `The room ${name} has no way out: nothing in it leads anywhere else.`, 'warn')
     else if (ways.every(o => o.if)) add(id, 'objects', `Every way out of ${name} has an "only if". A player who meets none of them is stuck.`, 'warn')
+  }
+  if (d.desktop) deskCheck()
+  function deskCheck() {
+    // can this "only if" ever be true, going by the unlocks that are ever given?
+    const can = c => !c || (c.all ? arr(c.all).every(can) : c.any ? arr(c.any).some(can)
+      : !(String(c.what).startsWith('flag:') && c.what.length > 5 && !given.has(c.what.slice(5)) && (c.op === '<=' ? Number(c.value) < 0 : Number(c.value) >= 1)))
+    const needs = c => (c.all || c.any ? arr(c.all || c.any).map(needs).find(Boolean) : String(c.what).startsWith('flag:') && !given.has(c.what.slice(5)) ? c.what.slice(5) : null)
+    const flag = (path, msg) => add(null, 'desktop.' + path, msg, 'warn')
+    const only = (c, path) => condCheck(null, c, 'desktop.' + path)
+    for (const a of d.desktop.apps) {
+      const path = 'apps.' + a.id, name = `The ${appName(a.id)} app`
+      if (!can(a.if)) flag(path, `${name} can never open: nothing unlocks "${needs(a.if)}".`)
+      else only(a.if, path)
+      if (a.id === 'webcam') {
+        if (a.to && !has(a.to)) flag(path, `${name} shows a room that is gone.`)
+        else if (!a.to && !hasRooms(d)) flag(path, `${name} has no room to show. Add a room on the map.`)
+      }
+    }
+    if (d.desktop.pages.length && !deskApp(d, 'internet')) flag('pages', 'There are internet pages, but the Internet app is not ticked, so nobody can read them.')
+    d.desktop.pages.forEach((p, i) => {
+      const path = 'pages.' + p.id, name = p.title.trim() ? `The page "${p.title.trim()}"` : `Internet page ${i + 1}`
+      if (!p.title.trim()) flag(path, `${name} has no title.`)
+      if (!p.body.some(t => t.trim())) flag(path, `${name} has no text.`)
+      only(p.if, path)
+      p.effects.forEach((e, k) => effectCheck(null, { effects: [e] }, `desktop.${path}.${k}`))
+    })
+    chatsOf(d).forEach((c, i) => {
+      const path = 'chats.' + c.id, name = c.title.trim() ? `The conversation "${c.title.trim()}"` : `Conversation ${i + 1}`
+      if (!c.title.trim()) flag(path, `${name} has no title.`)
+      if (!c.to) flag(path, `${name} has no scene yet. Choose one under "Goes to".`)
+      else if (!has(c.to)) flag(path, `${name} points to a scene that is gone.`)
+      else if (all[c.to].type !== 'scene') flag(path, `${name} must start at a choice scene.`)
+      else if (all[c.to].style !== 'chat') flag(path, `${name}: its scene is not shown as "Chat".`)
+      only(c.if, path)
+    })
   }
   if (usesLives && !d.lives) add(null, 'lives', 'A fight costs a life on a loss, but lives are off. It will just be tried again.', 'warn')
   return out

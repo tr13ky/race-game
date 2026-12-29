@@ -3,12 +3,14 @@
 // and scene.js, the captions and voice in coach.js.
 // Real save: localStorage race.campaign = { v:2, seed, data: the campaign as it was when begun, state: story.js state }.
 // A test run from the editor uses a second slot in sessionStorage, so it never touches the real save.
+// Jim's computer (campaigns with data.desktop): the Computer button on the campaign screen opens desktop.js.
 import * as D from './data.js'
 import * as S from './story.js'
 import { openCampaign } from './campaign-view.js'
 import { coach } from './coach.js'
 import { testStrip } from './strip.js'
 import { resumeBox } from './puzzle-box.js'
+import { showDesktop } from './desktop.js'
 import { tableArt } from './art.js'
 import { startBoxPuzzle } from '../puzzle.js'
 import { cleanPosition } from '../puzzle-data.js'
@@ -109,16 +111,80 @@ export function advance(slot) {
   if (!save) return null
   const step = S.enter(save.state)
   save.state = step.state
+  if (save.computer) { delete save.computer; wantDesk = '' }   // a test run asked to start at the computer
   write(slot, save)
+  if (save.data.desktop) { shown = slot; setTimeout(syncComputer) }
+  else shown = null
   return { save, view: step.view }
 }
 // change the story state with one of story.js's moves, and save it
 export function move(slot, run) {
   const save = load(slot)
   if (!save) return null
+  const talking = !!save.state.chat
   save.state = run(save.state)
   write(slot, save)
+  // a conversation that leads nowhere puts the player back at the computer
+  if (talking && !save.state.chat && save.state.entered) wantDesk = 'chat'
   return save
+}
+
+// ---------- Jim's computer ----------
+let shown = null       // the slot the campaign screen is showing, when its campaign has a computer
+let wantDesk = null    // open the computer as soon as it can be, at this app ('' = any)
+let desk = null, watched = null
+const deskOpen = () => !!desk?.el.isConnected
+// the button on the campaign screen, kept up to date
+function syncComputer() {
+  const root = document.getElementById('cg')
+  if (!root || !shown) return
+  watch(root)
+  const state = load(shown)?.state
+  // not before the story has been entered (the opening), nor while cards are waiting to be purged
+  if (!state || !(state.entered || state.chat) || state.pending) return root.querySelector(':scope>.cg-computer')?.remove()
+  const apps = S.desktop(state).apps
+  let b = root.querySelector(':scope>.cg-computer')
+  if (!apps.length) { wantDesk = null; return b?.remove() }
+  if (!b) {
+    b = h('button', 'cg-computer', root, 'Computer'); b.type = 'button'
+    b.onclick = () => openComputer()
+  }
+  const fresh = apps.some(a => a.fresh)
+  b.classList.toggle('fresh', fresh)
+  b.setAttribute('aria-label', fresh ? 'Computer, something new' : 'Computer')
+  if (wantDesk !== null) { const app = wantDesk; wantDesk = null; openComputer(app) }
+}
+function openComputer(app) {
+  const root = document.getElementById('cg'), slot = shown
+  if (!root || !slot || deskOpen()) return
+  if (!S.desktop(load(slot).state).apps.length) return
+  let changed = false   // does the screen underneath have to be drawn again?
+  desk = showDesktop(root, {
+    app, opponent,
+    get: () => { const s = load(slot); return { state: s.state, data: s.data, ...S.desktop(s.state) } },
+    see: id => move(slot, s => S.seeApp(s, id)),
+    read: id => {
+      let out
+      move(slot, s => (out = S.readPage(s, id)).state)
+      if (out.changed && out.page.effects.length) changed = true
+      return { page: out.page, notes: out.changed && out.page.effects.length ? out.state.notes : [] }
+    },
+    chat: id => { move(slot, s => S.openChat(s, id).state); changed = true; desk.close() },
+    onClose: () => { desk = null; if (changed) openCampaign({ slot }); else syncComputer() },
+  })
+}
+// a thing in a room that opens the internet or the chat opens the computer there, not the room screen's empty one
+function watch(root) {
+  if (watched === root) return
+  watched = root
+  new MutationObserver(changes => {
+    for (const node of changes.flatMap(c => [...c.addedNodes])) {
+      const screen = node.querySelector?.('.cg-screen.s-internet, .cg-screen.s-chat')
+      if (!screen || !shown) continue
+      node.remove()
+      openComputer(screen.classList.contains('s-chat') ? 'chat' : 'internet')
+    }
+  }).observe(root, { childList: true })
 }
 export const replayFrom = (slot, index) => move(slot, s => S.rewind(s, index))
 export const setPick = (slot, id) => move(slot, s => ({ ...S.attach({ ...s }, s.data, s.CARDS), pick: id }))
@@ -315,17 +381,24 @@ export function leaveCampaign() {
 
 // under an end box no game hotkey works
 window.addEventListener('keydown', e => {
+  // at the computer the keys are its own: the campaign screen under it does not hear them
+  if (deskOpen()) {
+    if (e.key === 'Escape') { e.preventDefault(); desk.close() }
+    if (!e.ctrlKey && !e.metaKey) e.stopImmediatePropagation()
+    return
+  }
   if (!playing || !document.getElementById('cg-end') || e.ctrlKey || e.metaKey || ['Tab', 'Enter', ' '].includes(e.key)) return
   e.stopImmediatePropagation()
 }, true)
 
 // ---------- test runs from the editor ----------
-function startTest(data, { node, state } = {}) {
+function startTest(data, { node, state, computer } = {}) {
   const d = D.migrate(data)
   if (!d) return false
   clearTest()
+  wantDesk = null
   const seed = newSeed()
-  write('test', { v: 2, seed, data: d, test: true, from: node || d.start.node, state: S.begin(d, seed, { node, CARDS: cardTable(), state: state || {} }) })
+  write('test', { v: 2, seed, data: d, test: true, from: node || d.start.node, ...(computer && d.desktop ? { computer: true } : {}), state: S.begin(d, seed, { node, CARDS: cardTable(), state: state || {} }) })
   if (RACE.G) reloadInto({ screen: 'ladder', slot: 'test' })
   else openCampaign({ slot: 'test' })
   return true
@@ -343,7 +416,7 @@ export function backToEditor() {
 export const startHook = () => onStart
 export function installCampaign(race, started) {
   RACE = race; onStart = started
-  window.__campaignPlayFrom = ({ data, node, state } = {}) => startTest(data, { node, state })
+  window.__campaignPlayFrom = ({ data, node, state, computer } = {}) => startTest(data, { node, state, computer })
   // the older editor's "Play this round": index in the list of rounds, or a box id
   window.__campaignPlayRound = ({ data, index }) => {
     const d = D.migrate(data)

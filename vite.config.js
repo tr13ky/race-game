@@ -108,6 +108,7 @@ function takePictures(data) {
     pages(n.text, where); pages(n.intro, where)
   }
   for (const [id, r] of Object.entries(data.rooms || {})) take(r, 'picture', `The room "${r.name || id}": the picture`)
+  for (const p of data.desktop?.pages || []) take(p, 'image', `The internet page "${p.title || p.id}": the picture`)
   return files
 }
 

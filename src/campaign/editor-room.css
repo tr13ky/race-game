@@ -14,3 +14,8 @@
 .ce-thing.on{border-color:#ffd25a}
 .ce-label{flex:1;min-width:180px}
 .ce-speaker{margin-top:4px;font-size:12px}
+/* Jim's computer (editor-desktop.js): the apps list. */
+.ce-app[draggable="true"]{cursor:grab}
+.ce-app.off{opacity:.65}
+.ce-appname b{color:#ffe9b0}
+.ce .ce-btn.on{border-color:#ffd25a}

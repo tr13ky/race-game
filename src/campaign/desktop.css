@@ -1,0 +1,24 @@
+/* The stand-in for Jim's computer (desktop.js) and the button that opens it (campaign.js). */
+#cg>.cg-computer{position:fixed;left:12px;bottom:12px;z-index:30;padding:9px 18px;border-radius:20px;border:2px solid #f6dd9a;background:#2d2217;color:#f6e9c8;font:700 15px/1.2 system-ui,Segoe UI,sans-serif;cursor:pointer;box-shadow:0 4px 14px #0009}
+body:has(#cg-strip) #cg>.cg-computer{bottom:52px}
+#cg:has(>.cg-computer) .cg-ladder{padding-bottom:56px}
+#cg>.cg-computer.fresh::after,.cg-desk .fresh::after{content:'';display:inline-block;width:10px;height:10px;margin-left:8px;border-radius:50%;background:#ff5a4a}
+.cg-desk{position:fixed;inset:0;z-index:40;display:flex;align-items:center;justify-content:center;padding:12px;background:#000b}
+.cg-deskwin{display:flex;flex-direction:column;width:min(900px,100%);height:min(620px,100%);border:2px solid #8a6a32;border-radius:14px;overflow:hidden;background:#17110b;color:#f0e6d2;font:16px/1.5 system-ui,Segoe UI,sans-serif;text-align:left}
+.cg-desk button{font:inherit;cursor:pointer;color:#f0e6d2}
+.cg-deskhead{display:flex;align-items:center;justify-content:space-between;gap:10px;padding:8px 14px;background:#2d2217}
+.cg-dock{display:flex;flex-wrap:wrap;gap:8px;padding:10px 14px;border-bottom:1px solid #4a3a22}
+.cg-app{padding:6px 16px;border-radius:18px;border:1px solid #8a6a32;background:#2d2217}
+.cg-desk .cg-app[aria-pressed="true"]{background:#d9a93a;color:#1b1206;border-color:#f6dd9a}
+.cg-deskbody{flex:1;min-height:0;overflow:auto;padding:14px 18px}
+.cg-deskbody h3{margin:0 0 8px;color:#ffd25a}
+.cg-deskbody p{margin:0 0 10px;white-space:pre-wrap;overflow-wrap:anywhere}
+.cg-desknote{color:#b8a888}
+.cg-deskpic{display:block;max-width:100%;max-height:min(300px,40vh);margin:0 0 10px;border-radius:8px}
+.cg-deskmap li.here{color:#ffd25a;font-weight:700}
+.cg-deskcols{display:flex;gap:16px;align-items:flex-start;flex-wrap:wrap}
+.cg-desklist{display:flex;flex-direction:column;gap:6px;width:220px;max-width:100%}
+.cg-desklist.wide{width:min(420px,100%)}
+.cg-desklink{text-align:left;padding:8px 12px;border-radius:8px;border:1px solid #4a3a22;background:#1d150e}
+.cg-desklink[aria-pressed="true"]{border-color:#ffd25a}
+.cg-deskpage{flex:1;min-width:240px}

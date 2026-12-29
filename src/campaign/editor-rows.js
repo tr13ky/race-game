@@ -64,7 +64,8 @@ function freshEffect(E, kind) {
   if (kind === 'flag') return { flag: D.flagNames(E.data)[0] || '' }
   return { purge: { n: 1 } }
 }
-export function effectRows(E, parent, holder, key) {
+// without: kinds not offered here
+export function effectRows(E, parent, holder, key, { without = [] } = {}) {
   const box = h('div', 'ce-effects', parent)
   const list = holder.effects || []
   const typing = k => () => E.changed({ redraw: false, coalesce: `${key}:${k}` })
@@ -117,7 +118,7 @@ export function effectRows(E, parent, holder, key) {
     } else word(row, 'Unknown change')
     btn('ce-del', row, '\u00d7', () => { list.splice(i, 1); E.changed() }, 'Remove this change')
   })
-  const kinds = KINDS.filter(([k]) => k !== 'resetDeck' || D.hasDecks(E.data))
+  const kinds = KINDS.filter(([k]) => !without.includes(k) && (k !== 'resetDeck' || D.hasDecks(E.data)))
   const add = select('ce-addsel', box, [['', list.length ? '+ Also change\u2026' : '+ Change something\u2026'], ...kinds], '', v => {
     if (!v) return
     const put = e => { holder.effects ||= []; holder.effects.push(e); E.changed() }
