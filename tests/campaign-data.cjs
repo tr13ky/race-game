@@ -111,6 +111,62 @@ async function main() {
     check('import refuses ' + junk, !!msg)
   }
 
+  // ---------- the person's copy and the game files ----------
+  const ladder = D.loadShipped()
+  const former = JSON.parse(fs.readFileSync(path.join(root, 'ui', 'src', 'campaign', 'former.json'), 'utf8'))
+  const jim = JSON.parse(file)
+  check('former.json ends with the last list of rounds', JSON.stringify(former.at(-1)) === JSON.stringify(ladder))
+  D.setShipped(jim)
+  const quiet = () => !D.hasEdit() && D.versionChoice() === null && D.loadCampaign({ CARDS }).start.node === jim.start.node
+  const moved = D.migrate(ladder); for (const n of Object.values(moved.nodes)) { n.x += 40; n.y += 7 }
+  for (const [name, copy] of [...former.map((f, i) => [`list ${i + 1}`, f]), ...former.map((f, i) => [`list ${i + 1}, as boxes`, D.migrate(f)]), ['boxes moved on the map', moved], ["today's file", jim]]) {
+    store.clear(); store.set(D.KEY, JSON.stringify(copy))
+    check('no edit: an untouched copy, ' + name, quiet())
+  }
+  // a copy from before the story, or with that time's lines, after they were brought up to date
+  for (const set of JSON.parse(fs.readFileSync(path.join(root, 'ui', 'src', 'campaign', 'old-lines.json'), 'utf8'))) {
+    const was = D.clone(ladder)
+    if (set.opening.length) was.story.opening = [...set.opening]; else delete was.story
+    for (const r of was.rounds) Object.assign(r.lines, set.rounds[r.id])
+    D.upgradeLines(was)
+    store.clear(); store.set(D.KEY, JSON.stringify(D.migrate(was)))
+    check(`no edit: the ${set.from} lines after upgrading`, quiet())
+  }
+  // every line of the campaign that ships is recorded, and nothing else is left over
+  const { createHash } = require('crypto')
+  const spoken = [...Object.values(jim.nodes).flatMap(n => (n.type === 'fight' ? Object.values(n.lines) : n.type === 'puzzle' ? n.intro : n.text || [])), ...jim.story.opening, 'To be continued.']
+    .filter(t => t && t.trim()).map(t => createHash('sha256').update(t).digest('hex').slice(0, 12))
+  const voice = path.join(root, 'audio', 'campaign'), keys = JSON.parse(fs.readFileSync(path.join(voice, 'index.json'), 'utf8')).keys
+  const want = [...new Set(spoken)].sort().join(), files = fs.readdirSync(voice).filter(f => f.endsWith('.mp3')).map(f => f.slice(0, -4))
+  check('voice: the index is exactly the lines, one file each', keys.join() === want && files.sort().join() === want)
+
+  const mine = D.migrate(ladder); mine.nodes.washington.vp = 9
+  const raw = JSON.stringify(mine)
+  store.clear(); store.set(D.KEY, raw)
+  check('a real edit is used, and the game files differ', D.hasEdit() && D.versionChoice() === 'differs' && D.loadCampaign({ CARDS }).nodes.washington.vp === 9)
+  check('Keep mine is remembered', D.keepMine() && D.versionChoice() === null && D.hasEdit())
+  D.setShipped({ ...jim, lives: 5 })
+  check('until the game files change again', D.versionChoice() === 'differs')
+  D.setShipped(jim)
+  store.clear(); store.set(D.KEY, raw)
+  check('Open it keeps theirs and shows the game', D.openGame() && !store.has(D.KEY) && D.versionChoice() === 'back' && D.loadCampaign({ CARDS }).start.node === jim.start.node && store.get(D.KEY + '.kept').includes('washington'))
+  const changed = D.clone(jim); changed.lives = 7
+  check('work on the game campaign does not hide the way back', D.saveEdit(changed) && D.versionChoice() === 'back')
+  check('Go back returns theirs, word for word', D.goBack() && store.get(D.KEY) === raw && D.versionChoice() === 'differs' && D.loadCampaign({ CARDS }).nodes.washington.vp === 9)
+  check('and Open it again brings the other work back too', D.openGame() && JSON.parse(store.get(D.KEY)).lives === 7 && D.versionChoice() === 'back' && D.goBack() && store.get(D.KEY) === raw)
+  store.clear()
+  D.saveEdit(changed)
+  check("an edit started from today's game file says nothing", D.hasEdit() && D.versionChoice() === null)
+  store.clear(); D.saveEdit(changed); D.setShipped(changed); D.markSaved(); D.setShipped({ ...jim, lives: 9 })
+  check('what was saved to the game files is no edit after they change', !D.hasEdit() && D.versionChoice() === null)
+  D.setShipped(jim)
+  store.clear(); store.set(D.KEY, raw); blocked = false
+  const set = globalThis.localStorage.setItem
+  globalThis.localStorage.setItem = () => { throw new Error('full') }
+  check('a full store: nothing changes', !D.openGame() && store.get(D.KEY) === raw)
+  globalThis.localStorage.setItem = set
+  store.clear(); D.setShipped(ladder)
+
   // ---------- the opening story ----------
   const story = shipped.story.opening
   check('the shipped story: three pages, no em-dashes', story.length === 3 && /first robot president/.test(story[0]) && !story.some(p => /[\u2013\u2014]/.test(p)), story)

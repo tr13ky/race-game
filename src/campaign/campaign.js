@@ -263,14 +263,16 @@ function endBox(slot, { round, vp, won, again, view, state }) {
   const back = state.notice?.type === 'checkpoint'
   again = again && !back
   const pres = opponent(round)
-  const last = won && (view.type === 'end' && state.data.nodes[view.id].good && state.history.every(x => x.won !== false))
+  const last = won && (view.type === 'end' && state.data.nodes[view.id].good && !D.toBeContinued(state.data.nodes[view.id]) && state.history.every(x => x.won !== false))
+  // an opponent that is a group ("The other bots") wins in the plural
+  const plural = /^The .*s$/.test(pres.name), them = pres.name.replace(/^The /, 'the ')
   const modal = document.getElementById('modal'); if (modal) modal.hidden = true
   RACE.toggleDrawer('shopDrawer', false); RACE.toggleDrawer('logDrawer', false)
   const root = h('rt-x', 'cg-end ' + (won ? 'won' : 'lost'), document.body); root.id = 'cg-end'
   root.setAttribute('role', 'dialog'); root.setAttribute('aria-modal', 'true'); root.setAttribute('aria-label', won ? 'You won' : 'You lost')
   const box = h('div', 'cg-endbox', root)
   if (pres.portrait) { const im = h('img', 'cg-endface', box); im.src = pres.portrait; im.alt = '' }
-  h('h2', '', box, won ? (last ? 'You won the campaign' : `You beat ${pres.name}`) : `${pres.name} wins`)
+  h('h2', '', box, won ? (last ? 'You won the campaign' : `You beat ${them}`) : `${pres.name} ${plural ? 'win' : 'wins'}`)
   h('p', 'cg-score', box, `${vp[0]} VP to ${vp[1]} VP`)
   const line = round.lines[won ? 'win' : 'lose']
   if (line) coach.quote(h('div', 'cg-quote', box), line)
@@ -390,7 +392,7 @@ export function campaignEntry(el) {
     const state = save.state, node = S.nodeOf(state)
     const fights = state.history.filter(x => x.type === 'fight')
     done = !node || node.type === 'end'
-    if (done) line = node?.good && fights.every(x => x.won) && fights.length ? `All ${fights.length} elections won` : 'The story is over'
+    if (done) line = !node || D.toBeContinued(node) ? 'To be continued' : node.good && fights.every(x => x.won) && fights.length ? `All ${fights.length} elections won` : 'The story is over'
     else if (node.type === 'fight') {
       const pres = opponent(node), n = count(state)
       line = `Simulation ${n.at}${n.of ? ' of ' + n.of : ''}: ${pres.name}`

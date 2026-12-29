@@ -51,18 +51,18 @@ function arrange(data) {
   const pos = layout(data.nodes, data.start.node, outsOf)
   for (const [id, p] of Object.entries(pos)) Object.assign(data.nodes[id], p)
 }
-// what the editor opens with: the copy in this browser, else the campaign that ships with the game
+// what the editor opens with: the person's own copy in this browser, else the campaign that ships with the game
 function stored() {
   let raw = null
   try { raw = JSON.parse(localStorage.getItem(D.KEY)) } catch (e) { raw = null }
-  const own = raw ? D.migrate(raw) : null
-  const data = own || D.migrate(D.loadShipped())
+  const mine = D.realEdit(), own = mine ? D.migrate(mine) : null
+  const game = D.loadShipped(), data = own || D.migrate(game)
   data.story ||= { opening: [] }
   data.counters ||= []
   // an old list of rounds has no places on a map yet
   const places = new Set(Object.values(data.nodes).map(n => `${n.x},${n.y}`))
-  if ((own ? raw.v !== 2 : true) || places.size < Object.keys(data.nodes).length) arrange(data)
-  return { data, edited: !!own, broken: !!raw && !own }
+  if ((own ? mine.v : game.v) !== 2 || places.size < Object.keys(data.nodes).length) arrange(data)
+  return { data, edited: !!own, broken: !!raw && !D.migrate(raw) }
 }
 
 // attach: a puzzle that was made for the box "node"
@@ -115,6 +115,7 @@ export function openEditor({ node, attach } = {}) {
   const warnBtn = tool(bar, 'warnings', 'Warnings', () => openPanel(panel?.kind === 'warnings' ? null : { kind: 'warnings' }), 'What still needs fixing', 'ce-warnbtn')
 
   const banner = h('div', 'ce-banner', root); banner.hidden = true
+  const versions = h('div', 'ce-versions', root); versions.hidden = true
   const body = h('div', 'ce-body', root)
   const stage = h('div', 'ce-stage', body)
   const side = h('div', 'ce-side', body); side.hidden = true
@@ -229,11 +230,33 @@ export function openEditor({ node, attach } = {}) {
       : 'Browser storage is almost full. Export a copy to be safe. "Save to game files" moves pictures out of the browser.')
     btn('ce-btn go', banner, 'Export now', exportFile)
   }
+  // the game files hold another campaign than the person's own: say so, and let them go to and fro without losing either
+  function drawVersions() {
+    const kind = D.versionChoice()
+    versions.replaceChildren(); versions.hidden = !kind
+    if (kind === 'differs') {
+      h('span', '', versions, 'The game files have a different campaign.')
+      btn('ce-btn go', versions, 'Open it', () => swap(D.openGame)).dataset.a = 'open-game'
+      btn('ce-btn', versions, 'Keep mine', () => { if (D.keepMine()) drawVersions(); else say('This browser cannot store that.', true) }).dataset.a = 'keep-mine'
+    } else if (kind === 'back') {
+      h('span', '', versions, 'Your own campaign is kept in this browser.')
+      btn('ce-btn', versions, 'Go back to my version', () => swap(D.goBack)).dataset.a = 'go-back'
+    }
+  }
+  function swap(run) {
+    flush()
+    if (saveState === 'failed' || !run()) return say('This browser cannot store any more, so nothing was changed. Export a copy first.', true)
+    const next = stored()
+    data = next.data; panel = null; map.cancel()
+    Object.assign(hist, { past: [], future: [], cur: pack(data), key: null })
+    setStatus(next.edited ? 'saved' : 'shipped'); drawHistory(); map.draw(); drawPanel(); check(); drawVersions()
+    map.fit({ min: 0.55, focus: data.start.node })
+  }
   function flush() {
     if (!saveTimer) return
     clearTimeout(saveTimer); saveTimer = 0
     if (!D.saveEdit(data)) { setStatus('failed'); showBanner('full'); return }
-    setStatus('saved')
+    setStatus('saved'); drawVersions()
     let used = 0
     try { for (let i = 0; i < localStorage.length; i++) { const k = localStorage.key(i); used += k.length + localStorage.getItem(k).length } } catch (e) { used = 0 }
     showBanner(used > STORE_NEARLY_FULL ? 'near' : null)
@@ -603,7 +626,7 @@ export function openEditor({ node, attach } = {}) {
       if (!res.ok || !out.ok) return say(`Not saved: ${out.error || 'the dev server said ' + res.status}`, true)
       if (out.data) { data = out.data; changed() }   // pictures are files now
       flush()
-      D.setShipped(data)
+      D.setShipped(data); D.markSaved(); drawVersions()
       say(out.pictures ? `Saved to the game files, with ${plural(out.pictures, 'picture')}.` : 'Saved to the game files.')
       setStatus('files')
     } catch (e) { say('Not saved: the dev server did not answer.', true) }
@@ -625,7 +648,9 @@ export function openEditor({ node, attach } = {}) {
   }
   function reset() {
     ask('Reset to the shipped campaign?', 'The map goes back to the campaign that ships with the game. Undo brings yours back.', 'Reset', () => {
-      data = D.migrate(D.loadShipped()); data.counters ||= []; arrange(data)
+      const game = D.loadShipped()
+      data = D.migrate(game); data.counters ||= []
+      if (game.v !== 2) arrange(data)
       panel = null; changed(); map.fit({ min: 0.55, focus: data.start.node }); say('Reset done.', false, { undo: true })
     })
   }
@@ -668,7 +693,7 @@ export function openEditor({ node, attach } = {}) {
     opener?.isConnected && opener.focus?.({ preventScroll: true })
   }
 
-  setStatus(saveState); drawHistory(); map.draw(); check()
+  setStatus(saveState); drawHistory(); map.draw(); check(); drawVersions()
   let view = null
   try { view = JSON.parse(sessionStorage.getItem(VIEW_KEY)) } catch (e) { view = null }
   if (view && Number.isFinite(view.x) && Number.isFinite(view.z)) map.setView({ x: view.x, y: view.y, z: view.z })

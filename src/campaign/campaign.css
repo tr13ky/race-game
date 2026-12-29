@@ -197,7 +197,8 @@
 .cg-scene .cg-said,.cg-ending .cg-said{align-self:stretch;max-width:100%;border-radius:18px 18px 18px 4px}
 .cg-said[hidden]{display:none}
 .cg-pic{align-self:center;flex:none;line-height:0}
-.cg-pic img{max-width:100%;height:clamp(110px,32vh,340px);object-fit:contain;border:3px solid #c9a04a;border-radius:14px;box-shadow:0 0 30px #8fe0e830}
+.cg-pic img{max-width:100%;height:clamp(110px,44vh,440px);object-fit:contain;border:3px solid #c9a04a;border-radius:14px;box-shadow:0 0 30px #8fe0e830}
+.cg-scene .cg-storyrow:not(.cg-choices){justify-content:center}
 .cg-storyrow.cg-choices{display:grid;grid-template-columns:minmax(0,1fr);gap:8px}
 .cg-storyrow.cg-choices.many{grid-template-columns:repeat(2,minmax(0,1fr))}
 .cg-choices .cg-next{justify-self:center}

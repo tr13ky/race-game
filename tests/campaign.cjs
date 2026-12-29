@@ -165,8 +165,6 @@ async function opening() {
   check(`${tag}: a new campaign opens on the story, the robot large`, await pg.evaluate(() => { const i = document.querySelector('.cg-bot img'); return i.complete && i.naturalWidth > 0 && i.getBoundingClientRect().width >= 150 }))
   check(`${tag}: the ladder waits behind it`, await pg.locator('.cg-rung').count() === 0)
   for (let i = 0; i < PAGES.length; i++) {
-    const spoken = await pg.waitForFunction(() => /audio\/campaign\/[0-9a-f]{12}\.mp3/.test(__coach.state.src || ''), null, { timeout: 15000 }).then(() => true, () => false)
-    check(`${tag}: opening page ${i + 1} has a recorded voice`, spoken, await pg.evaluate(() => __coach.state))
     await pg.waitForFunction(t => document.querySelector('.cg-said p').textContent === t && !document.querySelector('.cg-rest')?.textContent, PAGES[i], { timeout: 15000 })
     check(`${tag}: page ${i + 1} is a prompt, then the robot thinks`, await pg.evaluate(() => document.querySelector('.cg-said .cg-gt')?.textContent === '>') && await pg.waitForSelector('.cg-think.on', { timeout: 3000 }).then(() => true, () => false))
     const off = await pg.evaluate(() => [...document.querySelectorAll('.cg-story button, .cg-said p, .cg-bot img')].filter(e => { const r = e.getBoundingClientRect(); return r.left < 0 || r.top < 0 || r.right > innerWidth || r.bottom > innerHeight }).map(e => e.className || e.tagName))
@@ -466,6 +464,9 @@ async function main() {
     await pg.goto(base); await ready()
     await pg.click('.cg-entry .cg-go')
     check('the shipped branching campaign starts', await pg.waitForSelector('#cg .cg-story, #cg .cg-start', { timeout: 10000 }).then(() => true, () => false))
+    const spoken = await pg.waitForFunction(() => /audio\/campaign\/[0-9a-f]{12}\.mp3/.test(__coach.state.src || ''), null, { timeout: 15000 }).then(() => true, () => false)
+    check('and its first page is spoken from a recording', spoken, await pg.evaluate(() => __coach.state))
+    check('with its picture', await pg.waitForFunction(() => document.querySelector('.cg-pic img')?.naturalWidth > 0, null, { timeout: 10000 }).then(() => true, () => false))
   }
 
   await browser.close(); server.close()

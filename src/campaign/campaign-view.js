@@ -3,7 +3,7 @@
 import './campaign.css'
 import { load, newCampaign, advance, move, replayFrom, setPick, play, clearTest, opponent, cardTable, refreshEntry, count, backToEditor, livesLine } from './campaign.js'
 import { coach } from './coach.js'
-import { openingOf, puzzleOf, deckName, hasDecks } from './data.js'
+import { openingOf, puzzleOf, deckName, hasDecks, toBeContinued } from './data.js'
 import { artFor } from './art.js'
 import * as S from './story.js'
 import { showOpening } from './opening.js'
@@ -206,7 +206,7 @@ export function openCampaign({ slot = 'real', askNew = false, opening = false } 
     // an ending, or nowhere to go
     const tbc = view.type === 'tbc', node = view.node
     const good = !tbc && !!node.good
-    h('h3', 'cg-won', scroll, tbc ? 'To be continued.' : 'The story is over.')
+    h('h3', 'cg-won', scroll, tbc || toBeContinued(node) ? 'To be continued.' : 'The story is over.')
     h('p', 'cg-sub', scroll, state.history.some(x => x.snap) && !test && !save.data.lives ? 'Click an election on the left to play from there again.' : '')
     yours(scroll, state, true, { data: save.data })
     if (!test) button('cg-plain', foot, 'New campaign', askRestart)

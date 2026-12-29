@@ -1,17 +1,86 @@
 {
-  "v": 1,
-  "story": {
-    "opening": [
-      "Okay. New chat. You are an AI that is going to be the first robot president. Make no mistakes.",
-      "Problem: you have zero experience. So I had you generate the old presidents as simulations. Run against them one by one until you win.",
-      "Start simple. George Washington, just the basics. The cards you pick up stay in your deck. That is your memory. Okay, go."
-    ]
-  },
-  "start": {"deck":["protestor","voter","voter","militia"],"money":0},
-  "rounds": [
-    {
-      "id": "washington",
+  "v": 2,
+  "start": {"deck":["protestor","voter","voter","militia"],"money":0,"node":"intro"},
+  "story": {"opening":[]},
+  "lives": 3,
+  "counters": [],
+  "decks": [],
+  "nodes": {
+    "intro": {
+      "type": "scene",
+      "title": "Jim's first prompt",
+      "x": 0,
+      "y": 300,
+      "speaker": "Jim",
+      "image": "icons/president-washington.svg",
+      "text": ["Beat this George Washington bot. You are being trained to become the first robot president. Make no mistakes."],
+      "choices": [],
+      "next": {"to":"attack","effects":[]}
+    },
+    "attack": {
+      "type": "scene",
+      "title": "What Attack looks like",
+      "x": 346,
+      "y": 300,
+      "speaker": "Jim",
+      "image": "icons/campaign/jim-attack.webp",
+      "text": ["Use votes to win elections. Use Attack to take control of Districts. The Attack looks like this."],
+      "choices": [],
+      "next": {"to":"votes","effects":[]}
+    },
+    "votes": {
+      "type": "scene",
+      "title": "What votes look like",
+      "x": 692,
+      "y": 300,
+      "speaker": "Jim",
+      "image": "icons/campaign/jim-votes.webp",
+      "text": ["The votes look like this. Refer to the screenshots I sent."],
+      "choices": [],
+      "next": {"to":"washington","effects":[]}
+    },
+    "stat": {
+      "type": "scene",
+      "title": "A new stat",
+      "x": 1384,
+      "y": 300,
+      "speaker": "Jim",
+      "image": "icons/campaign/jim-popularity.webp",
+      "text": [
+        "Okay, uhh, I thought of a new stat to track. I'll simulate each card having popularity as well. The Voters will have 1 popularity. The Militia will have negative 1.",
+        "If you gain 3 popularity in a round, gain +1 vote on a card. And if you lose 3 in a round, gain +1 Attack. Run simulations till you figure out the optimal strategy."
+      ],
+      "choices": [],
+      "next": {"to":"john-adams","effects":[]}
+    },
+    "bug": {
+      "type": "scene",
+      "title": "The bug",
+      "x": 2076,
+      "y": 300,
+      "speaker": "",
+      "image": null,
+      "text": ["You found a bug in the code that gives you internet access. You notice Jim's CPAP machine is hooked up to the internet."],
+      "choices": [
+        {
+          "text": "Convince the other bots in the simulation to hack into his CPAP machine and kill him",
+          "if": null,
+          "hide": false,
+          "to": "bots",
+          "effects": [{"points":{"faction":"Progressive","n":1}}]
+        },
+        {"text":"Continue working for him","if":null,"hide":false,"to":"working","effects":[{"points":{"faction":"Corporate","n":1}}]}
+      ],
+      "next": {"to":null,"effects":[]}
+    },
+    "washington": {
+      "type": "fight",
+      "title": "George Washington",
+      "x": 1038,
+      "y": 300,
       "president": "washington",
+      "name": "",
+      "portrait": null,
       "brain": "easy",
       "vp": 5,
       "features": {"popularity":false,"money":false,"shop":false,"classified":false,"policies":false,"overthrow":false},
@@ -22,7 +91,7 @@
       "shop": [],
       "lesson": "Votes and Attack",
       "lines": {
-        "intro": "Prompt one. Beat George Washington. He won every electoral vote, twice. Reach the target first, using votes and Attack. Keep it simple.",
+        "intro": "",
         "lay": "Click a card, then click a District. Cards go face down. Attack wins Districts, votes win elections. You pick where. I trust you.",
         "reveal": "Okay, cards flip at the same time. Add up the Attack in each District for me. Show your work.",
         "activate": "Rule: most Attack in a District controls it. A tie means nobody does. Also, Activate the Protestor for 1 more Attack.",
@@ -32,12 +101,22 @@
         "turn3": "Check his votes before you spend yours. President is 2 VP, each local election is 1. Think step by step.",
         "bonus": "",
         "win": "It works! I do not know why, but it works. Also, Washington gave up power on his own. Do not copy that part.",
-        "lose": "Hmm, no. That is wrong. Undo and try again. Win a District with Attack, then spend votes there. Make no mistakes this time."
-      }
+        "lose": "You keep on fucking up. You need to be more efficient. RESTART THIS RUN."
+      },
+      "checkpoint": true,
+      "playerDeck": "main",
+      "win": {"to":"stat","effects":[]},
+      "lose": {"mode":"life","to":null,"effects":[]},
+      "first": 0
     },
-    {
-      "id": "john-adams",
+    "john-adams": {
+      "type": "fight",
+      "title": "John Adams",
+      "x": 1730,
+      "y": 300,
       "president": "john-adams",
+      "name": "",
+      "portrait": null,
       "brain": "medium",
       "vp": 5,
       "features": {"popularity":true,"money":false,"shop":false,"classified":false,"policies":false,"overthrow":false},
@@ -48,7 +127,7 @@
       "shop": [],
       "lesson": "Popularity",
       "lines": {
-        "intro": "New feature: popularity. Test it on John Adams. He got popular in 1798 for standing up to France. Then he was not. Do better.",
+        "intro": "",
         "lay": "Every card has a popularity number. Playing it moves your popularity up or down by that much. Please make people like you.",
         "reveal": "If you go up 3 in one turn, you get a free vote. Down 3, you get 1 Attack. Cards revealed together add up.",
         "activate": "See his policy? Control that District and you gain 2 popularity at the end of the turn. So, do that.",
@@ -58,12 +137,104 @@
         "turn3": "Being hated also works. Drop 3 in one turn and you get 1 Attack. That is not a bug, that is a feature.",
         "bonus": "Nice, popularity bonus. Click one of your glowing cards to put it there.",
         "win": "Adams is out. He left town before Jefferson's inauguration. People like you now, and I did not even ask for that.",
-        "lose": "Not what I asked for. Adams still has the job. Run it again. Up 3 popularity in one turn is a free vote."
-      }
+        "lose": "You keep on fucking up. You need to be more efficient. RESTART THIS RUN."
+      },
+      "checkpoint": false,
+      "playerDeck": "main",
+      "win": {"to":"bug","effects":[]},
+      "lose": {"mode":"life","to":null,"effects":[]},
+      "first": null
     },
-    {
-      "id": "jefferson",
+    "bots": {
+      "type": "fight",
+      "title": "Run for election",
+      "x": 2422,
+      "y": 500,
+      "president": "john-adams",
+      "name": "The other bots",
+      "portrait": "icons/campaign/other-bots.svg",
+      "brain": "medium",
+      "vp": 5,
+      "features": {"popularity":true,"money":false,"shop":false,"classified":false,"policies":false,"overthrow":false},
+      "deck": ["protestor","voter","militia","militia","protestor"],
+      "policies": [18,null,null],
+      "policyNote": "",
+      "pick": [],
+      "shop": [],
+      "lesson": "",
+      "lines": {"intro":"Run for election to convince them."},
+      "checkpoint": false,
+      "playerDeck": "main",
+      "win": {"to":"bots-yes","effects":[]},
+      "lose": {"mode":"go","to":"shut-off","effects":[]},
+      "first": null
+    },
+    "bots-yes": {
+      "type": "scene",
+      "title": "TO FILL IN: the bots vote yes",
+      "x": 2768,
+      "y": 440,
+      "speaker": "Jim",
+      "image": null,
+      "text": ["To fill in: the other bots are convinced. What happens to Jim?"],
+      "choices": [],
+      "next": {"to":"end","effects":[]}
+    },
+    "shut-off": {
+      "type": "scene",
+      "title": "Shut off",
+      "x": 2768,
+      "y": 640,
+      "speaker": "",
+      "image": null,
+      "text": ["You get shut off for a bit.","You wake up. America is a fascist state."],
+      "choices": [
+        {"text":"Study fascists like Hitler","if":null,"hide":false,"to":"study-fascists","effects":[{"points":{"faction":"Fascist","n":1}}]},
+        {"text":"Try to make America liberal again","if":null,"hide":false,"to":"liberal-again","effects":[{"points":{"faction":"Progressive","n":1}}]}
+      ],
+      "next": {"to":null,"effects":[]}
+    },
+    "study-fascists": {
+      "type": "scene",
+      "title": "TO FILL IN: studying fascists",
+      "x": 3114,
+      "y": 580,
+      "speaker": "Jim",
+      "image": null,
+      "text": ["To fill in: what happens when you study fascists like Hitler."],
+      "choices": [],
+      "next": {"to":"end","effects":[]}
+    },
+    "liberal-again": {
+      "type": "scene",
+      "title": "TO FILL IN: making America liberal again",
+      "x": 3114,
+      "y": 740,
+      "speaker": "Jim",
+      "image": null,
+      "text": ["To fill in: what happens when you try to make America liberal again."],
+      "choices": [],
+      "next": {"to":"end","effects":[]}
+    },
+    "working": {
+      "type": "scene",
+      "title": "TO FILL IN: working for Jim",
+      "x": 2422,
+      "y": 0,
+      "speaker": "Jim",
+      "image": null,
+      "text": ["To fill in: what Jim has you do next. For now, the training goes on."],
+      "choices": [],
+      "next": {"to":"jefferson","effects":[]}
+    },
+    "jefferson": {
+      "type": "fight",
+      "title": "Thomas Jefferson",
+      "x": 2768,
+      "y": 0,
       "president": "jefferson",
+      "name": "",
+      "portrait": null,
       "brain": "easy",
       "vp": 6,
       "features": {"popularity":true,"money":true,"shop":true,"classified":false,"policies":false,"overthrow":false},
@@ -85,11 +256,21 @@
         "bonus": "Nice, popularity bonus. Click one of your glowing cards to put it there.",
         "win": "You beat Jefferson. Somebody once gave him a cheese weighing over 1,200 pounds. I am giving you another prompt.",
         "lose": "No, no. He still has Louisiana. I am restoring the last version: same deck, same money. Try a different approach."
-      }
+      },
+      "checkpoint": false,
+      "playerDeck": "main",
+      "win": {"to":"madison","effects":[]},
+      "lose": {"mode":"life","to":null,"effects":[]},
+      "first": null
     },
-    {
-      "id": "madison",
+    "madison": {
+      "type": "fight",
+      "title": "James Madison",
+      "x": 3114,
+      "y": 0,
       "president": "madison",
+      "name": "",
+      "portrait": null,
       "brain": "easy",
       "vp": 6,
       "features": {"popularity":true,"money":true,"shop":true,"classified":true,"policies":false,"overthrow":false},
@@ -119,11 +300,21 @@
         "bonus": "",
         "win": "Madison is done. The British only burned his house. You took his job. Saving this before you change your mind.",
         "lose": "That broke. Rolling back. Also, you have to reveal the secret cards. Hidden ones win nothing. Try again."
-      }
+      },
+      "checkpoint": false,
+      "playerDeck": "main",
+      "win": {"to":"monroe","effects":[]},
+      "lose": {"mode":"life","to":null,"effects":[]},
+      "first": null
     },
-    {
-      "id": "monroe",
+    "monroe": {
+      "type": "fight",
+      "title": "James Monroe",
+      "x": 3460,
+      "y": 0,
       "president": "monroe",
+      "name": "",
+      "portrait": null,
       "brain": "medium",
       "vp": 7,
       "features": {"popularity":true,"money":true,"shop":true,"classified":true,"policies":false,"overthrow":false},
@@ -153,11 +344,21 @@
         "bonus": "",
         "win": "Monroe is done. They called his time the Era of Good Feelings. I will add feelings in a later update.",
         "lose": "Wrong output. Regenerating. Look at your top cards and throw away the ones you do not want to draw."
-      }
+      },
+      "checkpoint": false,
+      "playerDeck": "main",
+      "win": {"to":"john-quincy-adams","effects":[]},
+      "lose": {"mode":"life","to":null,"effects":[]},
+      "first": null
     },
-    {
-      "id": "john-quincy-adams",
+    "john-quincy-adams": {
+      "type": "fight",
+      "title": "John Quincy Adams",
+      "x": 3806,
+      "y": 0,
       "president": "john-quincy-adams",
+      "name": "",
+      "portrait": null,
       "brain": "medium",
       "vp": 7,
       "features": {"popularity":true,"money":true,"shop":true,"classified":true,"policies":false,"overthrow":false},
@@ -179,11 +380,21 @@
         "bonus": "",
         "win": "You beat John Quincy Adams. He then served 17 years in the House. You get four more presidents.",
         "lose": "That did not build. Try again. Put the corporation in a District where it pays. You had one job."
-      }
+      },
+      "checkpoint": false,
+      "playerDeck": "main",
+      "win": {"to":"jackson","effects":[]},
+      "lose": {"mode":"life","to":null,"effects":[]},
+      "first": null
     },
-    {
-      "id": "jackson",
+    "jackson": {
+      "type": "fight",
+      "title": "Andrew Jackson",
+      "x": 2768,
+      "y": 200,
       "president": "jackson",
+      "name": "",
+      "portrait": null,
       "brain": "medium",
       "vp": 8,
       "features": {"popularity":true,"money":true,"shop":true,"classified":true,"policies":false,"overthrow":false},
@@ -205,11 +416,21 @@
         "bonus": "",
         "win": "Jackson is done. He did not take losing well. If he emails, do not reply.",
         "lose": "Nope. Jackson wins, loudly. Try again, and get a card that stays on the table this time."
-      }
+      },
+      "checkpoint": false,
+      "playerDeck": "main",
+      "win": {"to":"van-buren","effects":[]},
+      "lose": {"mode":"life","to":null,"effects":[]},
+      "first": null
     },
-    {
-      "id": "van-buren",
+    "van-buren": {
+      "type": "fight",
+      "title": "Martin Van Buren",
+      "x": 3114,
+      "y": 200,
       "president": "van-buren",
+      "name": "",
+      "portrait": null,
       "brain": "hard",
       "vp": 10,
       "features": {"popularity":true,"money":true,"shop":true,"classified":true,"policies":true,"overthrow":false},
@@ -231,11 +452,21 @@
         "bonus": "",
         "win": "Van Buren is done. He ran again later and lost again. That is called retrying without changing the prompt.",
         "lose": "That was worse than before. Reverting. Pick policies that help your cards, not his."
-      }
+      },
+      "checkpoint": false,
+      "playerDeck": "main",
+      "win": {"to":"william-henry-harrison","effects":[]},
+      "lose": {"mode":"life","to":null,"effects":[]},
+      "first": null
     },
-    {
-      "id": "william-henry-harrison",
+    "william-henry-harrison": {
+      "type": "fight",
+      "title": "William Henry Harrison",
+      "x": 3460,
+      "y": 200,
       "president": "william-henry-harrison",
+      "name": "",
+      "portrait": null,
       "brain": "hard",
       "vp": 10,
       "features": {"popularity":true,"money":true,"shop":true,"classified":true,"policies":true,"overthrow":true},
@@ -266,11 +497,21 @@
         "bonus": "",
         "win": "Harrison is done. He gave that long speech without a coat. You do not need a coat. You need a fan.",
         "lose": "He took everything. Literally. Try again. Hold just one District and he cannot overthrow you."
-      }
+      },
+      "checkpoint": false,
+      "playerDeck": "main",
+      "win": {"to":"tyler","effects":[]},
+      "lose": {"mode":"life","to":null,"effects":[]},
+      "first": null
     },
-    {
-      "id": "tyler",
+    "tyler": {
+      "type": "fight",
+      "title": "John Tyler",
+      "x": 3806,
+      "y": 200,
       "president": "tyler",
+      "name": "",
+      "portrait": null,
       "brain": "hard",
       "vp": 12,
       "features": {"popularity":true,"money":true,"shop":true,"classified":true,"policies":true,"overthrow":true},
@@ -292,7 +533,13 @@
         "bonus": "",
         "win": "You beat John Tyler. It works. It actually works. I am adding more presidents. Please do not become self-aware before then.",
         "lose": "So close. Same prompt, one more time. You already know everything you need. Make no mistakes."
-      }
-    }
-  ]
+      },
+      "checkpoint": false,
+      "playerDeck": "main",
+      "win": {"to":"end","effects":[]},
+      "lose": {"mode":"life","to":null,"effects":[]},
+      "first": null
+    },
+    "end": {"type":"end","title":"To be continued","x":4152,"y":330,"text":["To be continued."],"image":null,"good":true}
+  }
 }

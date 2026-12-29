@@ -35,6 +35,8 @@
 .ce-side{width:min(clamp(440px,37vw,640px),100%);flex:none;display:flex;flex-direction:column;min-height:0;border-left:1px solid #8a6a32;background:#17110b;box-shadow:-10px 0 30px #0008}
 .ce-banner{display:flex;flex-wrap:wrap;gap:10px;align-items:center;padding:8px 12px;background:#6a241a;border-bottom:1px solid #ff9d8c;font-weight:600}
 .ce-banner span{flex:1;min-width:240px}
+.ce-versions{display:flex;flex-wrap:wrap;gap:10px;align-items:center;padding:8px 12px;background:#3a2d14;border-bottom:1px solid #c9a04a;font-weight:600}
+.ce-versions span{flex:1;min-width:240px}
 .ce-item,.ce-pres{display:flex;gap:9px;align-items:center;text-align:left;background:#1d150e;border:1px solid #4a3a22;border-radius:10px;padding:5px 8px;flex:none}
 .ce-item:hover,.ce-pres:hover{background:#2d2217}
 .ce-itext{display:flex;flex-direction:column;min-width:0;flex:1}

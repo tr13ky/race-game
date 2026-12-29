@@ -21,7 +21,6 @@ function copyGame() {
   const put = (rel) => { const to = path.join(tmp, rel); fs.mkdirSync(path.dirname(to), { recursive: true }); fs.cpSync(path.join(MAIN, rel), to, { recursive: true }) }
   for (const f of ['core-manifest.json', manifest.core, ...manifest.scripts, 'data', 'icons']) put(f)
   for (const f of ['index.html', 'vite.config.js', 'package.json', 'src', 'public', 'bot', 'tools']) if (fs.existsSync(path.join(UI, f))) put(path.join('ui', f))
-  fs.rmSync(path.join(tmp, 'icons', 'campaign'), { recursive: true, force: true })
   for (const d of ['cards', 'audio']) fs.symlinkSync(path.join(MAIN, d), path.join(tmp, d), 'junction')
   fs.symlinkSync(path.join(UI, 'node_modules'), path.join(tmp, 'ui', 'node_modules'), 'junction')
   return tmp
@@ -89,6 +88,7 @@ const post = (body, headers) => new Promise((done, no) => {
   pg.on('pageerror', e => errors.push(String(e.stack || e)))
   pg.on('console', m => { if (m.type() === 'error' && !/status of (403|422)/.test(m.text())) errors.push(m.text() + ' ' + (m.location().url || '')) })
   const ready = () => pg.waitForFunction('window.__ready', null, { timeout: 180000 })
+  const shoot = async name => { if (shots) { await pg.waitForTimeout(400); await pg.screenshot({ path: path.join(shots, name + '.png') }) } }
   try {
     await pg.goto(base); await ready()
 
@@ -317,7 +317,6 @@ const post = (body, headers) => new Promise((done, no) => {
     const BUILTIN = JSON.parse(fs.readFileSync(path.join(UI, 'src', 'puzzles.json'), 'utf8')).puzzles[0]
     const untouched = () => pg.evaluate(() => ['race.puzzle', 'race.puzzle.draft', 'race.puzzle.custom', 'race.puzzleDb', 'race.collection', 'race.campaign'].map(k => localStorage.getItem(k)).join('|'))
     const outsideBefore = await untouched()
-    const shoot = async name => { if (shots) { await pg.waitForTimeout(400); await pg.screenshot({ path: path.join(shots, name + '.png') }) } }
     const inPuzzle = () => pg.waitForFunction(() => window.RACE && RACE.G && RACE.G.puzzle && RACE.G.ui.mode === 'activate' && !RACE.G.busy && document.getElementById('dp-panel'), null, { timeout: 90000 })
     const node = async id => (await data()).nodes[id]
     await $('.ce-toolbar [data-a="fit"]').click()
@@ -393,16 +392,43 @@ const post = (body, headers) => new Promise((done, no) => {
     await shoot('build-puzzle-panel')
 
     // ---- an edit made with the old editor ----
-    const v1 = JSON.parse(fs.readFileSync(path.join(UI, 'src', 'campaign', 'rounds.json'), 'utf8'))
-    if (v1.v === 1) {
-      v1.rounds[0].lesson = 'My own lesson'; v1.rounds.splice(3)
-      await $('.ce-top [data-a="close"]').click()
-      await pg.evaluate(([k, t]) => localStorage.setItem(k, t), [KEY, JSON.stringify(v1)])
+    const ladder = JSON.parse(fs.readFileSync(path.join(UI, 'tests', 'campaign-v1.json'), 'utf8'))
+    const startWith = async (text) => {
+      if (await $('#ce').count()) await $('.ce-top [data-a="close"]').click()
+      await pg.evaluate(([k, t]) => { for (const key of Object.keys(localStorage)) if (key.startsWith(k)) localStorage.removeItem(key); if (t) localStorage.setItem(k, t) }, [KEY, text])
       await pg.evaluate(() => sessionStorage.clear())
-      await open()
-      check('an old list of rounds opens as a map', (await ids()).length === 4 && /My own lesson/.test(await $('.ce-boxes').innerText()), await ids())
-      check('looking does not rewrite it', await pg.evaluate(k => JSON.parse(localStorage.getItem(k)).v, KEY) === 1)
-    } else console.log('skip the old-editor check: the shipped rounds.json is no longer v1')
+      await pg.reload(); await ready(); await open()
+    }
+    const kept = () => pg.evaluate(k => localStorage.getItem(k), KEY)
+    const v1 = JSON.parse(JSON.stringify(ladder))
+    v1.rounds[0].lesson = 'My own lesson'; v1.rounds.splice(3)
+    await startWith(JSON.stringify(v1))
+    check('an old list of rounds opens as a map', (await ids()).length === 4 && /My own lesson/.test(await $('.ce-boxes').innerText()), await ids())
+    check('looking does not rewrite it', JSON.parse(await kept()).v === 1)
+
+    // ---- the game files hold a different campaign ----
+    const real = JSON.parse(fs.readFileSync(REAL_ROUNDS, 'utf8')), games = Object.keys(real.nodes).length
+    const banner = $('.ce-versions')
+    await startWith(null)
+    check('just opening the editor writes nothing and says nothing', !(await banner.isVisible()) && await kept() === null)
+    await startWith(JSON.stringify(ladder))
+    check("an untouched copy of the last campaign counts as no edit: the game's is shown", !(await banner.isVisible()) && (await ids()).length === games, (await ids()).length)
+    const own = JSON.stringify(v1)
+    await startWith(own)
+    check('a real edit: it is shown, with the banner', await banner.isVisible() && /The game files have a different campaign\./.test(await banner.innerText()) && await banner.locator('button').count() === 2 && (await ids()).length === 4, await banner.innerText())
+    await shoot('jim-banner')
+    await banner.locator('[data-a="open-game"]').click()
+    check('Open it shows the game campaign and keeps theirs', (await ids()).length === games && await banner.locator('[data-a="go-back"]').isVisible() && await kept() === null
+      && await pg.evaluate(k => localStorage.getItem(k + '.kept').includes('My own lesson'), KEY), (await ids()).length)
+    await pg.reload(); await ready(); await open()
+    check('the way back is still there after a reload', (await ids()).length === games && await banner.locator('[data-a="go-back"]').isVisible())
+    await banner.locator('[data-a="go-back"]').click()
+    check('Go back to my version returns it as it was', (await ids()).length === 4 && await kept() === own && await banner.locator('[data-a="keep-mine"]').isVisible())
+    await banner.locator('[data-a="keep-mine"]').click()
+    check('Keep mine puts the banner away', !(await banner.isVisible()))
+    await pg.reload(); await ready(); await open()
+    check('for good, for this game file', !(await banner.isVisible()) && (await ids()).length === 4)
+    await startWith(null)
 
     // ---- 100 boxes ----
     const many = JSON.parse(first)

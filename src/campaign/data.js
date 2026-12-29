@@ -11,18 +11,23 @@
 // Effect = {points:{faction,n}} | {counter:{name,n}} | {money:n} | {card:Entry} | {purge:{n}}
 // Cond   = {what:'points:Fascist'|'counter:NAME'|'losses'|'turns'|'minutes'|'money'|'deck'|'top', op:'>='|'<='|'=', value}
 //          | {all:[Cond]} | {any:[Cond]}
-// old data (v1) = { v:1, story?, start:{deck,money}, rounds:[Round] }; migrate() turns it into v2. The shipped rounds.json is v1.
+// old data (v1) = { v:1, story?, start:{deck,money}, rounds:[Round] }; migrate() turns it into v2.
+// former.json = the campaigns that shipped as rounds.json before today's: an editor copy equal to one of them is no edit.
 // Entry       = 'card-id' | { random:{ cost?, faction?, path? } }   path: the faction follows the player's path points
 // shop slot   = { card:Entry, price? }         policy = null | 1..28 | { random:{ faction? } }
 // CARDS is the game's card table. In the browser it is found by itself; elsewhere pass it in.
 import shipped from './rounds.json' with { type: 'json' }
 import presidents from './presidents.json' with { type: 'json' }
 import oldLines from './old-lines.json' with { type: 'json' }
+import former from './former.json' with { type: 'json' }
 import daily from '../puzzles.json' with { type: 'json' }
 import { RULES, cleanPosition } from '../puzzle-data.js'
 
 export const PRESIDENTS = presidents
 export const KEY = 'race.campaign.edit'
+const BASE = KEY + '.base'   // the game file the copy was started from, or chosen over (its fingerprint)
+const KEPT = KEY + '.kept'   // versions put aside when the person switched: [{who:'mine'|'game', base, text}]
+const LADDER = former[former.length - 1]   // the last list of rounds that shipped
 export const EVENTS = ['intro', 'lay', 'reveal', 'activate', 'election', 'buy', 'turn2', 'turn3', 'bonus', 'win', 'lose']
 export const FEATURES = ['popularity', 'money', 'shop', 'classified', 'policies', 'overthrow']
 export const BRAINS = ['easy', 'medium', 'hard', 'overthrow', 'rl', 'lincoln']
@@ -99,7 +104,7 @@ export function openingOf(data) {
 // before (any set in old-lines.json) becomes today's shipped one; anything edited is left alone.
 // Changing shipped lines again: run `node tools/old-lines.cjs` first, which adds the set now out to old-lines.json.
 export function upgradeLines(data) {
-  const pages = data.story?.opening, today = base.story?.opening || []
+  const pages = data.story?.opening, today = LADDER.story.opening
   if (Array.isArray(pages)) pages.forEach((text, n) => {
     for (const set of oldLines) {
       const i = set.opening.indexOf(text)
@@ -107,10 +112,8 @@ export function upgradeLines(data) {
     }
   })
   const rounds = data.rounds || Object.entries(data.nodes || {}).filter(([, n]) => n.type === 'fight').map(([id, n]) => ({ id, lines: n.lines }))
-  // the shipped file itself may be the branching kind ("Save to game files"): its fights are the rounds then
-  const current = base.rounds || Object.entries(base.nodes || {}).filter(([, n]) => n.type === 'fight').map(([id, n]) => ({ id, lines: n.lines }))
   for (const r of rounds) {
-    const now = current.find(x => x.id === r.id)
+    const now = LADDER.rounds.find(x => x.id === r.id)
     if (!now) continue
     for (const [k, text] of Object.entries(r.lines || {})) {
       if (now.lines?.[k] && oldLines.some(set => Object.hasOwn(set.rounds, r.id) && set.rounds[r.id][k] === text)) r.lines[k] = now.lines[k]
@@ -125,24 +128,98 @@ function readEdit() {
     return d
   } catch (e) { return null }   // blocked storage or not JSON
 }
-export const hasEdit = () => !!readEdit()
-// The editor's copy if there is a readable one, else the shipped rounds. With CARDS, a copy that validate() calls an error
+export const hasEdit = () => !!realEdit()
+// The editor's copy if it is the person's own work, else the shipped rounds. With CARDS, a copy that validate() calls an error
 // is passed over too (so a half-finished edit never reaches a real campaign).
 export function loadRounds({ CARDS } = {}) {
-  const d = readEdit()
+  const d = realEdit()
   if (d && d.v === 1 && (!CARDS || !validate(d, CARDS).some(p => p.level === 'error'))) return d
   return loadShipped()
 }
+
+// ---------- the person's copy and the game files ----------
+const sorted = v => (Array.isArray(v) ? v.map(sorted) : isObj(v) ? Object.fromEntries(Object.keys(v).sort().map(k => [k, sorted(v[k])])) : v)
+// What a campaign holds, as a short text: the same for the old and new kind, and wherever the boxes stand on the map.
+export function fingerprint(any) {
+  const d = migrate(any)
+  if (!d) return null
+  for (const n of Object.values(d.nodes)) { delete n.x; delete n.y }
+  const text = JSON.stringify(sorted(d))
+  return `${text.length}.${Math.floor(random(text) * 4294967296).toString(36)}`
+}
+const disk = k => { try { return globalThis.localStorage.getItem(k) } catch (e) { return null } }
+// The copy in this browser when it is the person's own work: not today's game file, not one that shipped before, and not
+// the game file it was started from (an untouched copy of any of those is no edit).
+export function realEdit() {
+  const d = readEdit()
+  if (!d) return null
+  const mine = fingerprint(d)
+  if (mine === fingerprint(base) || mine === disk(BASE) || former.some(f => fingerprint(f) === mine)) return null
+  return d
+}
+const keptList = () => { try { const v = JSON.parse(disk(KEPT)); return Array.isArray(v) ? v.filter(x => isObj(x) && typeof x.text === 'string') : [] } catch (e) { return [] } }
+// What the editor has to say: 'differs' = their own work, and the game files hold a campaign they have not turned down;
+// 'back' = they opened the game's campaign and theirs is waiting; null = nothing.
+export function versionChoice() {
+  if (realEdit() && disk(BASE) !== fingerprint(base)) return 'differs'
+  return keptList().some(x => x.who === 'mine') ? 'back' : null
+}
+export function keepMine() {
+  try { globalThis.localStorage.setItem(BASE, fingerprint(base)); return true } catch (e) { return false }
+}
+// Each switch writes the version being left to the list first, so a full or blocked store can never lose it.
+function put(entry) {
+  const ls = globalThis.localStorage
+  ls.setItem(KEPT, JSON.stringify([...keptList(), entry]))
+}
+function take(entry) {
+  const list = keptList(), at = list.findLastIndex(x => x.who === entry.who && x.text === entry.text)
+  if (at >= 0) list.splice(at, 1)
+  if (list.length) globalThis.localStorage.setItem(KEPT, JSON.stringify(list))
+  else globalThis.localStorage.removeItem(KEPT)
+}
+function show(entry) {
+  const ls = globalThis.localStorage
+  ls.setItem(KEY, entry.text)
+  if (entry.base) ls.setItem(BASE, entry.base); else ls.removeItem(BASE)
+  take(entry)
+}
+// Show the game files' campaign, with any changes made on it before. false: the browser could not keep theirs, nothing changed.
+export function openGame() {
+  try {
+    const ls = globalThis.localStorage, now = fingerprint(base)
+    if (realEdit()) put({ who: 'mine', base: disk(BASE), text: ls.getItem(KEY) })
+    const again = keptList().findLast(x => x.who === 'game' && x.base === now)
+    if (again) show(again); else resetEdit()
+    return true
+  } catch (e) { return false }
+}
+export function goBack() {
+  try {
+    const ls = globalThis.localStorage, mine = keptList().findLast(x => x.who === 'mine')
+    if (!mine) return false
+    if (realEdit()) put({ who: 'game', base: fingerprint(base), text: ls.getItem(KEY) })
+    show(mine)
+    return true
+  } catch (e) { return false }
+}
+// after "Save to game files": the copy here is the game file now
+export const markSaved = () => keepMine()
+
 export function saveEdit(data) {
   try {
     const ls = globalThis.localStorage
+    // work started now is work on today's game file
+    const fresh = !realEdit()
     // the last old-style copy is kept aside, once, when the first new-style one replaces it
     if (data?.v === 2) try { const was = ls.getItem(KEY); if (was && JSON.parse(was)?.v === 1) ls.setItem(KEY + '.v1', was) } catch (e) { /* no room or not JSON */ }
-    ls.setItem(KEY, JSON.stringify(data)); return true
+    ls.setItem(KEY, JSON.stringify(data))
+    if (fresh) ls.setItem(BASE, fingerprint(base))
+    return true
   } catch (e) { return false }
 }
 export function resetEdit() {
-  try { globalThis.localStorage.removeItem(KEY) } catch (e) { /* blocked */ }
+  try { globalThis.localStorage.removeItem(KEY); globalThis.localStorage.removeItem(BASE) } catch (e) { /* blocked */ }
 }
 
 // readable JSON: anything that fits on a line stays on one (the layout of rounds.json)
@@ -336,6 +413,9 @@ export function deckRefs(data, id, visit = () => {}) {
   return count
 }
 
+// an ending that only says the story goes on is not the end of it
+export const toBeContinued = node => node?.type === 'end' && /^to be continued/i.test(String(node.title || node.text?.[0] || '').trim())
+
 // ---------- puzzle boxes ----------
 // the built-in puzzles (the daily ones); window.__PUZZLES replaces them in tests, as in puzzle.js
 export const builtinPuzzles = () => (globalThis.__PUZZLES || daily.puzzles || []).filter(p => p?.id && Array.isArray(p.position?.players))
@@ -439,7 +519,7 @@ function fromV1(d) {
   })
   if (ids.length) nodes.ending = normNode({ type: 'end', title: 'The end', x: ids.length * 260, y: 0, text: ['You won every election.'], image: null, good: true })
   return { v: 2, start: { deck: data.start.deck, money: data.start.money, node: ids[0] ?? null },
-    story: data.story || { opening: clone(base.story?.opening || []) }, lives: 0, counters: [], decks: [], nodes }
+    story: data.story || { opening: clone(LADDER.story.opening) }, lives: 0, counters: [], decks: [], nodes }
 }
 
 // any stored or imported campaign as v2, or null when it cannot be read
@@ -461,8 +541,7 @@ export function migrate(any) {
 
 // The campaign a new game is made from: the editor's copy if it is readable (and, with CARDS, playable), else the shipped one.
 export function loadCampaign({ CARDS } = {}) {
-  let d = null
-  try { d = migrate(JSON.parse(globalThis.localStorage.getItem(KEY))) } catch (e) { d = null }
+  const d = migrate(realEdit())
   if (d && (!CARDS || !validate(d, CARDS).some(p => p.level === 'error'))) return d
   return migrate(base)
 }
