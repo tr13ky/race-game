@@ -1,0 +1,119 @@
+// The full-screen chat windows of the story: a scene with its choices, an ending, and picking cards to purge.
+// Same look as the opening. Each returns { key(event) -> handled, stop() }.
+import { coach } from './coach.js'
+import { ROBOT } from './campaign.js'
+
+function h(tag, cls, parent, text) {
+  const e = document.createElement(tag)
+  if (cls) e.className = cls
+  if (text != null) e.textContent = text
+  if (parent) parent.append(e)
+  return e
+}
+const button = (parent, cls, label, run) => { const b = h('button', cls, parent, label); b.type = 'button'; if (run) b.onclick = run; return b }
+
+function frame(parent, cls, title, { onClose, note } = {}) {
+  const root = h('div', 'cg-story ' + cls, parent)
+  const chat = h('div', 'cg-chat', root)
+  const head = h('div', 'cg-chathead', chat)
+  h('b', '', head, title)
+  const count = h('div', 'cg-kicker', head)
+  if (onClose) button(head, 'cg-x', '\u00d7', onClose).setAttribute('aria-label', 'Close the campaign (your place is kept)')
+  if (note) h('div', 'cg-changed', chat, note)
+  const talk = h('div', 'cg-talk', chat)
+  const read = h('p', 'cg-sr', chat); read.setAttribute('aria-live', 'polite')
+  const row = h('div', 'cg-storyrow', chat)
+  return { root, chat, talk, row, count, read }
+}
+function picture(parent, src) {
+  if (!src) return
+  const box = h('div', 'cg-pic', parent), i = h('img', '', box)
+  i.alt = ''; i.onerror = () => box.remove(); i.src = src
+}
+
+// Pages typed and read out one at a time; after the last one `last(row)` fills the bottom row (choices or buttons).
+function pages(f, list, last) {
+  const said = h('div', 'cg-said', f.talk)
+  let at = 0, finish = null, shown = false
+  const texts = list.filter(p => p.trim())
+  function page() {
+    finish?.(true)
+    said.replaceChildren(); f.row.replaceChildren()
+    f.count.textContent = texts.length > 1 ? `${at + 1} of ${texts.length}` : ''
+    said.hidden = !texts.length
+    if (texts.length) {
+      finish = coach.quote(said, texts[at], { type: true })
+      const p = said.querySelector('p')
+      f.read.textContent = p.textContent; p.setAttribute('aria-hidden', 'true'); p.onclick = () => p.finish?.()
+    }
+    shown = at >= texts.length - 1
+    if (shown) last(f.row)
+    else button(f.row, 'cg-go cg-next', 'Next', step).focus({ preventScroll: true })
+    f.root.querySelector('.cg-talk').scrollTop = 0
+  }
+  function step() { if (shown) return false; at++; page(); return true }
+  page()
+  return { step, last: () => shown, stop: () => finish?.(true) }
+}
+
+export function showScene(parent, { view, note, onChoose, onClose }) {
+  const node = view.node
+  const f = frame(parent, 'cg-scene', node.speaker || node.title || 'New chat', { onClose, note })
+  picture(f.talk, node.image)
+  let picks = []
+  const flow = pages(f, node.text, row => {
+    row.classList.add('cg-choices')
+    row.classList.toggle('many', view.choices.length > 2)
+    picks = []
+    view.choices.forEach((c, n) => {
+      const b = button(row, 'cg-choice', null, () => onChoose(c.i))
+      h('span', 'cg-num', b, String(n + 1)); h('span', 'cg-ctext', b, c.text || 'Continue')
+      if (!c.ok) { b.disabled = true; h('small', '', b, c.reason) }
+      picks.push(b)
+    })
+    if (!view.choices.length || view.stuck) picks.push(button(row, 'cg-go cg-next', 'Continue', () => onChoose(-1)))
+    picks.find(b => !b.disabled)?.focus({ preventScroll: true })
+  })
+  return {
+    key(e) {
+      if (e.key === 'ArrowRight') { flow.step(); return true }
+      if (/^[1-9]$/.test(e.key) && flow.last()) { const b = picks[+e.key - 1]; if (b && !b.disabled) b.click(); return true }
+      return false
+    },
+    stop() { flow.stop(); f.root.remove() },
+  }
+}
+
+export function showEnding(parent, { title, text, image, good, stats, note, actions, onClose }) {
+  const f = frame(parent, 'cg-ending ' + (good ? 'good' : 'bad'), title, { onClose, note })
+  picture(f.talk, image)
+  const flow = pages(f, text, row => {
+    if (stats) {
+      const list = h('dl', 'cg-stats', f.talk)
+      for (const [label, value] of stats) { const d = h('div', '', list); h('dt', '', d, label); h('dd', '', d, String(value)) }
+      list.scrollIntoView({ block: 'nearest' })
+    }
+    actions.forEach(([label, run, cls], i) => { const b = button(row, cls || 'cg-plain', label, run); if (i === actions.length - 1) b.focus({ preventScroll: true }) })
+  })
+  return { key(e) { if (e.key === 'ArrowRight') { flow.step(); return true } return false }, stop() { flow.stop(); f.root.remove() } }
+}
+
+export function showPurge(parent, { n, deck, cards, note, onDone, onClose }) {
+  const f = frame(parent, 'cg-purge', n > 1 ? `Purge ${n} cards` : 'Purge a card', { onClose, note })
+  const bot = h('img', 'cg-purgebot', f.talk); bot.src = ROBOT; bot.alt = ''
+  h('p', 'cg-purgetext', f.talk, `Choose ${n > 1 ? n + ' cards' : 'a card'} to remove from your deck for the rest of the campaign.`)
+  const grid = h('div', 'cg-purgegrid', f.talk), chosen = new Set()
+  const ok = button(f.row, 'cg-go cg-next', 'Purge', () => onDone([...chosen]))
+  ok.disabled = true
+  for (const c of deck) {
+    const b = button(grid, 'cg-pick', null, () => {
+      if (chosen.has(c.tag)) chosen.delete(c.tag)
+      else { if (chosen.size >= n) chosen.delete(chosen.values().next().value); chosen.add(c.tag) }
+      for (const x of grid.children) x.setAttribute('aria-pressed', String(chosen.has(+x.dataset.tag)))
+      ok.disabled = chosen.size !== n
+    })
+    b.dataset.tag = c.tag; b.dataset.id = c.id; b.setAttribute('aria-pressed', 'false')
+    const i = h('img', '', b); i.src = cards[c.id].img; i.alt = cards[c.id].name
+  }
+  return { key: () => false, stop: () => f.root.remove() }
+}

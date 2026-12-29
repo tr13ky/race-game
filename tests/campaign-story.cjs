@@ -1,0 +1,174 @@
+#!/usr/bin/env node
+// The branching campaign's rules (ui/src/campaign/data.js v2 and story.js), in node. Usage: node tests/campaign-story.cjs
+const fs = require('fs'), path = require('path'), { pathToFileURL } = require('url')
+const at = f => pathToFileURL(path.resolve(__dirname, '..', 'src', 'campaign', f)).href
+const root = path.resolve(__dirname, '..', '..')
+
+let pass = 0, fail = 0
+const check = (name, ok, detail) => { if (ok) { pass++; console.log('ok  ', name) } else { fail++; console.log('FAIL', name, detail === undefined ? '' : JSON.stringify(detail)) } }
+const store = new Map()
+globalThis.localStorage = { getItem: k => (store.has(k) ? store.get(k) : null), setItem: (k, v) => store.set(k, String(v)), removeItem: k => store.delete(k) }
+
+async function main() {
+  const D = await import(at('data.js')), S = await import(at('story.js'))
+  const CARDS = D.parseCards(fs.readFileSync(path.join(root, 'core.js'), 'utf8'))
+  const shipped = D.loadShipped()
+  const json = JSON.stringify
+
+  // ---------- migrate ----------
+  const m = D.migrate(shipped), ids = shipped.rounds.map(r => r.id)
+  check('v1 becomes v2: a box per round, linked in order, and an ending', m.v === 2 && m.start.node === ids[0] && Object.keys(m.nodes).length === ids.length + 1
+    && ids.every((id, i) => m.nodes[id].type === 'fight' && m.nodes[id].win.to === (ids[i + 1] || 'ending') && m.nodes[id].lose.mode === 'retry') && m.nodes.ending.type === 'end')
+  check('nothing of a round is lost', ids.every((id, i) => Object.entries(shipped.rounds[i]).every(([k, v]) => k === 'id' || json(m.nodes[id][k]) === json(v))))
+  check('lives off, no counters, story kept, the player starts round 1', m.lives === 0 && m.counters.length === 0 && m.story.opening.join() === shipped.story.opening.join() && m.nodes[ids[0]].first === 0 && m.nodes[ids[1]].first === null)
+  check('migrate leaves what it was given alone, and v2 stays as it is', shipped.v === 1 && json(D.migrate(m)) === json(m))
+  check('junk is null', [null, 1, 'x', [], {}, { v: 1 }, { v: 2 }, { v: 2, start: { deck: [], money: 0 }, nodes: { a: { type: 'no' } } }].every(j => D.migrate(j) === null))
+  check('the migrated campaign has no problems', D.validate(m, CARDS).length === 0, D.validate(m, CARDS))
+  const twice = D.clone(shipped); twice.rounds = [twice.rounds[0], D.clone(twice.rounds[0])]
+  check('two rounds with one name get two boxes', Object.keys(D.migrate(twice).nodes).length === 3)
+
+  // edits kept in the browser by the v1 editor
+  const old = D.loadShipped(); old.rounds.length = 3; old.rounds[0].vp = 7; old.rounds[1].lines.win = 'My own line.'
+  D.saveEdit(old)
+  const got = D.loadCampaign({ CARDS })
+  check('a v1 edit is migrated on load', got.v === 2 && Object.keys(got.nodes).length === 4 && got.nodes.washington.vp === 7 && got.nodes['john-adams'].lines.win === 'My own line.')
+  check('loading does not rewrite it', JSON.parse(store.get(D.KEY)).v === 1 && D.hasEdit() && D.loadRounds().rounds.length === 3)
+  D.saveEdit(got)
+  check('the first v2 save keeps the v1 copy aside', JSON.parse(store.get(D.KEY + '.v1')).rounds.length === 3 && D.loadCampaign({ CARDS }).nodes.washington.vp === 7)
+  D.saveEdit(got)
+  check('and only once', JSON.parse(store.get(D.KEY + '.v1')).v === 1 && D.loadRounds().rounds.length === 10)
+  got.nodes.washington.deck = []; D.saveEdit(got)
+  check('an unplayable edit is passed over', Object.keys(D.loadCampaign({ CARDS }).nodes).length === 11 && Object.keys(D.loadCampaign().nodes).length === 4)
+  D.resetEdit()
+  check('export and import a v2 campaign', json(D.importJson(D.exportJson(m))) === json(m))
+
+  // ---------- boxes and ways out ----------
+  const data = { v: 2, start: { deck: ['protestor', 'voter', 'militia'], money: 1, node: 'a' }, story: { opening: [] }, lives: 3, counters: ['Trust'], nodes: {} }
+  for (const [id, type] of [['a', 'scene'], ['f1', 'fight'], ['f2', 'fight'], ['auto', 'branch'], ['good', 'end'], ['bad', 'end']]) data.nodes[id] = D.newNode(type)
+  check('newId', D.newId(data, 'fight') === 'fight-1')
+  const n = data.nodes, pts = (f, k = 1) => ({ points: { faction: f, n: k } })
+  n.a.text = ['Pick.']
+  n.a.choices = [
+    { text: 'Fascist', if: null, hide: false, to: 'f1', effects: [pts('Fascist')] },
+    { text: 'Corporate', if: null, hide: false, to: 'f2', effects: [pts('Corporate'), { money: 2 }, { counter: { name: 'Trust', n: 2 } }] },
+    { text: 'Locked', if: { what: 'losses', op: '>=', value: 3 }, hide: false, to: 'f1', effects: [] },
+    { text: 'Secret', if: { what: 'money', op: '>=', value: 99 }, hide: true, to: 'f1', effects: [] },
+  ]
+  n.f1.win.to = 'auto'; n.f1.lose = { mode: 'go', to: 'f2', effects: [pts('Conspiracy')] }
+  n.f2.checkpoint = true; n.f2.win.to = 'auto'; n.f2.lose = { mode: 'life', to: null, effects: [] }
+  n.auto.rules = [{ if: { what: 'losses', op: '>=', value: 2 }, to: 'bad', effects: [] }, { if: { what: 'top', op: '=', value: 'Fascist' }, to: 'good', effects: [] },
+    { if: { all: [{ what: 'turns', op: '>=', value: 10 }, { what: 'counter:Trust', op: '=', value: 2 }] }, to: 'bad', effects: [] }]
+  n.auto.else.to = 'good'
+  for (const e of ['good', 'bad']) n[e].text = [e]
+  check('a made-up campaign is clean', D.validate(data, CARDS).length === 0, D.validate(data, CARDS))
+  check('outs: scene, fight, branch, end', D.outs(n.a).map(o => o.key).join() === 'choice:0,choice:1,choice:2,choice:3' && D.outs(n.f1).map(o => o.key).join() === 'win,lose'
+    && D.outs(n.auto).map(o => o.key).join() === 'rule:0,rule:1,rule:2,else' && D.outs(n.good).length === 0 && D.outs(D.newNode('scene'))[0].key === 'next' && D.outs(n.auto).every(o => o.label))
+  const w = D.clone(n.f1)
+  D.setOut(w, 'lose', null); const off = w.lose.mode
+  D.setOut(w, 'lose', 'f2'); D.setOut(w, 'win', 'good')
+  check('setOut: connect and disconnect', off === 'retry' && w.lose.mode === 'go' && w.lose.to === 'f2' && w.win.to === 'good')
+  const c = D.clone(n.a); D.setOut(c, 'choice:1', 'f1')
+  check('setOut on a choice', c.choices[1].to === 'f1' && c.choices[1].effects.length === 3)
+
+  // ---------- checks ----------
+  const bad = D.clone(data)
+  bad.nodes.a.choices[0].to = null; bad.nodes.a.choices[1].to = 'gone'; bad.nodes.auto.else.to = null
+  bad.nodes.lost = D.newNode('scene'); bad.nodes.lost.next.to = 'f1'; bad.nodes.f1.deck = []
+  const found = D.validate(bad, CARDS), has = (node, p, level) => found.some(x => x.node === node && x.path.startsWith(p) && x.level === level && x.msg)
+  check('validate: no target, target gone, no otherwise, unreachable, no text, empty deck', has('a', 'choice:0', 'warn') && has('a', 'choice:1', 'warn') && has('auto', 'else', 'warn') && has('lost', '', 'warn') && has('lost', 'text', 'warn') && has('f1', 'deck', 'error'), found)
+  const nostart = D.clone(data); nostart.start.node = 'zz'
+  check('validate: missing start', D.validate(nostart, CARDS).some(p => p.path === 'start.node' && p.level === 'error'))
+
+  // ---------- playing ----------
+  let s = S.begin(data, 5, { CARDS })
+  let r = S.enter(s)
+  check('begins at the start scene', r.view.type === 'scene' && s.entered === false && r.state.visits.a === 1 && r.state.deck.length === 3 && r.state.money === 1 && r.state.lives === 3)
+  check('choices: greyed with its reason, hidden left out', r.view.choices.map(x => x.text).join() === 'Fascist,Corporate,Locked' && !r.view.choices[2].ok && /losses at least 3/.test(r.view.choices[2].reason), r.view.choices)
+  check('a greyed or hidden choice cannot be taken', S.choose(r.state, 2) === r.state && S.choose(r.state, 3) === r.state && S.choose(r.state, -1) === r.state)
+  const before = json(r.state)
+  const fa = S.enter(S.choose(r.state, 0))
+  check('a choice adds points and picks the next opponent', fa.view.type === 'fight' && fa.view.id === 'f1' && fa.state.points.Fascist === 1 && fa.state.notes.join() === '+1 Fascist')
+  check('states are not changed in place', json(r.state) === before && fa.state.history.length === 1 && fa.state.history[0].choice === 'Fascist')
+  const co = S.enter(S.choose(r.state, 1))
+  check('another choice, another opponent', co.view.id === 'f2' && co.state.money === 3 && co.state.counters.Trust === 2 && co.state.notes.join() === '+1 Corporate,$2,+2 Trust')
+  check('entering again does not count as a new visit', json(S.enter(co.state).state) === json(co.state))
+
+  const res = (st, won, more = {}) => ({ won, deck: st.deck, purged: st.purged, money: st.money, turns: 4, minutes: 2, ...more })
+  // a loss that goes elsewhere
+  let g = S.fightDone(fa.state, res(fa.state, false, { money: 50, deck: [] }))
+  check('a loss can lead to another box; the lost game changes nothing but its effects', g.node === 'f2' && g.losses === 1 && g.turns === 4 && g.minutes === 2 && g.money === 1 && g.deck.length === 3 && g.points.Conspiracy === 1 && g.lives === 3)
+  // lives and the checkpoint
+  let f = S.enter(co.state).state
+  f = S.fightDone(f, res(f, false, { money: 9 }))
+  check('a lost life: same fight, same roll, state as entered', f.node === 'f2' && f.lives === 2 && f.money === 3 && f.notice.type === 'life' && json(f.round) === json(co.state.round) && S.enter(f).view.type === 'fight')
+  f = S.fightDone(f, res(f, false))
+  f = S.fightDone(f, res(f, false))
+  check('three losses: back to the checkpoint, lives full, losses and turns kept', f.node === 'f2' && f.lives === 3 && f.losses === 3 && f.turns === 12 && f.money === 3 && f.points.Corporate === 1 && f.notice.type === 'checkpoint' && !f.notice.start && f.entered === false, f.notice)
+  check('the roll is made again after a checkpoint', S.enter(f).state.visits.f2 === 2)
+  // back to the start when there is no checkpoint
+  const noc = D.clone(data); noc.nodes.f2.checkpoint = false; noc.lives = 1
+  let q = S.enter(S.choose(S.enter(S.begin(noc, 1, { CARDS })).state, 1)).state
+  q = S.fightDone(q, res(q, false))
+  check('no checkpoint yet: back to the start', q.node === 'a' && q.money === 1 && q.points.Corporate === 0 && q.history.length === 0 && q.losses === 1 && q.lives === 1)
+
+  // auto branch: losses, top path, turns + counter, else
+  const win = (st, more) => S.enter(S.fightDone(st, res(st, true, more)))
+  check('branch on the top path', win(fa.state).view.id === 'good')
+  check('branch else', win(co.state).view.id === 'good')
+  check('branch on turns and a counter', win(co.state, { turns: 11 }).view.id === 'bad')
+  check('branch on losses', win(f.entered ? f : S.enter(f).state).view.id === 'bad')
+  const done = win(co.state)
+  check('an ending, with the stats', done.view.type === 'end' && done.state.done === 'end' && json(S.stats(done.state)) === json({ won: 1, losses: 0, turns: 4, minutes: 2, top: 'Corporate' }), S.stats(done.state))
+  check('a tie has no top path', S.topPath({ points: { Fascist: 1, Corporate: 1 } }) === null)
+  check('any and all', S.cond(co.state, { any: [{ what: 'money', op: '>=', value: 99 }, { what: 'deck', op: '<=', value: 3 }] }) && !S.cond(co.state, { all: [{ what: 'money', op: '>=', value: 99 }, { what: 'deck', op: '<=', value: 3 }] }))
+  const gone = D.clone(data); gone.nodes.a.choices[0].to = 'nowhere'
+  check('a missing box ends politely', S.enter(S.choose(S.enter(S.begin(gone, 1, { CARDS })).state, 0)).view.type === 'tbc')
+  const loop = D.clone(data); loop.start.node = 'auto'; loop.nodes.auto.else.to = 'auto'
+  check('a branch that loops on itself ends politely', S.enter(S.begin(loop, 1, { CARDS })).view.type === 'tbc')
+  const stuck = D.clone(data); stuck.nodes.a.choices = [{ text: 'No', if: { what: 'money', op: '>=', value: 99 }, to: 'f1', effects: [] }]; stuck.nodes.a.next = { to: 'f2', effects: [] }
+  const st = S.enter(S.begin(stuck, 1, { CARDS }))
+  check('no choice can be taken: Continue', st.view.stuck && S.enter(S.choose(st.state, -1)).view.id === 'f2')
+
+  // effects that add and purge
+  const fx = D.clone(data)
+  fx.nodes.a.choices[0].effects = [{ card: 'blonde' }, { purge: { n: 1 } }]
+  let p = S.enter(S.choose(S.enter(S.begin(fx, 1, { CARDS })).state, 0))
+  check('a purge waits for the player', p.view.type === 'purge' && p.view.n === 1 && p.state.deck.length === 4 && p.state.notes.includes('Purge 1') && p.state.notes.includes('New card: Blonde'), p.state.notes)
+  p = S.enter(S.purge(p.state, [p.state.deck[0].tag, p.state.deck[1].tag]))
+  check('then goes on, only as many as asked', p.view.type === 'fight' && p.state.deck.length === 3 && p.state.purged.length === 1 && p.state.purged[0].id === 'protestor' && new Set([...p.state.deck, ...p.state.purged].map(c => c.tag)).size === 4)
+  check('one card always stays', S.apply({ ...S.begin(data, 1, { CARDS }) , deck: [{ id: 'voter', tag: 1 }] }, [{ purge: { n: 3 } }]).pending === null)
+  check('money never goes below 0', S.apply(S.attach(D.clone(S.begin(data, 1, { CARDS })), data, CARDS), [{ money: -9 }]).money === 0)
+
+  // rewind, and steps ahead
+  const line = D.migrate(shipped)
+  let l = S.enter(S.begin(line, 3, { CARDS })).state
+  check('a straight story shows what is ahead, not the ending', S.ahead(l).map(x => x.id).join() === ids.slice(1).join())
+  l = S.enter(S.fightDone(l, res(l, true, { money: 4 }))).state
+  const back = S.enter(S.rewind(l, 0)).state
+  check('rewind to an earlier fight', back.node === ids[0] && back.money === 0 && back.history.length === 0 && back.won === 0 && back.turns === 4)
+  check('nothing ahead of a choice', S.ahead(r.state).length === 0 && S.ahead(fa.state).length === 0)
+
+  // test run: start anywhere with chosen state
+  const t = S.enter(S.begin(data, 1, { CARDS, node: 'auto', state: { points: { Fascist: 3 }, losses: 1, money: 6, turns: 2, deck: ['voter'], counters: { Trust: 1 } } }))
+  check('begin from a box with a chosen state', t.view.id === 'good' && t.state.points.Fascist === 3 && t.state.losses === 1 && t.state.money === 6 && t.state.deck.length === 1 && t.state.counters.Trust === 1)
+
+  // ---------- path dice ----------
+  const points = { Corporate: 2, Fascist: 1 }, seen = new Map()
+  for (let i = 0; i < 4000; i++) { const id = D.rollEntry({ random: { path: true } }, 'k' + i, { points, CARDS }); seen.set(id, (seen.get(id) || 0) + 1) }
+  const of = [...seen.keys()], per = test => { const l = of.filter(id => test(CARDS[id].factions)); return l.reduce((a, id) => a + seen.get(id), 0) / l.length }
+  check('a path slot only gives cards of the path', of.length > 5 && of.every(id => CARDS[id].factions.some(x => points[x])), of.filter(id => !CARDS[id].factions.some(x => points[x])))
+  const dual = per(x => x.includes('Corporate') && x.includes('Fascist')), corp = per(x => x.includes('Corporate') && !x.includes('Fascist')), fasc = per(x => x.includes('Fascist') && !x.includes('Corporate'))
+  check('cards of both factions most often, then by points', dual > corp && corp > fasc, { dual, corp, fasc })
+  const cheap = []; for (let i = 0; i < 300; i++) cheap.push(D.rollEntry({ random: { path: true, cost: 1 } }, 'c' + i, { points, CARDS }))
+  check('with the cost filter too', cheap.every(id => CARDS[id].cost === 1 && CARDS[id].factions.some(x => points[x])))
+  const none = new Set(); for (let i = 0; i < 500; i++) none.add(D.rollEntry({ random: { path: true } }, 'z' + i, { points: {}, CARDS }))
+  check('no points: any card', none.size > 60)
+  const rnd = D.clone(data); rnd.nodes.f1.shop = [0, 1, 2].map(() => ({ card: { random: { path: true } } })); rnd.nodes.f1.features.shop = true
+  const roll = seed => S.enter(S.choose(S.enter(S.begin(rnd, seed, { CARDS })).state, 0)).state.round
+  check('rolled on entering: same seed same shop, no doubles, path only', json(roll(9)) === json(roll(9)) && new Set(roll(9).shop.map(x => x.id)).size === 3 && roll(9).shop.every(x => CARDS[x.id].factions.includes('Fascist') && Number.isFinite(x.price))
+    && new Set([1, 2, 3, 4].map(k => json(roll(k).shop))).size > 1)
+
+  console.log(`\n${pass} passed, ${fail} failed`)
+  process.exit(fail ? 1 : 0)
+}
+main().catch(e => { console.error(e); process.exit(1) })

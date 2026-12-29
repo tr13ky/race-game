@@ -288,7 +288,7 @@ function keepOut() {
   hard.push(box(0, 0, 420 * s, 46 * s))                                 // Shop, Log, Leave, Settings
   add(hard, t.pilesBox)
   if (G().campaign.features.classified) add(hard, union(t.classRects || []))
-  for (const sel of ['#vote-panel', '#modal:not([hidden]) .box', '#pview:not([hidden]) .box', '#tbanner:not([hidden])', '.drawer.open', '#manip-win', '#st-ovl .box']) {
+  for (const sel of ['#vote-panel', '#modal:not([hidden]) .box', '#pview:not([hidden]) .box', '#tbanner:not([hidden])', '.drawer.open', '#manip-win', '#st-ovl .box', '#cg-strip']) {
     for (const e of document.querySelectorAll(sel)) if (arrived(e)) add(hard, domBox(e))
   }
   const cards = []

@@ -1,0 +1,249 @@
+#!/usr/bin/env node
+// The branching campaign in the real game, with a small made-up campaign: scenes and choices, a loss that goes elsewhere, lives and a
+// checkpoint, auto branches, a purge, two endings, path-weighted shops and the test run. Elections are decided by setting VP.
+// Usage: node tests/campaign-branch.cjs [vite build folder] [screenshot folder]
+const http = require('http'), fs = require('fs'), os = require('os'), path = require('path'), { execSync } = require('child_process')
+const { chromium } = require('../../cardtests/pw.cjs')
+const UI = path.resolve(__dirname, '..')
+const shots = process.argv[3] ? path.resolve(process.argv[3]) : null
+if (shots) fs.mkdirSync(shots, { recursive: true })
+let dir = process.argv[2] ? path.resolve(process.argv[2]) : null
+if (!dir) {
+  dir = path.join(os.tmpdir(), 'race-campaign-branch-build')
+  execSync(`npx vite build --outDir "${dir}" --emptyOutDir --logLevel error`, { cwd: UI, stdio: 'inherit' })
+}
+const TYPES = { '.js': 'text/javascript', '.css': 'text/css', '.html': 'text/html', '.json': 'application/json', '.svg': 'image/svg+xml', '.png': 'image/png', '.webp': 'image/webp', '.mp3': 'audio/mpeg' }
+const server = http.createServer((q, r) => {
+  const p = decodeURIComponent(q.url.split('?')[0]).replace(/\/$/, '/index.html'), f = path.join(dir, p)
+  if (p === '/favicon.ico') { r.statusCode = 204; return r.end() }
+  if (!f.startsWith(dir) || !fs.existsSync(f)) { r.statusCode = 404; return r.end() }
+  r.setHeader('Content-Type', TYPES[path.extname(f)] || 'application/octet-stream'); fs.createReadStream(f).pipe(r)
+})
+
+let pass = 0, fail = 0
+const check = (name, ok, detail) => { if (ok) { pass++; console.log('ok  ', name) } else { fail++; console.log('FAIL', name, detail === undefined ? '' : JSON.stringify(detail)) } return ok }
+const errors = []
+
+// ---------- the made-up campaign ----------
+const go = (to, effects = []) => ({ to, effects })
+const pts = (faction, n = 1) => ({ points: { faction, n } })
+const feats = { popularity: false, money: true, shop: false, classified: false, policies: false, overthrow: false }
+const fight = (title, president, more) => ({ type: 'fight', title, x: 0, y: 0, president, brain: 'easy', vp: 5, features: { ...feats }, deck: ['protestor', 'voter', 'militia', 'militia'], policies: [null, null, null], policyNote: '', pick: [], shop: [], lesson: 'Placeholder lesson', lines: { intro: `Placeholder line before ${title}.`, win: 'Placeholder: you won.', lose: 'Placeholder: you lost.' }, checkpoint: false, win: go(null), lose: { mode: 'retry', ...go(null) }, ...more })
+const scene = (title, text, choices, more) => ({ type: 'scene', title, x: 0, y: 0, speaker: 'Narrator', image: null, text, choices, next: go(null), ...more })
+const randomPath = () => ({ card: { random: { path: true } } })
+const CAMPAIGN = {
+  v: 2, start: { deck: ['protestor', 'voter', 'voter', 'militia'], money: 2, node: 'start' }, story: { opening: [] }, lives: 3, counters: ['Trust'],
+  nodes: {
+    start: scene('Test crossroads', ['Test page one. This is placeholder text for a scene.', 'Test page two. Pick one of the placeholder choices.'], [
+      { text: 'Placeholder loud choice', if: null, hide: false, ...go('loud', [pts('Fascist'), { counter: { name: 'Trust', n: 1 } }]) },
+      { text: 'Placeholder paid choice', if: null, hide: false, ...go('paid', [pts('Corporate'), { money: 3 }]) },
+      { text: 'Placeholder choice that needs three losses', if: { what: 'losses', op: '>=', value: 3 }, hide: false, ...go('loud') },
+      { text: 'Placeholder hidden choice', if: { what: 'money', op: '>=', value: 99 }, hide: true, ...go('loud') },
+      { text: 'Placeholder quiet choice', if: null, hide: false, ...go('paid') },
+    ], { image: 'icons/president-jackson.svg' }),
+    loud: fight('Loud election', 'jackson', { win: go('mix'), lose: { mode: 'go', ...go('sorry', [pts('Conspiracy')]) } }),
+    paid: fight('Paid election', 'madison', { win: go('mix') }),
+    sorry: scene('Test setback', ['Placeholder text after a lost election.'], [], { next: go('mix') }),
+    mix: scene('Test second fork', ['Placeholder second scene.'], [
+      { text: 'Placeholder second paid choice', if: null, hide: false, ...go('gate', [pts('Corporate'), { purge: { n: 1 } }]) },
+      { text: 'Placeholder second quiet choice', if: null, hide: false, ...go('gate') },
+    ]),
+    gate: fight('Gate election', 'monroe', { checkpoint: true, features: { ...feats, shop: true }, shop: [0, 1, 2, 3, 4, 5].map(randomPath), win: go('auto', [{ money: 1 }]), lose: { mode: 'life', ...go(null) } }),
+    auto: { type: 'branch', title: 'Test auto branch', x: 0, y: 0, rules: [
+      { if: { what: 'losses', op: '>=', value: 3 }, ...go('bad') }, { if: { what: 'turns', op: '>=', value: 100 }, ...go('bad') },
+      { if: { what: 'top', op: '=', value: 'Fascist' }, ...go('good') }], else: go('good2') },
+    good: { type: 'end', title: 'Test good ending', x: 0, y: 0, text: ['Placeholder text of the good ending.'], image: 'icons/president-washington.svg', good: true },
+    good2: { type: 'end', title: 'Test middle ending', x: 0, y: 0, text: ['Placeholder text of the other ending.'], image: null, good: true },
+    bad: { type: 'end', title: 'Test bad ending', x: 0, y: 0, text: ['Placeholder text of the bad ending.', 'A second placeholder page.'], image: null, good: false },
+  },
+}
+
+let browser, base, ctx, pg, tag = ''
+async function open(size) {
+  if (ctx) await ctx.close()
+  ctx = await browser.newContext({ viewport: size, reducedMotion: 'reduce' })
+  pg = await ctx.newPage()
+  pg.on('pageerror', e => errors.push(String(e.stack || e)))
+  pg.on('console', m => { if (m.type() === 'error') errors.push(m.text() + ' ' + (m.location().url || '')) })
+  tag = `${size.width}x${size.height}`
+  await pg.goto(base); await ready()
+}
+const ready = () => pg.waitForFunction('window.__ready', null, { timeout: 90000 })
+const reload = async () => { await pg.reload(); await ready() }
+const shot = async name => { if (shots) { await pg.waitForTimeout(250); await pg.screenshot({ path: path.join(shots, `${name}-${tag}.png`) }) } }
+const save = (key = 'race.campaign') => pg.evaluate(k => JSON.parse((k.endsWith('test') ? sessionStorage : localStorage).getItem(k) || 'null'), key)
+const state = async () => (await save()).state
+const inGame = () => pg.waitForFunction(() => window.__ready && window.RACE && RACE.G && RACE.G.campaign && RACE.G.ui.mode !== 'idle', null, { timeout: 90000 })
+const force = async seat => {
+  await inGame(); await pg.waitForTimeout(400)
+  await pg.evaluate(seat => { RACE.G.players[seat].vp = RACE.G.vpWin; (0, eval)(`gameWon(RACE.G.players[${seat}])`) }, seat)
+  await pg.waitForSelector('#cg-end .cg-endbox', { timeout: 30000 })
+}
+const endText = () => pg.textContent('#cg-end .cg-endbox')
+const press = async label => { await Promise.all([pg.waitForEvent('load'), pg.click(`#cg-end button:has-text("${label}")`)]); await ready() }
+const title = () => pg.textContent('.cg-story .cg-chathead b')
+const choices = () => pg.$$eval('.cg-choice', l => l.map(b => ({ text: b.querySelector('.cg-ctext').textContent, off: b.disabled, why: b.querySelector('small')?.textContent || '' })))
+const toChoices = async () => { while (!(await pg.locator('.cg-choice').count())) await pg.click('.cg-story .cg-next') }
+const rungs = () => pg.$$eval('.cg-rung', l => l.map(li => ({ name: li.querySelector('b').textContent, kind: li.className.replace('cg-rung ', '') })))
+// every button and the text of a story window are on screen and not cut off
+const fits = async what => {
+  const off = await pg.evaluate(() => [...document.querySelectorAll('.cg-story button, .cg-story .cg-said p, .cg-story .cg-pic img, .cg-story .cg-stats')].filter(e => {
+    const r = e.getBoundingClientRect(), box = e.closest('.cg-talk')?.getBoundingClientRect()
+    return r.left < 0 || r.right > innerWidth + 1 || r.top < 0 || r.bottom > innerHeight + 1 || (box && (r.top < box.top - 2 || r.bottom > box.bottom + 2))
+  }).map(e => e.className || e.tagName))
+  check(`${tag}: ${what} fits the screen`, !off.length, off)
+}
+async function install(campaign = CAMPAIGN) {
+  await pg.evaluate(c => { localStorage.clear(); sessionStorage.clear(); localStorage.setItem('race.campaign.edit', JSON.stringify(c)) }, campaign)
+  await reload()
+  await pg.click('.cg-entry .cg-go'); await pg.waitForSelector('#cg .cg-story')
+}
+
+// the whole made-up story at one size
+async function journey(size, full) {
+  await open(size); await install()
+  check(`${tag}: a campaign can start on a scene`, await title() === 'Narrator')
+  check(`${tag}: pages come one at a time`, /page one/.test(await pg.textContent('.cg-said p')) && !(await pg.locator('.cg-choice').count()))
+  await pg.keyboard.press('1')
+  check(`${tag}: number keys wait for the choices`, !(await pg.locator('.cg-choice').count()) && (await state()).history.length === 0)
+  await toChoices()
+  const list = await choices()
+  check(`${tag}: four choices, the hidden one left out, one greyed with its reason`, list.length === 4 && list.every(c => !/hidden/.test(c.text)) && list[2].off && /losses at least 3/.test(list[2].why) && list.filter(c => c.off).length === 1, list)
+  check(`${tag}: the picture is there`, await pg.evaluate(() => { const i = document.querySelector('.cg-pic img'); return !!i && i.complete && i.naturalWidth > 0 }))
+  await fits('a scene with a picture and four choices')
+  await shot('build-scene')
+  await pg.keyboard.press('3')
+  check(`${tag}: a greyed choice cannot be taken`, (await state()).history.length === 0 && await pg.locator('.cg-choice').count() === 4)
+  await pg.keyboard.press('1')
+  await pg.waitForSelector('#cg .cg-start')
+  check(`${tag}: the loud choice gives Fascist points and picks the next opponent`, (await state()).points.Fascist === 1 && /Jackson/i.test(await pg.textContent('.cg-info h3')), await pg.textContent('.cg-info h3'))
+  check(`${tag}: a small line says what changed`, (await pg.textContent('#cg .cg-changed')).trim() === '+1 Fascist, +1 Trust', await pg.textContent('#cg .cg-changed'))
+  check(`${tag}: lives are shown`, /Lives 3/.test(await pg.textContent('.cg-hearts')))
+  let ladder = await rungs()
+  check(`${tag}: the list has what was done and where you are, nothing after a fork`, ladder.length === 2 && ladder[0].kind === 'done scene' && ladder[1].kind === 'now', ladder)
+  check(`${tag}: and no "of N" while the way is open`, (await pg.textContent('#cg .cg-kicker')).trim() === 'Simulation 1', await pg.textContent('#cg .cg-kicker'))
+
+  // a loss that goes to another scene
+  await pg.click('#cg .cg-start'); await force(1)
+  check(`${tag}: losing says what changed and offers to go on`, /\+1 Conspiracy/.test(await endText()) && await pg.locator('#cg-end button:has-text("Continue")').count() === 1, await endText())
+  await press('Continue')
+  await pg.waitForSelector('.cg-story')
+  check(`${tag}: the loss leads to the setback scene`, /after a lost election/.test(await pg.textContent('.cg-said p')) && (await state()).losses === 1 && (await state()).lives === 3)
+  if (full) {
+    await reload(); await pg.click('.cg-entry .cg-go'); await pg.waitForSelector('.cg-story')
+    check('a reload keeps the place in the story', /after a lost election/.test(await pg.textContent('.cg-said p')))
+    await pg.keyboard.press('Escape')
+    check('Escape leaves to the menu, place kept', !(await pg.locator('#cg').count()) && /Test setback/.test(await pg.textContent('.cg-entry')), await pg.textContent('.cg-entry'))
+    await pg.click('.cg-entry .cg-go'); await pg.waitForSelector('.cg-story')
+  }
+  await pg.click('.cg-story .cg-choices .cg-next')
+
+  // the second fork: Corporate points and a purge
+  await pg.waitForSelector('.cg-choice'); await pg.keyboard.press('1')
+  await pg.waitForSelector('.cg-purge')
+  const before = (await state()).deck.length
+  check(`${tag}: a purge asks the player to pick from the deck`, await pg.locator('.cg-purgegrid .cg-pick').count() === before && await pg.isDisabled('.cg-purge .cg-next'))
+  await fits('the purge screen'); await shot('branch-purge')
+  await pg.click('.cg-purgegrid .cg-pick[data-id="militia"]'); await pg.click('.cg-purge .cg-next')
+  await pg.waitForSelector('#cg .cg-start')
+  let s = await state()
+  check(`${tag}: the card is purged`, s.deck.length === before - 1 && s.purged.map(c => c.id).join() === 'militia' && await pg.isVisible('.cg-pile.purged'))
+  const factions = await pg.evaluate(ids => ids.map(id => CARDS[id].factions), s.round.shop.map(x => x.id))
+  check(`${tag}: the path shop only offers cards of the factions you have points in`, s.points.Corporate === 1 && s.points.Fascist === 1 && factions.length === 6 && factions.every(f => f.includes('Corporate') || f.includes('Fascist') || f.includes('Conspiracy')) && new Set(s.round.shop.map(x => x.id)).size === 6, factions)
+  ladder = await rungs()
+  check(`${tag}: mid-branch list: scenes, a lost election, the next one`, ladder.map(l => l.kind).join() === 'done scene,done lost,done scene,done scene,now', ladder)
+  await shot('build-progress')
+
+  // ---------- the checkpoint and three lives ----------
+  const entry = JSON.stringify([s.deck, s.money, s.points]), shop = JSON.stringify(s.round.shop)
+  await pg.click('#cg .cg-start'); await force(1)
+  check(`${tag}: a loss costs a life and replays the fight`, /You lost a life\. 2 left\./.test(await endText()), await endText())
+  s = await state()
+  check(`${tag}: with the same shop`, s.lives === 2 && JSON.stringify(s.round.shop) === shop)
+  await press('Try again'); await force(1); await press('Try again'); await force(1)
+  check(`${tag}: the third loss goes back to the checkpoint`, /Back to the checkpoint, with 3 lives/.test(await endText()), await endText())
+  s = await state()
+  check(`${tag}: deck, money and points as at the checkpoint, losses kept`, s.node === 'gate' && s.lives === 3 && s.losses === 4 && JSON.stringify([s.deck, s.money, s.points]) === entry, [s.lives, s.losses])
+  await press('Continue'); await pg.waitForSelector('#cg .cg-start')
+
+  // ---------- the auto branch and an ending ----------
+  await pg.click('#cg .cg-start'); await force(0)
+  await press('Continue'); await pg.waitForSelector('.cg-ending')
+  check(`${tag}: three losses or more: the auto branch picks the bad ending`, await title() === 'Test bad ending', await title())
+  await pg.click('.cg-ending .cg-next')
+  const stats = await pg.$$eval('.cg-stats div', l => Object.fromEntries(l.map(d => [d.querySelector('dt').textContent, d.querySelector('dd').textContent])))
+  check(`${tag}: the ending has the stats`, stats['Elections won'] === '1' && stats.Losses === '4' && +stats.Turns >= 5 && 'Minutes' in stats && stats['Top path'] === 'None', stats)
+  await fits('the ending'); await shot('build-ending')
+  await pg.click('.cg-ending button:has-text("Look back")')
+  check(`${tag}: the list can be looked back at`, !(await pg.locator('.cg-story').count()) && /story is over/.test(await pg.textContent('.cg-main')))
+  await pg.click('#cg .cg-x')
+  check(`${tag}: the menu says the story is over`, /story is over/.test(await pg.textContent('.cg-entry')))
+}
+
+// jump into the story as the editor does
+const from = (node, st, data = CAMPAIGN) => pg.evaluate(a => window.__campaignPlayFrom(a), { data, node, state: st })
+
+async function testRuns(size) {
+  await open(size)
+  await pg.evaluate(() => localStorage.clear())
+  await from('auto', { points: { Fascist: 2 } }); await pg.waitForSelector('.cg-ending')
+  check(`${tag}: auto branch on the top faction`, await title() === 'Test good ending', await title())
+  await shot('branch-ending-picture')
+  await fits('an ending with a picture')
+  await from('auto', { points: { Fascist: 2 }, turns: 100 }); await pg.waitForSelector('.cg-ending')
+  check(`${tag}: auto branch on turns`, await title() === 'Test bad ending', await title())
+  await from('auto', { points: { Corporate: 2 }, losses: 1 }); await pg.waitForSelector('.cg-ending')
+  check(`${tag}: otherwise the second ending`, await title() === 'Test middle ending', await title())
+  await from('start', { counters: { Trust: 2 } }); await pg.waitForSelector('.cg-scene')
+  await toChoices(); await shot('branch-test-scene')
+  check(`${tag}: the test strip stands over a scene without hiding its choices`, await pg.evaluate(() => {
+    const a = document.getElementById('cg-strip').getBoundingClientRect()
+    return [...document.querySelectorAll('.cg-choice, .cg-story .cg-x')].every(e => { const b = e.getBoundingClientRect(); return b.right <= a.left || b.left >= a.right || b.bottom <= a.top || b.top >= a.bottom })
+  }))
+  await from('gate', { points: { Corporate: 2, Fascist: 1 }, losses: 1, turns: 7, deck: CAMPAIGN.start.deck, money: 4 }); await pg.waitForSelector('#cg .cg-start')
+  check(`${tag}: the test strip shows points, losses and turns`, /Corporate 2, Fascist 1|Fascist 1, Corporate 2/.test(await pg.textContent('#cg-strip')) && /Losses 1/.test(await pg.textContent('#cg-strip')) && /Turns 7/.test(await pg.textContent('#cg-strip')), await pg.textContent('#cg-strip'))
+  check(`${tag}: and leaves Start free`, await pg.evaluate(() => { const b = document.querySelector('#cg .cg-start').getBoundingClientRect(); return document.elementFromPoint(b.x + 4, b.y + b.height / 2)?.closest('.cg-start') != null }))
+  await shot('branch-test-screen')
+  await pg.click('#cg .cg-start'); await inGame(); await pg.waitForTimeout(1200)
+  await shot('branch-test-game')
+  check(`${tag}: a test run never touches the real save`, await pg.evaluate(() => localStorage.getItem('race.campaign') === null))
+  await pg.evaluate(() => { window.__asked = null })
+  await Promise.all([pg.waitForEvent('load'), pg.click('#cg-strip .cg-back')]); await ready()
+  await pg.waitForSelector('#ce', { timeout: 10000 }).then(() => check(`${tag}: Back to editor opens the editor`, true), () => check(`${tag}: Back to editor opens the editor`, false))
+  check(`${tag}: and the test run is gone`, await pg.evaluate(() => !sessionStorage.getItem('race.campaign.test') && !document.getElementById('cg-strip')))
+
+  // path weighting over many shops: only the path's cards, and cards of both factions most often
+  await reload()
+  const seen = await pg.evaluate(campaign => {
+    const count = {}
+    for (let i = 0; i < 250; i++) {
+      window.__campaignPlayFrom({ data: campaign, node: 'gate', state: { points: { Corporate: 1, Fascist: 1 } } })
+      for (const c of JSON.parse(sessionStorage.getItem('race.campaign.test')).state.round.shop) count[c.id] = (count[c.id] || 0) + 1
+    }
+    return Object.entries(count).map(([id, n]) => ({ n, f: CARDS[id].factions }))
+  }, CAMPAIGN)
+  const per = test => { const l = seen.filter(x => test(x.f.includes('Corporate'), x.f.includes('Fascist'))); return l.length ? l.reduce((a, x) => a + x.n, 0) / l.length : 0 }
+  const dual = per((c, f) => c && f), one = per((c, f) => c !== f), none = seen.filter(x => !x.f.includes('Corporate') && !x.f.includes('Fascist'))
+  check(`${tag}: path shops offer only Corporate and Fascist cards, dual ones most often`, !none.length && dual > one && one > 0, { dual, one, none: none.length })
+
+  // two boxes that are not there
+  const gone = JSON.parse(JSON.stringify(CAMPAIGN)); gone.nodes.sorry.next.to = 'no-such-box'
+  await from('sorry', {}, gone); await pg.waitForSelector('.cg-scene')
+  await pg.click('.cg-story .cg-choices .cg-next'); await pg.waitForSelector('.cg-ending')
+  check(`${tag}: a missing box ends with "To be continued"`, await title() === 'To be continued')
+}
+
+async function main() {
+  await new Promise(r => server.listen(0, '127.0.0.1', r))
+  base = `http://127.0.0.1:${server.address().port}/`
+  browser = await chromium.launch().catch(() => chromium.launch({ channel: 'chrome' }))
+  await journey({ width: 1280, height: 720 }, true)
+  await testRuns({ width: 1280, height: 720 })
+  await journey({ width: 844, height: 390 }, false)
+  await testRuns({ width: 844, height: 390 })
+  check('no errors in the page', !errors.length, errors.slice(0, 5))
+  console.log(`\ncampaign-branch: pass ${pass} fail ${fail}`)
+  await browser.close(); server.close()
+  process.exit(fail ? 1 : 0)
+}
+main().catch(e => { console.error(e); process.exit(1) })

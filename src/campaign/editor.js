@@ -1,153 +1,458 @@
-// The campaign editor (Debug menu > Campaign editor). Left: the rounds. Right: everything about the chosen one, as cards you
-// can click. Every change is checked and saved in this browser at once. On the dev server it can also write rounds.json.
-// openEditor({ onPlayRound }) : "Play this round" calls onPlayRound({ data, index }), else window.__campaignPlayRound({ data, index }).
+// The campaign editor (Debug menu > Campaign editor, or the button on the campaign screen on this computer). A map of the
+// story: one box per fight, choice scene, auto branch and ending, lines for where each way out leads. Click a box for its
+// form. Every change is saved in this browser at once and can be undone. On the dev server it can also write rounds.json.
+// Files: map.js (the map), editor-panels.js (forms), editor-rows.js (effects, conditions, goes-to), editor-cards.js
+// (decks, shops, policies, voice lines), editor-pictures.js.
 import './editor.css'
 import * as D from './data.js'
+import { h, btn, img, plural } from './editor-dom.js'
+import { createMap, layout, boxHeight, BOX_W, TYPE_LABEL } from './map.js'
+import { cardForms } from './editor-cards.js'
+import { drawNodePanel, drawSettings, president, portrait } from './editor-panels.js'
 
 const W = window
+const VIEW_KEY = 'race.campaign.editview'
+const UNDO_STEPS = 150
+const STORE_NEARLY_FULL = 4_200_000   // characters; browsers give a page about 5 million
 let current = null
 
-const EVENT_LABEL = {
-  intro: 'When the round starts', lay: 'While placing cards', reveal: 'When cards are revealed', activate: 'When using abilities',
-  election: 'At the election', buy: 'When shopping', turn2: 'Start of turn 2', turn3: 'Start of turn 3', bonus: 'Popularity bonus to place', win: 'If you win', lose: 'If you lose',
-}
-const BRAIN_LABEL = { easy: 'Easy (plays like Biden)', medium: 'Medium (plays like Bernie)', hard: 'Hard (plays like Trump)', overthrow: 'Overthrow hunter (DeSantis)', rl: 'Very hard (Obama)', lincoln: 'Hardest (Abe Lincoln)' }
-const FEATURE_LABEL = {
-  popularity: ['Popularity', 'Bonuses at +3 and -3, locked at -10'],
-  money: ['Money', 'Unused cards earn money'], shop: ['Shop', 'Buy cards between turns'], classified: ['Classified', 'Face-down cards'],
-  policies: ['New policies', 'Election winners draw policies'], overthrow: ['Overthrow', 'Win by holding Districts'],
-}
-const DISTRICTS = ['Capital', 'Heartland', 'Coast']
-const ICON = { money: 'icons/money.png', vote: 'icons/vote.png', pop: 'icons/pop.png', atk: 'icons/atk.png', corp: 'icons/corp.png' }
+// The undo history lives as long as the page. Pictures are kept once and referred to, so 150 steps stay small.
+const pictures = [], pictureAt = new Map()
+const pack = data => JSON.stringify(data, (k, v) => {
+  if (typeof v !== 'string' || v.length < 200 || !v.startsWith('data:')) return v
+  if (!pictureAt.has(v)) pictureAt.set(v, pictures.push(v) - 1)
+  return '\u0001' + pictureAt.get(v)
+})
+const unpack = text => JSON.parse(text, (k, v) => (typeof v === 'string' && v[0] === '\u0001' ? pictures[+v.slice(1)] : v))
+const hist = { past: [], future: [], cur: null, key: null, at: 0 }
+let lastTest = null
 
-// ---------- small DOM helpers ----------
-function h(tag, cls, parent, text) {
-  const e = document.createElement(tag)
-  if (cls) e.className = cls
-  if (text != null) e.textContent = text
-  if (parent) parent.append(e)
-  return e
-}
-function btn(cls, parent, label, onClick, title) {
-  const b = h('button', cls, parent, label); b.type = 'button'
-  if (title) { b.title = title; b.setAttribute('aria-label', title) }
-  if (onClick) b.addEventListener('click', onClick)
-  return b
-}
-function img(cls, parent, src, alt = '') {
-  const i = h('img', cls, parent); i.src = src; i.alt = alt; i.draggable = false
-  return i
-}
-function select(cls, parent, options, value, onChange, label) {
-  const s = h('select', cls, parent)
-  for (const [v, t] of options) s.append(new Option(t, v))
-  s.value = value; if (label) s.setAttribute('aria-label', label)
-  s.onchange = () => onChange(s.value)
-  return s
-}
-function stepper(parent, value, { min, max, label, onChange }) {
-  const box = h('div', 'ce-step', parent)
-  const down = btn('', box, '\u2212', () => onChange(Math.max(min, value - 1)), `Less ${label}`)
-  h('output', '', box, String(value))
-  const up = btn('', box, '+', () => onChange(Math.min(max, value + 1)), `More ${label}`)
-  down.disabled = value <= min; up.disabled = value >= max
-  return box
-}
-
+const local = () => ['127.0.0.1', 'localhost'].includes(location.hostname)
 // the game's card and policy tables (classic scripts: not properties of window)
 const game = name => { try { return (0, eval)(`typeof ${name} !== "undefined" ? ${name} : null`) } catch (e) { return null } }
 function cardTable() {
   const all = game('CARDS') || {}
   return all.militia ? all : { ...all, militia: { name: 'Militia', cost: 0, atk: 2, pop: -1, factions: ['Citizen'], campaign: 1, img: 'cards/militia.webp' } }
 }
-const president = id => D.PRESIDENTS.find(p => p.id === id) || { id, name: id, years: '', portrait: null, policy: [], note: '' }
-function portrait(parent, p, cls = '') {
-  const box = h('div', 'ce-face ' + cls, parent)
-  const initials = () => { box.textContent = p.name.split(' ').map(w => w[0]).join('').slice(0, 3) }
-  if (p.portrait) img('', box, p.portrait).onerror = initials
-  else initials()
-  return box
+
+const blank = from => ({
+  v: 2, start: { deck: D.clone(from.start.deck), money: from.start.money, node: 'scene-1' }, story: { opening: [] }, lives: 0, counters: [],
+  nodes: { 'scene-1': { ...D.newNode('scene'), title: 'First scene', x: 0, y: 0 } },
+})
+
+// an outcome only leads somewhere when it is used: a fight's loss goes on only in "go" mode
+function outsOf(n) {
+  const list = D.outs(n)
+  if (n.type !== 'fight' || n.lose?.mode === 'go') return list
+  return list.map(o => (o.key === 'lose' ? { ...o, out: { ...o.out, to: null } } : o))
+}
+function arrange(data) {
+  const pos = layout(data.nodes, data.start.node, outsOf)
+  for (const [id, p] of Object.entries(pos)) Object.assign(data.nodes[id], p)
+}
+// what the editor opens with: the copy in this browser, else the campaign that ships with the game
+function stored() {
+  let raw = null
+  try { raw = JSON.parse(localStorage.getItem(D.KEY)) } catch (e) { raw = null }
+  const own = raw ? D.migrate(raw) : null
+  const data = own || D.migrate(D.loadShipped())
+  data.story ||= { opening: [] }
+  data.counters ||= []
+  // an old list of rounds has no places on a map yet
+  const places = new Set(Object.values(data.nodes).map(n => `${n.x},${n.y}`))
+  if ((own ? raw.v !== 2 : true) || places.size < Object.keys(data.nodes).length) arrange(data)
+  return { data, edited: !!own, broken: !!raw && !own }
 }
 
-export function openEditor({ onPlayRound } = {}) {
-  if (current) return current
+export function openEditor({ node } = {}) {
+  if (current) { if (node) current.openNode(node); return current }
   const CARDS = cardTable()
-  const POLICIES = game('POLICY_DATA') || []
-  const PFAC = game('POLICY_FACTIONS') || {}
   const ac = new AbortController(), signal = ac.signal
   const opener = document.activeElement
   const setup = document.getElementById('ui-setup'), wasInert = setup?.inert
-  const canWrite = !!import.meta.env?.DEV && ['127.0.0.1', 'localhost'].includes(location.hostname)
+  const canWrite = !!import.meta.env?.DEV && local()
 
-  // data from before the story shows the shipped pages, and keeps them from then on
-  const withStory = d => { d.story ||= { opening: D.openingOf(d) }; return d }
-  let data = withStory(D.loadRounds()), sel = 0, problems = [], modals = [], flash = null, closed = false
-  const round = () => (sel >= 0 ? data.rounds[sel] : null)
+  const first = stored()
+  let data = first.data
+  if (pack(data) !== hist.cur) Object.assign(hist, { past: [], future: [], cur: pack(data), key: null })
+  let panel = null   // null | { kind: 'node', id } | { kind: 'settings' } | { kind: 'warnings' }
+  let problems = [], modals = [], closed = false
+  let saveTimer = 0, checkTimer = 0, mapTimer = 0, toastTimer = 0, saveState = first.edited ? 'saved' : 'shipped'
 
   const root = h('rt-x', 'ce')
   root.id = 'ce'; root.setAttribute('role', 'dialog'); root.setAttribute('aria-modal', 'true'); root.setAttribute('aria-label', 'Campaign editor')
+
+  // ---------- top rows ----------
   const top = h('div', 'ce-top', root)
   h('h2', '', top, 'Campaign editor')
   const status = h('div', 'ce-status', top); status.setAttribute('aria-live', 'polite')
   h('span', 'ce-sp', top)
-  const playBtn = btn('ce-btn go', top, 'Play this round', play)
-  if (canWrite) btn('ce-btn', top, 'Save to game files', saveToFiles, 'Write these rounds into the game (ui/src/campaign/rounds.json)').dataset.a = 'write'
-  btn('ce-btn', top, 'Export', exportFile, 'Download the campaign as a file')
-  btn('ce-btn', top, 'Import', () => file.click(), 'Load a campaign file')
-  btn('ce-btn', top, 'Reset', reset, 'Throw away your changes and go back to the campaign that ships with the game').dataset.a = 'reset'
-  btn('ce-x', top, '\u00d7', close, 'Close the editor')
-  const file = h('input', '', top); file.type = 'file'; file.accept = '.json,application/json'; file.hidden = true
+  const tool = (parent, a, label, run, title, cls = '') => { const b = btn('ce-btn ' + cls, parent, label, run, title); b.dataset.a = a; return b }
+  tool(top, 'settings', 'Campaign settings', () => openPanel({ kind: 'settings' }), 'Starting deck, opening, lives and counters')
+  if (canWrite) tool(top, 'write', 'Save to game files', saveToFiles, 'Write this campaign into the game (ui/src/campaign/rounds.json)')
+  tool(top, 'export', 'Export', exportFile, 'Download the campaign as a file')
+  tool(top, 'import', 'Import', () => file.click(), 'Load a campaign file')
+  tool(top, 'reset', 'Reset', reset, 'Go back to the campaign that ships with the game')
+  tool(top, 'close', '\u00d7', close, 'Close the editor', 'ce-close')
+  const file = h('input', '', top); file.type = 'file'; file.accept = '.json,application/json'; file.hidden = true; file.dataset.a = 'import-file'
   file.onchange = () => { const f = file.files[0]; file.value = ''; if (f) f.text().then(importText) }
 
+  const bar = h('div', 'ce-toolbar', root)
+  for (const [type, label] of Object.entries(TYPE_LABEL)) {
+    const b = tool(bar, 'add-' + type, '', () => addNode(type), `Add a ${label.toLowerCase()} in the middle of the map`, 'ce-addnode')
+    h('i', 't-' + type, b); h('span', '', b, '+ ' + label)
+  }
+  h('span', 'ce-gap', bar)
+  const undoBtn = tool(bar, 'undo', '\u21b6 Undo', undo, 'Undo (Ctrl+Z)')
+  const redoBtn = tool(bar, 'redo', '\u21b7 Redo', redo, 'Redo (Ctrl+Y)')
+  h('span', 'ce-gap', bar)
+  tool(bar, 'tidy', 'Tidy up', tidy, 'Put the boxes in neat columns')
+  tool(bar, 'fit', 'Fit', () => map.fit(), 'Show the whole map')
+  tool(bar, 'scratch', 'Start from scratch', scratch, 'An empty map with one scene. Undo brings everything back.')
+  h('span', 'ce-sp', bar)
+  const warnBtn = tool(bar, 'warnings', 'Warnings', () => openPanel(panel?.kind === 'warnings' ? null : { kind: 'warnings' }), 'What still needs fixing', 'ce-warnbtn')
+
+  const banner = h('div', 'ce-banner', root); banner.hidden = true
   const body = h('div', 'ce-body', root)
-  const left = h('div', 'ce-left', body)
-  const list = h('div', 'ce-list', left)
-  const listTools = h('div', 'ce-listtools', left)
-  const main = h('div', 'ce-main', body)
+  const stage = h('div', 'ce-stage', body)
+  const side = h('div', 'ce-side', body); side.hidden = true
   const toast = h('div', 'ce-toast', root); toast.hidden = true; toast.setAttribute('aria-live', 'polite')
   document.body.append(root)
   if (setup) setup.inert = true
 
-  // ---------- saving and messages ----------
-  let toastTimer = 0
-  function say(text, bad = false) {
-    toast.textContent = text; toast.hidden = false; toast.classList.toggle('bad', bad)
-    clearTimeout(toastTimer); toastTimer = setTimeout(() => { toast.hidden = true }, bad ? 6000 : 2500)
+  // ---------- names ----------
+  const clip = (t, n) => { const s = String(t || '').replace(/\s+/g, ' ').trim(); return s.length > n ? s.slice(0, n - 1) + '\u2026' : s }
+  function titleOf(id) {
+    const n = data.nodes[id]
+    if (!n) return 'A deleted box'
+    if (n.title?.trim()) return n.title.trim()
+    if (n.type === 'fight') return n.name || president(n.president).name
+    if (n.type === 'scene') return n.speaker || clip(n.text[0], 24) || 'New scene'
+    if (n.type === 'end') return clip(n.text[0], 24) || 'New ending'
+    return 'Auto branch'
   }
-  function setStatus(kind, text) {
-    status.className = 'ce-status ' + kind; status.textContent = text
+  function boxOptions() {
+    const seen = new Map()
+    return Object.keys(data.nodes).map(id => {
+      const t = clip(titleOf(id), 40), n = (seen.get(t) || 0) + 1
+      seen.set(t, n)
+      return [id, n > 1 ? `${t} (${n})` : t]
+    })
+  }
+  function describe(id) {
+    const n = data.nodes[id], info = { title: titleOf(id), sub: '', pic: null, flags: [] }
+    if (n.type === 'fight') {
+      const p = president(n.president)
+      info.pic = n.portrait || p.portrait
+      const who = n.name || p.name
+      info.sub = info.title === who ? `First to ${n.vp} VP${n.lesson ? ', ' + n.lesson : ''}` : `vs ${who}, first to ${n.vp} VP`
+      if (n.checkpoint) info.flags.push('CHECKPOINT')
+    } else if (n.type === 'scene') {
+      info.pic = n.image
+      info.sub = clip(n.text.find(t => t.trim()), 44) || 'No text yet'
+    } else if (n.type === 'branch') info.sub = n.rules.length ? `${plural(n.rules.length, 'rule')}, player sees nothing` : 'Player sees nothing'
+    else { info.pic = n.image; info.sub = n.good ? 'Good ending' : 'Bad ending' }
+    return info
+  }
+  function outText(n, o) {
+    const kind = o.key.split(':')[0]
+    if (kind === 'win') return { text: 'Win', kind }
+    if (kind === 'lose') return { text: n.lose.mode === 'go' ? 'Lose' : n.lose.mode === 'life' ? 'Lose: a life, try again' : 'Lose: try again', kind: n.lose.mode === 'go' ? 'lose' : 'lose stay' }
+    if (kind === 'choice') return { text: (o.out.if ? '(if) ' : '') + (o.out.text.trim() || o.label), kind }
+    if (kind === 'rule') return { text: 'If ' + o.label, kind }
+    if (kind === 'else') return { text: n.rules.length ? 'Otherwise' : 'Always', kind }
+    return { text: 'Continue', kind }
+  }
+
+  // ---------- the map ----------
+  const marks = () => {
+    const out = {}
+    for (const p of problems) if (p.node && out[p.node] !== 'error') out[p.node] = p.level
+    return out
+  }
+  const map = createMap(stage, {
+    model: () => ({ nodes: data.nodes, start: data.start.node, selected: panel?.kind === 'node' ? panel.id : null, marks: marks() }),
+    outs: outsOf, describe, outText,
+    onView: v => { zoomLabel && (zoomLabel.textContent = Math.round(v.z * 100) + '%'); try { sessionStorage.setItem(VIEW_KEY, JSON.stringify(v)) } catch (e) { /* blocked */ } },
+    onSelect: id => openPanel(id ? { kind: 'node', id } : null),
+    onMoved: () => changed({ redraw: false, map: true }),
+    onConnect: connect,
+    onUnlink: (id, key) => { const to = titleOf(outsOf(data.nodes[id]).find(o => o.key === key)?.out.to); connect(id, key, null); say(`Line to ${to} removed.`, false, { undo: true }) },
+    onNew: (type, at, from) => addNode(type, at, from),
+    onOutMenu: (id, key, point) => {
+      const o = outsOf(data.nodes[id]).find(x => x.key === key)
+      const items = [{ label: 'Connect to a box\u2026', a: 'out-connect', run: () => pickBox(id, key) }, ...map.newItems(besides(id), { id, key })]
+      if (o?.out.to && data.nodes[o.out.to]) items.unshift({ label: `Show ${clip(titleOf(o.out.to), 24)}`, run: () => openNode(o.out.to) }, { label: 'Remove this line', cls: 'danger', a: 'out-remove', run: () => { connect(id, key, null); say('Line removed.', false, { undo: true }) } })
+      items.push({ label: 'Open this box', run: () => openPanel({ kind: 'node', id }) })
+      map.openMenu(point, outText(data.nodes[id], o).text, items)
+    },
+  })
+  const mapbar = h('div', 'ce-mapbar', map.el)
+  btn('', mapbar, '\u2212', () => map.zoomBy(1 / 1.25), 'Zoom out').dataset.a = 'zoom-out'
+  const zoomLabel = h('output', '', mapbar, '100%')
+  btn('', mapbar, '+', () => map.zoomBy(1.25), 'Zoom in').dataset.a = 'zoom-in'
+  btn('', mapbar, 'Fit', () => map.fit(), 'Show the whole map')
+  const legend = h('div', 'ce-legend', map.el)
+  for (const [k, t] of [['win', 'Win'], ['lose', 'Lose'], ['choice', 'Choice'], ['rule', 'Auto rule'], ['next', 'Continue']]) { const s = h('span', 'k-' + k, legend); h('i', '', s); s.append(t) }
+  h('em', '', legend, 'Drag a dot onto a box to connect. Drop it on empty space for a new box.')
+
+  // ---------- saving and messages ----------
+  function say(text, bad = false, { undo: withUndo = false } = {}) {
+    toast.replaceChildren(); h('span', '', toast, text)
+    if (withUndo) btn('ce-btn small', toast, 'Undo', () => { toast.hidden = true; undo() }).dataset.a = 'toast-undo'
+    toast.hidden = false; toast.classList.toggle('bad', bad)
+    clearTimeout(toastTimer); toastTimer = setTimeout(() => { toast.hidden = true }, bad || withUndo ? 6000 : 2500)
+  }
+  const STATUS = { saved: ['ok', 'Saved in this browser'], saving: ['', 'Saving\u2026'], shipped: ['', 'Showing the campaign that ships with the game'], files: ['ok', 'Saved to the game files'], failed: ['bad', 'NOT saved in this browser'] }
+  function setStatus(state) {
+    saveState = state
+    status.className = 'ce-status ' + STATUS[state][0]; status.textContent = STATUS[state][1]
+  }
+  function showBanner(kind) {
+    banner.replaceChildren(); banner.hidden = !kind
+    if (!kind) return
+    h('span', '', banner, kind === 'full'
+      ? 'This browser cannot store any more. Your work is still here while this page is open: export it now so nothing is lost. Smaller or fewer pictures, or "Save to game files", free up room.'
+      : 'Browser storage is almost full. Export a copy to be safe. "Save to game files" moves pictures out of the browser.')
+    btn('ce-btn go', banner, 'Export now', exportFile)
+  }
+  function flush() {
+    if (!saveTimer) return
+    clearTimeout(saveTimer); saveTimer = 0
+    if (!D.saveEdit(data)) { setStatus('failed'); showBanner('full'); return }
+    setStatus('saved')
+    let used = 0
+    try { for (let i = 0; i < localStorage.length; i++) { const k = localStorage.key(i); used += k.length + localStorage.getItem(k).length } } catch (e) { used = 0 }
+    showBanner(used > STORE_NEARLY_FULL ? 'near' : null)
+  }
+  function scheduleSave() {
+    setStatus('saving'); clearTimeout(saveTimer)
+    saveTimer = setTimeout(flush, 180)
   }
   function check() {
-    problems = D.validate(data, CARDS)
+    clearTimeout(checkTimer); checkTimer = 0
+    // messages name an untitled box by its id: say what the map says instead
+    problems = D.validate(data, CARDS).map(p => (p.node && data.nodes[p.node] && !data.nodes[p.node].title ? { ...p, msg: p.msg.replace(`"${p.node}"`, `"${titleOf(p.node)}"`) } : p))
+    const n = problems.length, bad = problems.some(p => p.level === 'error')
+    warnBtn.textContent = n ? `! ${plural(n, 'warning')}` : '\u2713 No warnings'
+    warnBtn.className = 'ce-btn ce-warnbtn' + (bad ? ' error' : n ? ' warn' : ' ok')
+    map.marks(marks())
+    if (panel?.kind === 'warnings') drawPanel()
+    else for (const box of side.querySelectorAll('.ce-problems')) fillProblems(box)
   }
-  // every change goes through here
-  function changed({ redraw = true } = {}) {
-    const ok = D.saveEdit(data)
-    if (ok) setStatus('ok', 'Saved in this browser')
-    else setStatus('bad', 'Could not save in this browser. Use Export.')
-    status.classList.remove('pulse'); void status.offsetWidth; status.classList.add('pulse')
-    check()
-    drawList()
-    if (redraw) drawMain()
-    else drawProblems()
+  const checkSoon = () => { clearTimeout(checkTimer); checkTimer = setTimeout(check, 250) }
+
+  // Every change goes through here. redraw: the panel too. coalesce: typing in one field is one undo step.
+  function changed({ redraw = true, coalesce = null, map: mapNow = false } = {}) {
+    const next = pack(data), now = Date.now()
+    if (next !== hist.cur) {
+      if (!(coalesce && coalesce === hist.key && now - hist.at < 1500)) { hist.past.push(hist.cur); if (hist.past.length > UNDO_STEPS) hist.past.shift() }
+      hist.cur = next; hist.future = []; hist.key = coalesce; hist.at = now
+      scheduleSave()
+    }
+    drawHistory()
+    clearTimeout(mapTimer)
+    if (redraw) { map.draw(); drawPanel(); check() }
+    else {
+      if (mapNow) map.draw()
+      else mapTimer = setTimeout(map.draw, 150)
+      checkSoon()
+    }
   }
-  function replaceData(d) { data = withStory(d); sel = Math.min(Math.max(sel, -1), data.rounds.length - 1); if (sel < 0 && data.rounds.length) sel = 0 }
+  function drawHistory() { undoBtn.disabled = !hist.past.length; redoBtn.disabled = !hist.future.length }
+  function step(from, to) {
+    if (!from.length) return
+    map.cancel()
+    to.push(hist.cur); hist.cur = from.pop(); hist.key = null
+    data = unpack(hist.cur)
+    if (panel?.kind === 'node' && !data.nodes[panel.id]) panel = null
+    scheduleSave(); drawHistory(); map.draw(); drawPanel(); check()
+  }
+  function undo() { step(hist.past, hist.future) }
+  function redo() { step(hist.future, hist.past) }
+
+  // ---------- boxes ----------
+  function besides(id) { const n = data.nodes[id]; return { x: n.x + BOX_W + 130, y: n.y } }
+  function freeSpot({ x, y }, hgt) {
+    x = Math.round(x / 10) * 10; y = Math.round(y / 10) * 10
+    const hits = () => Object.values(data.nodes).find(n => Math.abs(n.x - x) < BOX_W + 20 && y < n.y + boxHeight(outsOf(n)) + 20 && n.y < y + hgt + 20)
+    for (let i = 0, n = hits(); n && i < 300; i++, n = hits()) y = n.y + boxHeight(outsOf(n)) + 30
+    return { x, y }
+  }
+  function addNode(type, at, from) {
+    const n = D.newNode(type), id = D.newId(data, type)
+    if (!at) {
+      const sel = panel?.kind === 'node' ? data.nodes[panel.id] : null
+      const c = map.centre()
+      at = sel ? { x: sel.x + BOX_W + 130, y: sel.y } : { x: c.x - BOX_W / 2, y: c.y - 60 }
+    }
+    Object.assign(n, freeSpot(at, boxHeight(outsOf(n))))
+    const none = !Object.keys(data.nodes).length
+    data.nodes[id] = n
+    if (none || !data.nodes[data.start.node]) data.start.node = id
+    if (from && data.nodes[from.id]) D.setOut(data.nodes[from.id], from.key, id)
+    panel = { kind: 'node', id }
+    changed(); showPanelFor(id)
+    return id
+  }
+  function connect(from, key, to) {
+    const n = data.nodes[from]
+    if (!n) return
+    D.setOut(n, key, to)
+    changed()
+  }
+  function pickBox(id, key) {
+    const m = modal('Where does it go?')
+    for (const [other, label] of boxOptions()) {
+      if (other === id) continue
+      const b = btn('ce-pickbox', m.body, null, () => { m.close(); connect(id, key, other); map.reveal(other) })
+      b.dataset.id = other
+      h('i', 't-' + data.nodes[other].type, b); h('span', '', b, label)
+    }
+    if (Object.keys(data.nodes).length < 2) h('p', '', m.body, 'There is no other box yet.')
+  }
+  function newBoxFor(from, key, point) {
+    const m = modal('New box')
+    for (const [type, label] of Object.entries(TYPE_LABEL)) {
+      const b = btn('ce-pickbox', m.body, null, () => {
+        m.close()
+        const back = panel
+        const id = addNode(type, besides(from), { id: from, key })
+        // stay on the box being worked on: the new one is one "Open" away
+        if (back) { panel = back; map.select(back.id); drawPanel(); say(`${label} added and connected.`); map.reveal(id); map.reveal(from) }
+      })
+      b.dataset.a = 'new-' + type
+      h('i', 't-' + type, b); h('span', '', b, label)
+    }
+  }
+  function remove(id) {
+    const n = data.nodes[id]
+    if (!n) return
+    const name = titleOf(id), after = outsOf(n).map(o => o.out.to).find(to => to && to !== id && data.nodes[to])
+    for (const other of Object.values(data.nodes)) for (const o of D.outs(other)) if (o.out?.to === id) D.setOut(other, o.key, null)
+    delete data.nodes[id]
+    if (data.start.node === id) data.start.node = after || Object.keys(data.nodes)[0] || null
+    if (panel?.id === id) panel = null
+    changed()
+    say(`Deleted "${clip(name, 30)}".`, false, { undo: true })
+  }
+  function duplicate(id) {
+    const n = D.clone(data.nodes[id]), copy = D.newId(data, n.type)
+    delete n.first
+    n.title = `${titleOf(id)} (copy)`
+    Object.assign(n, freeSpot({ x: n.x + 30, y: n.y + boxHeight(outsOf(n)) + 30 }, boxHeight(outsOf(n))))
+    data.nodes[copy] = n
+    panel = { kind: 'node', id: copy }
+    changed(); showPanelFor(copy); say('Box copied.')
+  }
+  function tidy() {
+    arrange(data); changed({ redraw: false, map: true }); map.fit({ min: 0.45, focus: data.start.node })
+    say('Boxes tidied up.', false, { undo: true })
+  }
+  function scratch() {
+    ask('Start from scratch?', 'You get an empty map with one scene. Your starting deck stays. Undo brings everything back.', 'Start from scratch', () => {
+      data = blank(data); panel = { kind: 'node', id: 'scene-1' }
+      changed(); map.fit(); map.reveal('scene-1'); say('Empty story ready.', false, { undo: true })
+    })
+  }
+
+  // ---------- side panel ----------
+  const open = new Map()
+  let scrolls = '', scrollMemo = new Map()
+  const panelKey = () => (panel ? panel.kind + (panel.id || '') : '')
+  function openPanel(next) {
+    if (next?.kind === 'node' && !data.nodes[next.id]) next = null
+    const fresh = JSON.stringify(next) !== JSON.stringify(panel)
+    panel = next
+    map.select(panel?.kind === 'node' ? panel.id : null)
+    if (fresh) drawPanel()
+    if (panel?.kind === 'node') map.reveal(panel.id)
+  }
+  function showPanelFor(id) { drawPanel(); map.select(id); map.reveal(id) }
+  function openNode(id) {
+    openPanel(id ? { kind: 'node', id } : null)
+    if (id && data.nodes[id]) map.show(id, { zoom: Math.max(map.view.z, 0.75) })
+  }
+  const focusLater = selector => side.querySelector(selector)?.focus()
+  function drawPanel() {
+    const key = panelKey(), pbody = side.querySelector('.ce-pbody')
+    if (pbody && scrolls) scrollMemo.set(scrolls, pbody.scrollTop)
+    const active = document.activeElement && side.contains(document.activeElement) ? document.activeElement : null
+    const place = active ? [...side.querySelectorAll('button,input,select,textarea')].indexOf(active) : -1
+    side.replaceChildren(); side.hidden = !panel
+    root.classList.toggle('with-panel', !!panel)
+    scrolls = key
+    E.flash = E.flash || null
+    if (!panel) return
+    if (panel.kind === 'node') drawNodePanel(E, side, panel.id)
+    else if (panel.kind === 'settings') drawSettings(E, side)
+    else drawWarnings()
+    E.flash = null
+    const now = side.querySelector('.ce-pbody')
+    if (now) now.scrollTop = scrollMemo.get(key) || 0
+    if (place >= 0) side.querySelectorAll('button,input,select,textarea')[place]?.focus({ preventScroll: true })
+  }
+  const whereOf = p => (p.node && data.nodes[p.node] ? titleOf(p.node) : 'Campaign settings')
+  function drawWarnings() {
+    const head = h('div', 'ce-phead', side)
+    const line = h('div', 'ce-row', head)
+    h('h3', '', line, 'Warnings'); h('span', 'ce-sp', line)
+    btn('ce-x', line, '\u00d7', () => openPanel(null), 'Close this panel')
+    const list = h('div', 'ce-pbody', side)
+    if (!problems.length) h('p', 'ce-hint', list, 'Nothing to fix.')
+    else h('p', 'ce-hint', list, 'Red ones stop a test run or "Save to game files". Click one to go there.')
+    for (const p of [...problems].sort((a, b) => (a.level === 'error' ? 0 : 1) - (b.level === 'error' ? 0 : 1))) {
+      const b = btn('ce-problem ' + p.level, list, null, () => jump(p))
+      b.dataset.node = p.node || ''
+      h('b', '', b, whereOf(p)); h('span', '', b, p.msg)
+    }
+  }
+  const SECTION_OF = { win: 'after', lose: 'after', president: 'president', brain: 'president', vp: 'president', deck: 'deck', pick: 'pick', shop: 'shop', policies: 'policies', features: 'features', 'start': 'start', story: 'story', text: 'scene' }
+  function sectionFor(p) {
+    const key = String(p.path).split('.')[0]
+    if (key.startsWith('choice')) return 'choices'
+    return SECTION_OF[key]
+  }
+  function scrollToSection(key) {
+    if (!key) return
+    if (!side.querySelector(`[data-path="${key}"] .ce-sbody`)) { open.set(key, true); drawPanel() }
+    side.querySelector(`[data-path="${key}"]`)?.scrollIntoView({ block: 'nearest' })
+  }
+  function jump(p) {
+    if (p.node && data.nodes[p.node]) openNode(p.node)
+    else openPanel({ kind: 'settings' })
+    scrollToSection(sectionFor(p))
+  }
+  function fillProblems(box) {
+    const id = box.dataset.node || null
+    const mine = problems.filter(p => (p.node || null) === id)
+    box.replaceChildren(); box.hidden = !mine.length
+    for (const p of mine) {
+      const b = btn('ce-problem ' + p.level, box, null, () => scrollToSection(sectionFor(p)))
+      h('b', '', b, p.level === 'error' ? 'Fix this' : 'Check this'); h('span', '', b, p.msg)
+    }
+  }
+  function problemsAt(parent, id) {
+    const box = h('div', 'ce-problems', parent); box.dataset.node = id || ''
+    fillProblems(box)
+  }
 
   // ---------- modals ----------
   function modal(title, { wide = false, onClose } = {}) {
     const from = document.activeElement
+    map.closeMenu(); toast.hidden = true
     const wrap = h('div', 'ce-modal', root)
-    const panel = h('div', 'ce-panel' + (wide ? ' wide' : ''), wrap)
-    const head = h('div', 'ce-mhead', panel)
+    const box = h('div', 'ce-panel' + (wide ? ' wide' : ''), wrap)
+    const head = h('div', 'ce-mhead', box)
     h('h3', '', head, title)
-    const m = { el: wrap, panel, head, body: null }
+    const m = { el: wrap, panel: box, head, body: null }
     m.close = () => {
       const i = modals.indexOf(m); if (i < 0) return
       modals.splice(i, 1); wrap.remove(); onClose?.()
       if (from?.isConnected) from.focus({ preventScroll: true })
     }
     btn('ce-x', head, '\u00d7', m.close, 'Close')
-    m.body = h('div', 'ce-mbody', panel)
+    m.body = h('div', 'ce-mbody', box)
     wrap.addEventListener('pointerdown', e => { if (e.target === wrap) m.close() })
     modals.push(m)
     return m
@@ -157,65 +462,20 @@ export function openEditor({ onPlayRound } = {}) {
     h('p', '', m.body, text)
     const row = h('div', 'ce-row end', m.body)
     btn('ce-btn', row, 'Cancel', m.close)
-    const ok = btn('ce-btn danger', row, yes, () => { m.close(); run() })
+    const ok = btn('ce-btn go', row, yes, () => { m.close(); run() })
     ok.dataset.a = 'confirm'; ok.focus()
   }
-
-  // ---------- left: the list of rounds ----------
-  // the two items above the rounds: -2 is the opening story, -1 the starting deck. Both have problems with round null.
-  const problemsOf = n => problems.filter(p => n >= 0 ? p.round === n : p.round === null && (p.path === 'story') === (n === -2))
-  const worst = n => problemsOf(n).some(p => p.level === 'error') ? 'error' : problemsOf(n).length ? 'warn' : ''
-  function drawList() {
-    const scroll = list.scrollTop
-    list.replaceChildren(); listTools.replaceChildren()
-    const item = (n, label, sub, face) => {
-      const b = btn('ce-item' + (n === sel ? ' on' : ''), list, null, () => { sel = n; drawList(); drawMain(); main.scrollTop = 0 })
-      b.dataset.round = n
-      face(b)
-      const t = h('span', 'ce-itext', b)
-      h('b', '', t, label); h('small', '', t, sub)
-      const w = worst(n)
-      if (w) h('i', 'ce-badge ' + w, b, '!').title = w === 'error' ? 'Something needs fixing' : 'Worth a look'
-      return b
-    }
-    const pages = data.story.opening.length
-    item(-2, 'Opening story', `${pages} ${pages === 1 ? 'page' : 'pages'}`, b => h('div', 'ce-face you', b, 'A-Z'))
-    item(-1, 'Your starting deck', `${data.start.deck.length} cards, $${data.start.money}`, b => h('div', 'ce-face you', b, 'YOU'))
-    data.rounds.forEach((r, n) => {
-      const p = president(r.president)
-      item(n, `${n + 1}. ${p.name}`, r.lesson || 'No lesson name', b => portrait(b, p))
-    })
-    const add = btn('ce-btn go wide', listTools, '+ Add round', () => pickPresident('Which president is the new round against?', addRound))
-    add.dataset.a = 'add-round'
-    const row = h('div', 'ce-row', listTools)
-    const up = btn('ce-btn small', row, 'Move up', () => move(-1))
-    const dn = btn('ce-btn small', row, 'Move down', () => move(1))
-    const dup = btn('ce-btn small', row, 'Duplicate', duplicate)
-    const del = btn('ce-btn small danger', row, 'Delete', () => ask('Delete this round?', `Round ${sel + 1} against ${president(round().president).name} will be removed.`, 'Delete round', () => {
-      data.rounds.splice(sel, 1); sel = Math.min(sel, data.rounds.length - 1); changed()
-    }))
-    up.disabled = sel <= 0; dn.disabled = sel < 0 || sel >= data.rounds.length - 1; dup.disabled = del.disabled = sel < 0
-    list.scrollTop = scroll
-  }
-  const freeId = base => { let id = base, n = 2; while (data.rounds.some(r => r.id === id)) id = `${base}-${n++}`; return id }
-  function move(by) {
-    const [r] = data.rounds.splice(sel, 1); sel += by; data.rounds.splice(sel, 0, r); changed()
-    list.querySelector('.ce-item.on')?.scrollIntoView({ block: 'nearest' })
-  }
-  function duplicate() {
-    const r = D.clone(round()); r.id = freeId(r.president)
-    data.rounds.splice(++sel, 0, r); changed()
-    list.querySelector('.ce-item.on')?.scrollIntoView({ block: 'nearest' }); say('Round copied.')
-  }
-  function addRound(p) {
-    const prev = round() || data.rounds[data.rounds.length - 1]
-    const r = prev ? D.clone(prev) : {
-      brain: 'easy', vp: 7, features: Object.fromEntries(D.FEATURES.map(f => [f, true])), deck: ['protestor', 'voter', 'militia', 'militia'], shop: [],
-    }
-    Object.assign(r, { id: freeId(p.id), president: p.id, pick: [], policies: [p.policy[0] ?? null, null, null], policyNote: p.note, lesson: '', lines: Object.fromEntries(D.EVENTS.map(e => [e, ''])) })
-    data.rounds.push(r); sel = data.rounds.length - 1; changed()
-    list.querySelector('.ce-item.on')?.scrollIntoView({ block: 'nearest' }); main.scrollTop = 0
-    say(`Round ${sel + 1} added. It starts as a copy of the round you had open.`)
+  function askName(title, hint, value, done, cancelled) {
+    let answered = false
+    const m = modal(title, { onClose: () => { if (!answered) cancelled?.() } })
+    if (hint) h('p', 'ce-hint', m.body, hint)
+    const i = h('input', 'ce-wide', m.body); i.value = value; i.maxLength = 40; i.dataset.a = 'name'
+    const row = h('div', 'ce-row end', m.body)
+    btn('ce-btn', row, 'Cancel', m.close)
+    const ok = () => { const v = i.value.trim(); if (!v) return i.focus(); answered = true; m.close(); done(v) }
+    btn('ce-btn go', row, 'OK', ok).dataset.a = 'confirm'
+    i.onkeydown = e => { if (e.key === 'Enter') { e.preventDefault(); ok() } }
+    i.focus(); i.select()
   }
   function pickPresident(title, done) {
     const m = modal(title, { wide: true })
@@ -223,387 +483,84 @@ export function openEditor({ onPlayRound } = {}) {
     D.PRESIDENTS.forEach((p, i) => {
       const b = btn('ce-pres', grid, null, () => { m.close(); done(p) })
       b.dataset.president = p.id
-      portrait(b, p)
+      portrait(b, p.portrait, p.name)
       const t = h('span', 'ce-itext', b)
-      h('b', '', t, `${i + 1}. ${p.name}`); h('small', '', t, p.years + (data.rounds.some(r => r.president === p.id) ? ' (in the campaign)' : ''))
+      h('b', '', t, `${i + 1}. ${p.name}`); h('small', '', t, p.years)
     })
   }
 
-  // ---------- right side ----------
-  function section(title, hint, path) {
-    const s = h('section', 'ce-sec', main)
-    if (path) s.dataset.path = path
-    const head = h('div', 'ce-shead', s)
-    h('h3', '', head, title)
-    if (hint) h('p', '', head, hint)
-    return s
+  // what the form files get to work with
+  const E = {
+    CARDS, POLICIES: game('POLICY_DATA') || [], PFAC: game('POLICY_FACTIONS') || {}, open, flash: null,
+    get data() { return data },
+    changed, redraw: drawPanel, say, modal, ask, askName, pickPresident, titleOf, boxOptions, connect, openNode: id => (id ? openNode(id) : openPanel(null)),
+    openSettings: () => { open.set('lives', true); openPanel({ kind: 'settings' }); scrollToSection('lives') },
+    newBoxFor, remove, duplicate, playFrom, problemsAt, focus: focusLater,
+    uploads() {
+      const found = new Set()
+      JSON.stringify(data.nodes, (k, v) => { if (typeof v === 'string' && (v.startsWith('data:image') || v.startsWith('icons/campaign/'))) found.add(v); return v })
+      return found
+    },
   }
-  let problemBox
-  function drawProblems() {
-    if (!problemBox) return
-    const mine = problemsOf(sel)
-    problemBox.replaceChildren(); problemBox.hidden = !mine.length
-    for (const p of mine) {
-      const b = btn('ce-problem ' + p.level, problemBox, null, () => {
-        const key = p.path.split('.')[0]
-        main.querySelector(`[data-path="${key}"]`)?.scrollIntoView({ block: 'start', behavior: 'smooth' })
-      })
-      h('b', '', b, p.level === 'error' ? 'Fix this: ' : 'Check this: '); b.append(p.msg)
-    }
-  }
-  function drawMain() {
-    const scroll = main.scrollTop
-    main.replaceChildren()
-    playBtn.disabled = sel < 0
-    problemBox = h('div', 'ce-problems', main)
-    if (sel === -2) drawStory()
-    else if (sel < 0) drawStart()
-    else drawRound(round())
-    drawProblems()
-    main.scrollTop = scroll
-    flash = null
-  }
+  E.cards = cardForms(E)
 
-  function drawStory() {
-    const s = section('Opening story', 'Shown and read out when a new campaign starts, one page at a time. No pages: no opening.', 'story')
-    const pages = data.story.opening
-    const grid = h('div', 'ce-lines', s)
-    pages.forEach((page, i) => {
-      const box = h('div', 'ce-line', grid)
-      const head = h('div', 'ce-lhead', box)
-      h('b', '', head, `Page ${i + 1}`)
-      const count = h('small', '', head)
-      const listen = btn('ce-link', head, 'Listen', () => {
-        if (!W.speechSynthesis) return say('This browser cannot read aloud.', true)
-        W.speechSynthesis.cancel(); W.speechSynthesis.speak(new SpeechSynthesisUtterance(t.value))
-      }, `Read page ${i + 1} aloud`)
-      btn('ce-link', head, 'Remove', () => { pages.splice(i, 1); changed() }, `Remove page ${i + 1}`).dataset.a = 'remove-page'
-      const t = h('textarea', '', box); t.value = page; t.rows = 4; t.dataset.page = i; t.setAttribute('aria-label', `Page ${i + 1}`)
-      const measure = () => {
-        const n = t.value.trim() ? t.value.trim().split(/\s+/).length : 0
-        count.textContent = n ? `${n} words` : 'empty'; count.classList.toggle('long', n > 40); listen.disabled = !n
-      }
-      t.oninput = () => { pages[i] = t.value; measure(); changed({ redraw: false }) }
-      measure()
-    })
-    btn('ce-btn go', s, '+ Add page', () => { pages.push(''); changed(); main.querySelector(`textarea[data-page="${pages.length - 1}"]`)?.focus() }).dataset.a = 'add-page'
-  }
-
-  function drawStart() {
-    const s = section('Your starting deck', 'The cards you have in round 1. Cards you buy or purge later carry from round to round.', 'start')
-    deckEditor(s, data.start.deck, { key: 'start', what: 'your starting deck' })
-    const m = section('Starting money', 'What you have when the campaign begins.', 'start')
-    const row = h('div', 'ce-row', m); img('ce-ic', row, ICON.money, 'money')
-    stepper(row, data.start.money, { min: 0, max: 99, label: 'starting money', onChange: v => { data.start.money = v; changed() } })
-  }
-
-  function drawRound(r) {
-    const p = president(r.president)
-    // who, and the basics
-    const hero = section(`Round ${sel + 1}: ${p.name}`, `${p.years}. ${p.note}`, 'president')
-    hero.classList.add('ce-hero')
-    const row = h('div', 'ce-herorow', hero)
-    const who = btn('ce-who', row, null, () => pickPresident('Choose the president for this round', q => {
-      r.president = q.id; r.id = data.rounds.some(x => x !== r && x.id === q.id) ? freeId(q.id) : q.id; changed()
-    }), 'Change president')
-    who.dataset.a = 'president'
-    portrait(who, p, 'big'); h('small', '', who, 'Change')
-    const fields = h('div', 'ce-fields', row)
-    const field = label => { const f = h('label', 'ce-field', fields); h('span', '', f, label); return f }
-    const lesson = h('input', '', field('Lesson name')); lesson.value = r.lesson; lesson.placeholder = 'What this round teaches'; lesson.dataset.a = 'lesson'
-    lesson.oninput = () => { r.lesson = lesson.value; changed({ redraw: false }) }
-    select('', field('Opponent skill'), D.BRAINS.map(b => [b, BRAIN_LABEL[b]]), r.brain, v => { r.brain = v; changed() })
-    const vp = h('div', 'ce-field', fields); h('span', '', vp, 'VP to win')
-    stepper(vp, r.vp, { min: 1, max: 30, label: 'VP to win', onChange: v => { r.vp = v; changed() } })
-
-    const fs = section('What is switched on', 'Click to turn a part of the game on or off for this round.', 'features')
-    const chips = h('div', 'ce-chips', fs)
-    for (const f of D.FEATURES) {
-      const on = f === 'popularity' ? r.features[f] !== false : !!r.features[f]   // popularity is on unless said otherwise
-      const b = btn('ce-toggle' + (on ? ' on' : ''), chips, null, () => { r.features[f] = !on; changed() })
-      b.dataset.feature = f; b.setAttribute('aria-pressed', String(on))
-      h('i', '', b, on ? 'ON' : 'OFF')
-      const t = h('span', '', b); h('b', '', t, FEATURE_LABEL[f][0]); h('small', '', t, FEATURE_LABEL[f][1])
-    }
-
-    const od = section(`${p.name}'s deck`, 'Click a card to swap it. Use + and \u2212 for copies.', 'deck')
-    deckEditor(od, r.deck, { key: 'deck', what: "the opponent's deck", opponent: true })
-
-    const pk = section('Card pick', 'Before the round you choose one of these and add it to your deck. Leave empty for no pick.', 'pick')
-    slotRow(pk, r.pick, { key: 'pick', what: 'the card pick', get: e => e, set: (i, e) => { r.pick[i] = e }, make: e => e })
-
-    const sh = section('Shop', 'These cards are for sale in this round only. Each one can be bought once.', 'shop')
-    slotRow(sh, r.shop, {
-      key: 'shop', what: 'the shop', get: s => s.card, set: (i, e) => { r.shop[i] = { ...r.shop[i], card: e } }, make: e => ({ card: e }), priced: true,
-    })
-
-    drawPolicies(r, p)
-    drawLines(r)
-  }
-
-  // ---------- cards ----------
-  function cardFace(parent, id) {
-    const d = Object.hasOwn(CARDS, id) ? CARDS[id] : null
-    const box = h('div', 'ce-art', parent)
-    const words = () => { box.classList.add('noart'); box.textContent = d ? d.name : `Unknown card: ${id}` }
-    if (d?.img) img('', box, d.img, d.name).onerror = words
-    else words()
-    return box
-  }
-  function randomFace(parent, entry, opponent, onChange) {
-    const f = entry.random
-    const box = h('div', 'ce-art ce-random', parent)
-    h('b', '', box, '?'); h('span', '', box, 'Random card')
-    const set = (k, v) => { if (v === '') delete f[k]; else f[k] = k === 'cost' ? +v : v; onChange() }
-    const costs = [...new Set(Object.values(CARDS).filter(c => c.cost != null && !c.token).map(c => c.cost))].sort((a, b) => a - b)
-    select('', box, [['', 'Any cost'], ...costs.map(c => [String(c), `Cost ${c}`])], f.cost === undefined ? '' : String(f.cost), v => set('cost', v), 'Random card cost')
-    select('', box, [['', 'Any type'], ...D.FACTIONS.map(x => [x, x])], f.faction || '', v => set('faction', v), 'Random card type')
-    const pool = D.poolFor(f, { CARDS, opponent })
-    const n = btn('ce-count' + (pool.length ? '' : ' none'), box, pool.length ? `${pool.length} possible` : 'Nothing matches', () => showPool(f, pool), 'See which cards this can be')
-    n.disabled = !pool.length
-  }
-  function showPool(f, pool) {
-    const m = modal(`A ${D.describeRandom(f)} can be any of these`, { wide: true })
-    const grid = h('div', 'ce-grid', m.body)
-    for (const id of pool) { const b = btn('ce-cell', grid, null, () => zoom(id), CARDS[id].name); cardFace(b, id); h('span', 'ce-name', b, CARDS[id].name) }
-  }
-  function zoom(id) {
-    const m = modal(D.cardName(id, CARDS))
-    cardFace(m.body, id).classList.add('zoom')
-  }
-
-  // A deck: copies of the same card share a tile with a counter; each random slot has its own.
-  function deckEditor(sec, deck, { key, what, opponent = false }) {
-    const total = h('div', 'ce-total', sec.querySelector('.ce-shead'), `${deck.length} ${deck.length === 1 ? 'card' : 'cards'}`)
-    total.dataset.total = key
-    const row = h('div', 'ce-cards', sec)
-    const groups = []
-    deck.forEach((e, i) => {
-      const g = typeof e === 'string' && groups.find(x => x.e === e)
-      if (g) g.at.push(i)
-      else groups.push({ e, at: [i] })
-    })
-    for (const g of groups) {
-      const tile = h('div', 'ce-tile', row)
-      if (typeof g.e === 'string') {
-        tile.dataset.card = g.e
-        if (flash === `${key}:${g.e}`) tile.classList.add('new')
-        const b = btn('ce-face-btn', tile, null, () => picker({
-          title: `Swap ${D.cardName(g.e, CARDS)} for`, opponent, once: true, add: id => { for (const i of g.at) deck[i] = id; flash = `${key}:${id}`; changed() },
-        }), `${D.cardName(g.e, CARDS)}: click to swap`)
-        cardFace(b, g.e)
-        h('span', 'ce-name', tile, D.cardName(g.e, CARDS))
-        const c = h('div', 'ce-step', tile)
-        btn('', c, '\u2212', () => { deck.splice(g.at[g.at.length - 1], 1); changed() }, `One less ${D.cardName(g.e, CARDS)}`)
-        h('output', '', c, `\u00d7${g.at.length}`)
-        btn('', c, '+', () => { deck.splice(g.at[g.at.length - 1] + 1, 0, g.e); changed() }, `One more ${D.cardName(g.e, CARDS)}`)
-      } else {
-        tile.dataset.random = '1'
-        if (flash === `${key}:random` && g.at[0] === deck.length - 1) tile.classList.add('new')
-        randomFace(tile, g.e, opponent, () => changed())
-        h('span', 'ce-name', tile, 'Rolled once')
-        btn('ce-btn small', tile, 'Remove', () => { deck.splice(g.at[0], 1); changed() })
-      }
-    }
-    addTiles(row, {
-      what, onCard: () => picker({
-        title: `Add cards to ${what}`, opponent, count: id => deck.filter(e => e === id).length,
-        add: id => { deck.push(id); flash = `${key}:${id}`; changed() },
-      }), onRandom: () => { deck.push({ random: { cost: 1 } }); flash = `${key}:random`; changed() },
-    })
-  }
-
-  // The pick and the shop: one tile per slot, in order.
-  function slotRow(sec, items, { key, what, get, set, make, priced = false }) {
-    const row = h('div', 'ce-cards', sec)
-    items.forEach((item, i) => {
-      const e = get(item)
-      const tile = h('div', 'ce-tile', row)
-      if (flash === `${key}:${i}`) tile.classList.add('new')
-      if (typeof e === 'string') {
-        tile.dataset.card = e
-        const b = btn('ce-face-btn', tile, null, () => picker({ title: `Swap ${D.cardName(e, CARDS)} for`, once: true, add: id => { set(i, id); flash = `${key}:${i}`; changed() } }),
-          `${D.cardName(e, CARDS)}: click to swap`)
-        cardFace(b, e)
-        h('span', 'ce-name', tile, D.cardName(e, CARDS))
-      } else {
-        tile.dataset.random = '1'
-        randomFace(tile, e, false, () => changed())
-        h('span', 'ce-name', tile, 'Rolled once')
-      }
-      if (priced) priceControl(tile, item)
-      btn('ce-btn small', tile, 'Remove', () => { items.splice(i, 1); changed() })
-    })
-    addTiles(row, {
-      what,
-      onCard: () => picker({ title: `Add cards to ${what}`, count: id => items.filter(x => get(x) === id).length, add: id => { items.push(make(id)); flash = `${key}:${items.length - 1}`; changed() } }),
-      onRandom: () => { items.push(make({ random: { cost: 1 } })); flash = `${key}:${items.length - 1}`; changed() },
-    })
-  }
-  function priceControl(tile, slot) {
-    const box = h('div', 'ce-price', tile)
-    const usual = D.priceOf({ card: slot.card }, CARDS), own = slot.price !== undefined
-    const value = own ? slot.price : usual
-    img('ce-ic', box, ICON.money, 'price')
-    const put = v => { if (v === usual) delete slot.price; else slot.price = v; changed() }
-    if (value === null) {   // a random card without its own price
-      btn('ce-btn small', box, 'Card price', () => { slot.price = slot.card.random.cost ?? 1; changed() }, 'Set a fixed price for this slot')
-      return
-    }
-    stepper(box, value, { min: 0, max: 99, label: 'price', onChange: put })
-    if (own) btn('ce-link', box, 'usual', () => { delete slot.price; changed() }, 'Back to the usual price')
-  }
-  function addTiles(row, { what, onCard, onRandom }) {
-    const add = h('div', 'ce-tile ce-addtile', row)
-    const a = btn('ce-add', add, null, onCard, `Add a card to ${what}`); a.dataset.a = 'add-card'
-    h('b', '', a, '+'); h('span', '', a, 'Add card')
-    const r = btn('ce-add dice', add, null, onRandom, `Add a random card to ${what}`); r.dataset.a = 'add-random'
-    h('b', '', r, '?'); h('span', '', r, '+ Random card')
-  }
-
-  // ---------- card picker ----------
-  const filters = { q: '', cost: '', faction: '' }
-  function picker({ title, add, count, once = false, opponent = false }) {
-    const m = modal(title, { wide: true })
-    const bar = h('div', 'ce-bar', m.body)
-    const search = h('input', '', bar); search.type = 'search'; search.placeholder = 'Search by name'; search.value = filters.q; search.setAttribute('aria-label', 'Search by name')
-    const costs = h('div', 'ce-seg', bar)
-    const ids = Object.keys(CARDS).filter(id => !CARDS[id].token && !/back/i.test(id)).sort((a, b) => (CARDS[a].cost ?? 99) - (CARDS[b].cost ?? 99) || CARDS[a].name.localeCompare(CARDS[b].name))
-    const values = [...new Set(ids.map(id => CARDS[id].cost).filter(c => c != null))].sort((a, b) => a - b)
-    const costBtns = [['', 'Any cost'], ...values.map(c => [String(c), String(c)])].map(([v, t]) => {
-      const b = btn('', costs, t, () => { filters.cost = v; apply() }); b.dataset.cost = v
-      return b
-    })
-    select('', bar, [['', 'Any type'], ...D.FACTIONS.map(x => [x, x])], filters.faction, v => { filters.faction = v; apply() }, 'Card type')
-    const shown = h('span', 'ce-shown', bar)
-    if (!once) btn('ce-btn go', bar, 'Done', m.close).dataset.a = 'done'
-    const grid = h('div', 'ce-grid', m.body)
-    const cells = ids.map(id => {
-      const el = btn('ce-cell', grid, null, () => {
-        add(id)
-        if (once) m.close()
-        else { mark(); say(`Added ${D.cardName(id, CARDS)}.`); el.classList.remove('new'); void el.offsetWidth; el.classList.add('new') }
-      }, CARDS[id].name)
-      el.dataset.card = id
-      cardFace(el, id).querySelector('img')?.setAttribute('loading', 'lazy')
-      h('span', 'ce-name', el, CARDS[id].name)
-      if (opponent && D.SHOP_CARDS.includes(id)) h('small', '', el, 'uses the shop')
-      const n = h('i', 'ce-have', el)
-      return { id, el, n }
-    })
-    function mark() { if (count) for (const c of cells) { const n = count(c.id); c.n.textContent = `\u00d7${n}`; c.n.hidden = !n } else for (const c of cells) c.n.hidden = true }
-    function apply() {
-      let n = 0
-      const q = filters.q.trim().toLowerCase()
-      for (const c of cells) {
-        const d = CARDS[c.id]
-        const vis = (!q || d.name.toLowerCase().includes(q)) && (filters.cost === '' || d.cost === +filters.cost) && (!filters.faction || d.factions.includes(filters.faction))
-        c.el.hidden = !vis; if (vis) n++
-      }
-      for (const b of costBtns) b.setAttribute('aria-pressed', String(b.dataset.cost === filters.cost))
-      shown.textContent = `${n} ${n === 1 ? 'card' : 'cards'}`
-    }
-    search.oninput = () => { filters.q = search.value; apply() }
-    mark(); apply(); search.focus()
-  }
-
-  // ---------- policies ----------
-  const colour = f => PFAC[f]?.bg || '#f1eee6'
-  function words(parent, text) {   // policy text with {money} {vote} ... as icons
-    String(text).split(/\{(\w+)\}/).forEach((part, i) => {
-      if (i % 2 && ICON[part]) img('ce-ic', parent, ICON[part], part)
-      else if (part) parent.append(part)
-    })
-  }
-  function policyFace(parent, value) {
-    const box = h('div', 'ce-policy', parent)
-    if (value === null) { box.classList.add('none'); h('span', '', box, 'No policy') }
-    else if (D.isRandom(value)) { box.classList.add('random'); if (value.random.faction) box.style.background = colour(value.random.faction); h('b', '', box, '?'); h('span', '', box, `Random ${value.random.faction || ''} policy`) }
-    else {
-      const p = POLICIES[value - 1]
-      if (!p) { box.classList.add('none'); h('span', '', box, `Unknown policy ${value}`); return box }
-      box.style.background = colour(p.f)
-      h('small', '', box, p.f)
-      words(h('span', '', box), p.text)
-    }
-    return box
-  }
-  function drawPolicies(r, p) {
-    const s = section('Policies in play', 'A rule that sits in a District from the start. Click a District to choose.', 'policies')
-    const row = h('div', 'ce-districts', s)
-    DISTRICTS.forEach((name, i) => {
-      const col = h('div', 'ce-district', row)
-      h('h4', '', col, name)
-      const b = btn('ce-face-btn', col, null, () => pickPolicy(`Policy in the ${name}`, p, r.policies[i], v => { r.policies[i] = v; changed() }), `${name}: choose policy`)
-      b.dataset.district = i
-      policyFace(b, r.policies[i])
-    })
-    const f = h('label', 'ce-field full', s); h('span', '', f, 'Why this policy fits (shown to the player)')
-    const note = h('input', '', f); note.value = r.policyNote
-    note.oninput = () => { r.policyNote = note.value; changed({ redraw: false }) }
-  }
-  function pickPolicy(title, p, value, done) {
-    const m = modal(title, { wide: true })
-    const grid = h('div', 'ce-policies', m.body)
-    const choice = (v, tag) => {
-      const b = btn('ce-face-btn' + (JSON.stringify(v) === JSON.stringify(value) ? ' on' : ''), grid, null, () => { m.close(); done(v) })
-      b.dataset.policy = JSON.stringify(v)
-      const face = policyFace(b, v)
-      if (tag) h('em', '', face, tag)
-    }
-    choice(null)
-    choice({ random: {} })
-    for (const f of D.POLICY_FACTIONS) choice({ random: { faction: f } })
-    const order = [...D.POLICY_IDS].sort((a, b) => p.policy.includes(b) - p.policy.includes(a) || a - b)
-    for (const id of order) choice(id, p.policy.includes(id) ? `Suggested for ${p.name}` : '')
-  }
-
-  // ---------- voice lines ----------
-  function drawLines(r) {
-    const s = section('Voice lines', 'What the narrator says. Leave a box empty to stay quiet. Short is best: about 25 words.', 'lines')
-    const grid = h('div', 'ce-lines', s)
-    for (const ev of D.EVENTS) {
-      const box = h('div', 'ce-line', grid)
-      const head = h('div', 'ce-lhead', box)
-      h('b', '', head, EVENT_LABEL[ev])
-      const count = h('small', '', head)
-      const listen = btn('ce-link', head, 'Listen', () => {
-        if (!W.speechSynthesis) return say('This browser cannot read aloud.', true)
-        W.speechSynthesis.cancel(); W.speechSynthesis.speak(new SpeechSynthesisUtterance(t.value))
-      }, `Read "${EVENT_LABEL[ev]}" aloud`)
-      const t = h('textarea', '', box); t.value = r.lines[ev] || ''; t.rows = 3; t.dataset.line = ev; t.setAttribute('aria-label', EVENT_LABEL[ev])
-      const measure = () => {
-        const n = t.value.trim() ? t.value.trim().split(/\s+/).length : 0
-        count.textContent = n ? `${n} words` : 'silent'; count.classList.toggle('long', n > 25); listen.disabled = !n
-      }
-      t.oninput = () => { r.lines[ev] = t.value; measure(); changed({ redraw: false }) }
-      measure()
-    }
-  }
-
-  // ---------- the buttons on top ----------
-  function play() {
-    if (sel < 0) return
+  // ---------- test run ----------
+  function playFrom(id) {
     check()
-    const bad = problems.find(p => p.level === 'error' && (p.round === sel || p.round === null))
+    const bad = problems.find(p => p.level === 'error' && (p.node === id || !p.node))
     if (bad) return say(`Fix this first: ${bad.msg}`, true)
-    const hook = onPlayRound || W.__campaignPlayRound
-    if (!hook) return say('Playing a round is not ready in this version yet.', true)
-    const args = { data: D.clone(data), index: sel }
-    close()
-    hook(args)
+    const t = lastTest ? D.clone(lastTest) : { points: {}, counters: {}, losses: 0, turns: 0, minutes: 0, money: data.start.money, deck: D.clone(data.start.deck) }
+    const m = modal(`Play from "${clip(titleOf(id), 40)}"`, { wide: true })
+    m.panel.classList.add('play')
+    h('p', 'ce-hint', m.body, 'A test run. Pretend the player arrives here with these. Your real campaign save is not touched.')
+    const grid = h('div', 'ce-testgrid', m.body)
+    const num = (label, get, set, key) => {
+      const l = h('label', 'ce-field', grid); h('span', '', l, label)
+      const i = h('input', 'ce-num', l); i.type = 'number'; i.value = get(); i.dataset.test = key
+      i.oninput = () => set(Math.round(+i.value) || 0)
+    }
+    for (const f of D.POLICY_FACTIONS) num(`${f} points`, () => t.points[f] || 0, v => { t.points[f] = v }, f)
+    num('Losses so far', () => t.losses, v => { t.losses = Math.max(0, v) }, 'losses')
+    num('Money', () => t.money, v => { t.money = Math.max(0, v) }, 'money')
+    num('Turns played', () => t.turns, v => { t.turns = Math.max(0, v) }, 'turns')
+    num('Minutes played', () => t.minutes, v => { t.minutes = Math.max(0, v) }, 'minutes')
+    for (const c of data.counters) num(c, () => t.counters[c] || 0, v => { t.counters[c] = v }, c)
+    h('h4', 'ce-gtitle', m.body, 'Deck')
+    const deckBox = h('div', '', m.body)
+    const drawDeck = () => {
+      deckBox.replaceChildren()
+      const forms = cardForms({ ...E, flash: null, modal, say, changed: drawDeck })
+      forms.deckEditor(deckBox, t.deck, { key: 'test', what: 'the test deck' })
+    }
+    drawDeck()
+    const row = h('div', 'ce-row end ce-sticky', m.body)
+    btn('ce-btn', row, 'Cancel', m.close)
+    const go = btn('ce-btn go', row, '\u25b6 Start test', () => {
+      const hook = W.__campaignPlayFrom
+      if (!hook) return say('Playing from a box is not ready in this version yet.', true)
+      lastTest = D.clone(t)
+      const args = { data: D.clone(data), node: id, state: D.clone(t) }
+      try { sessionStorage.setItem(VIEW_KEY, JSON.stringify(map.view)) } catch (e) { /* blocked */ }
+      close()
+      hook(args)
+    })
+    go.dataset.a = 'start-test'; go.focus()
   }
+
+  // ---------- files ----------
   async function saveToFiles() {
     check()
     const bad = problems.find(p => p.level === 'error')
-    if (bad) return say(`Not saved. Fix this first${bad.round === null ? '' : ` (round ${bad.round + 1})`}: ${bad.msg}`, true)
+    if (bad) { jump(bad); return say(`Not saved. Fix this first (${whereOf(bad)}): ${bad.msg}`, true) }
     try {
       const res = await fetch('__campaign/save', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: D.exportJson(data) })
       const out = await res.json().catch(() => ({}))
       if (!res.ok || !out.ok) return say(`Not saved: ${out.error || 'the dev server said ' + res.status}`, true)
+      if (out.data) { data = out.data; changed() }   // pictures are files now
+      flush()
       D.setShipped(data)
-      say('Saved to the game files.')
-      setStatus('ok', 'Saved to the game files')
+      say(out.pictures ? `Saved to the game files, with ${plural(out.pictures, 'picture')}.` : 'Saved to the game files.')
+      setStatus('files')
     } catch (e) { say('Not saved: the dev server did not answer.', true) }
   }
   function exportFile() {
@@ -613,47 +570,80 @@ export function openEditor({ onPlayRound } = {}) {
     say('Downloaded race-campaign.json.')
   }
   function importText(text) {
-    let d
-    try { d = D.importJson(text) } catch (e) { return say(`Not imported. ${e.message}`, true) }
-    ask('Replace your campaign?', `The file has ${d.rounds.length} rounds. It replaces what is in the editor now.`, 'Replace', () => {
-      replaceData(d); changed(); main.scrollTop = 0; say('Campaign imported.')
+    let d, raw
+    try { raw = JSON.parse(String(text).replace(/^\uFEFF/, '')); d = D.importJson(text) } catch (e) { return say(`Not imported. ${e.message}`, true) }
+    ask('Replace your campaign?', `The file has ${plural(Object.keys(d.nodes).length, 'box').replace('boxs', 'boxes')}. It replaces what is on the map now. Undo brings yours back.`, 'Replace', () => {
+      data = d; data.counters ||= []
+      if (raw.v !== 2) arrange(data)
+      panel = null; changed(); map.fit({ min: 0.55, focus: data.start.node }); say('Campaign imported.', false, { undo: true })
     })
   }
   function reset() {
-    ask('Reset to the shipped campaign?', 'All your changes in this browser are thrown away. Export first if you want to keep them.', 'Reset', () => {
-      D.resetEdit(); replaceData(D.loadShipped()); check()
-      setStatus('', 'Showing the campaign that ships with the game'); drawList(); drawMain(); say('Reset done.')
+    ask('Reset to the shipped campaign?', 'The map goes back to the campaign that ships with the game. Undo brings yours back.', 'Reset', () => {
+      data = D.migrate(D.loadShipped()); data.counters ||= []; arrange(data)
+      panel = null; changed(); map.fit({ min: 0.55, focus: data.start.node }); say('Reset done.', false, { undo: true })
     })
   }
 
   // ---------- keys, close ----------
+  const typing = t => t && (t.tagName === 'TEXTAREA' || (t.tagName === 'INPUT' && !['checkbox', 'radio', 'file', 'button'].includes(t.type)))
   window.addEventListener('keydown', e => {
     e.stopPropagation()   // no game hotkeys underneath
+    const k = e.key.toLowerCase(), mod = e.ctrlKey || e.metaKey
     if (e.key === 'Escape') {
       e.preventDefault()
       if (modals.length) modals[modals.length - 1].close()
+      else if (map.menuOpen) map.closeMenu()
+      else if (typing(e.target)) e.target.blur()
+      else if (panel) openPanel(null)
       else close()
+    } else if (mod && (k === 'z' || k === 'y')) {
+      if (typing(e.target) || modals.length) return
+      e.preventDefault()
+      if (k === 'y' || e.shiftKey) redo(); else undo()
+    } else if ((e.key === 'Delete' || e.key === 'Backspace') && !modals.length && !typing(e.target) && e.target.tagName !== 'SELECT' && panel?.kind === 'node') {
+      e.preventDefault(); remove(panel.id)
     } else if (e.key === 'Tab') {
       const box = modals.length ? modals[modals.length - 1].el : root
-      const all = [...box.querySelectorAll('button:not([disabled]), input, select, textarea')].filter(b => b.offsetParent)
+      const all = [...box.querySelectorAll('button:not([disabled]), input:not([disabled]), select:not([disabled]), textarea, [tabindex="0"]')].filter(b => b.offsetParent)
       if (!all.length) return
       const at = all.indexOf(document.activeElement)
       if (at < 0 || (e.shiftKey ? at === 0 : at === all.length - 1)) { e.preventDefault(); all[e.shiftKey ? all.length - 1 : 0].focus() }
     }
   }, { capture: true, signal })
+  window.addEventListener('pagehide', flush, { signal })
 
   function close() {
     if (closed) return
+    flush()
     closed = true; current = null
-    ac.abort(); clearTimeout(toastTimer); W.speechSynthesis?.cancel()
-    root.remove()
+    ac.abort(); clearTimeout(toastTimer); clearTimeout(checkTimer); clearTimeout(mapTimer); W.speechSynthesis?.cancel()
+    map.destroy(); root.remove()
     if (setup) setup.inert = wasInert
     opener?.isConnected && opener.focus?.({ preventScroll: true })
   }
 
-  if (!data.rounds.length) sel = -1
-  check(); drawList(); drawMain()
-  setStatus(D.hasEdit() ? 'ok' : '', D.hasEdit() ? 'Saved in this browser' : 'Showing the campaign that ships with the game')
-  current = { close, el: root }
+  setStatus(saveState); drawHistory(); map.draw(); check()
+  let view = null
+  try { view = JSON.parse(sessionStorage.getItem(VIEW_KEY)) } catch (e) { view = null }
+  if (view && Number.isFinite(view.x) && Number.isFinite(view.z)) map.setView({ x: view.x, y: view.y, z: view.z })
+  else map.fit({ min: 0.55, focus: data.start.node })
+  if (node && data.nodes[node]) { openPanel({ kind: 'node', id: node }); map.reveal(node) }
+  if (first.broken) say('Your saved copy in this browser could not be read, so this is the shipped campaign.', true)
+  map.el.focus({ preventScroll: true })
+  current = { close, el: root, openNode }
   return current
 }
+
+// "Back to editor" after a test run: the same box, zoom and place
+W.__campaignEditor = ({ node } = {}) => openEditor({ node })
+
+// A button on the campaign screen's header, only when the game runs on this computer.
+function headerButton() {
+  const top = document.querySelector('#cg .cg-top')
+  if (!top || top.querySelector('[data-a="campaign-editor"]')) return
+  const b = h('button', 'cg-plain', null, 'Campaign editor'); b.type = 'button'; b.dataset.a = 'campaign-editor'
+  b.onclick = () => openEditor()
+  top.insertBefore(b, top.querySelector('.cg-x'))
+}
+if (local() && typeof MutationObserver !== 'undefined') new MutationObserver(headerButton).observe(document.body, { childList: true })

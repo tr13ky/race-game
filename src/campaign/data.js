@@ -1,8 +1,14 @@
 // Campaign data: the shipped rounds (rounds.json), the editor's copy in this browser, checks, and the dice for random slots.
-// No DOM. Used by the editor, the campaign screens, node tests and the dev server's "Save to game files" (vite.config.js).
+// No DOM. Used by the editor, the campaign screens, story.js, node tests and the dev server's "Save to game files" (vite.config.js).
 //
-// rounds data = { v:1, story?:{opening:[page]}, start:{deck:[Entry],money}, rounds:[Round] }
-// Entry       = 'card-id' | { random:{ cost?, faction? } }
+// campaign (v2) = { v:2, story:{opening:[page]}, start:{deck:[Entry],money,node}, lives:0|N, counters:[name], hidden?:[counter name],
+//                   nodes:{ id: Node } }   Node = fight | scene | branch | end (see newNode)
+// Out    = { to:'id'|null, effects:[Effect] }
+// Effect = {points:{faction,n}} | {counter:{name,n}} | {money:n} | {card:Entry} | {purge:{n}}
+// Cond   = {what:'points:Fascist'|'counter:NAME'|'losses'|'turns'|'minutes'|'money'|'deck'|'top', op:'>='|'<='|'=', value}
+//          | {all:[Cond]} | {any:[Cond]}
+// old data (v1) = { v:1, story?, start:{deck,money}, rounds:[Round] }; migrate() turns it into v2. The shipped rounds.json is v1.
+// Entry       = 'card-id' | { random:{ cost?, faction?, path? } }   path: the faction follows the player's path points
 // shop slot   = { card:Entry, price? }         policy = null | 1..28 | { random:{ faction? } }
 // CARDS is the game's card table. In the browser it is found by itself; elsewhere pass it in.
 import shipped from './rounds.json' with { type: 'json' }
@@ -93,10 +99,11 @@ export function upgradeLines(data) {
       if (i >= 0 && today[i]) { pages[n] = today[i]; return }
     }
   })
-  for (const r of data.rounds) {
-    const now = base.rounds.find(x => x.id === r.id)
+  const rounds = data.rounds || Object.entries(data.nodes || {}).filter(([, n]) => n.type === 'fight').map(([id, n]) => ({ id, lines: n.lines }))
+  for (const r of rounds) {
+    const now = base.rounds?.find(x => x.id === r.id)
     if (!now) continue
-    for (const [k, text] of Object.entries(r.lines)) {
+    for (const [k, text] of Object.entries(r.lines || {})) {
       if (now.lines[k] && oldLines.some(set => Object.hasOwn(set.rounds, r.id) && set.rounds[r.id][k] === text)) r.lines[k] = now.lines[k]
     }
   }
@@ -104,7 +111,7 @@ export function upgradeLines(data) {
 function readEdit() {
   try {
     const d = JSON.parse(globalThis.localStorage.getItem(KEY))
-    if (!d || shapeError(d)) return null
+    if (!d || (d.v === 2 ? shapeError2(d) : shapeError(d))) return null
     upgradeLines(d)
     return d
   } catch (e) { return null }   // blocked storage or not JSON
@@ -114,11 +121,16 @@ export const hasEdit = () => !!readEdit()
 // is passed over too (so a half-finished edit never reaches a real campaign).
 export function loadRounds({ CARDS } = {}) {
   const d = readEdit()
-  if (d && (!CARDS || !validate(d, CARDS).some(p => p.level === 'error'))) return d
+  if (d && d.v === 1 && (!CARDS || !validate(d, CARDS).some(p => p.level === 'error'))) return d
   return loadShipped()
 }
 export function saveEdit(data) {
-  try { globalThis.localStorage.setItem(KEY, JSON.stringify(data)); return true } catch (e) { return false }
+  try {
+    const ls = globalThis.localStorage
+    // the last old-style copy is kept aside, once, when the first new-style one replaces it
+    if (data?.v === 2) try { const was = ls.getItem(KEY); if (was && JSON.parse(was)?.v === 1) ls.setItem(KEY + '.v1', was) } catch (e) { /* no room or not JSON */ }
+    ls.setItem(KEY, JSON.stringify(data)); return true
+  } catch (e) { return false }
 }
 export function resetEdit() {
   try { globalThis.localStorage.removeItem(KEY) } catch (e) { /* blocked */ }
@@ -136,9 +148,9 @@ export const exportJson = data => format(data) + '\n'
 export function importJson(text) {
   let d
   try { d = JSON.parse(String(text).replace(/^\uFEFF/, '')) } catch (e) { throw new Error('That file is not readable JSON.') }
-  const err = shapeError(d)
+  const err = d?.v === 2 ? shapeError2(d) : shapeError(d)
   if (err) throw new Error(err)
-  return d
+  return migrate(d)
 }
 
 // ---------- random slots ----------
@@ -168,12 +180,32 @@ export function priceOf(entry, CARDS = globalCards()) {
   return d?.cost ?? 0
 }
 
-function random(text) {   // a number in [0,1) from a text: FNV-1a, then one step of mulberry32
+export function random(text) {   // a number in [0,1) from a text: FNV-1a, then one step of mulberry32
   let h = 2166136261
   for (let i = 0; i < text.length; i++) h = Math.imul(h ^ text.charCodeAt(i), 16777619)
   let a = h + 0x6D2B79F5 | 0, t = Math.imul(a ^ a >>> 15, 1 | a)
   t = t + Math.imul(t ^ t >>> 7, 61 | t) ^ t
   return ((t ^ t >>> 14) >>> 0) / 4294967296
+}
+
+// How much a card belongs to the player's path: the points of all its factions together.
+export const pathWeight = (id, points = {}, CARDS = globalCards()) => (CARDS[id]?.factions || []).reduce((s, f) => s + Math.max(0, points[f] || 0), 0)
+// One Entry decided. key makes the dice: same key, same card. Returns a card id or null. With random.path, cards of the player's
+// factions come up in proportion to their points (cards of none are not offered); with no points, any card.
+export function rollEntry(entry, key, { points, opponent = false, exclude, CARDS = globalCards() } = {}) {
+  if (typeof entry === 'string') return known(CARDS, entry) ? entry : null
+  let pool = poolFor(entry.random, { opponent, exclude, CARDS })
+  if (!pool.length) return null
+  let weights = null
+  if (entry.random.path) {
+    const w = pool.map(id => pathWeight(id, points, CARDS))
+    if (w.some(x => x > 0)) { pool = pool.filter((id, i) => w[i] > 0); weights = w.filter(x => x > 0) }
+  }
+  const r = random(key)
+  if (!weights) return pool[Math.floor(r * pool.length)]
+  let at = r * weights.reduce((a, b) => a + b, 0)
+  for (let i = 0; i < pool.length; i++) { at -= weights[i]; if (at < 0) return pool[i] }
+  return pool[pool.length - 1]
 }
 
 // The data with every random slot decided: deck, pick and shop entries are card ids, shop slots carry a price,
@@ -211,11 +243,12 @@ export function rollRandom(data, seed, CARDS = globalCards()) {
 }
 
 // ---------- checks ----------
-export const describeRandom = f => `random ${f.cost ?? ''}${f.cost === undefined || f.cost === null ? '' : ' cost '}${f.faction || ''} card`.replace(/\s+/g, ' ')
+export const describeRandom = f => `random ${f.cost ?? ''}${f.cost === undefined || f.cost === null ? '' : ' cost '}${f.path ? 'path' : f.faction || ''} card`.replace(/\s+/g, ' ')
 
 // [{round, path, msg, level}]. round = index in data.rounds, null for the start of the campaign or the whole file.
 // level: 'error' = the round cannot be played properly, 'warn' = it plays, but probably not as meant.
 export function validate(data, CARDS = globalCards()) {
+  if (data?.v === 2) return validate2(data, CARDS)
   const out = []
   const broken = shapeError(data)
   if (broken) return [{ round: null, path: '', msg: broken, level: 'error' }]
@@ -255,5 +288,250 @@ export function validate(data, CARDS = globalCards()) {
       else if (isRandom(p) && !policyPool(p.random).length) add(n, `policies.${i}`, `No ${p.random.faction || ''} policy to pick from.`, 'warn')
     })
   })
+  return out
+}
+
+// ---------- campaign v2: shape, migration ----------
+export const PATHS = POLICY_FACTIONS   // the factions that have path points
+export const NODE_TYPES = ['fight', 'scene', 'branch', 'end']
+export const OPS = ['>=', '<=', '=']
+export const WHATS = [...PATHS.map(f => 'points:' + f), 'losses', 'turns', 'minutes', 'money', 'deck', 'top']   // plus 'counter:NAME'
+export const LOSE_MODES = ['retry', 'life', 'go']
+
+const str = (v, d = '') => (typeof v === 'string' ? v : d)
+const num = (v, d = 0) => (Number.isFinite(v) ? v : d)
+const arr = v => (Array.isArray(v) ? v : [])
+const newOut = to => ({ to: to ?? null, effects: [] })
+
+// A new box for the map, ready to play as it is.
+export function newNode(type) {
+  const base = { type, title: '', x: 0, y: 0 }
+  if (type === 'fight') return { ...base, president: 'washington', name: '', portrait: null, brain: 'easy', vp: 5,
+    features: Object.fromEntries(FEATURES.map(f => [f, f !== 'shop'])), deck: ['protestor', 'voter', 'militia', 'militia'], policies: [null, null, null],
+    policyNote: '', pick: [], shop: [], lesson: '', lines: {}, checkpoint: false, win: newOut(), lose: { mode: 'retry', ...newOut() } }
+  if (type === 'scene') return { ...base, speaker: '', image: null, text: [''], choices: [], next: newOut() }
+  if (type === 'branch') return { ...base, rules: [], else: newOut() }
+  if (type === 'end') return { ...base, text: [''], image: null, good: true }
+  throw new Error('unknown box type ' + type)
+}
+export function newId(data, type) {
+  let n = 1
+  while (Object.hasOwn(data.nodes, `${type}-${n}`)) n++
+  return `${type}-${n}`
+}
+
+// Missing fields are filled in, so a half-made box never loses the rest of the campaign.
+function normOut(o) { return { ...(isObj(o) ? o : {}), to: str(o?.to) || null, effects: arr(o?.effects).filter(isObj) } }
+function normNode(n) {
+  const out = { ...newNode(n.type), ...clone(n) }
+  out.title = str(out.title); out.x = num(out.x); out.y = num(out.y)
+  if (n.type === 'fight') {
+    if (!isObj(n.features)) out.features = newNode('fight').features
+    for (const k of ['deck', 'pick']) out[k] = arr(out[k]).filter(isEntry)
+    out.shop = arr(out.shop).filter(s => isObj(s) && isEntry(s.card))
+    out.policies = [0, 1, 2].map(i => { const p = arr(out.policies)[i]; return Number.isInteger(p) || isRandom(p) ? p : null })
+    out.lines = isObj(out.lines) ? out.lines : {}
+    out.win = normOut(n.win)
+    out.lose = { ...normOut(n.lose), mode: LOSE_MODES.includes(n.lose?.mode) ? n.lose.mode : 'retry' }
+  } else if (n.type === 'scene') {
+    out.text = arr(out.text).filter(p => typeof p === 'string')
+    out.choices = arr(out.choices).filter(isObj).map(c => ({ ...normOut(c), text: str(c.text), if: c.if || null, hide: !!c.hide }))
+    out.next = normOut(n.next)
+  } else if (n.type === 'branch') {
+    out.rules = arr(out.rules).filter(isObj).map(r => ({ ...normOut(r), if: r.if || null }))
+    out.else = normOut(n.else)
+  } else out.text = arr(out.text).filter(p => typeof p === 'string')
+  return out
+}
+
+export function shapeError2(d) {
+  if (!isObj(d) || d.v !== 2) return 'This is not a campaign file.'
+  if (!isObj(d.start) || !Array.isArray(d.start.deck) || !d.start.deck.every(isEntry) || !Number.isFinite(d.start.money)) return "The player's starting deck or money is missing."
+  if (d.story !== undefined && !(isObj(d.story) && Array.isArray(d.story.opening) && d.story.opening.every(p => typeof p === 'string'))) return 'The opening story is broken.'
+  if (!isObj(d.nodes)) return 'The boxes of the campaign are missing.'
+  for (const [id, n] of Object.entries(d.nodes)) if (!isObj(n) || !NODE_TYPES.includes(n.type)) return `The box "${id}" is broken.`
+  return null
+}
+
+function fromV1(d) {
+  const data = clone(d)
+  upgradeLines(data)
+  const ids = []
+  data.rounds.forEach((r, i) => {
+    let id = r.id || `fight-${i + 1}`, n = 2
+    while (ids.includes(id) || id === 'ending') id = `${r.id}-${n++}`
+    ids.push(id)
+  })
+  const nodes = {}
+  data.rounds.forEach((r, i) => {
+    const { id, ...round } = r
+    nodes[ids[i]] = normNode({ ...round, type: 'fight', title: PRESIDENTS.find(p => p.id === r.president)?.name || r.president,
+      x: i * 260, y: 0, first: i === 0 ? 0 : null, checkpoint: false,
+      win: newOut(ids[i + 1] || 'ending'), lose: { mode: 'retry', to: null, effects: [] } })
+  })
+  if (ids.length) nodes.ending = normNode({ type: 'end', title: 'The end', x: ids.length * 260, y: 0, text: ['You won every election.'], image: null, good: true })
+  return { v: 2, start: { deck: data.start.deck, money: data.start.money, node: ids[0] ?? null },
+    story: data.story || { opening: clone(base.story?.opening || []) }, lives: 0, counters: [], nodes }
+}
+
+// any stored or imported campaign as v2, or null when it cannot be read
+export function migrate(any) {
+  if (isObj(any) && any.v === 2) {
+    if (shapeError2(any)) return null
+    const d = clone(any)
+    d.start.node = str(d.start.node) || null
+    d.lives = Math.max(0, Math.floor(num(d.lives)))
+    d.counters = arr(d.counters).filter(c => typeof c === 'string')
+    d.story = d.story || { opening: clone(base.story?.opening || []) }
+    for (const [id, n] of Object.entries(d.nodes)) d.nodes[id] = normNode(n)
+    upgradeLines(d)
+    return d
+  }
+  return shapeError(any) ? null : fromV1(any)
+}
+
+// The campaign a new game is made from: the editor's copy if it is readable (and, with CARDS, playable), else the shipped one.
+export function loadCampaign({ CARDS } = {}) {
+  let d = null
+  try { d = migrate(JSON.parse(globalThis.localStorage.getItem(KEY))) } catch (e) { d = null }
+  if (d && (!CARDS || !validate(d, CARDS).some(p => p.level === 'error'))) return d
+  return migrate(base)
+}
+
+// ---------- the ways out of a box ----------
+const short = (t, n = 28) => { const s = String(t || '').trim(); return s.length > n ? s.slice(0, n - 1) + '\u2026' : s }
+export function outs(node) {
+  if (!node) return []
+  if (node.type === 'fight') return [{ key: 'win', label: 'If they win', out: node.win },
+    { key: 'lose', label: node.lose?.mode === 'go' ? 'If they lose' : node.lose?.mode === 'life' ? 'If they lose: lose a life' : 'If they lose: try again', out: node.lose }]
+  if (node.type === 'scene') return node.choices.length
+    ? node.choices.map((c, i) => ({ key: 'choice:' + i, label: short(c.text) || `Choice ${i + 1}`, out: c }))
+    : [{ key: 'next', label: 'Continue', out: node.next }]
+  if (node.type === 'branch') return [...node.rules.map((r, i) => ({ key: 'rule:' + i, label: short(describeCond(r.if)) || `Rule ${i + 1}`, out: r })),
+    { key: 'else', label: 'Otherwise', out: node.else }]
+  return []
+}
+// connect (or with null, disconnect) one way out. Connecting a fight's loss makes it "go somewhere".
+export function setOut(node, key, toId) {
+  const found = outs(node).find(o => o.key === key)
+  if (!found) return node
+  let out = found.out
+  if (!out) out = node[key] = key === 'lose' ? { mode: 'retry', to: null, effects: [] } : newOut()
+  out.to = toId ?? null
+  if (key === 'lose') { if (toId) out.mode = 'go'; else if (out.mode === 'go') out.mode = 'retry' }
+  return node
+}
+
+// ---------- plain words ----------
+const WHAT_WORDS = { losses: 'losses', turns: 'turns', minutes: 'minutes played', money: 'money', deck: 'cards in the deck' }
+export function describeCond(c) {
+  if (!c) return ''
+  if (c.all || c.any) return arr(c.all || c.any).map(describeCond).filter(Boolean).join(c.all ? ' and ' : ' or ')
+  const what = String(c.what || '')
+  if (what === 'top') return `${c.value} is the top path`
+  const [kind, name] = what.split(':')
+  const thing = kind === 'points' ? `${name} points` : kind === 'counter' ? name : WHAT_WORDS[kind] || what
+  return `${thing} ${c.op === '<=' ? 'at most' : c.op === '=' ? 'exactly' : 'at least'} ${c.value}`
+}
+const signed = n => (n < 0 ? '' : '+') + n
+// what an effect did, for the small line after a choice; '' for a hidden counter
+export function describeEffect(e, { hidden = [], CARDS } = {}) {
+  if (e.points) return `${signed(num(e.points.n, 1))} ${e.points.faction}`
+  if (e.counter) return hidden.includes(e.counter.name) ? '' : `${signed(num(e.counter.n, 1))} ${e.counter.name}`
+  if (e.money !== undefined) return e.money < 0 ? `-$${-e.money}` : `$${e.money}`
+  if (e.card) return `New card: ${typeof e.card === 'string' ? cardName(e.card, CARDS || globalCards()) : describeRandom(e.card.random)}`
+  if (e.purge) return `Purge ${num(e.purge.n, 1)}`
+  return ''
+}
+
+// ---------- checks (v2) ----------
+// [{node, path, msg, level}]. node = the box's id, null for the whole campaign.
+function validate2(data, CARDS) {
+  const out = []
+  const broken = shapeError2(data)
+  if (broken) return [{ node: null, path: '', msg: broken, level: 'error' }]
+  const d = migrate(data), cards = CARDS || {}, nodes = d.nodes
+  const has = id => !!id && Object.hasOwn(nodes, id)
+  const seen = new Set(), todo = [d.start.node]
+  while (todo.length) {
+    const id = todo.pop()
+    if (!has(id) || seen.has(id)) continue
+    seen.add(id)
+    for (const o of outs(nodes[id])) if (o.key !== 'lose' || nodes[id].lose.mode === 'go') todo.push(o.out?.to)
+  }
+  const add = (node, path, msg, level = 'error') => out.push({ node, path, msg, level: node && !seen.has(node) ? 'warn' : level })
+  const card = (node, e, path, where, opts) => {
+    if (typeof e === 'string') { if (!known(cards, e)) add(node, path, `${where}: there is no card called "${e}".`) }
+    else if (!poolFor(e.random, { ...opts, CARDS: cards }).length) add(node, path, `${where}: no card matches the ${describeRandom(e.random)}. It will be left out.`, 'warn')
+  }
+  const condCheck = (node, c, path) => {
+    if (!c) return
+    if (c.all || c.any) return arr(c.all || c.any).forEach((x, i) => condCheck(node, x, `${path}.${i}`))
+    const what = String(c.what || '')
+    if (what === 'top') { if (!PATHS.includes(c.value)) add(node, path, 'A condition needs a faction.', 'warn') }
+    else if (what.startsWith('counter:')) { if (!d.counters.includes(what.slice(8))) add(node, path, `There is no counter called "${what.slice(8)}".`, 'warn') }
+    else if (!WHATS.includes(what) || !Number.isFinite(c.value)) add(node, path, 'A condition is not finished.', 'warn')
+  }
+  const effectCheck = (node, o, path) => arr(o?.effects).forEach((e, i) => {
+    if (e.card !== undefined) { if (isEntry(e.card)) card(node, e.card, `${path}.effects.${i}`, 'New card'); else add(node, `${path}.effects.${i}`, 'An effect adds a card but none is picked.', 'warn') }
+    if (e.points && !PATHS.includes(e.points.faction)) add(node, `${path}.effects.${i}`, 'An effect gives points to no faction.', 'warn')
+    if (e.counter && !d.counters.includes(e.counter.name)) add(node, `${path}.effects.${i}`, `There is no counter called "${e.counter.name}".`, 'warn')
+  })
+  const target = (node, o, path, what) => {
+    if (!o?.to) add(node, path, `${what} goes nowhere. The story will end there with "To be continued".`, 'warn')
+    else if (!has(o.to)) add(node, path, `${what} points to a box that is gone.`, 'warn')
+  }
+  if (!has(d.start.node)) add(null, 'start.node', 'The campaign has no starting box.')
+  d.story.opening.forEach((p, i) => { if (!p.trim()) add(null, 'story', `Opening story: page ${i + 1} is empty. It will be skipped.`, 'warn') })
+  if (!d.start.deck.length) add(null, 'start.deck', "The player's starting deck is empty.")
+  d.start.deck.forEach((e, i) => card(null, e, `start.deck.${i}`, 'Your starting deck'))
+  if (d.start.money < 0) add(null, 'start.money', 'Starting money cannot be below 0.')
+  let usesLives = false
+  for (const [id, n] of Object.entries(nodes)) {
+    const name = `"${n.title || id}"`
+    if (has(d.start.node) && !seen.has(id)) add(id, '', `Nothing leads to ${name}.`, 'warn')
+    if (n.type === 'fight') {
+      if (!PRESIDENTS.some(p => p.id === n.president)) add(id, 'president', `Unknown president "${n.president}".`)
+      if (!BRAINS.includes(n.brain)) add(id, 'brain', `Unknown opponent brain "${n.brain}".`)
+      if (!(n.vp >= 1) || !Number.isInteger(n.vp)) add(id, 'vp', 'The VP target must be a whole number, 1 or more.')
+      if (!n.deck.length) add(id, 'deck', "The opponent's deck is empty.")
+      n.deck.forEach((e, i) => {
+        card(id, e, `deck.${i}`, 'Opponent deck', { opponent: true })
+        if (SHOP_CARDS.includes(e)) add(id, `deck.${i}`, `Opponent deck: ${cardName(e, cards)} uses the shop, and opponents never shop.`, 'warn')
+      })
+      n.pick.forEach((e, i) => card(id, e, `pick.${i}`, 'Card pick'))
+      n.shop.forEach((s, i) => {
+        card(id, s.card, `shop.${i}`, 'Shop')
+        if (s.price !== undefined && (s.price < 0 || !Number.isInteger(s.price))) add(id, `shop.${i}.price`, 'Shop: a price must be a whole number, 0 or more.')
+      })
+      if (n.shop.length && !n.features.shop) add(id, 'features.shop', 'This fight has shop cards, but the shop is turned off.', 'warn')
+      if (!n.shop.length && n.features.shop) add(id, 'shop', 'The shop is turned on but has no cards.', 'warn')
+      if (n.features.shop && !n.features.money) add(id, 'features.money', 'The shop is on but money is off, so nothing can be paid for.', 'warn')
+      n.policies.forEach((p, i) => {
+        if (Number.isInteger(p) && !POLICY_IDS.includes(p)) add(id, `policies.${i}`, `Policy ${p} cannot be used in the campaign.`)
+      })
+      target(id, n.win, 'win', 'Winning')
+      if (n.lose.mode === 'go') target(id, n.lose, 'lose', 'Losing')
+      if (n.lose.mode === 'life') usesLives = true
+      effectCheck(id, n.win, 'win'); effectCheck(id, n.lose, 'lose')
+    } else if (n.type === 'scene') {
+      if (!n.text.some(p => p.trim())) add(id, 'text', `${name} has no text.`, 'warn')
+      n.choices.forEach((c, i) => {
+        if (!c.text.trim()) add(id, `choice:${i}.text`, `Choice ${i + 1} has no words.`, 'warn')
+        target(id, c, `choice:${i}`, `Choice ${i + 1}`); condCheck(id, c.if, `choice:${i}.if`); effectCheck(id, c, `choice:${i}`)
+      })
+      if (!n.choices.length) { target(id, n.next, 'next', 'Continue'); effectCheck(id, n.next, 'next') }
+      else if (n.choices.every(c => c.if) && !n.next.to) add(id, 'choices', 'Every choice has an "only if". A player who meets none of them is stuck.', 'warn')
+    } else if (n.type === 'branch') {
+      n.rules.forEach((r, i) => {
+        if (!r.if) add(id, `rule:${i}.if`, `Rule ${i + 1} has no condition, so it always wins.`, 'warn')
+        target(id, r, `rule:${i}`, `Rule ${i + 1}`); condCheck(id, r.if, `rule:${i}.if`); effectCheck(id, r, `rule:${i}`)
+      })
+      if (!n.else.to) add(id, 'else', `${name} has no "otherwise".`, 'warn')
+      else target(id, n.else, 'else', 'Otherwise')
+      effectCheck(id, n.else, 'else')
+    } else if (!n.text.some(p => p.trim())) add(id, 'text', `The ending ${name} has no text.`, 'warn')
+  }
+  if (usesLives && !d.lives) add(null, 'lives', 'A fight costs a life on a loss, but lives are off. It will just be tried again.', 'warn')
   return out
 }

@@ -1,10 +1,13 @@
-// The campaign screen: the ladder of presidents on the left; on the right the next opponent, the card pick, your cards and Start.
-// Also used for the editor's test run (slot 'test').
+// The campaign screen: what you have done and where you are on the left; on the right the next opponent, the card pick,
+// your cards and Start. Scenes, purges and endings (scene.js) open over it. Also used for a test run (slot 'test').
 import './campaign.css'
-import { load, newCampaign, replayFrom, setPick, play, clearTest, president, cardTable, refreshEntry } from './campaign.js'
+import { load, newCampaign, advance, move, replayFrom, setPick, play, clearTest, opponent, cardTable, refreshEntry, count, backToEditor, livesLine } from './campaign.js'
 import { coach } from './coach.js'
 import { openingOf } from './data.js'
+import * as S from './story.js'
 import { showOpening } from './opening.js'
+import { showScene, showEnding, showPurge } from './scene.js'
+import { testStrip } from './strip.js'
 
 const DISTRICTS = ['Capital', 'Heartland', 'Coast']
 const words = t => String(t).replace(/\{(\w+)\}/g, (_, k) => ({ money: 'money', vote: 'votes', pop: 'popularity', atk: 'Attack', corp: 'corporations' }[k] || k))
@@ -35,12 +38,15 @@ export function openCampaign({ slot = 'real', askNew = false, opening = false } 
   const test = slot === 'test', CARDS = cardTable()
   const setup = document.getElementById('ui-setup')
   const ac = new AbortController()
+  let story = null    // the opening, a scene, a purge or an ending on top of this screen
+  let looking = false // an ending was put aside to look back
 
   const root = h('rt-x', 'cg')   // rt-x: our words stay words
   root.id = 'cg'; root.setAttribute('role', 'dialog'); root.setAttribute('aria-modal', 'true'); root.setAttribute('aria-label', 'Campaign')
   const top = h('div', 'cg-top', root)
   h('h2', '', top, 'Campaign')
   if (test) h('span', 'cg-testnote', top, 'Test run. Your real campaign is not touched.')
+  const lives = h('span', 'cg-hearts', top)
   h('span', 'cg-sp', top)
   const replay = test ? null : button('cg-link cg-replay', top, 'Replay the opening', () => tell(() => replay.focus({ preventScroll: true })))
   if (!test) button('cg-plain cg-new', top, 'New campaign', askRestart)
@@ -65,22 +71,33 @@ export function openCampaign({ slot = 'real', askNew = false, opening = false } 
     const ok = button('cg-go', row, yes, () => { p.close(); run() }); ok.dataset.a = 'confirm'; ok.focus()
   }
   function askRestart() {
-    ask('Start a new campaign?', 'Your progress, deck and money are thrown away.', 'New campaign', () => { introSaid.clear(); newCampaign(); tell() })
+    ask('Start a new campaign?', 'Your progress, deck and money are thrown away.', 'New campaign', restart)
   }
-  // The opening scene over this screen, then the ladder. Never for the editor's test run.
-  let story = null
+  function restart() { introSaid.clear(); looking = false; clearStory(); newCampaign(); tell() }
+
+  function clearStory() {
+    story?.stop(); story = null
+    top.inert = body.inert = false
+  }
+  function over(make) {
+    story?.stop()
+    top.inert = body.inert = true
+    story = make()
+  }
+  // The opening scene over this screen, then the campaign. Never for a test run.
   function tell(after) {
     const pages = test ? [] : openingOf(load(slot)?.data)
     const done = () => {
-      story = null; top.inert = body.inert = false
+      clearStory()
       draw()
-      ladder.querySelector('.now')?.scrollIntoView({ block: 'nearest' })
       after?.()
     }
     if (!pages.length) return done()
     coach.hush()
-    top.inert = body.inert = true
-    story = showOpening(root, pages, done)
+    over(() => {
+      const o = showOpening(root, pages, done)
+      return { ...o, key: e => (e.key === 'Escape' ? (o.skip(), true) : e.key === 'ArrowRight' ? (o.next(), true) : false) }
+    })
   }
   function zoom(id) {
     const p = popup()
@@ -105,47 +122,108 @@ export function openCampaign({ slot = 'real', askNew = false, opening = false } 
     if (!entries.length) h('span', 'cg-none', row, 'Nothing')
   }
 
-  function draw() {
-    const save = load(slot)
-    if (!save) { newCampaign(); return draw() }
-    const rounds = save.data.rounds, at = save.current, done = at >= rounds.length
-    if (replay) replay.hidden = !openingOf(save.data).length
+  // ---------- the list on the left ----------
+  function rung(state, kind, { mark, pres, title, sub, onClick, label }) {
+    const li = h('li', 'cg-rung ' + kind, ladder)
+    const b = button('', li, null, onClick)
+    b.disabled = !onClick && kind !== 'now'
+    h('span', 'cg-n', b, mark)
+    if (pres) face(b, pres); else h('div', 'cg-face cg-talkface', b, '>')
+    const t = h('span', 'cg-rtext', b)
+    h('b', '', t, title); h('small', '', t, sub)
+    b.setAttribute('aria-label', label)
+    if (kind === 'now') li.setAttribute('aria-current', 'step')
+    return li
+  }
+  function drawLadder(save, view) {
+    const state = save.state
     ladder.replaceChildren()
-    rounds.forEach((r, i) => {
-      const pres = president(r.president), state = i < at ? 'done' : i === at ? 'now' : 'locked'
-      const li = h('li', 'cg-rung ' + state, ladder)
-      const b = button('', li, null, state === 'done' && !test ? () => ask(`Play round ${i + 1} again?`, `You go back to the deck and money you had before ${pres.name}. Your progress after it is lost.`, 'Play again', () => { replayFrom(slot, i); draw() }) : null)
-      b.disabled = state === 'locked' || (test && state === 'done')
-      h('span', 'cg-n', b, state === 'done' ? '\u2713' : String(i + 1))
-      face(b, pres)
-      const t = h('span', 'cg-rtext', b)
-      h('b', '', t, pres.name); h('small', '', t, words(r.lesson || ''))
-      b.setAttribute('aria-label', `Simulation ${i + 1}, ${pres.name}, ${state === 'done' ? 'won' : state === 'now' ? 'next' : 'locked'}`)
-      if (state === 'now') li.setAttribute('aria-current', 'step')
+    let fights = 0
+    const canReplay = !test && !save.data.lives
+    state.history.forEach((x, i) => {
+      if (x.type === 'scene') return rung(state, 'done scene', { mark: '\u2713', title: x.title || x.speaker || 'Scene', sub: x.choice, label: `${x.title || 'Scene'}, done` })
+      const pres = opponent(x), n = ++fights
+      rung(state, x.won ? 'done' : 'done lost', { mark: x.won ? '\u2713' : '\u2717', pres, title: pres.name, sub: words(x.lesson || ''),
+        onClick: canReplay && x.snap ? () => ask(`Play round ${n} again?`, `You go back to the deck and money you had before ${pres.name}. Your progress after it is lost.`, 'Play again', () => { looking = false; replayFrom(slot, i); draw() }) : null,
+        label: `Simulation ${n}, ${pres.name}, ${x.won ? 'won' : 'lost'}` })
     })
+    const node = view.type === 'fight' || view.type === 'scene' ? view.node : null
+    if (!node) return
+    const step = (n, kind, mark) => {
+      if (n.type === 'fight') {
+        const pres = opponent(n), at = ++fights
+        rung(state, kind, { mark: mark || String(at), pres, title: pres.name, sub: words(n.lesson || ''), label: `Simulation ${at}, ${pres.name}, ${kind === 'now' ? 'next' : 'locked'}` })
+      } else rung(state, kind + ' scene', { mark: mark || '\u00b7', title: n.title || n.speaker || 'Scene', sub: '', label: `${n.title || 'Scene'}, ${kind === 'now' ? 'next' : 'later'}` })
+    }
+    step(node, 'now')
+    for (const a of S.ahead(state)) step(a.node, 'locked')
+  }
+  const scrollNow = () => ladder.querySelector('.now')?.scrollIntoView({ block: 'nearest' })
 
+  // ---------- the right side ----------
+  function draw() {
+    clearStory()
+    const step = advance(slot)
+    if (!step) { if (test) return close(); newCampaign(); return draw() }
+    const { save, view } = step, state = save.state
+    if (replay) replay.hidden = !openingOf(save.data).length
+    lives.textContent = save.data.lives ? `Lives ${state.lives}` : ''
+    lives.hidden = !save.data.lives
+    if (test) testStrip(state)
+    drawLadder(save, view)
+    scrollNow()
+
+    const note = [state.notice ? livesLine(state.notice) : '', state.notes.join(', ')].filter(Boolean).join('  ')
     main.replaceChildren()
     const scroll = h('div', 'cg-scroll', main), foot = h('div', 'cg-foot', main)
-    const state = save.snapshots[at]
-    if (done) {
-      h('h3', 'cg-won', scroll, 'You won every election.')
-      h('p', 'cg-sub', scroll, 'Click a president on the left to play that round again.')
-      yours(scroll, state, true)
-      if (!test) button('cg-go cg-start', foot, 'New campaign', askRestart)
-      else button('cg-go cg-start', foot, 'End test', () => close())
+    if (view.type === 'fight') return drawFight(save, view, note, scroll, foot)
+
+    if (view.type === 'scene') {
+      coach.hush()
+      over(() => showScene(root, { view, note, onClose: () => close(), onChoose: i => { move(slot, s => S.choose(s, i)); draw() } }))
       return
     }
-    const round = rounds[at], pres = president(round.president), feats = round.features || {}
+    if (view.type === 'purge') {
+      coach.hush()
+      over(() => showPurge(root, { n: view.n, deck: state.deck, cards: CARDS, note, onClose: () => close(), onDone: tags => { move(slot, s => S.purge(s, tags)); draw() } }))
+      return
+    }
+    // an ending, or nowhere to go
+    const tbc = view.type === 'tbc', node = view.node
+    const good = !tbc && !!node.good
+    h('h3', 'cg-won', scroll, tbc ? 'To be continued.' : 'The story is over.')
+    h('p', 'cg-sub', scroll, state.history.some(x => x.snap) && !test && !save.data.lives ? 'Click an election on the left to play from there again.' : '')
+    yours(scroll, state, true)
+    if (!test) button('cg-plain', foot, 'New campaign', askRestart)
+    else button('cg-plain', foot, 'Back to editor', backToEditor)
+    const show = () => {
+      const st = S.stats(state)
+      over(() => showEnding(root, {
+        title: tbc ? 'To be continued' : node.title || 'The end', good, note, onClose: () => close(),
+        text: tbc ? ['To be continued.'] : node.text, image: tbc ? null : node.image,
+        stats: [['Elections won', st.won], ['Losses', st.losses], ['Turns', st.turns], ['Minutes', st.minutes], ['Top path', st.top || 'None']],
+        actions: [['Look back', () => { looking = true; clearStory() }],
+          test ? ['Back to editor', backToEditor, 'cg-go cg-start'] : ['New campaign', restart, 'cg-go cg-start']],
+      }))
+    }
+    button('cg-go cg-start', foot, 'Show the ending', () => { looking = false; show() })
+    if (!looking) show()
+  }
+
+  function drawFight(save, view, note, scroll, foot) {
+    const state = save.state, round = view.round, pres = opponent(round), feats = round.features || {}
+    const n = count(state), said = `${slot}|${state.node}|${state.visits[state.node]}`
+    if (note) h('div', 'cg-changed', scroll, note)
     const hero = h('div', 'cg-hero', scroll)
     face(hero, pres, 'big')
     const info = h('div', 'cg-info', hero)
-    h('div', 'cg-kicker', info, `Simulation ${at + 1} of ${rounds.length}`)
+    h('div', 'cg-kicker', info, `Simulation ${n.at}${n.of ? ' of ' + n.of : ''}`)
     h('h3', '', info, pres.name)
     h('div', 'cg-years', info, pres.years)
     h('div', 'cg-concept', info, words(round.lesson || ''))
     h('div', 'cg-goal', info, `First to ${round.vp} VP wins`)
-    if (round.lines.intro) coach.quote(h('div', 'cg-quote', info), round.lines.intro, { auto: !introSaid.has(slot + at) })
-    introSaid.add(slot + at)
+    if (round.lines.intro) coach.quote(h('div', 'cg-quote', info), round.lines.intro, { auto: !introSaid.has(said) })
+    introSaid.add(said)
 
     const policies = (round.policies || []).map((id, d) => ({ p: (0, eval)('POLICIES').find(x => x.id === id), d })).filter(x => x.p)
     if (policies.length) {
@@ -158,7 +236,7 @@ export function openCampaign({ slot = 'real', askNew = false, opening = false } 
       if (round.policyNote) h('small', '', box, round.policyNote)
     }
 
-    const picked = round.pick.includes(save.picked[at]) ? save.picked[at] : null
+    const picked = round.pick.includes(state.pick) ? state.pick : null
     let start = null
     if (round.pick.length) {
       const box = h('div', 'cg-picks', scroll)
@@ -193,29 +271,29 @@ export function openCampaign({ slot = 'real', askNew = false, opening = false } 
   }
 
   window.addEventListener('keydown', e => {
-    if (document.getElementById('ce') || document.getElementById('st-ovl')?.offsetParent) return
+    const editor = document.getElementById('ce')
+    // an editor or settings window on top of this screen keeps its keys
+    if ((editor && editor.offsetParent !== null && root.compareDocumentPosition(editor) & Node.DOCUMENT_POSITION_FOLLOWING) || document.getElementById('st-ovl')?.offsetParent) return
     if (!e.ctrlKey) e.stopPropagation()   // no game hotkeys underneath
-    if (story) {
-      if (e.key === 'Escape') { e.preventDefault(); story.skip() }
-      else if (e.key === 'ArrowRight') { e.preventDefault(); story.next() }
-      return
-    }
-    if (e.key === 'Escape') { e.preventDefault(); const p = root.querySelector('.cg-pop'); if (p) p.remove(); else close() }
+    const pop = root.querySelector('.cg-pop')
+    if (e.key === 'Escape' && pop) { e.preventDefault(); pop.remove(); return }
+    if (!pop && story?.key(e)) { e.preventDefault(); return }
+    if (e.key === 'Escape') { e.preventDefault(); close() }
   }, { capture: true, signal: ac.signal })
 
   function close(toGame) {
-    story?.stop(); ac.abort(); root.remove(); current = null
+    story?.stop(); story = null; ac.abort(); root.remove(); current = null
     if (setup) setup.inert = false
     if (toGame) return
     coach.hush()
-    if (test) clearTest()
+    if (test) { clearTest(); testStrip(null) }
     refreshEntry()   // the menu's Continue line may be out of date
   }
   current = { close, el: root }
+  openCampaign.close = () => current?.close()
   if (opening) tell()
   else {
     draw()
-    ladder.querySelector('.now')?.scrollIntoView({ block: 'nearest' })
     if (askNew) askRestart()
   }
   return current

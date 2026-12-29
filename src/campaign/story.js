@@ -1,0 +1,286 @@
+// The campaign as it is played: where the player is, what they have and what happens next. Pure: no DOM, no storage.
+// Every function returns a new state and leaves the one it was given alone. The state is plain JSON; the campaign it
+// belongs to rides along as hidden properties (attach), so save the two side by side.
+//   begin(data, seed) -> state
+//   enter(state) -> { state, view }   runs auto branches through; view.type = 'fight'|'scene'|'end'|'purge'|'tbc'
+//   choose(state, i)                  take choice i of a scene (-1: its Continue)
+//   fightDone(state, { won, money, deck, purged, turns, minutes })
+//   purge(state, tags)                the cards picked for a pending purge
+//   rewind(state, index)              play the fight at history[index] again
+import { clone, migrate, PATHS, rollEntry, priceOf, describeEffect, describeCond, random, POLICY_IDS, policyFaction } from './data.js'
+
+const HISTORY = 200
+const isObj = v => !!v && typeof v === 'object' && !Array.isArray(v)
+const cardsGlobal = () => { try { return (0, eval)('typeof CARDS !== "undefined" ? CARDS : null') } catch (e) { return null } }
+
+export function attach(state, data, CARDS) {
+  Object.defineProperty(state, 'data', { value: data, writable: true, configurable: true, enumerable: false })
+  Object.defineProperty(state, 'CARDS', { value: CARDS || null, writable: true, configurable: true, enumerable: false })
+  return state
+}
+const copy = s => attach(clone(s), s.data, s.CARDS)
+const cardsOf = s => s.CARDS || cardsGlobal()
+export const nodeOf = (s, id = s.node) => (s.data && id && Object.hasOwn(s.data.nodes, id) ? s.data.nodes[id] : null)
+
+const nextTag = s => [...s.deck, ...s.purged].reduce((m, c) => Math.max(m, (+c.tag || 0) + 1), 1)
+// what a lost election or a return to a checkpoint gives back
+const KEEP = ['deck', 'purged', 'money', 'points', 'counters']
+const snap = s => ({ node: s.node, at: s.history.length, ...clone(Object.fromEntries(KEEP.map(k => [k, s[k]]))) })
+function restore(s, from) { for (const k of KEEP) s[k] = clone(from[k]) }
+
+// over: anything of the state to start from (test runs): {points, counters, losses, deck, money, turns, minutes}
+export function begin(data, seed, { node, CARDS, state: over = {} } = {}) {
+  const s = attach({
+    seed, node: node || data.start.node, entered: false, money: data.start.money || 0, deck: [], purged: [],
+    points: Object.fromEntries(PATHS.map(f => [f, 0])), counters: Object.fromEntries((data.counters || []).map(c => [c, 0])),
+    losses: 0, lives: data.lives || 0, turns: 0, minutes: 0, won: 0, visits: {}, history: [], pending: null, round: null,
+    pick: null, entry: null, checkpoint: null, notes: [], notice: null, done: null,
+  }, data, CARDS)
+  Object.assign(s.points, over.points || {}); Object.assign(s.counters, over.counters || {})
+  for (const k of ['losses', 'turns', 'minutes', 'money']) if (Number.isFinite(over[k])) s[k] = over[k]
+  const deck = over.deck || data.start.deck
+  s.deck = deck.map((e, i) => (isObj(e) && e.id ? e.id : rollEntry(e, `${seed}|start|${i}`, { points: s.points, CARDS: cardsOf(s) })))
+    .filter(Boolean).map((id, i) => ({ id, tag: i + 1 }))
+  s.start = snap(s)
+  return s
+}
+
+// ---------- conditions and effects ----------
+// the faction with strictly the most points; null when nobody leads
+export function topPath(state) {
+  const list = PATHS.map(f => [f, state.points[f] || 0]).sort((a, b) => b[1] - a[1])
+  return list[0][1] > 0 && list[0][1] > list[1][1] ? list[0][0] : null
+}
+export function cond(state, c) {
+  if (!c) return true
+  if (c.all) return c.all.every(x => cond(state, x))
+  if (c.any) return c.any.some(x => cond(state, x))
+  const what = String(c.what || '')
+  if (what === 'top') return topPath(state) === c.value
+  const [kind, name] = what.split(':')
+  const have = kind === 'points' ? state.points[name] || 0 : kind === 'counter' ? state.counters[name] || 0
+    : kind === 'deck' ? state.deck.length : ['losses', 'turns', 'money'].includes(kind) ? state[kind]
+    : kind === 'minutes' ? Math.floor(state.minutes) : null
+  const want = Number(c.value)
+  if (have === null || !Number.isFinite(want)) return false
+  return c.op === '<=' ? have <= want : c.op === '=' ? have === want : have >= want
+}
+function applyIn(s, effects, key) {
+  const notes = []
+  ;(effects || []).forEach((e, i) => {
+    let note = e
+    if (e.points && e.points.faction) s.points[e.points.faction] = (s.points[e.points.faction] || 0) + (e.points.n ?? 1)
+    else if (e.counter && e.counter.name) s.counters[e.counter.name] = (s.counters[e.counter.name] || 0) + (e.counter.n ?? 1)
+    else if (e.money !== undefined) s.money = Math.max(0, s.money + (+e.money || 0))
+    else if (e.card) {
+      const id = rollEntry(e.card, `${s.seed}|${key}|card|${i}|${nextTag(s)}`, { points: s.points, CARDS: cardsOf(s) })
+      if (!id) return
+      s.deck.push({ id, tag: nextTag(s) }); note = { card: id }
+    } else if (e.purge) {
+      // one card always stays, so there is something to play with
+      const n = Math.min((e.purge.n ?? 1) + (s.pending?.purge || 0), s.deck.length - 1)
+      if (n < 1) return
+      s.pending = { purge: n }
+    } else return
+    const text = describeEffect(note, { hidden: s.data?.hidden || [], CARDS: cardsOf(s) })
+    if (text) notes.push(text)
+  })
+  s.notes.push(...notes)
+}
+export function apply(state, effects) {
+  const s = copy(state)
+  s.notes = []
+  applyIn(s, effects, s.node)
+  return s
+}
+function goTo(s, out, key) {
+  applyIn(s, out?.effects, key)
+  s.node = out?.to || null; s.entered = false; s.round = null; s.pick = null; s.entry = null
+}
+function record(s, item) {
+  s.history.push(item)
+  if (s.history.length > HISTORY) {
+    const cut = s.history.length - HISTORY
+    s.history.splice(0, cut)
+    for (const p of [s.start, s.checkpoint, s.entry]) if (p) p.at = Math.max(0, p.at - cut)
+  }
+}
+
+// ---------- dice for a fight ----------
+export function rollFight(state, node) {
+  const id = state.node, CARDS = cardsOf(state), key = `${state.seed}|${id}|${state.visits[id] || 1}`
+  const list = (entries, name, { opponent = false, noRepeat = false } = {}) => {
+    const used = noRepeat ? new Set(entries.filter(e => typeof e === 'string')) : null
+    return entries.map((e, i) => {
+      const got = rollEntry(e, `${key}|${name}|${i}`, { points: state.points, opponent, exclude: used, CARDS })
+      if (got && used) used.add(got)
+      return got
+    })
+  }
+  const shop = list(node.shop.map(s => s.card), 'shop', { noRepeat: true })
+  const taken = new Set(node.policies.filter(p => Number.isInteger(p)))
+  const policies = [0, 1, 2].map(i => {
+    const p = node.policies[i] ?? null
+    if (p === null || Number.isInteger(p)) return p
+    const faction = p.random.path ? topPath(state) : p.random.faction
+    const pool = POLICY_IDS.filter(x => (!faction || policyFaction(x) === faction) && !taken.has(x))
+    const got = pool.length ? pool[Math.floor(random(`${key}|policy|${i}`) * pool.length)] : null
+    if (got) taken.add(got)
+    return got
+  })
+  return {
+    id, president: node.president, name: node.name || '', portrait: node.portrait || null, brain: node.brain, vp: node.vp,
+    features: { ...node.features }, lesson: node.lesson || '', lines: { ...node.lines }, policyNote: node.policyNote || '', policies,
+    deck: list(node.deck, 'deck', { opponent: true }).filter(Boolean),
+    pick: list(node.pick, 'pick', { noRepeat: true }).filter(Boolean),
+    shop: node.shop.map((s, i) => shop[i] && { id: shop[i], price: priceOf({ card: shop[i], price: s.price }, CARDS) }).filter(Boolean),
+    first: node.first !== undefined ? node.first : id === state.data.start.node ? 0 : null,
+  }
+}
+
+// ---------- moving through the story ----------
+export function choicesOf(state, node = nodeOf(state)) {
+  return (node?.choices || []).map((c, i) => {
+    const ok = cond(state, c.if)
+    return { i, text: c.text, ok, hidden: !ok && !!c.hide, reason: ok ? '' : 'Needs ' + describeCond(c.if) }
+  })
+}
+export function enter(state) {
+  const s = copy(state)
+  for (let guard = 0; ; guard++) {
+    if (s.pending) return { state: s, view: { type: 'purge', n: s.pending.purge } }
+    const node = nodeOf(s)
+    if (!node || guard > 200) { s.done = 'tbc'; return { state: s, view: { type: 'tbc' } } }
+    if (node.type === 'branch') {
+      const rule = node.rules.find(r => cond(s, r.if))
+      goTo(s, rule || node.else, s.node)
+      continue
+    }
+    const id = s.node, fresh = !s.entered
+    if (fresh) { s.entered = true; s.visits[id] = (s.visits[id] || 0) + 1 }
+    if (node.type === 'fight') {
+      if (fresh) {
+        s.round = rollFight(s, node)
+        s.entry = snap(s)
+        if (node.checkpoint) { s.checkpoint = snap(s); s.lives = s.data.lives || 0 }
+      }
+      return { state: s, view: { type: 'fight', id, node, round: s.round } }
+    }
+    if (node.type === 'end') { s.done = 'end'; return { state: s, view: { type: 'end', id, node } } }
+    const choices = choicesOf(s, node).filter(c => !c.hidden)
+    return { state: s, view: { type: 'scene', id, node, choices, stuck: !!node.choices.length && !choices.some(c => c.ok) } }
+  }
+}
+export function choose(state, i) {
+  const node = nodeOf(state)
+  if (!node || node.type !== 'scene' || state.pending) return state
+  const c = i >= 0 ? node.choices[i] : null
+  if (c ? !cond(state, c.if) : node.choices.length && choicesOf(state, node).some(x => x.ok)) return state
+  if (i >= 0 && !c) return state
+  const s = copy(state)
+  s.notes = []; s.notice = null
+  record(s, { node: s.node, type: 'scene', title: node.title, speaker: node.speaker || '', choice: c ? c.text : '' })
+  goTo(s, c || node.next, `${s.node}|${i}`)
+  return s
+}
+export function fightDone(state, result) {
+  const node = nodeOf(state)
+  if (!node || node.type !== 'fight') return state
+  const s = copy(state)
+  s.notes = []; s.notice = null
+  s.turns += result.turns || 0
+  s.minutes += result.minutes || 0
+  const item = { node: s.node, type: 'fight', title: node.title, president: node.president, name: node.name || '', portrait: node.portrait || null, lesson: node.lesson || '', won: !!result.won, snap: s.entry }
+  if (result.won) {
+    s.won++
+    s.deck = clone(result.deck); s.purged = clone(result.purged); s.money = result.money
+    record(s, item)
+    goTo(s, node.win, s.node + '|win')
+    return s
+  }
+  s.losses++
+  if (s.entry) restore(s, s.entry)
+  const mode = node.lose.mode === 'life' && !s.data.lives ? 'retry' : node.lose.mode
+  if (mode === 'go') {
+    record(s, item)
+    goTo(s, node.lose, s.node + '|lose')
+  } else if (mode === 'life') {
+    applyIn(s, node.lose.effects, s.node + '|lose')
+    s.lives--
+    if (s.lives > 0) s.notice = { type: 'life', lives: s.lives }
+    else {
+      const back = s.checkpoint || s.start
+      restore(s, back)
+      s.history.length = Math.min(s.history.length, back.at)
+      s.node = back.node; s.entered = false; s.round = null; s.pick = null; s.entry = null; s.pending = null; s.notes = []
+      s.lives = s.data.lives
+      s.notice = { type: 'checkpoint', lives: s.lives, start: !s.checkpoint }
+    }
+  } else {
+    applyIn(s, node.lose.effects, s.node + '|lose')
+  }
+  return s
+}
+export function purge(state, tags) {
+  const s = copy(state)
+  if (!s.pending) return s
+  const want = new Set(tags.slice(0, s.pending.purge))
+  s.purged.push(...s.deck.filter(c => want.has(c.tag)))
+  s.deck = s.deck.filter(c => !want.has(c.tag))
+  s.pending = null
+  return s
+}
+export function rewind(state, index) {
+  const item = state.history[index]
+  if (!item?.snap) return state
+  const s = copy(state)
+  restore(s, item.snap)
+  s.history.length = index
+  s.node = item.node; s.entered = false; s.round = null; s.pick = null; s.entry = null; s.pending = null; s.done = null; s.notes = []; s.notice = null
+  s.won = s.history.filter(h => h.type === 'fight' && h.won).length
+  return s
+}
+
+// The steps ahead while there is only one way on: [{id, node}]. Endings and branches are never shown.
+export function ahead(state) {
+  const out = [], seen = new Set([state.node])
+  let node = nodeOf(state)
+  while (node) {
+    let to = null
+    if (node.type === 'fight' && node.lose.mode !== 'go') to = node.win.to
+    else if (node.type === 'scene' && !node.choices.length) to = node.next.to
+    const next = to && nodeOf(state, to)
+    if (!next || seen.has(to) || next.type === 'branch' || next.type === 'end') break
+    seen.add(to); out.push({ id: to, node: next }); node = next
+  }
+  return out
+}
+export const stats = state => ({ won: state.won, losses: state.losses, turns: state.turns, minutes: Math.round(state.minutes), top: topPath(state) })
+
+// A save made before the story branched ({ v:1, seed, data: rounds as rolled, snapshots, current, picked }) as today's
+// { v:2, seed, data, state }, at the same round with the same deck, money and rolled cards. null if it cannot be read.
+export function fromSaveV1(old) {
+  const rounds = old?.data?.rounds
+  if (!Array.isArray(rounds) || !rounds.length || !Array.isArray(old.snapshots)) return null
+  const data = migrate({
+    v: 1, ...(old.data.story ? { story: old.data.story } : {}), start: { deck: old.data.start?.deck || [], money: old.data.start?.money || 0 },
+    rounds: rounds.map(r => ({ ...r, brain: r.brain || 'medium', lesson: r.lesson || '', policyNote: r.policyNote || '',
+      shop: r.shop.map(c => ({ card: c.id, price: c.price })), lines: r.lines || {} })),
+  })
+  const at = old.current, ids = Object.keys(data?.nodes || {})   // boxes are in round order, then the ending
+  if (!data || !Number.isInteger(at) || at < 0 || at > rounds.length) return null
+  const state = begin(data, old.seed)
+  const fill = i => ({ node: ids[i], at: i, deck: clone(old.snapshots[i].deck), purged: clone(old.snapshots[i].purged), money: old.snapshots[i].money, points: clone(state.points), counters: {} })
+  for (let i = 0; i < at; i++) {
+    const n = data.nodes[ids[i]]
+    state.history.push({ node: ids[i], type: 'fight', title: n.title, president: n.president, name: '', portrait: null, lesson: n.lesson, won: true, snap: old.snapshots[i] ? fill(i) : null })
+    state.visits[ids[i]] = 1
+  }
+  const now = old.snapshots[at]
+  if (!now) return null
+  state.node = ids[at]; state.won = at
+  state.deck = clone(now.deck); state.purged = clone(now.purged); state.money = now.money
+  state.pick = old.picked?.[at] ?? null
+  state.start = old.snapshots[0] ? fill(0) : state.start
+  return { v: 2, seed: old.seed, data, state: clone(state) }
+}

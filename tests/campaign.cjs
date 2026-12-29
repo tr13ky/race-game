@@ -38,7 +38,17 @@ async function open(size) {
 const ready = () => pg.waitForFunction('window.__ready', null, { timeout: 90000 })
 const reload = async () => { await pg.reload(); await ready() }
 const shot = async name => { if (shots) await pg.screenshot({ path: path.join(shots, `${name}-${tag}.png`) }) }
-const save = () => pg.evaluate(() => JSON.parse(localStorage.getItem('race.campaign') || 'null'))
+// the save, told as: which box each election is, how many are won, and what you had on entering each
+const save = () => pg.evaluate(() => {
+  const s = JSON.parse(localStorage.getItem('race.campaign') || 'null')
+  if (!s) return null
+  const t = s.state, rounds = Object.entries(s.data.nodes).filter(([, n]) => n.type === 'fight').map(([id, n]) => ({ id, ...n, shop: n.shop.map(x => ({ id: x.card, price: x.price })) }))
+  const picked = {}
+  if (t.pick) picked[t.won] = t.pick
+  const now = { deck: t.deck, purged: t.purged, money: t.money }
+  if (t.round) rounds.find(r => r.id === t.node).shop = t.round.shop
+  return { current: t.won, data: { rounds }, picked, snapshots: [...t.history.map(x => ({ deck: x.snap.deck, purged: x.snap.purged, money: x.snap.money })), now], state: t }
+})
 const rawSave = () => pg.evaluate(() => localStorage.getItem('race.campaign'))
 const ids = list => list.map(e => (typeof e === 'string' ? e : e.id)).sort()
 // every card the player has in the running election
@@ -337,32 +347,32 @@ async function main() {
   let s = await save()
   check('replaying round 1 goes back to its deck', s.current === 0 && s.snapshots.length === 1 && Object.keys(s.picked).length === 0, [s.current, s.snapshots.length, s.picked])
 
-  // ---------- the editor's "Play this round" ----------
+  // ---------- a test run, as the editor starts one ----------
   await reload()
   const real = await rawSave()
-  await pg.keyboard.press('Control+Shift+D')
-  await pg.click('[data-a="campaign"]'); await pg.waitForSelector('#ce')
-  await pg.click('#ce .ce-item[data-round="-2"]')
-  check('the editor has the opening story, three pages', await pg.locator('#ce textarea[data-page]').count() === 3)
-  const stored = () => pg.evaluate(() => JSON.parse(localStorage.getItem('race.campaign.edit')).story.opening)
-  await pg.click('#ce [data-a="add-page"]'); await pg.fill('#ce textarea[data-page="3"]', 'A fourth page.')
-  check('a page can be added', (await stored()).length === 4 && (await stored())[3] === 'A fourth page.')
-  await pg.click('#ce [data-a="remove-page"] >> nth=0')
-  check('and removed', (await stored()).length === 3 && (await stored())[2] === 'A fourth page.')
-  await shot('editor-story')
-  await pg.click('#ce [data-a="reset"]'); await pg.click('#ce [data-a="confirm"]')
-  await pg.click('#ce .ce-item[data-round="2"]')
-  await pg.click('#ce button:has-text("Play this round")')
+  const shipped = JSON.parse(fs.readFileSync(path.join(UI, 'src', 'campaign', 'rounds.json'), 'utf8'))
+  await pg.evaluate(data => window.__campaignPlayFrom({ data, node: 'jefferson', state: { points: { Fascist: 2 }, losses: 1, deck: ['voter', 'voter', 'militia'], money: 3, turns: 4 } }), shipped)
   await pg.waitForSelector('#cg .cg-testnote')
-  check('Play this round opens a marked test run on that round', /Simulation 3 of/.test(await pg.textContent('#cg .cg-kicker')))
+  check('a test run opens marked, from the box asked for', /Simulation 1 of 8/.test(await pg.textContent('#cg .cg-kicker')) && /Jefferson/i.test(await pg.textContent('.cg-info h3')), await pg.textContent('#cg .cg-kicker'))
+  check('with the chosen state on its strip', /Fascist 2/.test(await pg.textContent('#cg-strip')) && /Losses 1/.test(await pg.textContent('#cg-strip')) && /Turns 4/.test(await pg.textContent('#cg-strip')) && await pg.textContent('.cg-money b') === '3')
   check('a test run has no opening and no replay link', !(await pg.isVisible('.cg-story')) && !(await pg.locator('.cg-replay').count()))
+  await shot('test-run')
   if (await pg.locator('.cg-pick').count()) await pg.click('.cg-pick >> nth=1')
-  await start(); await myTurn(); await force(0); await endBox()
+  await start(); await myTurn()
+  check('the strip stays on the table', await pg.isVisible('#cg-strip.game'))
+  await shot('test-run-game')
+  await force(0); await endBox()
   check('winning the test run leaves the real save alone', await rawSave() === real)
   await press('Campaign menu')
-  check('the test run moves on in its own slot', await pg.isVisible('#cg .cg-testnote') && /Simulation 4 of/.test(await pg.textContent('#cg .cg-kicker')))
+  check('the test run moves on in its own slot', await pg.isVisible('#cg .cg-testnote') && /Turns 5/.test(await pg.textContent('#cg-strip')) && await pg.locator('.cg-rung.done').count() === 1)
   await pg.click('#cg .cg-x')
-  check('closing the test run returns to the menu, real save untouched', !(await pg.isVisible('#cg')) && await rawSave() === real)
+  check('closing the test run returns to the menu, real save untouched', !(await pg.isVisible('#cg')) && !(await pg.locator('#cg-strip').count()) && await rawSave() === real)
+  await pg.evaluate(data => window.__campaignPlayFrom({ data, node: 'john-adams' }), shipped)
+  await pg.click('#cg-strip .cg-back'); await pg.waitForSelector('#ce')
+  check('Back to editor opens the editor, the test run gone', !(await pg.locator('#cg-strip').count()) && !(await pg.locator('#cg').count()) && await rawSave() === real)
+  await pg.evaluate(data => window.__campaignPlayRound({ data, index: 2 }), shipped)
+  check('Play this round still works', await pg.waitForSelector('#cg .cg-testnote', { timeout: 5000 }).then(() => true, () => false))
+  await reload()
 
   // ---------- a broken save ----------
   for (const bad of ['{not json', '{"v":1}', '{"v":1,"data":{"rounds":[{}]},"snapshots":[],"current":0,"picked":{}}', 'null', real.replaceAll('"militia"', '"no-such-card"')]) {
@@ -382,20 +392,29 @@ async function main() {
   check("the menu's New campaign link asks too", await pg.isVisible('.cg-pop [data-a="confirm"]'))
   await pg.click('.cg-pop .cg-plain')
 
-  // ---------- a campaign begun before the story ----------
-  const OLD = JSON.parse(fs.readFileSync(path.join(UI, 'src', 'campaign', 'old-lines.json'), 'utf8'))
-  await pg.evaluate(old => {
-    const s = JSON.parse(localStorage.getItem('race.campaign'))
-    delete s.data.story
-    Object.assign(s.data.rounds[0].lines, old.washington)
-    localStorage.setItem('race.campaign', JSON.stringify(s))
-  }, OLD)
+  // ---------- a save and an edit made by the version before the story branched (real ones) ----------
+  const oldSave = fs.readFileSync(path.join(UI, 'tests', 'fixtures', 'campaign-save-v1.json'), 'utf8').trim()
+  const was = JSON.parse(oldSave)
+  await pg.evaluate(v => { localStorage.clear(); localStorage.setItem('race.campaign', v) }, oldSave)
   await reload()
+  check('an old save continues on the same round', /Simulation 3 of 10/.test(await pg.textContent('.cg-entry')), await pg.textContent('.cg-entry'))
   await pg.click('.cg-entry .cg-go'); await pg.waitForSelector('#cg .cg-start')
-  check('an older save keeps working and reads the new lines', !(await pg.isVisible('.cg-story')) && /Prompt one/.test(await pg.textContent('.cg-quote p')), await pg.textContent('.cg-quote p'))
-  await pg.click('.cg-replay')
-  check('and can play the shipped opening', /first robot president/.test(await pg.textContent('.cg-story .cg-sr')))
+  check('with its pick still chosen and two elections behind it', !(await pg.isVisible('.cg-story')) && await pg.locator('.cg-rung.done').count() === 2 && await pg.getAttribute('.cg-pick >> nth=1', 'aria-pressed') === 'true' && !(await pg.isDisabled('#cg .cg-start')))
+  s = await save()
+  check('and the same deck, money and rolled cards', JSON.stringify(ids(s.state.deck)) === JSON.stringify(ids(was.snapshots[2].deck)) && s.state.money === was.snapshots[2].money
+    && s.data.rounds.every((r, i) => r.deck.join() === was.data.rounds[i].deck.join() && r.shop.map(x => x.id).join() === was.data.rounds[i].shop.map(x => x.id).join()))
+  check('the old save is kept aside', await pg.evaluate(() => JSON.parse(localStorage.getItem('race.campaign.v1')).v === 1))
+  await start()
+  check('and it plays', await pg.evaluate(() => RACE.G.campaign.round) === was.data.rounds[2].id && JSON.stringify(await owned()) === JSON.stringify(ids([...was.snapshots[2].deck, was.picked[2]])), await owned())
+  const oldEdit = fs.readFileSync(path.join(UI, 'tests', 'fixtures', 'campaign-edit-v1.json'), 'utf8').trim()
+  await pg.evaluate(v => { localStorage.clear(); localStorage.setItem('race.campaign.edit', v) }, oldEdit)
+  await reload()
+  await pg.click('.cg-entry .cg-go'); await pg.waitForSelector('#cg .cg-story')
+  check('an old edit is what a new campaign plays: its opening page', /1 of 4/.test(await pg.textContent('.cg-story .cg-kicker')))
   await skipOpening()
+  s = await save()
+  check('its five rounds, its VP target and its own line', s.data.rounds.length === 5 && s.data.rounds[0].vp === 6 && s.data.rounds[0].lines.win === 'My own winning line.' && await pg.locator('.cg-rung').count() === 5)
+  check('and the edit itself is left as it was', await pg.evaluate(() => localStorage.getItem('race.campaign.edit')) === oldEdit)
 
   // ---------- a normal game afterwards ----------
   await start(); await reload()

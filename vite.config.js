@@ -1,6 +1,7 @@
 import { defineConfig } from 'vite'
 import fs from 'node:fs'
 import path from 'node:path'
+import { createHash } from 'node:crypto'
 import { fileURLToPath } from 'node:url'
 
 const HERE = path.dirname(fileURLToPath(import.meta.url))
@@ -69,10 +70,40 @@ function legacyPlugin() {
 }
 
 // Dev server only: the campaign editor's "Save to game files". It takes a POST from this computer and this page only,
-// checks it, and writes one file: src/campaign/rounds.json.
+// checks it, writes the pictures loaded in the editor to ../icons/campaign/ and the campaign to src/campaign/rounds.json.
 const ROUNDS = path.join(HERE, 'src', 'campaign', 'rounds.json')
+const PICTURES = path.join(ROOT, 'icons', 'campaign')
 const LOCAL = ['127.0.0.1', '::1', '::ffff:127.0.0.1']
-const SAVE_LIMIT = 512 * 1024
+const SAVE_LIMIT = 12 * 1024 * 1024      // the whole request: pictures still inside it
+const JSON_LIMIT = 1024 * 1024           // rounds.json once the pictures are files
+const PICTURE_LIMIT = 200 * 1024
+const MAGIC = {
+  webp: b => b.length > 12 && b.toString('latin1', 0, 4) === 'RIFF' && b.toString('latin1', 8, 12) === 'WEBP',
+  jpeg: b => b.length > 3 && b[0] === 0xff && b[1] === 0xd8 && b[2] === 0xff,
+  png: b => b.length > 8 && b.toString('latin1', 1, 4) === 'PNG',
+}
+
+// every picture field of the campaign: data URLs become files (collected, not yet written), other values must be game paths
+function takePictures(data) {
+  const files = new Map()
+  for (const [id, n] of Object.entries(data.nodes)) {
+    for (const key of ['image', 'portrait']) {
+      const v = n[key]
+      if (v === undefined || v === null || v === '') continue
+      const where = `"${n.title || id}": the picture`
+      const m = typeof v === 'string' && /^data:image\/(webp|jpeg|png);base64,([A-Za-z0-9+/]+=*)$/.exec(v)
+      if (m) {
+        const bytes = Buffer.from(m[2], 'base64')
+        if (!MAGIC[m[1]](bytes)) throw new Error(`${where} is not a real ${m[1]} file.`)
+        if (bytes.length > PICTURE_LIMIT) throw new Error(`${where} is too large.`)
+        const name = `${createHash('sha256').update(bytes).digest('hex').slice(0, 16)}.${m[1] === 'jpeg' ? 'jpg' : m[1]}`
+        files.set(name, bytes)
+        n[key] = `icons/campaign/${name}`
+      } else if (typeof v !== 'string' || !/^(icons|cards)\/[\w\-./]+$/.test(v) || v.includes('..')) throw new Error(`${where} is not one of the game's pictures.`)
+    }
+  }
+  return files
+}
 
 function campaignSavePlugin() {
   return {
@@ -95,13 +126,18 @@ function campaignSavePlugin() {
           if (size > SAVE_LIMIT) return answer(413, { error: 'the file is too large' })
           try {
             const D = await server.ssrLoadModule('/src/campaign/data.js')
-            const data = D.importJson(Buffer.concat(parts).toString('utf8'))
+            const data = D.importJson(Buffer.concat(parts).toString('utf8'))   // old-style files arrive as the new shape
             const CARDS = D.parseCards(fs.readFileSync(path.join(ROOT, MANIFEST().core), 'utf8'))
             const bad = D.validate(data, CARDS).find(p => p.level === 'error')
-            if (bad) return answer(422, { error: (bad.round === null ? '' : `round ${bad.round + 1}: `) + bad.msg })
-            fs.writeFileSync(ROUNDS + '.tmp', D.exportJson(data))
+            if (bad) return answer(422, { error: (bad.node ? `"${data.nodes[bad.node]?.title || bad.node}": ` : '') + bad.msg })
+            const files = takePictures(data)
+            const text = D.exportJson(data)
+            if (Buffer.byteLength(text) > JSON_LIMIT) return answer(413, { error: 'the campaign is too large' })
+            if (files.size) fs.mkdirSync(PICTURES, { recursive: true })
+            for (const [name, bytes] of files) fs.writeFileSync(path.join(PICTURES, name), bytes)
+            fs.writeFileSync(ROUNDS + '.tmp', text)
             fs.renameSync(ROUNDS + '.tmp', ROUNDS)
-            answer(200, { ok: true })
+            answer(200, { ok: true, pictures: files.size, ...(files.size ? { data } : {}) })
           } catch (e) { answer(400, { error: e.message }) }
         })
       })

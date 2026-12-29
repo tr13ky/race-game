@@ -1,0 +1,404 @@
+#!/usr/bin/env node
+// The campaign editor, used with the mouse: a story built from scratch (choices, lines, win and lose, effects, conditions,
+// random shop slot, an uploaded picture), undo and redo, reload, export and import, delete, warnings, 100 boxes, and
+// "Save to game files". It runs a vite dev server on a copy of the game in the temp folder, so no real file is written.
+// Usage: node tests/campaign-editor.cjs [screenshot folder]
+const fs = require('fs'), os = require('os'), path = require('path'), http = require('http')
+const { chromium } = require('../../cardtests/pw.cjs')
+const UI = path.resolve(__dirname, '..'), MAIN = path.resolve(UI, '..')
+const shots = process.argv[2] ? path.resolve(process.argv[2]) : null
+if (shots) fs.mkdirSync(shots, { recursive: true })
+const KEY = 'race.campaign.edit'
+const REAL_ROUNDS = path.join(UI, 'src', 'campaign', 'rounds.json')
+
+let pass = 0, fail = 0
+const check = (name, ok, detail) => { if (ok) { pass++; console.log('ok  ', name) } else { fail++; console.log('FAIL', name, detail === undefined ? '' : JSON.stringify(detail)) } return ok }
+
+// a copy of just what the dev server needs
+function copyGame() {
+  const tmp = fs.mkdtempSync(path.join(os.tmpdir(), 'race-editor-'))
+  const manifest = JSON.parse(fs.readFileSync(path.join(MAIN, 'core-manifest.json'), 'utf8'))
+  const put = (rel) => { const to = path.join(tmp, rel); fs.mkdirSync(path.dirname(to), { recursive: true }); fs.cpSync(path.join(MAIN, rel), to, { recursive: true }) }
+  for (const f of ['core-manifest.json', manifest.core, ...manifest.scripts, 'data', 'icons']) put(f)
+  for (const f of ['index.html', 'vite.config.js', 'package.json', 'src', 'public', 'bot', 'tools']) if (fs.existsSync(path.join(UI, f))) put(path.join('ui', f))
+  fs.rmSync(path.join(tmp, 'icons', 'campaign'), { recursive: true, force: true })
+  for (const d of ['cards', 'audio']) fs.symlinkSync(path.join(MAIN, d), path.join(tmp, d), 'junction')
+  fs.symlinkSync(path.join(UI, 'node_modules'), path.join(tmp, 'ui', 'node_modules'), 'junction')
+  return tmp
+}
+
+let pg, base
+const errors = []
+const $ = s => pg.locator(s)
+const box = id => $(`.ce-box[data-id="${id}"]`)
+const saved = async () => { await pg.waitForFunction(() => !/Saving/.test(document.querySelector('.ce-status')?.textContent || ''), null, { timeout: 10000 }) }
+const data = async () => { await saved(); return pg.evaluate(k => JSON.parse(localStorage.getItem(k)), KEY) }
+const ids = async () => pg.evaluate(() => [...document.querySelectorAll('.ce-box')].map(b => b.dataset.id))
+const selected = () => pg.evaluate(() => document.querySelector('.ce-box.sel')?.dataset.id || null)
+const center = async loc => { const b = await loc.boundingBox(); return { x: b.x + b.width / 2, y: b.y + b.height / 2 } }
+async function drag(from, to, steps = 12) {
+  await pg.mouse.move(from.x, from.y); await pg.mouse.down()
+  await pg.mouse.move(to.x, to.y, { steps }); await pg.mouse.up()
+}
+// a point of bare map (nothing but the background under it)
+async function emptySpot() {
+  const p = await pg.evaluate(() => {
+    const map = document.querySelector('.ce-map'), r = map.getBoundingClientRect()
+    const free = (x, y) => { for (const [dx, dy] of [[0, 0], [-45, 0], [45, 0], [0, -35], [0, 35]]) { const e = document.elementFromPoint(x + dx, y + dy); if (!e || !(e === map || e.closest('.ce-world')) || e.closest('.ce-box,.ce-edge')) return false } return true }
+    for (let y = r.bottom - 150; y > r.top + 80; y -= 40) for (let x = r.right - 90; x > r.left + 60; x -= 60) if (free(x, y)) return { x, y }
+    return null
+  })
+  if (p) return p
+  await $('[data-a="zoom-out"]').click()
+  return emptySpot()
+}
+const titleBar = id => box(id).locator('.ce-bhead')
+const dot = (id, key) => box(id).locator(`.ce-out[data-key="${key}"] .ce-dot`)
+async function select(id) { await titleBar(id).click(); await pg.waitForFunction(i => document.querySelector('.ce-box.sel')?.dataset.id === i, id) }
+async function dropNew(id, key, type) {
+  const before = await ids()
+  await drag(await center(dot(id, key)), await emptySpot())
+  await $(`.ce-menu [data-a="new-${type}"]`).click()
+  const after = await ids()
+  return after.find(x => !before.includes(x))
+}
+async function connectDrag(id, key, to) { await drag(await center(dot(id, key)), await center(titleBar(to))) }
+const open = async () => { await pg.keyboard.press('Control+Shift+D'); await $('#dbg-panel [data-a="campaign"]').click(); await $('#ce').waitFor() }
+const download = async () => { const [d] = await Promise.all([pg.waitForEvent('download'), $('.ce-top [data-a="export"]').click()]); return fs.readFileSync(await d.path(), 'utf8') }
+const post = (body, headers) => new Promise((done, no) => {
+  const u = new URL(base)
+  const req = http.request({ host: u.hostname, port: u.port, path: '/__campaign/save', method: 'POST', headers: { 'Content-Type': 'application/json', Origin: `http://${u.host}`, ...headers } },
+    res => { let t = ''; res.on('data', c => { t += c }); res.on('end', () => done({ status: res.statusCode, body: t })) })
+  req.on('error', no); req.end(body)
+})
+
+;(async () => {
+  const realBefore = fs.readFileSync(REAL_ROUNDS)
+  const realPictures = () => (fs.existsSync(path.join(MAIN, 'icons', 'campaign')) ? fs.readdirSync(path.join(MAIN, 'icons', 'campaign')).sort().join() : '')
+  const picturesBefore = realPictures()
+  const tmp = copyGame()
+  const vite = await import(require('url').pathToFileURL(path.join(UI, 'node_modules', 'vite', 'dist', 'node', 'index.js')).href)
+  const root = path.join(tmp, 'ui')
+  process.chdir(root)
+  const server = await vite.createServer({ root, configFile: path.join(root, 'vite.config.js'), cacheDir: path.join(tmp, '.vite'), logLevel: 'error', server: { host: '127.0.0.1', port: 0, hmr: false, watch: null, fs: { allow: [tmp, MAIN] } } })
+  await server.listen()
+  base = `http://127.0.0.1:${server.httpServer.address().port}/`
+  const browser = await chromium.launch()
+  const ctx = await browser.newContext({ viewport: { width: 1280, height: 720 }, acceptDownloads: true })
+  pg = await ctx.newPage()
+  pg.on('pageerror', e => errors.push(String(e.stack || e)))
+  pg.on('console', m => { if (m.type() === 'error' && !/status of (403|422)/.test(m.text())) errors.push(m.text() + ' ' + (m.location().url || '')) })
+  const ready = () => pg.waitForFunction('window.__ready', null, { timeout: 180000 })
+  try {
+    await pg.goto(base); await ready()
+
+    // ---- the first look: today's campaign as a neat chain ----
+    await open()
+    const first = await download()
+    const shipped = JSON.parse(first)
+    check('opens on the shipped campaign as boxes', (await ids()).length === Object.keys(shipped.nodes).length && shipped.v === 2, (await ids()).length)
+    const places = Object.values(shipped.nodes).map(n => [n.x, n.y])
+    check('no two boxes overlap', places.every((a, i) => places.every((b, j) => i === j || Math.abs(a[0] - b[0]) >= 250 || Math.abs(a[1] - b[1]) >= 130)))
+    check('every fight has its win line', await $('.ce-edge.k-win').count() === Object.values(shipped.nodes).filter(n => n.type === 'fight').length)
+    check('nothing is stored before a change', await pg.evaluate(k => localStorage.getItem(k), KEY) === null)
+
+    // ---- start from scratch, with undo ----
+    await $('[data-a="scratch"]').click(); await $('[data-a="confirm"]').click()
+    check('start from scratch: one scene', (await ids()).join() === 'scene-1')
+    await $('.ce-toolbar [data-a="undo"]').click()
+    check('undo brings the campaign back', (await ids()).length === Object.keys(shipped.nodes).length)
+    await $('.ce-toolbar [data-a="redo"]').click()
+    check('redo empties it again', (await ids()).join() === 'scene-1')
+
+    // ---- a scene with two choices ----
+    await select('scene-1')
+    await $('.ce-title').fill('The offer')
+    await $('textarea[data-page="0"]').fill('A stranger offers you a job.')
+    for (const [i, t] of [[0, 'Take the job'], [1, 'Say no']]) {
+      await $('[data-a="add-choice"]').click()
+      await $(`input[data-choicetext="${i}"]`).fill(t)
+    }
+    let d = await data()
+    check('the scene has two choices', d.nodes['scene-1'].choices.map(c => c.text).join('|') === 'Take the job|Say no', d.nodes['scene-1'].choices)
+    check('the box shows both choices', /Take the job/.test(await box('scene-1').innerText()) && /Say no/.test(await box('scene-1').innerText()))
+
+    // ---- drop a line on empty space: new fights ----
+    const f1 = await dropNew('scene-1', 'choice:0', 'fight')
+    const f2 = await dropNew('scene-1', 'choice:1', 'fight')
+    d = await data()
+    check('dropping on empty space made two connected fights', d.nodes[f1]?.type === 'fight' && d.nodes[f2]?.type === 'fight' && d.nodes['scene-1'].choices[0].to === f1 && d.nodes['scene-1'].choices[1].to === f2, [f1, f2])
+
+    // ---- win and lose paths ----
+    const end = await dropNew(f1, 'win', 'end')
+    await $('.ce-toolbar [data-a="fit"]').click()
+    await connectDrag(f1, 'lose', f2)
+    d = await data()
+    check('win leads to the new ending', d.nodes[f1].win.to === end && d.nodes[end].type === 'end')
+    check('dragging the lose dot onto a box sends a loss there', d.nodes[f1].lose.mode === 'go' && d.nodes[f1].lose.to === f2, d.nodes[f1].lose)
+    check('green and red lines', await $(`.ce-edge.k-win[data-from="${f1}"]`).count() === 1 && await $(`.ce-edge.k-lose[data-from="${f1}"]`).count() === 1)
+    await connectDrag(f2, 'win', end)
+    check('two ways into one box', (await data()).nodes[f2].win.to === end)
+
+    // click a line to remove it, undo from the message
+    const mid = await pg.evaluate(([from, key]) => {
+      const g = document.querySelector(`.ce-edge[data-from="${from}"][data-key="${key}"]`)
+      const path = g.querySelector('.hit'), len = path.getTotalLength(), m = path.getScreenCTM()
+      for (let i = 50; i < 95; i += 3) {
+        const p = path.getPointAtLength(len * (i % 90) / 100).matrixTransform(m)
+        if (document.elementFromPoint(p.x, p.y)?.closest('.ce-edge') === g) return { x: p.x, y: p.y }
+      }
+      return null
+    }, [f2, 'win'])
+    check('a line can be pointed at', !!mid)
+    await pg.mouse.move(mid.x, mid.y)
+    check('hovering a line says what it does', await $('.ce-tip').isVisible() && /Win/.test(await $('.ce-tip').innerText()))
+    await pg.mouse.down(); await pg.mouse.up()
+    check('clicking a line removes it', (await data()).nodes[f2].win.to === null)
+    await $('[data-a="toast-undo"]').click()
+    check('and Undo puts it back', (await data()).nodes[f2].win.to === end)
+
+    // letting go on nothing in particular changes nothing
+    const before = JSON.stringify(await data())
+    await drag(await center(dot(f2, 'win')), await center($('.ce-top h2')))
+    check('letting go outside the map changes nothing', JSON.stringify(await data()) === before && !(await $('.ce-menu').count()))
+
+    // moving a box
+    const was = (await data()).nodes[end]
+    const at = await center(titleBar(end))
+    await drag(at, { x: at.x + 40, y: at.y + 60 })
+    d = await data()
+    check('a box can be dragged somewhere else', d.nodes[end].x > was.x && d.nodes[end].y > was.y)
+
+    // ---- an effect and a condition ----
+    await select('scene-1')
+    const choice = $('.ce-card[data-choice="0"]')
+    await choice.locator('[data-a="add-effect"]').selectOption('points')
+    await choice.locator('[data-effect="points"] select').selectOption('Fascist')
+    await choice.locator('[data-effect="points"] input').fill('2')
+    await choice.locator('[data-a="add-cond"]').click()
+    await choice.locator('[data-cond] select').first().selectOption('losses')
+    await choice.locator('[data-cond] input').fill('3')
+    d = await data()
+    const c0 = d.nodes['scene-1'].choices[0]
+    check('the effect is stored', JSON.stringify(c0.effects) === '[{"points":{"faction":"Fascist","n":2}}]', c0.effects)
+    check('the condition is stored', c0.if?.what === 'losses' && c0.if.op === '>=' && c0.if.value === 3, c0.if)
+    await choice.locator('[data-a="more-cond"]').click()
+    check('a second check makes "all of these"', (await data()).nodes['scene-1'].choices[0].if.all?.length === 2)
+    check('the line says it is conditional', /\(if\)/.test(await box('scene-1').innerText()))
+
+    // ---- a random shop slot that follows the path ----
+    await $('.ce-toolbar [data-a="fit"]').click()
+    await select(f1)
+    await $('[data-sec="shop"]').click()
+    await $('[data-path="shop"] [data-a="add-random"]').click()
+    await $('[data-path="shop"] [data-a="path"]').check()
+    d = await data()
+    check('the shop slot follows the path', d.nodes[f1].shop[0]?.card.random.path === true && d.nodes[f1].shop[0].card.random.faction === undefined, d.nodes[f1].shop)
+    await $('[data-path="shop"] [data-a="add-card"]').click()
+    await $('.ce-cell[data-card="intern"]').click()
+    await $('.ce-modal [data-a="done"]').click()
+    check('a card from the picker goes on sale', (await data()).nodes[f1].shop[1]?.card === 'intern')
+
+    // ---- upload a picture ----
+    const png = Buffer.from((await pg.evaluate(() => {
+      const c = document.createElement('canvas'); c.width = 1600; c.height = 1200
+      const g = c.getContext('2d'), im = g.createImageData(c.width, c.height)
+      let s = 1
+      for (let i = 0; i < im.data.length; i += 4) { s = (s * 16807) % 2147483647; const x = (i / 4) % 1600; im.data[i] = x / 7; im.data[i + 1] = (s % 90) + 60; im.data[i + 2] = 200 - x / 12; im.data[i + 3] = 255 }
+      g.putImageData(im, 0, 0)
+      return c.toDataURL('image/png')
+    })).split(',')[1], 'base64')
+    await select('scene-1')
+    await $('.ce-side [data-a="picture"]').first().click()
+    await $('.ce-modal [data-a="file"]').setInputFiles({ name: 'big.png', mimeType: 'image/png', buffer: png })
+    await pg.waitForFunction(() => !document.querySelector('.ce-modal'), null, { timeout: 30000 })
+    d = await data()
+    const picture = d.nodes['scene-1'].image
+    const size = await pg.evaluate(async u => { const i = new Image(); i.src = u; await i.decode(); return [i.naturalWidth, i.naturalHeight] }, picture)
+    check('an uploaded picture is shrunk to webp', picture.startsWith('data:image/webp') && picture.length < 170000 && Math.max(...size) <= 900, { bytes: picture.length, size })
+    check('the box shows the picture', await box('scene-1').locator('.ce-bpic img').count() === 1)
+
+    // ---- undo everything, redo everything ----
+    const made = await data()
+    const press = async (a, key) => { let n = 0; await pg.locator('.ce-map').focus(); while (await $(`.ce-toolbar [data-a="${a}"]`).isEnabled() && n < 200) { await pg.keyboard.press(key); n++ } return n }
+    const undone = await press('undo', 'Control+z')
+    check('undo goes all the way back to the start', undone > 10 && JSON.stringify((await data()).nodes) === JSON.stringify(shipped.nodes), undone)
+    const redone = await press('redo', 'Control+y')
+    check('redo brings every step back', redone === undone && JSON.stringify(await data()) === JSON.stringify(made), [undone, redone])
+
+    // ---- reload keeps it ----
+    await pg.reload(); await ready(); await open()
+    check('a reload keeps the work', JSON.stringify(await data()) === JSON.stringify(made) && (await ids()).length === Object.keys(made.nodes).length)
+
+    // ---- export, then import ----
+    const file = await download()
+    await $('[data-a="scratch"]').click(); await $('[data-a="confirm"]').click()
+    await $('input[data-a="import-file"]').setInputFiles({ name: 'story.json', mimeType: 'application/json', buffer: Buffer.from(file) })
+    await $('.ce-modal [data-a="confirm"]').click()
+    check('import gives back the same campaign', await download() === file)
+    await $('input[data-a="import-file"]').setInputFiles({ name: 'bad.json', mimeType: 'application/json', buffer: Buffer.from('{"v":2}') })
+    const refused = await pg.waitForFunction(() => /Not imported/.test(document.querySelector('.ce-toast').textContent), null, { timeout: 5000 }).then(() => true, () => false)
+    check('a broken file is refused and nothing changes', refused && await download() === file)
+
+    // ---- the "goes to" dropdown and the lines say the same thing ----
+    await $('.ce-toolbar [data-a="fit"]').click()
+    await select(f2)
+    await $('.ce-side select[data-goto="win"]').selectOption('')
+    check('choosing "nowhere" removes the line', (await data()).nodes[f2].win.to === null && !(await $(`.ce-edge[data-from="${f2}"][data-key="win"]`).count()))
+    const had = await ids()
+    await $('.ce-side select[data-goto="win"]').selectOption({ label: '+ New box\u2026' })
+    await $('.ce-modal [data-a="new-scene"]').click()
+    const fresh = (await ids()).find(x => !had.includes(x))
+    check('"New box..." makes it, connects it and stays on this box', (await data()).nodes[f2].win.to === fresh && await selected() === f2 && await $('.ce-side select[data-goto="win"]').inputValue() === fresh)
+    await $('.ce-toolbar [data-a="undo"]').click(); await $('.ce-toolbar [data-a="undo"]').click()
+    check('both undone', (await data()).nodes[f2].win.to === end && !(await ids()).includes(fresh))
+
+    // ---- a full browser store never loses work silently ----
+    await pg.evaluate(() => { window.__set = Storage.prototype.setItem; Storage.prototype.setItem = function (k, v) { if (k === 'race.campaign.edit') throw new DOMException('full', 'QuotaExceededError'); return window.__set.call(this, k, v) } })
+    await $('.ce-side .ce-title').fill('Not stored')
+    const warned = await $('.ce-banner').waitFor({ timeout: 5000 }).then(() => true, () => false)
+    check('it says so and offers Export', warned && /NOT saved/.test(await $('.ce-status').innerText()) && /export/i.test(await $('.ce-banner').innerText()) && JSON.parse(await download()).nodes[f2].title === 'Not stored')
+    await pg.evaluate(() => { Storage.prototype.setItem = window.__set })
+    await $('.ce-toolbar [data-a="undo"]').click()
+    await saved()
+    check('and saves again once it can', !(await $('.ce-banner').isVisible()))
+    await $('.ce-side .ce-x').first().click()
+
+    // ---- delete a connected box ----
+    await $('.ce-toolbar [data-a="fit"]').click()
+    await select(f2)
+    await pg.locator('.ce-map').focus(); await pg.keyboard.press('Delete')
+    d = await data()
+    check('the box and every line to it are gone', !d.nodes[f2] && d.nodes['scene-1'].choices[1].to === null && d.nodes[f1].lose.to === null && d.nodes[f1].lose.mode === 'retry' && !(await $(`.ce-edge[data-to="${f2}"]`).count()))
+    await $('[data-a="toast-undo"]').click()
+    d = await data()
+    check('Undo brings the box and its lines back', !!d.nodes[f2] && d.nodes['scene-1'].choices[1].to === f2 && d.nodes[f1].lose.to === f2)
+    await select(f2); await $('.ce-side [data-a="duplicate"]').click()
+    check('duplicate adds a copy', (await ids()).length === Object.keys(d.nodes).length + 1)
+    await $('.ce-side [data-a="delete"]').click()
+
+    // ---- warnings jump to the box ----
+    await $('.ce-toolbar [data-a="add-scene"]').click()
+    const lonely = await selected()
+    await $('.ce-side .ce-x').first().click()
+    await $('.ce-toolbar [data-a="zoom-in"], [data-a="zoom-in"]').first().click()
+    await $('[data-a="warnings"]').click()
+    const warn = $(`.ce-side .ce-problem[data-node="${lonely}"]`).first()
+    check('a warning for the unreachable box', await warn.count() === 1)
+    await warn.click()
+    const seen = await box(lonely).boundingBox()
+    check('clicking it goes to the box', await selected() === lonely && !!seen && seen.x >= 0 && seen.x + seen.width <= 1280 && seen.y >= 0 && seen.y < 720)
+    check('the box has a mark', await box(lonely).locator('.ce-bwarn').count() === 1)
+
+    // ---- play from here and back ----
+    await $('.ce-toolbar [data-a="fit"]').click()
+    await select(f1)
+    await $('.ce-side [data-a="play-from"]').click()
+    await $('.ce-modal [data-test="Fascist"]').fill('4')
+    const view = await pg.locator('.ce-world').getAttribute('style')
+    const hook = await pg.evaluate(() => typeof window.__campaignPlayFrom === 'function')
+    if (check('the game offers "play from a box"', hook)) {
+      await $('.ce-modal [data-a="start-test"]').click()
+      await pg.waitForSelector('#cg', { timeout: 30000 })
+      check('the test run opens', !(await $('#ce').count()))
+      await pg.evaluate(id => window.__campaignEditor({ node: id }), f1)
+      check('back to the editor on the same box and place', await selected() === f1 && await pg.locator('.ce-world').getAttribute('style') === view)
+      await $('.ce-top [data-a="close"]').click()
+      // the campaign screen has its own button on this computer
+      const headerButton = $('#cg [data-a="campaign-editor"]')
+      check('the campaign screen has a Campaign editor button', await headerButton.count() === 1)
+      await headerButton.click()
+      check('which opens the editor', await $('#ce').count() === 1)
+      await $('.ce-top [data-a="close"]').click()
+      await pg.reload(); await ready(); await open()
+    } else await $('.ce-modal .ce-x').click()
+
+    // ---- an edit made with the old editor ----
+    const v1 = JSON.parse(fs.readFileSync(path.join(UI, 'src', 'campaign', 'rounds.json'), 'utf8'))
+    if (v1.v === 1) {
+      v1.rounds[0].lesson = 'My own lesson'; v1.rounds.splice(3)
+      await $('.ce-top [data-a="close"]').click()
+      await pg.evaluate(([k, t]) => localStorage.setItem(k, t), [KEY, JSON.stringify(v1)])
+      await pg.evaluate(() => sessionStorage.clear())
+      await open()
+      check('an old list of rounds opens as a map', (await ids()).length === 4 && /My own lesson/.test(await $('.ce-boxes').innerText()), await ids())
+      check('looking does not rewrite it', await pg.evaluate(k => JSON.parse(localStorage.getItem(k)).v, KEY) === 1)
+    } else console.log('skip the old-editor check: the shipped rounds.json is no longer v1')
+
+    // ---- 100 boxes ----
+    const many = JSON.parse(first)
+    const fight = Object.values(many.nodes).find(n => n.type === 'fight')
+    many.nodes = {}
+    for (let i = 0; i < 100; i++) many.nodes['b' + i] = { ...fight, title: 'Box ' + i, x: (i % 10) * 350, y: Math.floor(i / 10) * 190, win: { to: i < 99 ? 'b' + (i + 1) : null, effects: [] }, lose: { mode: 'go', to: 'b' + ((i + 11) % 100), effects: [] } }
+    many.start.node = 'b0'
+    await $('input[data-a="import-file"]').setInputFiles({ name: 'many.json', mimeType: 'application/json', buffer: Buffer.from(JSON.stringify(many)) })
+    await $('.ce-modal [data-a="confirm"]').click()
+    check('100 boxes are on the map', (await ids()).length === 100 && await $('.ce-edge').count() === 199)
+    await $('.ce-toolbar [data-a="fit"]').click()
+    const frames = () => pg.evaluate(() => { window.__frames = []; let last = performance.now(); const tick = t => { if (!window.__frames) return; window.__frames.push(t - last); last = t; requestAnimationFrame(tick) }; requestAnimationFrame(tick) })
+    const stats = () => pg.evaluate(() => { const f = window.__frames.slice(2).sort((a, b) => a - b); window.__frames = null; return { n: f.length, median: Math.round(f[f.length >> 1]), p95: Math.round(f[Math.floor(f.length * 0.95)]) } })
+    const spot = await emptySpot()
+    await frames()
+    await pg.mouse.move(spot.x, spot.y); await pg.mouse.down()
+    for (let i = 0; i < 60; i++) await pg.mouse.move(spot.x - 4 * (i % 30), spot.y - 2 * (i % 30))
+    await pg.mouse.up()
+    for (let i = 0; i < 30; i++) await pg.mouse.wheel(0, i < 15 ? -80 : 80)
+    const pan = await stats()
+    check('panning and zooming 100 boxes stays smooth', pan.n > 10 && pan.median <= 40 && pan.p95 <= 120, pan)
+    await $('.ce-toolbar [data-a="fit"]').click()
+    await frames()
+    const moved = await center(box('b55'))
+    await pg.mouse.move(moved.x, moved.y); await pg.mouse.down()
+    for (let i = 1; i < 40; i++) await pg.mouse.move(moved.x + i * 2, moved.y + i)
+    await pg.mouse.up()
+    const dragging = await stats()
+    check('dragging a box among 100 stays smooth', dragging.median <= 40 && dragging.p95 <= 250, dragging)
+    await $('.ce-toolbar [data-a="undo"]').click(); await $('.ce-toolbar [data-a="undo"]').click()
+
+    // ---- save to game files (into the copy) ----
+    const gameFile = path.join(tmp, 'ui', 'src', 'campaign', 'rounds.json'), original = fs.readFileSync(gameFile)
+    await $('input[data-a="import-file"]').setInputFiles({ name: 'story.json', mimeType: 'application/json', buffer: Buffer.from(file) })
+    await $('.ce-modal [data-a="confirm"]').click()
+    await $('[data-a="write"]').click()
+    await pg.waitForFunction(() => /game files|Not saved/.test(document.querySelector('.ce-toast').textContent), null, { timeout: 30000 })
+    const said = await $('.ce-toast').innerText()
+    const written = JSON.parse(fs.readFileSync(gameFile, 'utf8'))
+    const stored = written.nodes['scene-1']?.image || ''
+    check('Save to game files writes the campaign', /Saved to the game files/.test(said) && written.v === 2 && written.nodes['scene-1'].title === 'The offer', said)
+    check('the uploaded picture became a file', /^icons\/campaign\/[0-9a-f]{16}\.webp$/.test(stored) && fs.existsSync(path.join(tmp, stored)) && fs.readFileSync(path.join(tmp, stored)).toString('latin1', 8, 12) === 'WEBP', stored)
+    check('the editor now uses the file', (await data()).nodes['scene-1'].image === stored)
+    check('the picture is served', (await pg.evaluate(async u => (await fetch(u)).status, stored)) === 200)
+    const good = fs.readFileSync(gameFile, 'utf8')
+    check('another site cannot save', (await post(good, { Origin: 'http://example.com' })).status === 403)
+    const broken = JSON.parse(good); broken.nodes[f1].deck = []
+    check('a campaign with an error is not written', (await post(JSON.stringify(broken))).status === 422 && fs.readFileSync(gameFile, 'utf8') === good)
+    const sneaky = JSON.parse(good); sneaky.nodes['scene-1'].image = 'data:image/webp;base64,' + Buffer.from('<script>x</script>').toString('base64')
+    check('a file that is not a picture is refused', (await post(JSON.stringify(sneaky))).status === 400 && fs.readFileSync(gameFile, 'utf8') === good)
+    fs.writeFileSync(gameFile, original)
+    check('the copy is restored byte for byte', fs.readFileSync(gameFile).equals(original))
+    check('the real game files were never touched', fs.readFileSync(REAL_ROUNDS).equals(realBefore) && realPictures() === picturesBefore)
+
+    // ---- reset, and the big screen ----
+    await $('[data-a="reset"]').click(); await $('.ce-modal [data-a="confirm"]').click()
+    // "shipped" is now what was just saved to the game files
+    check('reset returns to the campaign in the game files', (await ids()).sort().join() === Object.keys(written.nodes).sort().join() && (await data()).nodes['scene-1'].image === stored)
+    await pg.setViewportSize({ width: 1920, height: 1080 })
+    await select((await ids())[0])
+    const fits = await pg.evaluate(() => [...document.querySelectorAll('.ce-top button, .ce-toolbar button, .ce-side .ce-phead button')].every(b => { const r = b.getBoundingClientRect(); return !r.width || (r.right <= innerWidth && r.bottom <= innerHeight) }))
+    check('every button is on screen at 1920x1080', fits)
+    if (shots) await pg.screenshot({ path: path.join(shots, 'editor-test-1920.png') })
+    check('no page errors', !errors.length, errors.slice(0, 5))
+  } catch (e) {
+    check('the test ran to the end', false, String(e.stack || e).slice(0, 1500))
+    if (shots) await pg.screenshot({ path: path.join(shots, 'editor-test-failed.png') }).catch(() => {})
+    if (errors.length) console.log(errors.slice(0, 5))
+  }
+  await browser.close()
+  await server.close()
+  // links first, so nothing is ever removed through them
+  for (const l of ['cards', 'audio', path.join('ui', 'node_modules')]) try { fs.unlinkSync(path.join(tmp, l)) } catch (e) { /* gone */ }
+  process.chdir(os.tmpdir())
+  try { fs.rmSync(tmp, { recursive: true, force: true }) } catch (e) { /* left in the temp folder */ }
+  console.log(`campaign-editor: ${pass} ok, fail ${fail}`)
+  process.exit(fail ? 1 : 0)
+})()

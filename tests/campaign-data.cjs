@@ -94,7 +94,7 @@ async function main() {
   check('blocked storage', D.saveEdit(edit) === false && D.loadRounds().rounds.length === 10 && (D.resetEdit(), true))
   blocked = false
   const text = D.exportJson(shipped)
-  check('export and import', JSON.stringify(D.importJson(text)) === JSON.stringify(shipped))
+  check('export and import (an old file comes back as the new kind)', JSON.stringify(D.importJson(text)) === JSON.stringify(D.migrate(shipped)) && JSON.stringify(D.importJson(D.exportJson(D.importJson(text)))) === JSON.stringify(D.migrate(shipped)))
   check('rounds.json is in the export layout', fs.readFileSync(path.join(root, 'ui', 'src', 'campaign', 'rounds.json'), 'utf8') === text)
   for (const junk of ['x', '{}', '[1]']) {
     let msg = ''
@@ -106,7 +106,7 @@ async function main() {
   const story = shipped.story.opening
   check('the shipped story: three pages, no em-dashes', story.length === 3 && /first robot president/.test(story[0]) && !story.some(p => /[\u2013\u2014]/.test(p)), story)
   const bare = D.loadShipped(); delete bare.story
-  check('story is optional: validate, import, export', D.validate(bare, CARDS).length === 0 && !('story' in D.importJson(D.exportJson(bare))))
+  check('story is optional: validate, import, export', D.validate(bare, CARDS).length === 0 && D.importJson(D.exportJson(bare)).story.opening.join() === shipped.story.opening.join())
   check('data without a story tells the shipped one', D.openingOf(bare).join() === story.join() && D.openingOf(undefined).join() === story.join())
   const told = D.loadShipped(); told.story.opening = ['One.', '  ', 'Two.']
   check('its own story is kept by export, import and the dice', D.importJson(D.exportJson(told)).story.opening.length === 3 && D.rollRandom(told, 7, CARDS).story.opening.join('|') === 'One.|  |Two.' && D.openingOf(told).join('|') === 'One.|Two.')
