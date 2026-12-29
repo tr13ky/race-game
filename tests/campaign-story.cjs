@@ -408,6 +408,92 @@ async function main() {
     check('rooms: validate warns when every way out is conditional', /Every way out of "Den"/.test(D.validate(bad, CARDS).map(p => p.msg).join()))
   }
 
+  // ---------- Jim's computer ----------
+  {
+    const flag = name => ({ flag: name }), unlocked = name => ({ what: 'flag:' + name, op: '=', value: 1 })
+    const scene = (title, style, choices, next) => ({ type: 'scene', title, x: 0, y: 0, speaker: 'Bot', image: null, ...(style ? { style } : {}), text: [title], choices: choices || [], next: { to: next || null, effects: [] } })
+    const fight = { ...D.newNode('fight'), title: 'Fight', checkpoint: true, win: { to: 'done', effects: [flag('online')] }, lose: { mode: 'retry', to: null, effects: [] } }
+    const thing = (id, to) => ({ id, kind: 'other', label: id, box: [0.1, 0.1, 0.2, 0.2], if: null, hide: false, once: false, to, effects: [] })
+    const made = { v: 2, start: { deck: ['protestor', 'voter', 'militia'], money: 0, node: 'f' }, story: { opening: [] }, lives: 2, counters: ['Trust'],
+      nodes: { f: fight, done: { type: 'end', title: 'Done', x: 0, y: 0, text: ['Done.'], image: null, good: true },
+        talk: scene('Talk', 'chat', [{ text: 'On', if: null, hide: false, to: 'talk2', effects: [flag('talked')] }, { text: 'Bye', if: null, hide: false, to: 'room:den', effects: [] }]),
+        talk2: scene('Talk more', 'chat', [], null), away: scene('Away', 'chat', [], 'done') },
+      rooms: { den: { name: 'Den', picture: null, x: 0, y: 0, objects: [thing('net', 'screen:internet'), thing('out', 'f')] } },
+      desktop: { apps: [{ id: 'webcam', if: null }, { id: 'prompt', if: null }, { id: 'internet', if: unlocked('online') },
+        { id: 'chat', if: unlocked('chatty'), chats: [{ id: 'c1', title: 'First bot', if: null, once: false, to: 'talk' }, { id: 'c2', title: 'Once bot', if: null, once: true, to: 'away' }] }, { id: 'map', if: null }],
+        pages: [{ id: 'p1', title: 'Open page', image: null, body: ['Words.'], if: null, effects: [flag('chatty'), { counter: { name: 'Trust', n: 1 } }, { card: 'voter' }, { purge: { n: 1 } }] },
+          { id: 'p2', title: 'Later page', image: null, body: ['More.'], if: unlocked('talked'), effects: [] }] } }
+    const comp = D.migrate(made)
+    check('computer: migrate keeps it, is stable and drops a purge from a page', json(D.migrate(comp)) === json(comp) && json(D.importJson(D.exportJson(comp))) === json(comp) && comp.desktop.pages[0].effects.length === 3, comp.desktop)
+    check('computer: a campaign without one gets none', !('desktop' in D.migrate(shipped)))
+    const plain = S.enter(S.begin(D.migrate(shipped), 1, { CARDS })).state
+    check('computer: without one there is nothing at it', json(S.desktop(plain)) === json({ apps: [], pages: [], chats: [] }) && S.openChat(plain, 'c1').view === null && S.readPage(plain, 'p1').changed === false)
+    check('computer: a made-up one is clean', D.validate(comp, CARDS).length === 0, D.validate(comp, CARDS))
+    let s = S.enter(S.begin(comp, 4, { CARDS })).state
+    let d = S.desktop(s)
+    check('computer: only what is open shows, in order, the webcam on the first room', d.apps.map(a => a.id).join() === 'webcam,prompt,map' && d.apps[0].to === 'room:den' && !d.pages.length && !d.chats.length && d.apps.every(a => !a.fresh), d)
+    s = S.apply(s, [flag('online')]); d = S.desktop(s)
+    check('computer: an app appears after its unlock, marked new', d.apps.map(a => a.id).join() === 'webcam,prompt,internet,map' && d.apps[2].fresh && d.pages.map(p => p.id).join() === 'p1' && !d.pages[0].read, d)
+    check('computer: opening an app takes nothing else with it', S.seeApp(s, 'map') !== s && S.seeApp(s, 'chat') === s)
+    const r = S.readPage(s, 'p1')
+    check('computer: reading a page gives its effects', r.changed && r.page.title === 'Open page' && r.state.counters.Trust === 1 && r.state.deck.length === 4 && r.state.flags.includes('chatty') && /Trust/.test(r.state.notes.join()), r.state.notes)
+    const again = S.readPage(r.state, 'p1')
+    check('computer: once only', !again.changed && again.page.id === 'p1' && again.state === r.state)
+    check('computer: a page that is not open cannot be read', S.readPage(r.state, 'p2').page === null)
+    check('computer: an opened app is no longer new', !S.desktop(S.seeApp(r.state, 'internet')).apps[2].fresh)
+    s = r.state; d = S.desktop(s)
+    check('computer: the chat appears, the page is read', d.apps.map(a => a.id).join() === 'webcam,prompt,internet,chat,map' && d.apps[3].fresh && d.chats.map(c => c.id).join() === 'c1,c2' && d.pages[0].read, d)
+    // retry keeps what was read and given; a second loss does not give it twice
+    s = S.readPage(S.enter(S.begin(comp, 4, { CARDS, state: { flags: ['online'] } })).state, 'p1').state
+    const lose = st => S.enter(S.fightDone(st, { won: false, turns: 1, minutes: 0 })).state
+    const l1 = lose(s), l2 = lose(l1)
+    check('computer: playing the fight again does not unread, nor give twice', [l1, l2].every(x => S.desktop(x).pages[0].read && x.counters.Trust === 1 && x.deck.length === 4 && x.flags.includes('chatty')), [l1.read, l1.counters, l1.flags])
+    const mode = D.clone(made); mode.nodes.f.lose = { mode: 'life', to: null, effects: [] }
+    let q = S.enter(S.begin(D.migrate(mode), 4, { CARDS, state: { flags: ['online'] } })).state
+    q = S.readPage(q, 'p1').state
+    q = lose(q)
+    check('computer: a lost life keeps what was read', S.desktop(q).pages[0].read && q.counters.Trust === 1)
+    q = lose(q)
+    check('computer: going back to a checkpoint restores what had been read then, and its effects', q.notice?.type === 'checkpoint' && !S.desktop(q).pages[0].read && q.counters.Trust === 0 && q.deck.length === 3 && !q.flags.includes('chatty'), [q.notice, q.read, q.counters])
+
+    // a conversation that goes nowhere returns to where the player was
+    const at = json([s.node, s.entered, s.round, s.history.length])
+    let c = S.openChat(s, 'c1')
+    check('chat: it opens its scene and the story stays put', c.view.type === 'scene' && c.view.id === 'talk' && c.view.chat === 'c1' && c.state.node === 'f' && S.enter(c.state).view.id === 'talk')
+    c = S.enter(S.choose(c.state, 0))
+    check('chat: a chat scene carries on the conversation, with its effects', c.view.id === 'talk2' && c.state.node === 'f' && c.state.flags.includes('talked'), c.view.id)
+    c = S.enter(S.choose(c.state, -1))
+    check('chat: ending with nothing returns to where the player was', c.view.type === 'fight' && !c.state.chat && json([c.state.node, c.state.entered, c.state.round, c.state.history.length]) === at)
+    check('chat: it unlocked a later page', S.desktop(c.state).pages.map(p => p.id).join() === 'p1,p2' && S.desktop(c.state).chats[0].read)
+    check('chat: and is kept after the fight is played again', lose(c.state).flags.includes('talked') && S.desktop(lose(c.state)).chats[0].read)
+    // one that leads somewhere moves the story
+    let m2 = S.openChat(c.state, 'c2')
+    m2 = S.enter(S.choose(m2.state, -1))
+    check('chat: leading somewhere moves the story there', m2.view.type === 'end' && m2.state.node === 'done' && !m2.state.chat && m2.state.history.at(-1).node === 'away')
+    check('chat: "only once" is gone afterwards', S.desktop(m2.state).chats.map(x => x.id).join() === 'c1')
+
+    // things in a room that open the computer are locked with their app
+    const inRoom = S.enter(S.begin(comp, 4, { CARDS, node: 'room:den' }))
+    check('computer: a locked app locks the thing that opens it', !inRoom.view.objects[0].open && /online/.test(inRoom.view.objects[0].reason) && S.use(inRoom.state, 'net') === inRoom.state)
+    check('computer: and opens with it', S.thingsOf(S.apply(inRoom.state, [flag('online')]), 'room:den')[0].open && S.desktop(S.apply(inRoom.state, [flag('online')])).apps[0].to === 'room:den')
+    const none = D.clone(made); delete none.desktop
+    check('computer: without one such a thing is open, as before', S.enter(S.begin(D.migrate(none), 4, { CARDS, node: 'room:den' })).view.objects[0].open)
+
+    const bad = D.clone(made)
+    bad.desktop.apps[0].to = 'room:gone'
+    bad.desktop.apps[2].if = unlocked('never')
+    bad.desktop.apps[3].chats = [{ id: 'c1', title: '', to: 'nothing' }, { id: 'c2', title: 'Plain', to: 'plain' }]
+    bad.nodes.plain = scene('Plain', null, [], null)
+    bad.desktop.pages = [{ id: 'p1', title: '', body: [], if: unlocked('chatty'), effects: [] }, { id: 'p3', title: 'Uses it', body: ['x'], if: unlocked('page-flag'), effects: [flag('other')] }]
+    const msgs = D.validate(bad, CARDS).map(p => p.msg).join(' | ')
+    check('computer: validate names a gone room and scene, a scene not shown as chat, an empty page, an app that can never open', /room that is gone/.test(msgs) && /scene that is gone/.test(msgs) && /not shown as "Chat"/.test(msgs) && /Internet page 1 has no title/.test(msgs) && /Internet page 1 has no text/.test(msgs) && /internet app can never open/i.test(msgs) && /Nothing unlocks "page-flag"/.test(msgs), msgs)
+    check('computer: a chat scene is reached through the computer, not warned about', !D.validate(comp, CARDS).length && D.validate(none, CARDS).some(p => p.node === 'talk' && /Nothing leads/.test(p.msg)))
+    const giver = D.clone(made)
+    giver.nodes.talk.choices[0].effects = []
+    giver.desktop.pages[0].effects.push(flag('talked'))
+    check('computer: a page counts as giving an unlock, and its unlocks are listed', !D.validate(giver, CARDS).some(p => /Nothing unlocks "talked"/.test(p.msg)) && D.flagNames(comp).join() === 'chatty,online,talked', [D.validate(giver, CARDS), D.flagNames(comp)])
+  }
+
   console.log(`\n${pass} passed, ${fail} failed`)
   process.exit(fail ? 1 : 0)
 }

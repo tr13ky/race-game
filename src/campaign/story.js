@@ -9,7 +9,13 @@
 //   fightDone(state, { won, money, deck, purged, turns, minutes })
 //   purge(state, tags)                the cards picked for a pending purge
 //   rewind(state, index)              play the fight at history[index] again
-import { clone, migrate, PATHS, rollEntry, priceOf, describeEffect, describeCond, random, POLICY_IDS, policyFaction, lossGoes, MAIN, deckById, deckName, fightDeck, hasDecks, boxAt, isScreen } from './data.js'
+// Jim's computer (data.desktop; without it these do nothing):
+//   desktop(state) -> { apps:[{id,to,fresh}], pages:[{id,title,image,read}], chats:[{id,title,read}] }   only what is open
+//   readPage(state, id) -> { state, page, changed }   changed: read for the first time, its effects now given
+//   openChat(state, id) -> { state, view }            view null: not open. While state.chat is set, enter() and choose() are
+//                                                     about the conversation and the story stays where it is
+//   seeApp(state, id) -> state                        an app was opened, so it is no longer new
+import { clone, migrate, PATHS, rollEntry, priceOf, describeEffect, describeCond, random, POLICY_IDS, policyFaction, lossGoes, MAIN, deckById, deckName, fightDeck, hasDecks, boxAt, isScreen, isRoom, ROOM, appName } from './data.js'
 
 const HISTORY = 200
 const isObj = v => !!v && typeof v === 'object' && !Array.isArray(v)
@@ -26,9 +32,9 @@ export const nodeOf = (s, id = s.node) => boxAt(s.data, id)
 
 const nextTag = s => [s, ...Object.values(s.decks || {})].flatMap(p => [...p.deck, ...p.purged]).reduce((m, c) => Math.max(m, (+c.tag || 0) + 1), 1)
 // what a lost election or a return to a checkpoint gives back
-const KEEP = ['deck', 'purged', 'money', 'points', 'counters', 'deckId', 'decks', 'flags', 'used']
+const KEEP = ['deck', 'purged', 'money', 'points', 'counters', 'deckId', 'decks', 'flags', 'used', 'read']
 // what a snapshot from before there was such a thing is read as
-const BLANK = { deckId: MAIN, flags: [], used: [] }
+const BLANK = { deckId: MAIN, flags: [], used: [], read: [] }
 const snap = s => ({ node: s.node, at: s.history.length, ...clone(Object.fromEntries(KEEP.map(k => [k, s[k]]))) })
 function restore(s, from) {
   // a snapshot from before there were decks only ever had the main one
@@ -65,7 +71,7 @@ export function begin(data, seed, { node, CARDS, state: over = {} } = {}) {
     seed, node: node || data.start.node, entered: false, money: data.start.money || 0, deck: [], purged: [], deckId: MAIN, decks: {}, switched: false,
     points: Object.fromEntries(PATHS.map(f => [f, 0])), counters: Object.fromEntries((data.counters || []).map(c => [c, 0])),
     losses: 0, lives: data.lives || 0, tries: 0, turns: 0, minutes: 0, won: 0, visits: {}, history: [], pending: null, round: null,
-    pick: null, entry: null, checkpoint: null, notes: [], notice: null, done: null, flags: [...(over.flags || [])], used: [],
+    pick: null, entry: null, checkpoint: null, notes: [], notice: null, done: null, flags: [...(over.flags || [])], used: [], read: [], chat: null,
   }, data, CARDS)
   Object.assign(s.points, over.points || {}); Object.assign(s.counters, over.counters || {})
   for (const k of ['losses', 'turns', 'minutes', 'money']) if (Number.isFinite(over[k])) s[k] = over[k]
@@ -219,6 +225,11 @@ export function enter(state) {
       const id = realDeck(s, s.pending.deck), from = pile(s, id)
       return { state: s, view: { type: 'purge', n: s.pending.purge, deck: from.deck, deckId: id, deckName: hasDecks(s.data) ? deckName(s.data, id) : '' } }
     }
+    if (s.chat) {
+      const talk = boxAt(s.data, s.chat.node)
+      if (talk?.type === 'scene') return sceneView(s, s.chat.node, talk, s.chat.id)
+      s.chat = null   // its scene is gone
+    }
     const node = nodeOf(s)
     if (!node || guard > 200) { s.done = 'tbc'; return { state: s, view: { type: 'tbc' } } }
     if (node.type === 'branch') {
@@ -244,19 +255,26 @@ export function enter(state) {
     }
     if (node.type === 'end') { s.done = 'end'; return { state: s, view: { type: 'end', id, node } } }
     if (node.type === 'room') return { state: s, view: { type: 'room', id, node, room: node.room, objects: thingsOf(s, id).filter(o => !o.hidden) } }
-    const choices = choicesOf(s, node).filter(c => !c.hidden)
-    return { state: s, view: { type: 'scene', id, node, choices, stuck: !!node.choices.length && !choices.some(c => c.ok) } }
+    return sceneView(s, id, node)
   }
 }
+function sceneView(s, id, node, chat) {
+  const choices = choicesOf(s, node).filter(c => !c.hidden)
+  return { state: s, view: { type: 'scene', id, node, choices, stuck: !!node.choices.length && !choices.some(c => c.ok), ...(chat ? { chat } : {}) } }
+}
+const needs = (state, c) => (String(c.what || '').startsWith('flag:') && Number(c.value) === 1 ? `Locked: needs ${c.what.slice(5)}` : 'Needs ' + describeCond(c, state.data))
 // the things of a room as they are now. A thing used up (once) is gone; one not allowed is greyed, or hidden
 export function thingsOf(state, id = state.node) {
   const node = nodeOf(state, id)
   if (node?.type !== 'room') return []
   return node.objects.map(o => {
     const gone = o.once && state.used?.includes(`${id}|${o.id}`), ok = cond(state, o.if)
-    const what = String(o.if?.what || '')
-    return { id: o.id, kind: o.kind, label: o.label, box: o.box, to: o.to, once: o.once, open: ok && !gone, hidden: gone || (!ok && o.hide),
-      reason: ok ? '' : what.startsWith('flag:') && Number(o.if.value) === 1 ? `Locked: needs ${what.slice(5)}` : 'Needs ' + describeCond(o.if, state.data) }
+    // a thing that opens the computer's internet or chat is locked while that app is
+    const app = o.to === 'screen:internet' ? 'internet' : o.to === 'screen:chat' ? 'chat' : null
+    const shut = ok && !!app && !!state.data.desktop && !appOpen(state, app)
+    const lock = shut ? state.data.desktop.apps.find(a => a.id === app)?.if : null
+    return { id: o.id, kind: o.kind, label: o.label, box: o.box, to: o.to, once: o.once, open: ok && !shut && !gone, hidden: gone || ((!ok || shut) && o.hide),
+      reason: !ok ? needs(state, o.if) : shut ? (lock ? needs(state, lock) : `Locked: no ${appName(app)} app`) : '' }
   })
 }
 export function use(state, objectId) {
@@ -275,6 +293,7 @@ export function use(state, objectId) {
   return s
 }
 export function choose(state, i) {
+  if (state.chat) return chooseInChat(state, i)
   const node = nodeOf(state)
   if (!node || node.type !== 'scene' || state.pending) return state
   const c = i >= 0 ? node.choices[i] : null
@@ -322,10 +341,96 @@ function loseLife(s, node) {
   const back = s.checkpoint || s.start
   restore(s, back)
   s.history.length = Math.min(s.history.length, back.at)
-  s.node = back.node; s.entered = false; s.round = null; s.pick = null; s.entry = null; s.pending = null; s.notes = []; s.tries = 0
+  s.node = back.node; s.entered = false; s.round = null; s.pick = null; s.entry = null; s.pending = null; s.chat = null; s.notes = []; s.tries = 0
   s.lives = s.data.lives
   s.notice = { type: 'checkpoint', lives: s.lives, start: !s.checkpoint }
 }
+// ---------- Jim's computer ----------
+const deskOf = s => s.data?.desktop || null
+function appOpen(s, id) {
+  const a = deskOf(s)?.apps.find(x => x.id === id)
+  return a && cond(s, a.if) ? a : null
+}
+const wasRead = (s, key) => !!s.read?.includes(key)
+// Something done at the computer also goes into the way back to the fight or puzzle the player is at, so that playing it
+// again takes nothing back. A checkpoint is from before, so going back to one does.
+function keepInEntry(s, change) {
+  if (!s.entry) { change(s); return }
+  const e = attach(clone({ ...s, ...s.entry, notes: [], pending: null, history: [] }), s.data, s.CARDS)
+  change(s)
+  change(e)
+  s.entry = { ...snap(e), node: s.entry.node, at: s.entry.at }
+}
+const mark = key => s => { if (!wasRead(s, key)) s.read = [...(s.read || []), key] }
+export function desktop(state) {
+  const d = deskOf(state)
+  if (!d) return { apps: [], pages: [], chats: [] }
+  const pages = !appOpen(state, 'internet') ? [] : d.pages.filter(p => cond(state, p.if))
+    .map(p => ({ id: p.id, title: p.title, image: p.image, read: wasRead(state, 'page:' + p.id) }))
+  const chats = (appOpen(state, 'chat')?.chats || []).filter(c => cond(state, c.if) && !(c.once && wasRead(state, 'chat:' + c.id)) && boxAt(state.data, c.to)?.type === 'scene')
+    .map(c => ({ id: c.id, title: c.title, read: wasRead(state, 'chat:' + c.id) }))
+  const rooms = Object.keys(state.data.rooms || {}).map(k => ROOM + k)
+  const here = isRoom(state.node) && rooms.includes(state.node) ? state.node : rooms[0] || null
+  const apps = d.apps.filter(a => cond(state, a.if)).map(a => {
+    const unread = a.id === 'internet' ? pages.some(p => !p.read) : a.id === 'chat' ? chats.some(c => !c.read) : false
+    return { id: a.id, to: a.id === 'webcam' ? (rooms.includes(a.to) ? a.to : here) : null, fresh: unread || (!!a.if && !wasRead(state, 'app:' + a.id)) }
+  })
+  return { apps, pages, chats }
+}
+export function seeApp(state, id) {
+  if (!appOpen(state, id) || wasRead(state, 'app:' + id)) return state
+  const s = copy(state)
+  keepInEntry(s, mark('app:' + id))
+  return s
+}
+export function readPage(state, id) {
+  if (!desktop(state).pages.some(p => p.id === id)) return { state, page: null, changed: false }
+  const page = deskOf(state).pages.find(p => p.id === id)
+  if (wasRead(state, 'page:' + id) || state.pending) return { state, page, changed: false }
+  const s = copy(state)
+  if (page.effects.length) { s.notes = []; s.notice = null }
+  keepInEntry(s, x => { mark('page:' + id)(x); applyIn(x, page.effects, 'page|' + id) })
+  return { state: s, page, changed: true }
+}
+export function openChat(state, id) {
+  if (state.pending || !desktop(state).chats.some(c => c.id === id)) return { state, view: null }
+  const to = appOpen(state, 'chat').chats.find(c => c.id === id).to
+  const s = copy(state)
+  s.notes = []; s.notice = null
+  keepInEntry(s, mark('chat:' + id))
+  s.chat = { id, node: to }
+  return enter(s)
+}
+// A choice inside a conversation. It goes on while it leads to scenes shown as chat (auto branches run through); nowhere
+// puts the player back where they were; anything else is the story moving on.
+function chooseInChat(state, i) {
+  const node = boxAt(state.data, state.chat.node)
+  if (node?.type !== 'scene' || state.pending) return state
+  const c = i >= 0 ? node.choices[i] : null
+  if (c ? !cond(state, c.if) : i >= 0 || (node.choices.length && choicesOf(state, node).some(x => x.ok))) return state
+  const s = copy(state), from = s.chat.node
+  s.notes = []; s.notice = null
+  let out = c || node.next, to = null
+  for (let guard = 0; out && guard < 50; guard++) {
+    const effects = out.effects, key = `${from}|${i}|${guard}`
+    keepInEntry(s, x => applyIn(x, effects, key))
+    to = out.to || null
+    const next = boxAt(s.data, to)
+    if (next?.type !== 'branch') break
+    out = next.rules.find(r => cond(s, r.if)) || next.else
+    to = null
+  }
+  const next = boxAt(s.data, to)
+  if (!next) s.chat = null
+  else if (next.type === 'scene' && next.style === 'chat') s.chat = { id: s.chat.id, node: to }
+  else {
+    s.chat = null
+    record(s, { node: from, type: 'scene', title: node.title, speaker: node.speaker || '', choice: c ? c.text : '' })
+    s.node = to; s.entered = false; s.round = null; s.pick = null; s.entry = null
+  }
+  return s
+}
+
 // The puzzle itself never touches the deck, the money or the purge pile: only the box's effects do, afterwards.
 // Failed for good: gave up, or no tries left. Until then a failed try changes only the count.
 export function puzzleDone(state, { solved = false, gaveUp = false, minutes = 0 } = {}) {
@@ -361,6 +466,13 @@ export function purge(state, tags) {
   const want = new Set(tags.slice(0, s.pending.purge)), from = pile(s, realDeck(s, s.pending.deck))
   from.purged.push(...from.deck.filter(c => want.has(c.tag)))
   from.deck = from.deck.filter(c => !want.has(c.tag))
+  // picks asked for by a conversation at a fight stay made if the fight is played again
+  if (s.entry && deskOf(s)) {
+    const e = attach(clone({ ...s, ...s.entry }), s.data, s.CARDS), there = pile(e, realDeck(e, s.pending.deck))
+    there.purged.push(...there.deck.filter(c => want.has(c.tag)))
+    there.deck = there.deck.filter(c => !want.has(c.tag))
+    s.entry = { ...snap(e), node: s.entry.node, at: s.entry.at }
+  }
   const [next, ...more] = s.pending.more || []
   s.pending = next ? { ...next, ...(more.length ? { more } : {}) } : null
   return s
@@ -371,7 +483,7 @@ export function rewind(state, index) {
   const s = copy(state)
   restore(s, item.snap)
   s.history.length = index
-  s.node = item.node; s.entered = false; s.round = null; s.pick = null; s.entry = null; s.pending = null; s.done = null; s.notes = []; s.notice = null
+  s.node = item.node; s.entered = false; s.round = null; s.pick = null; s.entry = null; s.pending = null; s.chat = null; s.done = null; s.notes = []; s.notice = null
   s.won = s.history.filter(h => h.type === 'fight' && h.won).length
   return s
 }

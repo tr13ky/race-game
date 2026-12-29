@@ -6,6 +6,7 @@ import { effectRows, condEditor, gotoRow } from './editor-rows.js'
 import { pickPicture } from './editor-pictures.js'
 import { preview } from './puzzle-box.js'
 import { roomPanel } from './editor-room.js'
+import { desktopPanel } from './editor-desktop.js'
 
 const BRAIN_LABEL = { easy: 'Easy (plays like Biden)', medium: 'Medium (plays like Bernie)', hard: 'Hard (plays like Trump)', overthrow: 'Overthrow hunter (DeSantis)', rl: 'Very hard (Obama)', lincoln: 'Hardest (Abe Lincoln)' }
 const FEATURE_LABEL = {
@@ -441,6 +442,9 @@ function fight(E, body, id, r) {
   if (li) { r.lines ||= {}; E.cards.drawLines(li, r) }
 }
 
+// ---------- Jim's computer ----------
+export const drawDesktop = (E, parent) => desktopPanel(E, parent, { section, pictureRow })
+
 // ---------- campaign settings ----------
 export function drawSettings(E, parent) {
   const data = E.data
@@ -495,5 +499,5 @@ function renameCounter(data, from, to) {
     if (v.counter?.name === from) v.counter.name = to
     Object.values(v).forEach(walk)
   }
-  walk(data.nodes); walk(data.rooms)
+  walk(data.nodes); walk(data.rooms); walk(data.desktop)
 }

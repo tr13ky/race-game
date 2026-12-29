@@ -462,6 +462,56 @@ async function rooms(size) {
   check(`${tag}: a test run from a room with the unlock on`, await ids() === 'pc,cpap,secret,deck,net' && /online/.test(await pg.textContent('#cg-strip')), await ids())
 }
 
+// Jim's computer: a page is read, that unlocks the chat, the chat unlocks a thing in the room
+async function computer(size) {
+  await open(size)
+  const thing = (id, label, kind, box, to, more) => ({ id, label, kind, box, if: null, hide: false, once: false, to, effects: [], ...more })
+  const unlocked = name => ({ what: 'flag:' + name, op: '=', value: 1 })
+  const made = { v: 2, start: { deck: ['protestor', 'voter', 'voter', 'militia'], money: 2, node: 'room:den' }, story: { opening: [] }, lives: 0, counters: [],
+    nodes: {
+      talk: scene('Test talk', ['Placeholder bot line.'], [{ text: 'Placeholder reply', if: null, hide: false, ...go(null, [{ flag: 'key' }]) }], { style: 'chat', speaker: 'Placeholder bot' }),
+      win: { type: 'end', title: 'Test computer ending', x: 0, y: 0, text: ['Placeholder ending.'], image: null, good: true },
+    },
+    rooms: { den: { name: 'Test room', picture: 'icons/president-jackson.svg', x: 0, y: 0, objects: [
+      thing('door', 'Test door', 'door', [0.05, 0.1, 0.26, 0.24], 'win', { if: unlocked('key') }),
+      thing('net', 'Test internet', 'computer', [0.37, 0.1, 0.26, 0.24], 'screen:internet'),
+      thing('bots', 'Test chat', 'phone', [0.69, 0.1, 0.26, 0.24], 'screen:chat'),
+    ] } },
+    desktop: { apps: [{ id: 'webcam', if: null }, { id: 'prompt', if: null }, { id: 'map', if: null }, { id: 'internet', if: null }, { id: 'chat', if: unlocked('chatty'), chats: [{ id: 'c1', title: 'Placeholder friend', if: null, once: false, to: 'talk' }] }],
+      pages: [{ id: 'p1', title: 'Placeholder page one', image: 'icons/campaign/jim-votes.webp', body: ['Placeholder page text.', 'A second paragraph.'], if: null, effects: [{ flag: 'chatty' }] },
+        { id: 'p2', title: 'Placeholder page two', image: null, body: ['Placeholder.'], if: null, effects: [] }] } }
+  await install(made)
+  const apps = () => pg.$$eval('.cg-app', l => l.map(b => b.dataset.app + (b.classList.contains('fresh') ? '*' : '')).join())
+  const things = () => pg.$$eval('.cg-thing', l => l.map(b => b.dataset.id + (b.disabled ? '-' : '')).join())
+  const inside = () => pg.evaluate(() => [...document.querySelectorAll('.cg-computer,.cg-deskwin,.cg-dock button,.cg-deskhead button')].every(e => { const r = e.getBoundingClientRect(); return r.width > 0 && r.left >= 0 && r.right <= innerWidth + 1 && r.top >= 0 && r.bottom <= innerHeight + 1 }))
+  await pg.waitForSelector('.cg-computer')
+  check(`${tag}: a Computer button, marked while there is something unread; the chat thing is locked`, await pg.locator('.cg-computer.fresh').count() === 1 && await things() === 'door-,net,bots-' && await inside(), await things())
+  await pg.click('.cg-computer'); await pg.waitForSelector('.cg-desk')
+  check(`${tag}: it opens at the app with something new, without the locked chat`, await apps() === 'webcam,prompt,map,internet*' && await pg.locator('.cg-desklink').count() === 2 && await inside(), await apps())
+  await pg.click('.cg-desklink[data-page="p1"]')
+  check(`${tag}: reading a page shows it and makes the chat appear`, /A second paragraph/.test(await pg.textContent('.cg-deskpage')) && await apps() === 'webcam,prompt,map,internet*,chat*' && (await state()).flags.join() === 'chatty', await apps())
+  await shot('computer-page')
+  await pg.keyboard.press('Escape')
+  check(`${tag}: Escape closes the computer only, and the room has caught up`, !(await pg.locator('.cg-desk').count()) && await pg.locator('.cg-roomview').count() === 1 && await things() === 'door-,net,bots', await things())
+  await pg.click('.cg-thing[data-id="bots"]'); await pg.waitForSelector('.cg-desk')
+  check(`${tag}: a thing opens the computer's chat`, await pg.locator('.cg-desklink[data-chat="c1"]').count() === 1 && !(await pg.locator('.cg-pop').count()))
+  await pg.click('.cg-desklink[data-chat="c1"]'); await pg.waitForSelector('.cg-scene')
+  check(`${tag}: the conversation is its scene, the story stays where it is`, await title() === 'Placeholder bot' && (await state()).node === 'room:den' && (await state()).chat?.node === 'talk')
+  await reload(); await pg.click('.cg-entry .cg-go'); await pg.waitForSelector('.cg-scene')
+  check(`${tag}: a reload is still in the conversation`, await title() === 'Placeholder bot')
+  await pg.click('.cg-choice'); await pg.waitForSelector('.cg-desk')
+  check(`${tag}: at its end the player is back at the computer`, (await state()).chat === null && (await state()).node === 'room:den' && await pg.locator('.cg-desklink[data-chat="c1"]').count() === 1)
+  await pg.click('.cg-deskhead .cg-x')
+  check(`${tag}: and what it unlocked is open in the room`, await things() === 'door,net,bots', await things())
+  await pg.click('.cg-thing[data-id="door"]'); await pg.waitForSelector('.cg-ending')
+  check(`${tag}: which leads on`, await title() === 'Test computer ending')
+  await from('room:den', { flags: ['chatty'] }, made); await pg.waitForSelector('.cg-computer')
+  await pg.click('.cg-computer')
+  check(`${tag}: a test run has the computer too`, /chat/.test(await apps()), await apps())
+  for (const a of ['webcam', 'prompt', 'map']) await pg.click(`.cg-app[data-app="${a}"]`)
+  check(`${tag}: webcam, prompt and map open`, /Test room/.test(await pg.textContent('.cg-deskbody')))
+}
+
 async function main() {
   await new Promise(r => server.listen(0, '127.0.0.1', r))
   base = `http://127.0.0.1:${server.address().port}/`
@@ -477,6 +527,8 @@ async function main() {
   await turnLimit({ width: 844, height: 390 })
   await rooms({ width: 1280, height: 720 })
   await rooms({ width: 844, height: 390 })
+  await computer({ width: 1280, height: 720 })
+  await computer({ width: 844, height: 390 })
   check('no errors in the page', !errors.length, errors.slice(0, 5))
   console.log(`\ncampaign-branch: pass ${pass} fail ${fail}`)
   await browser.close(); server.close()
