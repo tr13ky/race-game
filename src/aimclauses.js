@@ -31,7 +31,7 @@ export const CLAUSES = {
   'Cancel': { '0.0': 'Target non-Progressive card in any zone loses all abilities until end of turn.' },
   'Cartel': { '1.0': 'Play all units in your discard.' },
   'Chemtrails': { '0.0': 'Move target unit you control', '0.1': 'and target unit another player controls.' },
-  'Chinese Businessman': { '1.0': 'Create a {corp}.' },
+  'Chinese Businesswoman': { '1.0': 'Create a {corp}.' },
   'Clockwork Elves': { '0.0': "Play a card from the top card of each player's deck under your control", '0.1': 'any number of cards from your hand.' },
   'Crisis Actor': { '0.0': ['Target Conspiracy here, its controller copies all of its Activates and Phase End abilities.', 'Copy', 'good'] },
   'DD': { '0.0': 'remove 1 {vote} from target card here' },
