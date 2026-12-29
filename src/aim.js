@@ -9,7 +9,6 @@ import { tokenize, iconSprite } from './richtext.js'
 import { installAimState, textOf } from './aimstate.js'
 import { installBoardPick } from './boardpick.js'
 import { FinishLayer, finishFor } from './foil-fx.js'
-import { POSTERS } from './posters.js'
 import { pileCardCloser } from './pilecard.js'
 
 export const TONE = { bad: 0xff3b30, good: 0x2fc6f0 }
@@ -497,7 +496,7 @@ export class Aim {
     this.frame(md, P, h)
     const size = Math.max(13, Math.round(w * 0.052))
     const bx = x + Math.round(w * 0.035), bw = w - 2 * (bx - x), pad = Math.round(w * 0.03)
-    const bg = POSTERS[md.finish]?.box ?? BOXBG   // a tinted poster has its own text box colour
+    const bg = BOXBG
     const body = this.text(md, bw - 2 * pad, size, bg)
     const head = md.sub ? flat(md.title, size, 0xf6dd9a, '800') : null
     const headH = head ? head.height : 0

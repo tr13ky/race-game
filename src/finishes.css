@@ -30,7 +30,7 @@
 @keyframes fin-foil{from{background-position:0 0}to{background-position:100% 100%}}
 @keyframes fin-foil3{from{background-position:100% 100%,0 0,0 0}to{background-position:0 0,0 0,100% 100%}}
 
-/* ---- Propaganda: the art printed as a three-ink poster, sunburst and halftone, a bordered and tinted card.
+/* ---- Propaganda: the art printed as a three-ink poster, sunburst and halftone, a bordered card with a tinted frame.
    The colours (--p-*) are set on each card by finishes.js from the table in posters.js. ---- */
 .fin-print{--edge:3.4cqw;--edge-top:1.8cqw}
 .fin-print .fin-tilt{box-shadow:0 0 0 .6cqw var(--p-line),0 0 7cqw var(--p-glow),0 2cqw 6cqw #000a}
@@ -42,7 +42,7 @@
   -webkit-mask:linear-gradient(160deg,#000 0%,#0002 45%,#000 75%);mask:linear-gradient(160deg,#000 0%,#0002 45%,#000 75%)}
 .fin-print .fin-tint{-webkit-mask:var(--m-tint) 0 0/100% 100% no-repeat;mask:var(--m-tint) 0 0/100% 100% no-repeat;background:var(--p-tint);mix-blend-mode:var(--p-blend);opacity:var(--p-alpha)}
 .fin-print .fin-a{background:linear-gradient(105deg,transparent 40%,var(--p-sweep) 50%,transparent 60%);background-size:300% 100%;mix-blend-mode:screen;animation:fin-sweep 6s ease-in-out infinite}
-.fin-print .fin-c{background:var(--p-grain);opacity:.16}
+.fin-print .fin-c{-webkit-mask:var(--m-tint) 0 0/100% 100% no-repeat;mask:var(--m-tint) 0 0/100% 100% no-repeat;background:var(--p-grain);opacity:.16}
 .fin-print .fin-b{display:none}
 .fin-print .fin-edge{background:var(--p-edge)}
 .fin-print .fin-edge::after{content:"";position:absolute;inset:calc(var(--edge-top) - .9cqw) calc(var(--edge) - .9cqw) calc(var(--edge) - .9cqw);border:.9cqw solid var(--p-line);border-radius:2cqw}

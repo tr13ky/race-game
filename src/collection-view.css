@@ -67,7 +67,6 @@
 .cv-m{display:inline-block;width:10px;height:10px;flex:none;border-radius:50%;border:1.5px solid #6d604c;background:none;font-style:normal}
 .cv-m.cv-m-print{width:9px;height:13px;border-radius:1.5px}
 .cv-m.on.cv-m-print{border-color:var(--mk);background:var(--mk);box-shadow:inset 0 0 0 1px var(--ml),0 0 0 1px #0006}
-.cv-m.on.cv-m-poster-bw{border-color:#000;background:#000;box-shadow:inset 0 0 0 1.5px #fff,0 0 0 1px #fff}
 .cv-m.on.cv-m-foil{border-color:#fff;background:conic-gradient(#ff4d8d,#ffb340,#43ffb4,#3cc9ff,#8e6bff,#ff4d8d)}
 .cv-m.on.cv-m-gold{border-color:#fff1ae;background:#e8ac1e;box-shadow:0 0 5px #ffcf4a}
 .cv-m.on.cv-m-none{border-color:#d8ccb0;background:#8d8269}

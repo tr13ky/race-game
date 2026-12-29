@@ -1,7 +1,7 @@
 // Card finishes for packs and the collection: finishEl() draws a card with its finish as layered DOM. Cosmetic only.
 // All geometry is in the 400x560 space of the printed card, so every layer lines up at any width. The styles are in finishes.css.
 import './finishes.css'
-import { POSTERS, hex } from './posters.js'
+import { POSTERS, hex, TEXT_BOX, COST_TAG, STICKER } from './posters.js'
 
 const NS = 'http://www.w3.org/2000/svg'
 const card = id => (0, eval)('CARDS')[id]
@@ -14,12 +14,17 @@ const cut = (shapes, keep = '<rect width="400" height="560" fill="#fff"/>') => `
 const ART = 'M20 20H380V282H20Z M20 306H380V313H335L312 331H88L68 313H20Z'
 const PLATE = '<path d="M108 0H292V40H270V49H130V40H108Z"/>'
 const circles = atk => `<circle cx="37" cy="37" r="41"/>${atk ? '<ellipse cx="34" cy="106" rx="37" ry="41"/>' : ''}`
-const TAG = '<path d="M326 304L346 296L391 339L368 357L329 322Z"/>'
+const TAG = `<path d="${COST_TAG}"/>`
 const artMask = atk => svgUrl(cut(PLATE + circles(atk) + TAG, `<path d="${ART}" fill="#fff"/>`) + '<rect width="400" height="560" fill="#fff" mask="url(#m)"/>')
 // The whole card except the coloured stat discs (they keep blue / red); the faction bar is only partly covered so its colour still reads.
-const tintMask = (atk, bar) => svgUrl(cut(`<circle cx="37" cy="37" r="27"/>${atk ? '<circle cx="34" cy="104" r="27"/>' : ''}${bar ? '' : '<rect y="282" width="400" height="24" fill="#000" opacity=".6"/>'}`) + '<rect width="400" height="560" fill="#fff" mask="url(#m)"/>')
+const tintMask = (atk, extra = '') => svgUrl(cut(`<circle cx="37" cy="37" r="27"/>${atk ? '<circle cx="34" cy="104" r="27"/>' : ''}<rect y="282" width="400" height="24" fill="#000" opacity=".6"/>${extra}`) + '<rect width="400" height="560" fill="#fff" mask="url(#m)"/>')
 const MASKS = { true: artMask(true), false: artMask(false) }, TINTS = { true: tintMask(true), false: tintMask(false) }
-const WHOLE = { true: tintMask(true, true), false: tintMask(false, true) }
+// Propaganda: the same without the text box and the "Put in Discard" sticker
+const frameMask = (atk, sticker) => tintMask(atk, `<path d="${TEXT_BOX}"/><path d="${COST_TAG}" fill="#fff"/>${sticker ? `<path d="${STICKER}"/>` : ''}`)
+const FRAMES = new Map()
+const frameTint = (atk, sticker) => { const k = `${atk}|${sticker}`; if (!FRAMES.has(k)) FRAMES.set(k, frameMask(atk, sticker)); return FRAMES.get(k) }
+// the buy ability printed on the sticker (engine.js reads it the same way)
+const hasSticker = d => !!d?.rule?.abilities?.some(a => a.on === 'bought' && a.do?.length === 1 && a.do[0].a === 'toZone' && a.do[0].tgt === 'self' && a.do[0].zone === 'discard')
 
 // Gradient maps: luminance -> a fixed palette.
 function defs() {
@@ -31,7 +36,7 @@ function defs() {
   s.id = 'fin-defs'; s.setAttribute('width', '0'); s.setAttribute('height', '0'); s.setAttribute('aria-hidden', 'true')
   s.style.position = 'absolute'
   // seven flat steps from the darkest ink to the paper
-  const steps = p => p.steps || [p.dark, p.main, p.main, p.main, p.light, p.paper, p.paper].map(c => c.map(v => +(v / 255).toFixed(3)))
+  const steps = p => [p.dark, p.main, p.main, p.main, p.light, p.paper, p.paper].map(c => c.map(v => +(v / 255).toFixed(3)))
   s.innerHTML =
     Object.entries(POSTERS).map(([key, p]) => map('fin-' + key, 'discrete', ...[0, 1, 2].map(i => steps(p).map(c => c[i]).join(' ')))).join('') +
     map('fin-gold', 'table', '.14 .56 .84 .97 1', '.08 .36 .62 .81 .97', '.01 .03 .12 .34 .80')
@@ -105,7 +110,7 @@ export function finishEl(id, finish, { width, art = false, live = true } = {}) {
   const t = el('fin-tilt', root), c = el('fin-card', t)
   img(src, c, 'fin-face')
   if (f) {
-    root.style.setProperty('--m-art', MASKS[atk]); root.style.setProperty('--m-tint', (poster?.bar ? WHOLE : TINTS)[atk])
+    root.style.setProperty('--m-art', MASKS[atk]); root.style.setProperty('--m-tint', poster ? frameTint(atk, hasSticker(d)) : TINTS[atk])
     if (poster) posterVars(root, poster)
     if (f !== 'foil') el('fin-tint', c)
     const art = img(src, el('fin-art', c))

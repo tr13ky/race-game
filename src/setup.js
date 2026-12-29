@@ -95,7 +95,7 @@ function checkFives(el) {
 // ---------- the Packs tab ----------
 function packsPane() {
   // one row for the four coloured posters: same odds, same refund
-  const odds = [[['foil'], '80%', ''], [['poster', 'poster-blue', 'poster-green', 'poster-purple'], '3.75%', '18.75%'], [['gold'], '4.2%', '21%'], [['poster-bw'], '0.8%', '4%']]
+  const odds = [[['foil'], '80%', ''], [['poster', 'poster-blue', 'poster-green', 'poster-purple'], '3.95%', '19.75%'], [['gold'], '4.2%', '21%']]
   const rows = odds.map(([keys, a, b]) => {
     const fs = keys.map(k => FINISHES.find(x => x.key === k)), f = fs[0]
     const dots = fs.map(x => `<i class="pk-dot" style="background:${x.color}"></i>`).join('')

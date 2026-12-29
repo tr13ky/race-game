@@ -4,7 +4,7 @@
 import { Container, Sprite, Texture, Rectangle } from 'pixi.js'
 import { shownFinish, onChange } from './collection.js'
 import { look } from './look.js'
-import { POSTERS } from './posters.js'
+import { POSTERS, TEXT_BOX, COST_TAG, STICKER } from './posters.js'
 
 // ---------- which finish a card shows ----------
 const shown = new Map()      // card id -> finish: collection.js reads localStorage on every call
@@ -46,10 +46,7 @@ function punch(x, ox, oy, sx = 1, sy = sx) {
 function grad(x, w, h, stops) { const g = x.createLinearGradient(0, 0, w, h); stops.forEach((c, i) => g.addColorStop(i / (stops.length - 1), c)); return g }
 const EDGE = {
   foil: [[1, ['#7ff6ff', '#c08bff', '#ff8fc4', '#ffe98a', '#8dffb0', '#7ff6ff']]],
-  ...Object.fromEntries(Object.entries(POSTERS).map(([key, p]) => {
-    const edge = p.table?.edge || p.edge
-    return [key, [[1.25, edge.length > 1 ? edge : edge[0]], [key === 'poster-bw' ? 0.55 : 0.3, p.table?.line || p.line]]]
-  })),
+  ...Object.fromEntries(Object.entries(POSTERS).map(([key, { edge, line }]) => [key, [[1.25, edge.length > 1 ? edge : edge[0]], [0.3, line]]])),
   gold: [[1.3, ['#8a5a10', '#fff0ae', '#c58a1c', '#fff8d4', '#9a6512', '#ffe38a', '#8a5a10']]],
 }
 // the finish's border, drawn inside the card with a dark line each side so it never merges with the owner colour or a highlight ring
@@ -134,19 +131,21 @@ function posterTex(t, full, finish) {
     return texture(cv)
   })
 }
-// The printed card under the poster art, its frame and text panel tinted like the DOM card; the stat circles stay as printed
+// The printed card under the poster art, its frame tinted like the DOM card; the text box, the sticker and the stat circles stay as printed
 function frameTex(t, finish) {
   return once(`frame|${finish}|${t.source.uid}`, () => {
     const G = GEO.full, p = POSTERS[finish], f = t.frame, cv = canvas(G.w, G.h), x = cv.getContext('2d')
     const draw = () => x.drawImage(t.source.resource, f.x, f.y, f.width, f.height, 0, 0, G.w, G.h)
     x.beginPath(); x.roundRect(0, 0, G.w, G.h, G.rad); x.clip()
     draw()
+    const s = x.getImageData(306, 516, 1, 1).data, sticker = s[0] > 170 && s[1] > 160   // pale paper instead of the frame
     x.globalCompositeOperation = p.blend; x.globalAlpha = p.alpha; x.fillStyle = p.tint
-    if (p.bar) x.fillRect(0, 0, G.w, G.h)
-    else {   // the faction bar is only partly tinted
-      x.fillRect(0, 0, G.w, WIN.y + WIN.h); x.fillRect(0, 306, G.w, G.h - 306)
-      x.globalAlpha = p.alpha * 0.4; x.fillRect(0, WIN.y + WIN.h, G.w, 306 - WIN.y - WIN.h)
-    }
+    x.fillRect(0, 0, G.w, WIN.y + WIN.h); x.fillRect(0, 306, G.w, G.h - 306)
+    x.globalAlpha = p.alpha * 0.4; x.fillRect(0, WIN.y + WIN.h, G.w, 306 - WIN.y - WIN.h)   // the faction bar is only partly tinted
+    const printed = d => { x.save(); x.clip(new Path2D(d)); x.globalCompositeOperation = 'source-over'; x.globalAlpha = 1; draw(); x.restore() }
+    printed(TEXT_BOX)
+    if (sticker) printed(STICKER)
+    printed(COST_TAG); x.globalAlpha = p.alpha; x.fill(new Path2D(COST_TAG))
     x.globalCompositeOperation = 'source-over'; x.globalAlpha = 1
     for (const [cx, cy, r] of STATS) { x.save(); x.beginPath(); x.arc(cx, cy, r, 0, 7); x.clip(); draw(); x.restore() }
     return texture(cv)
@@ -179,8 +178,7 @@ export class FinishLayer extends Container {
     const add = (t, x, y, ww, hh) => { const s = new Sprite(t); s.position.set(x, y); s.width = ww; s.height = hh; this.addChild(s); return s }
     if (!muted) {
       if (POSTERS[finish]) {
-        // red keeps the printed frame on the table (its look there is unchanged); the others tint the whole card
-        if (full && !POSTERS[finish].table) { this.frame = add(Texture.EMPTY, 0, 0, w, h); this.frame.visible = false }
+        if (full) { this.frame = add(Texture.EMPTY, 0, 0, w, h); this.frame.visible = false }
         this.picture = full ? add(Texture.EMPTY, WIN.x * k, WIN.y * k, WIN.w * k, WIN.h * k) : add(Texture.EMPTY, 0, 0, w, h)
         this.picture.visible = false; this.size = full ? [WIN.w * k, WIN.h * k] : [w, h]
       }

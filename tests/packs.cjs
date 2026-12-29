@@ -130,7 +130,7 @@ async function main() {
     await shot('play-' + size.width)
     check('balance on the Play tab' + at, await pg.textContent('.pk-mini .pk-coins') === '100')
     await pg.click('#ui-tab-packs')
-    check('the Packs tab' + at, await pg.textContent('.pk-balance .pk-coins') === '100' && await pg.textContent('.pk-progress') === '0 of 1036 versions' && !await pg.isDisabled('.pk-open'))
+    check('the Packs tab' + at, await pg.textContent('.pk-balance .pk-coins') === '100' && await pg.textContent('.pk-progress') === '0 of 888 versions' && !await pg.isDisabled('.pk-open'))
     await shot('packs-' + size.width)
     await pg.click('.pk-open')
     await pg.waitForSelector('.po-pack')
@@ -143,7 +143,7 @@ async function main() {
     await pg.keyboard.press('Escape'); await pg.waitForTimeout(800); await pg.keyboard.press('Escape')
     await pg.waitForSelector('.po', { state: 'detached' })
     await shot('closed-' + size.width)
-    check('the menu is up to date after closing' + at, await pg.textContent('.pk-balance .pk-coins') === '0' && await pg.textContent('.pk-progress') === '5 of 1036 versions' && await pg.isDisabled('.pk-open') && await pg.textContent('.pk-short') === 'You need 100 more coins')
+    check('the menu is up to date after closing' + at, await pg.textContent('.pk-balance .pk-coins') === '0' && await pg.textContent('.pk-progress') === '5 of 888 versions' && await pg.isDisabled('.pk-open') && await pg.textContent('.pk-short') === 'You need 100 more coins')
     await pg.click('.pk-odds summary')
     await pg.click('.pk-collection'); await pg.waitForTimeout(800)
     await shot('collection-' + size.width)
@@ -169,7 +169,7 @@ async function main() {
     await pg.mouse.move(b.x + b.width / 2, b.y + b.height / 2, { steps: 12 })
     if (drop) await pg.mouse.up()
   }
-  const DEF = 'poster-bw,gold,poster-purple,poster-green,poster-blue,poster,foil,none', FOIL = 'poster-bw,foil,gold,poster-purple,poster-green,poster-blue,poster,none'
+  const DEF = 'gold,poster-purple,poster-green,poster-blue,poster,foil,none', FOIL = 'foil,gold,poster-purple,poster-green,poster-blue,poster,none'
   await openColl()
   check('the order row starts at the default, no Reset', await chips() === DEF && await pg.isHidden('.cv-reset') && await gridFinish() === 'gold')
   await drag('foil', 'gold', false)
@@ -181,7 +181,7 @@ async function main() {
   await reload(); await openColl()
   check('the order is kept after a reload', await chips() === FOIL && await gridFinish() === 'foil')
   await pg.focus('.cv-skin[data-k="foil"]'); await pg.keyboard.press('ArrowRight')
-  check('arrow keys move a chip and keep the focus', (await chips()).startsWith('poster-bw,gold,foil,poster-purple') && await gridFinish() === 'gold' && await pg.evaluate(() => document.activeElement.dataset.k) === 'foil' && await pg.textContent('.cv-order .cv-sr') === 'Foil, position 3 of 8', await chips())
+  check('arrow keys move a chip and keep the focus', (await chips()).startsWith('gold,foil,poster-purple') && await gridFinish() === 'gold' && await pg.evaluate(() => document.activeElement.dataset.k) === 'foil' && await pg.textContent('.cv-order .cv-sr') === 'Foil, position 2 of 7', await chips())
   await pg.keyboard.press('ArrowLeft')
   await pg.click('.cv-reset')
   check('Reset', await chips() === DEF && !(await stored()).order && await pg.isHidden('.cv-reset'))

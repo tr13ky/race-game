@@ -11,9 +11,8 @@ let current = null
 
 const card = id => (0, eval)('CARDS')[id]
 const finishOf = k => FINISHES.find(f => f.key === k)
-// Black & White is the rarest and has its own reveal; the four coloured posters share the stamp slam
-const RAREST = 'poster-bw'
-const stamped = k => k !== RAREST && !!POSTERS[k]
+// Gold is the rarest and has the big reveal; the four coloured posters share the stamp slam
+const stamped = k => !!POSTERS[k]
 
 function h(tag, cls, parent, text) {
   const e = document.createElement(tag)
@@ -56,11 +55,11 @@ const SOUND = {
     for (let i = 0; i < 9; i++) t(.35 + i * .07, 2100 + (i % 3) * 420, .09, 'sine', .14)
     n(0, .5, .3, 8000, 2000)
   }),
-  bwHold: () => synth((t, n) => {
+  rumble: () => synth((t, n) => {
     t(0, 45, 1.5, 'sawtooth', .28, 190); n(.2, 1.3, .25, 120, 2600)
     for (const at of [0, .2, .55, .72, 1.0, 1.13, 1.3, 1.4]) t(at, 70, .14, 'sine', 1.1, 42)
   }),
-  bw: () => synth((t, n) => {
+  hit: () => synth((t, n) => {
     t(0, 95, 1.2, 'sine', 1.8, 28); n(0, .9, 1.2, 3800, 60); t(0, 190, .4, 'square', .25, 50)
     ;[311, 466, 622, 932].forEach((f, i) => t(.18 + i * .05, f, 1.1, 'triangle', .3))
   }),
@@ -400,7 +399,7 @@ export function openPack({ onClose } = {}) {
 
   async function flip(i) {
     const s = slots[i], k = s.c.finish, el = s.btn
-    const sound = () => SOUND[k === RAREST ? 'bw' : stamped(k) ? 'poster' : k]?.()
+    const sound = () => SOUND[stamped(k) ? 'poster' : k]?.()
     if (still()) {
       if (i === PACK_SIZE - 1) SOUND.drum()
       el.animate([{ opacity: 1 }, { opacity: 0 }], { duration: 160, fill: 'forwards' }); await sleep(170)
@@ -416,21 +415,16 @@ export function openPack({ onClose } = {}) {
       s.stack.getAnimations().forEach(a => a.cancel())
     }
     if (k === 'gold') {
-      s.slot.classList.add('charging')
-      SOUND.goldHold(); tremble(s.stack, 800, 3.5)
-      radial(el, 24, { v0: -90, v1: -30, colors: ['#ffd25a', '#fff3b8'], s0: 1.5, s1: 3, life: 1 })
-      await sleep(800)
-    } else if (k === RAREST) {
       root.classList.add('po-focus'); s.slot.classList.add('charging')
-      SOUND.bwHold(); tremble(s.stack, 1600, 6)
-      radial(el, 60, { v0: -130, v1: -40, colors: ['#ffffff', '#cfcfcf', '#8f8f8f'], s0: 1.5, s1: 3.5, life: 1.5 })
-      await sleep(1600)
+      SOUND.rumble(); sleep(800).then(() => SOUND.goldHold()); tremble(s.stack, 1500, 6)
+      radial(el, 60, { v0: -130, v1: -40, colors: ['#ffd25a', '#fff3b8', '#eeb42c'], s0: 1.5, s1: 3.5, life: 1.5 })
+      await sleep(1500)
     } else if (stamped(k)) {
       s.stack.animate([{ transform: 'none' }, { transform: 'translateY(-8px) scale(1.14)' }], { duration: 260, easing: 'ease-out', fill: 'forwards' }); await sleep(260)
     }
 
     SOUND.flip()
-    const half = k === RAREST || k === 'gold' ? 200 : 170
+    const half = k === 'gold' ? 200 : 170
     el.animate([{ transform: 'perspective(900px) rotateY(0)' }, { transform: 'perspective(900px) rotateY(90deg) scale(1.06)' }], { duration: half, easing: 'ease-in', fill: 'forwards' })
     await sleep(half)
     turnUp(i)
@@ -452,17 +446,12 @@ export function openPack({ onClose } = {}) {
       radial(el, 56, { v0: 80, v1: 330, g: 420, colors: [s.f.color, p.edge[0], p.line, hex(p.dark)], s0: 3, s1: 7, shape: 'shard', life: 1.2 })
       await sleep(520)
     } else if (k === 'gold') {
-      SOUND.gold(); wave(s, 'gold')
-      s.stack.animate([{ transform: 'scale(1.1)' }, { transform: 'scale(1.18)', offset: .3 }, { transform: 'none' }], { duration: 800, easing: 'ease-out' })
-      radial(el, 46, { v0: 120, v1: 360, g: 650, up: 190, colors: ['#ffd25a', '#eeb42c', '#ffe58a'], s0: 4, s1: 8, shape: 'coin', life: 1.7 })
-      radial(el, 60, { v0: 60, v1: 420, g: 160, colors: ['#fff3b8', '#ffd25a'], s0: 1.2, s1: 3, life: 1.3 })
-      await sleep(950)
-    } else if (k === RAREST) {
-      SOUND.bw(); wave(s, 'bw'); sleep(140).then(() => wave(s, 'grey'))
+      SOUND.hit(); SOUND.gold(); wave(s, 'gold'); sleep(140).then(() => wave(s, 'gold'))
       flashEl.animate([{ opacity: 0 }, { opacity: .75, offset: .08 }, { opacity: 0 }], { duration: 650, easing: 'ease-out' })
       main.animate([0, -11, 9, -7, 5, -3, 2, 0].map((x, n) => ({ transform: `translate(${x}px,${n % 2 ? x * .5 : -x * .4}px)` })), { duration: 460 })
       s.stack.animate([{ transform: 'scale(1.3)' }, { transform: 'scale(1.16)', offset: .7 }, { transform: 'none' }], { duration: 1300, easing: 'ease-out' })
-      radial(el, 130, { v0: 90, v1: 620, colors: ['#ffffff', '#e4e4e4', '#a8a8a8', '#6f6f6f'], s0: 1.5, s1: 4, life: 1.6 })
+      radial(el, 60, { v0: 120, v1: 420, g: 650, up: 190, colors: ['#ffd25a', '#eeb42c', '#ffe58a'], s0: 4, s1: 8, shape: 'coin', life: 1.7 })
+      radial(el, 110, { v0: 60, v1: 620, g: 120, colors: ['#ffffff', '#fff3b8', '#ffd25a'], s0: 1.4, s1: 4, life: 1.6 })
       await sleep(1300)
       root.classList.remove('po-focus')
     }

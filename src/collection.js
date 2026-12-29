@@ -10,19 +10,19 @@ export const FINISHES = [
   { key: 'poster-green', name: 'Propaganda Green', short: 'Green', color: '#6f9138', dup: 15 },
   { key: 'poster-purple', name: 'Propaganda Purple', short: 'Purple', color: '#a94fc4', dup: 15 },
   { key: 'gold', name: 'Gold', short: 'Gold', color: '#ffd25a', dup: 40 },
-  { key: 'poster-bw', name: 'Propaganda Black & White', short: 'Black & White', color: '#ffffff', dup: 100 },
 ]
 export const PACK_COST = 100, PACK_SIZE = 5
 
 const KEY = 'race.collection', START = 100
-const ODDS = { foil: 0.8, poster: 0.0375, 'poster-blue': 0.0375, 'poster-green': 0.0375, 'poster-purple': 0.0375, gold: 0.042, 'poster-bw': 0.008 }   // slots 1-4
-const LAST = { poster: 0.1875, 'poster-blue': 0.1875, 'poster-green': 0.1875, 'poster-purple': 0.1875, gold: 0.21, 'poster-bw': 0.04 }             // slot 5
+const ODDS = { foil: 0.8, poster: 0.0395, 'poster-blue': 0.0395, 'poster-green': 0.0395, 'poster-purple': 0.0395, gold: 0.042 }   // slots 1-4
+const LAST = { poster: 0.1975, 'poster-blue': 0.1975, 'poster-green': 0.1975, 'poster-purple': 0.1975, gold: 0.21 }             // slot 5
 const BOT = { easy: 40, overthrow: 60, medium: 60, hard: 75, rl: 120, lincoln: 130 }
 const KEYS = FINISHES.map(f => f.key)
 // which look a card uses when several are owned, highest first; 'none' = the plain card
 const ORDER = [...KEYS].reverse().concat('none')
-const OLD = 'race.collection.old'   // one copy of the storage as it was before Black Budget became Black & White
-const renamed = k => (k === 'black' ? 'poster-bw' : k)
+const OLD = 'race.collection.old'   // one copy of the storage as it was before the retired looks became Gold
+const RETIRED = ['black', 'poster-bw'], RETIRED_PAY = 100   // Black Budget and Black & White: now Gold, or coins when Gold is already owned
+const renamed = k => (RETIRED.includes(k) ? 'gold' : k)
 // drop unknown and repeated keys; a missing one goes right below its neighbour in the default order
 function fixOrder(list) {
   const out = [...new Set(list.map(renamed).filter(k => ORDER.includes(k)))]
@@ -48,7 +48,8 @@ function clean(v) {
   if (!v || typeof v !== 'object' || Array.isArray(v)) return { v: 1, coins: START, packs: 0, cards: {}, show: {}, daily: {}, fives: {} }
   const out = { v: 1, coins: count(v.coins), packs: count(v.packs), cards: {}, show: {}, daily: {}, fives: {} }
   for (const [id, f] of Object.entries(obj(v.cards))) {
-    const mine = obj(f), got = KEYS.filter(k => mine[k] || (k === 'poster-bw' && mine.black))
+    const mine = obj(f), old = RETIRED.filter(k => mine[k]).length, got = KEYS.filter(k => mine[k] || (k === 'gold' && old))
+    out.coins += RETIRED_PAY * (old - (old && !mine.gold ? 1 : 0))
     if (got.length) out.cards[id] = Object.fromEntries(got.map(k => [k, 1]))
   }
   for (const [id, k] of Object.entries(obj(v.show))) if (k === 'none' || KEYS.includes(renamed(k))) out.show[id] = renamed(k)
@@ -74,7 +75,7 @@ function read() {
 function backup() {
   try {
     const raw = localStorage.getItem(KEY)
-    if (raw?.includes('"black"') && localStorage.getItem(OLD) === null) localStorage.setItem(OLD, raw)
+    if (RETIRED.some(k => raw?.includes(`"${k}"`)) && localStorage.getItem(OLD) === null) localStorage.setItem(OLD, raw)
   } catch (e) { /* the copy is a courtesy */ }
 }
 function write(s) {
