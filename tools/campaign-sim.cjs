@@ -40,7 +40,7 @@ function asLadder(data){
   while(todo.length){
     const id=todo.shift(),n=nodes[id];if(!n||seen.has(id))continue;seen.add(id);
     if(n.type==='fight'){order.push(id);todo.unshift(n.win&&n.win.to)}
-    else for(const o of [n.next,n.else,...(n.choices||[]),...(n.rules||[])])if(o&&o.to)todo.push(o.to);
+    else for(const o of [n.next,n.else,n.win,n.lose,...(n.choices||[]),...(n.rules||[])])if(o&&o.to)todo.push(o.to);
   }
   for(const [id,n] of Object.entries(nodes))if(n.type==='fight'&&!order.includes(id))order.push(id);
   console.log(`branching campaign: playing its ${order.length} fights as a plain list (choices and branches are left out)`);

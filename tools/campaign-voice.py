@@ -13,7 +13,7 @@ Run (from anywhere):
 
 Reads ui/src/campaign/rounds.json (or --file), either kind of campaign: every non-empty story.opening page and every
 fight's lines (rounds[].lines, or nodes[].lines), and in a branching campaign the pages of every scene and ending
-(choices are not read out). It writes
+and the pages before every puzzle (choices are not read out). It writes
 audio/campaign/<key>.mp3 (mono 64 kbps, -16 LUFS) plus index.json, where key is the first
 12 hex of sha256 of the exact line text. Existing files are kept and files for lines that
 no longer exist are deleted. After changing --voice or --speed (or how spoken() reads
@@ -85,6 +85,8 @@ def texts_of(data):
                 texts += (n.get('lines') or {}).values()
             elif n.get('type') in ('scene', 'end'):
                 texts += n.get('text') or []
+            elif n.get('type') == 'puzzle':
+                texts += n.get('intro') or []
         texts.append('To be continued.')
     else:
         for r in data['rounds']:
