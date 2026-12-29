@@ -170,6 +170,68 @@ async function main() {
   check('rolled on entering: same seed same shop, no doubles, path only', json(roll(9)) === json(roll(9)) && new Set(roll(9).shop.map(x => x.id)).size === 3 && roll(9).shop.every(x => CARDS[x.id].factions.includes('Fascist') && Number.isFinite(x.price))
     && new Set([1, 2, 3, 4].map(k => json(roll(k).shop))).size > 1)
 
+  // ---------- the player's decks ----------
+  const two = () => {
+    const c = { v: 2, start: { deck: ['protestor', 'voter', 'militia'], money: 2, node: 'a' }, story: { opening: [] }, lives: 3, counters: [], decks: [{ id: 'now', name: 'Today', cards: ['voter', 'voter', 'blonde', 'fox'] }], nodes: {} }
+    for (const [id, type] of [['a', 'fight'], ['b', 'fight'], ['c', 'fight'], ['end', 'end']]) c.nodes[id] = D.newNode(type)
+    c.nodes.b.playerDeck = 'now'; c.nodes.a.win.to = 'b'; c.nodes.b.win.to = 'c'; c.nodes.c.win.to = 'end'; c.nodes.end.text = ['x']
+    return c
+  }
+  const ids2 = list => list.map(x => x.id).sort().join()
+  const c2 = two()
+  check('decks: a campaign with two decks is clean, and survives export and import', D.validate(c2, CARDS).length === 0 && json(D.importJson(D.exportJson(c2)).decks) === json(c2.decks), D.validate(c2, CARDS))
+  check('decks: none at all is fine, and a fight uses the main one', (() => { const x = two(); delete x.decks; delete x.nodes.b.playerDeck; const got = D.migrate(x); return got.decks.length === 0 && got.nodes.b.playerDeck === 'main' && D.validate(got, CARDS).length === 0 })())
+  let a = S.enter(S.begin(c2, 7, { CARDS })).state
+  check('decks: the main deck first', a.deckId === 'main' && !a.switched && ids2(a.deck) === 'militia,protestor,voter')
+  // win fight a: one card bought, one purged
+  const tagOf = (st, id) => st.deck.find(x => x.id === id).tag
+  let b = S.enter(S.fightDone(a, res(a, true, { deck: [...a.deck.filter(x => x.id !== 'militia'), { id: 'hawk', tag: 50 }], purged: a.deck.filter(x => x.id === 'militia'), money: 5 }))).state
+  check('decks: the next fight takes the other deck, made from its list; money is shared', b.deckId === 'now' && b.switched && ids2(b.deck) === 'blonde,fox,voter,voter' && b.purged.length === 0 && b.money === 5
+    && ids2(b.decks.main.deck) === 'hawk,protestor,voter' && ids2(b.decks.main.purged) === 'militia')
+  const lost = S.fightDone(b, res(b, false, { deck: [], money: 0 }))
+  check('decks: a lost fight gives both decks back as they were', lost.deckId === 'now' && lost.deck.length === 4 && lost.decks.main.deck.length === 3 && lost.money === 5 && !lost.switched)
+  let cc = S.enter(S.fightDone(b, res(b, true, { deck: [...b.deck, { id: 'dd', tag: 60 }], money: 1 }))).state
+  check('decks: back to the first deck, as it was left', cc.deckId === 'main' && cc.switched && ids2(cc.deck) === 'hawk,protestor,voter' && ids2(cc.purged) === 'militia' && cc.money === 1
+    && ids2(cc.decks.now.deck) === 'blonde,dd,fox,voter,voter')
+  const re = S.enter(S.rewind(cc, 1)).state
+  check('decks: playing an earlier fight again restores every deck', re.node === 'b' && re.deckId === 'now' && re.deck.length === 4 && re.decks.main.deck.length === 3 && re.money === 5)
+  // checkpoint restore
+  const cp = two(); cp.lives = 1; cp.nodes.b.checkpoint = true
+  cp.nodes.c.lose = { mode: 'life', to: null, effects: [{ card: 'blonde', deck: 'now' }] }
+  let k = S.enter(S.begin(cp, 7, { CARDS })).state
+  k = S.enter(S.fightDone(k, res(k, true))).state
+  const atCheck = json([k.deck, k.decks])
+  k = S.enter(S.fightDone(k, res(k, true, { deck: k.deck.slice(1), purged: k.deck.slice(0, 1) }))).state
+  k = S.enter(S.fightDone(k, res(k, false))).state
+  check('decks: a checkpoint restore covers both', k.node === 'b' && k.notice.type === 'checkpoint' && k.deckId === 'now' && json([k.deck, k.decks]) === atCheck, [k.node, k.deckId])
+  // a save from before there were decks
+  const olds = D.clone(a); delete olds.deckId; delete olds.decks; delete olds.switched
+  for (const t of [olds.start, olds.entry]) { delete t.deckId; delete t.decks }
+  S.attach(olds, c2, CARDS)
+  const on = S.enter(S.fightDone(olds, res(olds, true))).state
+  check('decks: a save without decks goes on with its cards as the main deck', on.deckId === 'now' && on.decks.main.deck.length === 3 && S.enter(S.rewind(on, 0)).state.deckId === 'main')
+  // effects and conditions
+  let e = S.apply(a, [{ card: 'hawk', deck: 'now' }])
+  check('decks: a card for a deck not used yet goes into its starting list', e.decks.now.deck.length === 5 && e.deck.length === 3 && e.notes.join() === 'New card: Hawk (Today)' && new Set([...e.deck, ...e.decks.now.deck].map(x => x.tag)).size === 8, e.notes)
+  check('decks: a card with no deck named goes to the one last played', S.apply(b, [{ card: 'hawk' }]).deck.length === 5)
+  e = S.apply(a, [{ purge: { n: 1 } }, { purge: { n: 2 }, deck: 'now' }])
+  let ev = S.enter(e)
+  check('decks: purges for two decks wait in turn', ev.view.type === 'purge' && ev.view.n === 1 && ev.view.deckId === 'main' && ev.view.deck.length === 3)
+  e = S.purge(e, [tagOf(e, 'militia')]); ev = S.enter(e)
+  check('decks: then the other', ev.view.type === 'purge' && ev.view.n === 2 && ev.view.deckName === 'Today' && ev.view.deck.length === 4)
+  e = S.purge(e, ev.view.deck.slice(0, 2).map(x => x.tag))
+  check('decks: each purge pile is its own', !e.pending && e.deck.length === 2 && e.purged.length === 1 && e.decks.now.deck.length === 2 && e.decks.now.purged.length === 2)
+  const back2 = S.apply(e, [{ resetDeck: 'now' }, { resetDeck: 'main' }])
+  check('decks: restarting a deck puts it back to its list', back2.deck.length === 3 && back2.purged.length === 0 && !back2.decks.now && back2.notes.join() === 'Today is back to how it started,Main deck is back to how it started', back2.notes)
+  check('decks: the size check looks at the deck in use, or the one named', S.cond(a, { what: 'deck', op: '=', value: 3 }) && S.cond(a, { what: 'deck', op: '=', value: 4, deck: 'now' }) && S.cond(b, { what: 'deck', op: '=', value: 3, deck: 'main' }))
+  const t2 = S.enter(S.begin(c2, 1, { CARDS, node: 'b', state: { deck: ['hawk', 'hawk'], deckId: 'now' } })).state
+  check('decks: a test run uses the right deck', t2.deckId === 'now' && ids2(t2.deck) === 'hawk,hawk' && t2.decks.main.deck.length === 3)
+  const broke = two(); broke.nodes.a.playerDeck = 'zz'; broke.nodes.a.win.effects = [{ card: 'voter', deck: 'zz' }]; broke.decks[0].cards = []
+  const said = D.validate(broke, CARDS)
+  check('decks: warnings for a deck that is gone and an empty deck', said.some(q => q.node === 'a' && q.path === 'playerDeck') && said.some(q => q.node === 'a' && /deck that is gone/.test(q.msg)) && said.some(q => q.node === null && q.path === 'decks' && q.level === 'error'), said)
+  check('decks: an unknown deck plays with the main one', S.enter(S.begin(broke, 1, { CARDS })).state.deckId === 'main')
+  check('decks: every mention is found', D.deckRefs(two(), 'now') === 1 && D.deckRefs(broke, 'zz') === 2)
+
   // ---------- puzzle boxes ----------
   const builtin = D.builtinPuzzles()[0]
   const pz = () => {

@@ -11,7 +11,8 @@ const plain = t => { t.style.stroke = { color: 0, width: 0 }; return t }
 // The tile is wider than that window, so the art is scaled to fill the width and cropped equally top and bottom (same centre).
 // If an art file is missing the tile falls back to the old crop of the full card render.
 const artMissing = new Set(), artCrops = new Map()
-const artUrl = u => /^cards\/(?!card-back)[^/]+\.webp$/.test(u || '') ? u.replace('cards/', 'cards/art/') : null
+// A card without its popularity circle (-nopop, campaign round 1) has the same art window as the normal one.
+const artUrl = u => /^cards\/(?!card-back)[^/]+\.webp$/.test(u || '') ? u.replace('cards/', 'cards/art/').replace('-nopop.', '.') : null
 function artCrop(url, t, aspect) {
   const key = url + '|' + aspect.toFixed(3); let c = artCrops.get(key)
   if (!c) {
@@ -35,7 +36,7 @@ let nameByImg = null
 function cardName(sp) {
   if (sp.name) return sp.name
   try { if (!nameByImg) { nameByImg = new Map(); for (const d of Object.values((0, eval)('CARDS'))) if (d.img && !nameByImg.has(d.img)) nameByImg.set(d.img, d.name) } } catch (e) { return '' }
-  return nameByImg.get(sp.url) || ''
+  return nameByImg.get(sp.url) || nameByImg.get(String(sp.url).replace('-nopop.', '.')) || ''
 }
 
 function typeStrip(types, w, h, k, label, ins) {

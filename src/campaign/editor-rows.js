@@ -29,13 +29,25 @@ function counterSelect(E, parent, value, onPick) {
 }
 
 // ---------- effects ----------
-const KINDS = [['points', 'Path points'], ['counter', 'A counter'], ['money', 'Money'], ['card', 'Add a card to the deck'], ['purge', 'Purge cards (player picks)']]
+const KINDS = [['points', 'Path points'], ['counter', 'A counter'], ['money', 'Money'], ['card', 'Add a card to the deck'], ['purge', 'Purge cards (player picks)'], ['resetDeck', 'Restart a deck']]
+// which deck a change or a check is about. Only asked when the player has more than one.
+function deckSelect(E, parent, value, onPick, usual = 'the deck last played') {
+  const gone = value && !D.deckById(E.data, value)
+  const options = [...(usual ? [['', usual]] : []), ...D.playerDecks(E.data).map(d => [d.id, d.name]), ...(gone ? [[value, 'A deck that was deleted']] : [])]
+  return select('ce-deckpick', parent, options, value || '', onPick, 'Which deck')
+}
+function deckChoice(E, row, holder, before) {
+  if (!D.hasDecks(E.data)) return
+  word(row, before)
+  deckSelect(E, row, holder.deck, v => { if (v) holder.deck = v; else delete holder.deck; E.changed() })
+}
 const kindOf = e => KINDS.map(k => k[0]).find(k => e[k] !== undefined) || ''
 function freshEffect(E, kind) {
   if (kind === 'points') return { points: { faction: 'Corporate', n: 1 } }
   if (kind === 'counter') return { counter: { name: E.data.counters?.[0] || '', n: 1 } }
   if (kind === 'money') return { money: 1 }
   if (kind === 'card') return { card: 'voter' }
+  if (kind === 'resetDeck') return { resetDeck: D.MAIN }
   return { purge: { n: 1 } }
 }
 export function effectRows(E, parent, holder, key) {
@@ -75,14 +87,21 @@ export function effectRows(E, parent, holder, key) {
         }, 'Random card type')
         btn('ce-link', row, 'one card instead', () => { e.card = 'voter'; E.changed() })
       }
+      deckChoice(E, row, e, 'to')
+    } else if (kind === 'resetDeck') {
+      word(row, 'Put')
+      deckSelect(E, row, e.resetDeck, v => { e.resetDeck = v; E.changed() }, null)
+      word(row, 'back to its starting cards')
     } else if (kind === 'purge') {
       word(row, 'The player purges')
       number(row, e.purge.n, 'How many cards', v => { e.purge.n = v; typing(i)() }, { min: 1, max: 20 })
       word(row, 'card(s) of their choice')
+      deckChoice(E, row, e, 'from')
     } else word(row, 'Unknown change')
     btn('ce-del', row, '\u00d7', () => { list.splice(i, 1); E.changed() }, 'Remove this change')
   })
-  const add = select('ce-addsel', box, [['', list.length ? '+ Also change\u2026' : '+ Change something\u2026'], ...KINDS], '', v => {
+  const kinds = KINDS.filter(([k]) => k !== 'resetDeck' || D.hasDecks(E.data))
+  const add = select('ce-addsel', box, [['', list.length ? '+ Also change\u2026' : '+ Change something\u2026'], ...kinds], '', v => {
     if (!v) return
     holder.effects ||= []
     holder.effects.push(freshEffect(E, v)); E.changed()
@@ -102,8 +121,10 @@ function leafRow(E, parent, c, key, remove) {
   select('', row, options, c.what, v => {
     if (v === 'top') { c.op = '='; c.value = PATHS.includes(c.value) ? c.value : 'Corporate' }
     else if (typeof c.value !== 'number') c.value = 1
+    if (v !== 'deck') delete c.deck
     c.what = v; E.changed()
   }, 'What to check')
+  if (c.what === 'deck') deckChoice(E, row, c, 'of')
   if (c.what === 'top') {
     word(row, 'is')
     select('', row, PATHS.map(f => [f, f]), c.value, v => { c.value = v; E.changed() }, 'Path')

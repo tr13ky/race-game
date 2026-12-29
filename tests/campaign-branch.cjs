@@ -320,6 +320,69 @@ async function puzzles(size) {
   }
 }
 
+// ---------- two player decks ----------
+const DECKS = {
+  v: 2, start: { deck: ['protestor', 'voter', 'voter', 'militia'], money: 5, node: 'a' }, story: { opening: [] }, lives: 1, counters: [],
+  decks: [{ id: 'now', name: 'Today', cards: ['blonde', 'fox', 'voter', 'voter'] }],
+  nodes: {
+    a: fight('Deck election one', 'jackson', { features: { ...feats, shop: true }, shop: [{ card: 'hawk', price: 1 }], win: go('b') }),
+    b: fight('Deck election two', 'madison', { playerDeck: 'now', checkpoint: true, win: go('c') }),
+    c: fight('Deck election three', 'monroe', { win: go('end'), lose: { mode: 'life', ...go(null) } }),
+    end: { type: 'end', title: 'Test end', x: 0, y: 0, text: ['Placeholder.'], image: null, good: true },
+  },
+}
+// this one starts on a fight, not a scene
+async function installFight(campaign) {
+  await pg.evaluate(c => { localStorage.clear(); sessionStorage.clear(); localStorage.setItem('race.campaign.edit', JSON.stringify(c)) }, campaign)
+  await reload()
+  await pg.click('.cg-entry .cg-go'); await pg.waitForSelector('#cg .cg-start')
+}
+async function twoDecks(size) {
+  await open(size); await installFight(DECKS)
+  const names = list => list.map(c => c.id).sort().join()
+  const owned = () => pg.evaluate(() => { const p = RACE.G.players[0]; return [...p.deck, ...p.hand].map(c => c.id).sort().join() })
+  const h4 = () => pg.$$eval('.cg-pile h4', l => l.map(x => x.textContent))
+  check(`${tag}: the first fight uses the main deck, named once there are two`, !(await pg.locator('.cg-using').count()) && /Main deck/.test((await h4())[0]), await h4())
+  await pg.click('#cg .cg-start'); await inGame(); await pg.waitForTimeout(600)
+  // a purchase and a purge, as the game records them
+  await pg.evaluate(() => (0, eval)(`(() => { const p = RACE.G.players[0]; const c = mk(campaignTake(0), 0); campaignTag(c, p); p.discard.push(c)
+    const all = [p.hand, p.deck].find(z => z.some(k => k.id === 'militia')); p.purged.push(all.splice(all.findIndex(k => k.id === 'militia'), 1)[0]) })()`))
+  await force(0)
+  await press('Next election'); await pg.waitForSelector('#cg .cg-start')
+  check(`${tag}: a fight with another deck stops to say so`, (await pg.textContent('.cg-using')) === "You're using: Today" && /Today/.test((await h4())[0]), await h4())
+  let s = await state()
+  check(`${tag}: the deck viewer shows that deck; the other keeps the purchase and the purge`, names(s.deck) === 'blonde,fox,voter,voter' && !s.purged.length
+    && names(s.decks.main.deck) === 'hawk,protestor,voter,voter' && names(s.decks.main.purged) === 'militia', [s.deck, s.decks])
+  await shot('decks-fight')
+  const atCheckpoint = JSON.stringify([s.deck, s.purged, s.decks, s.money])
+  await pg.click('#cg .cg-start'); await inGame(); await pg.waitForTimeout(600)
+  check(`${tag}: and it is the deck at the table`, await owned() === 'blonde,fox,voter,voter', await owned())
+  await force(0)
+  await press('Next election'); await pg.waitForSelector('#cg .cg-start')
+  s = await state()
+  check(`${tag}: back to the first deck, as it was left`, names(s.deck) === 'hawk,protestor,voter,voter' && names(s.purged) === 'militia' && names(s.decks.now.deck) === 'blonde,fox,voter,voter'
+    && (await pg.textContent('.cg-using')) === "You're using: Main deck", s.deck)
+  await pg.click('#cg .cg-start'); await force(1)
+  s = await state()
+  check(`${tag}: a checkpoint restore covers both decks`, s.node === 'b' && s.deckId === 'now' && JSON.stringify([s.deck, s.purged, s.decks, s.money]) === atCheckpoint, [s.node, s.deckId])
+
+  // a save from before there were decks
+  await installFight(DECKS)
+  await pg.evaluate(() => {
+    const s = JSON.parse(localStorage.getItem('race.campaign'))
+    delete s.data.decks
+    for (const n of Object.values(s.data.nodes)) delete n.playerDeck
+    for (const t of [s.state, s.state.start, s.state.entry, s.state.checkpoint]) if (t) { delete t.deckId; delete t.decks; delete t.switched }
+    localStorage.setItem('race.campaign', JSON.stringify(s)); localStorage.removeItem('race.campaign.edit')
+  })
+  await reload()
+  await pg.click('.cg-entry .cg-go'); await pg.waitForSelector('#cg .cg-start')
+  check(`${tag}: a save without decks carries on, with just "Your deck"`, /Your deck/.test((await h4())[0]) && !(await pg.locator('.cg-using').count()) && (await state()).deck.length === 4, await h4())
+  await pg.click('#cg .cg-start'); await inGame(); await pg.waitForTimeout(400); await force(0)
+  await press('Next election'); await inGame()
+  check(`${tag}: and on to the next fight`, (await state()).node === 'b' && names((await state()).deck) === 'militia,protestor,voter,voter')
+}
+
 async function main() {
   await new Promise(r => server.listen(0, '127.0.0.1', r))
   base = `http://127.0.0.1:${server.address().port}/`
@@ -330,6 +393,7 @@ async function main() {
   await testRuns({ width: 844, height: 390 })
   await puzzles({ width: 1280, height: 720 })
   await puzzles({ width: 844, height: 390 })
+  await twoDecks({ width: 1280, height: 720 })
   check('no errors in the page', !errors.length, errors.slice(0, 5))
   console.log(`\ncampaign-branch: pass ${pass} fail ${fail}`)
   await browser.close(); server.close()

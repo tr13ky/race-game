@@ -121,10 +121,10 @@ export function showPuzzle(parent, { view, info, note, onPlay, onGiveUp, onMissi
   return { key(e) { if (e.key === 'ArrowRight') { flow.step(); return true } return false }, stop() { flow.stop(); f.root.remove() } }
 }
 
-export function showPurge(parent, { n, deck, cards, note, onDone, onClose }) {
+export function showPurge(parent, { n, deck, deckName, cards, note, onDone, onClose }) {
   const f = frame(parent, 'cg-purge', n > 1 ? `Purge ${n} cards` : 'Purge a card', { onClose, note })
   const bot = h('img', 'cg-purgebot', f.talk); bot.src = ROBOT; bot.alt = ''
-  h('p', 'cg-purgetext', f.talk, `Choose ${n > 1 ? n + ' cards' : 'a card'} to remove from your deck for the rest of the campaign.`)
+  h('p', 'cg-purgetext', f.talk, `Choose ${n > 1 ? n + ' cards' : 'a card'} to remove from ${deckName ? `"${deckName}"` : 'your deck'} for the rest of the campaign.`)
   const grid = h('div', 'cg-purgegrid', f.talk), chosen = new Set()
   const ok = button(f.row, 'cg-go cg-next', 'Purge', () => onDone([...chosen]))
   ok.disabled = true

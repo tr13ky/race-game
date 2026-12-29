@@ -8,7 +8,7 @@
 //   fightDone(state, { won, money, deck, purged, turns, minutes })
 //   purge(state, tags)                the cards picked for a pending purge
 //   rewind(state, index)              play the fight at history[index] again
-import { clone, migrate, PATHS, rollEntry, priceOf, describeEffect, describeCond, random, POLICY_IDS, policyFaction, lossGoes } from './data.js'
+import { clone, migrate, PATHS, rollEntry, priceOf, describeEffect, describeCond, random, POLICY_IDS, policyFaction, lossGoes, MAIN, deckById, deckName, fightDeck, hasDecks } from './data.js'
 
 const HISTORY = 200
 const isObj = v => !!v && typeof v === 'object' && !Array.isArray(v)
@@ -23,25 +23,57 @@ const copy = s => attach(clone(s), s.data, s.CARDS)
 const cardsOf = s => s.CARDS || cardsGlobal()
 export const nodeOf = (s, id = s.node) => (s.data && id && Object.hasOwn(s.data.nodes, id) ? s.data.nodes[id] : null)
 
-const nextTag = s => [...s.deck, ...s.purged].reduce((m, c) => Math.max(m, (+c.tag || 0) + 1), 1)
+const nextTag = s => [s, ...Object.values(s.decks || {})].flatMap(p => [...p.deck, ...p.purged]).reduce((m, c) => Math.max(m, (+c.tag || 0) + 1), 1)
 // what a lost election or a return to a checkpoint gives back
-const KEEP = ['deck', 'purged', 'money', 'points', 'counters']
+const KEEP = ['deck', 'purged', 'money', 'points', 'counters', 'deckId', 'decks']
 const snap = s => ({ node: s.node, at: s.history.length, ...clone(Object.fromEntries(KEEP.map(k => [k, s[k]]))) })
-function restore(s, from) { for (const k of KEEP) s[k] = clone(from[k]) }
+function restore(s, from) {
+  // a snapshot from before there were decks only ever had the main one
+  for (const k of KEEP) s[k] = clone(from[k] === undefined ? (k === 'deckId' ? MAIN : {}) : from[k])
+}
+
+// ---------- the player's decks ----------
+// s.deck and s.purged are the deck in use (s.deckId: the one of the last fight); the others wait in s.decks[id].
+const realDeck = (s, id) => (deckById(s.data, id) ? id : s.deckId || MAIN)
+function freshDeck(s, id, from = nextTag(s)) {
+  const entries = deckById(s.data, id)?.cards || [], key = id === MAIN ? `${s.seed}|start` : `${s.seed}|deck|${id}`
+  return { purged: [], deck: entries.map((e, i) => (isObj(e) && e.id ? e.id : rollEntry(e, `${key}|${i}`, { points: s.points, CARDS: cardsOf(s) })))
+    .filter(Boolean).map((card, i) => ({ id: card, tag: from + i })) }
+}
+// the cards of one deck, made from its starting list the first time it is needed
+function pile(s, id) {
+  if (id === (s.deckId || MAIN)) return s
+  s.decks ||= {}
+  return (s.decks[id] ||= freshDeck(s, id))
+}
+function useDeck(s, id) {
+  const was = s.deckId || MAIN
+  if (id === was) return false
+  const next = pile(s, id)
+  delete s.decks[id]
+  s.decks[was] = { deck: s.deck, purged: s.purged }
+  s.deck = next.deck; s.purged = next.purged; s.deckId = id
+  return true
+}
 
 // over: anything of the state to start from (test runs): {points, counters, losses, deck, money, turns, minutes}
 export function begin(data, seed, { node, CARDS, state: over = {} } = {}) {
   const s = attach({
-    seed, node: node || data.start.node, entered: false, money: data.start.money || 0, deck: [], purged: [],
+    seed, node: node || data.start.node, entered: false, money: data.start.money || 0, deck: [], purged: [], deckId: MAIN, decks: {}, switched: false,
     points: Object.fromEntries(PATHS.map(f => [f, 0])), counters: Object.fromEntries((data.counters || []).map(c => [c, 0])),
     losses: 0, lives: data.lives || 0, tries: 0, turns: 0, minutes: 0, won: 0, visits: {}, history: [], pending: null, round: null,
     pick: null, entry: null, checkpoint: null, notes: [], notice: null, done: null,
   }, data, CARDS)
   Object.assign(s.points, over.points || {}); Object.assign(s.counters, over.counters || {})
   for (const k of ['losses', 'turns', 'minutes', 'money']) if (Number.isFinite(over[k])) s[k] = over[k]
-  const deck = over.deck || data.start.deck
-  s.deck = deck.map((e, i) => (isObj(e) && e.id ? e.id : rollEntry(e, `${seed}|start|${i}`, { points: s.points, CARDS: cardsOf(s) })))
-    .filter(Boolean).map((id, i) => ({ id, tag: i + 1 }))
+  // a test run may bring its own cards, for whichever deck it names
+  if (over.deck) {
+    const id = realDeck(s, over.deckId)
+    if (id !== MAIN) { s.decks[MAIN] = freshDeck(s, MAIN, 1); s.deckId = id }
+    const from = nextTag(s)
+    s.deck = over.deck.map((e, i) => (isObj(e) && e.id ? e.id : rollEntry(e, `${seed}|start|${i}`, { points: s.points, CARDS: cardsOf(s) })))
+      .filter(Boolean).map((card, i) => ({ id: card, tag: from + i }))
+  } else Object.assign(s, freshDeck(s, MAIN, 1))
   s.start = snap(s)
   return s
 }
@@ -60,11 +92,17 @@ export function cond(state, c) {
   if (what === 'top') return topPath(state) === c.value
   const [kind, name] = what.split(':')
   const have = kind === 'points' ? state.points[name] || 0 : kind === 'counter' ? state.counters[name] || 0
-    : kind === 'deck' ? state.deck.length : ['losses', 'turns', 'money'].includes(kind) ? state[kind]
+    : kind === 'deck' ? deckSize(state, c.deck) : ['losses', 'turns', 'money'].includes(kind) ? state[kind]
     : kind === 'minutes' ? Math.floor(state.minutes) : null
   const want = Number(c.value)
   if (have === null || !Number.isFinite(want)) return false
   return c.op === '<=' ? have <= want : c.op === '=' ? have === want : have >= want
+}
+// a deck not used yet counts as many cards as its starting list
+function deckSize(s, id) {
+  const real = realDeck(s, id)
+  if (real === (s.deckId || MAIN)) return s.deck.length
+  return s.decks?.[real]?.deck.length ?? deckById(s.data, real)?.cards.length ?? 0
 }
 function applyIn(s, effects, key) {
   const notes = []
@@ -76,14 +114,29 @@ function applyIn(s, effects, key) {
     else if (e.card) {
       const id = rollEntry(e.card, `${s.seed}|${key}|card|${i}|${nextTag(s)}`, { points: s.points, CARDS: cardsOf(s) })
       if (!id) return
-      s.deck.push({ id, tag: nextTag(s) }); note = { card: id }
+      // the deck first: making it takes tags of its own
+      const to = realDeck(s, e.deck), into = pile(s, to)
+      into.deck.push({ id, tag: nextTag(s) }); note = { card: id, deck: to }
     } else if (e.purge) {
-      // one card always stays, so there is something to play with
-      const n = Math.min((e.purge.n ?? 1) + (s.pending?.purge || 0), s.deck.length - 1)
+      // one card always stays, so there is something to play with. Picks for several decks wait their turn
+      const from = realDeck(s, e.deck), list = s.pending ? [s.pending, ...(s.pending.more || [])].map(({ more, ...p }) => p) : []
+      const same = list.find(p => (p.deck || MAIN) === from)
+      const n = Math.min((e.purge.n ?? 1) + (same?.purge || 0), pile(s, from).deck.length - 1)
       if (n < 1) return
-      s.pending = { purge: n }
+      if (same) same.purge = n
+      else list.push({ purge: n, deck: from })
+      s.pending = { ...list[0], ...(list.length > 1 ? { more: list.slice(1) } : {}) }
+      note = { purge: e.purge, deck: from }
+    } else if (e.resetDeck !== undefined) {
+      if (!deckById(s.data, e.resetDeck)) return
+      if (e.resetDeck === s.deckId) Object.assign(s, freshDeck(s, e.resetDeck))
+      else delete s.decks?.[e.resetDeck]
+      notes.push(`${deckName(s.data, e.resetDeck)} is back to how it started`)
+      return
     } else return
-    const text = describeEffect(note, { hidden: s.data?.hidden || [], CARDS: cardsOf(s) })
+    let text = describeEffect(note, { hidden: s.data?.hidden || [], CARDS: cardsOf(s) })
+    // say which deck, when it is not the one in use
+    if (text && note.deck && hasDecks(s.data) && note.deck !== s.deckId) text += ` (${deckName(s.data, note.deck)})`
     if (text) notes.push(text)
   })
   s.notes.push(...notes)
@@ -143,13 +196,16 @@ export function rollFight(state, node) {
 export function choicesOf(state, node = nodeOf(state)) {
   return (node?.choices || []).map((c, i) => {
     const ok = cond(state, c.if)
-    return { i, text: c.text, ok, hidden: !ok && !!c.hide, reason: ok ? '' : 'Needs ' + describeCond(c.if) }
+    return { i, text: c.text, ok, hidden: !ok && !!c.hide, reason: ok ? '' : 'Needs ' + describeCond(c.if, state.data) }
   })
 }
 export function enter(state) {
   const s = copy(state)
   for (let guard = 0; ; guard++) {
-    if (s.pending) return { state: s, view: { type: 'purge', n: s.pending.purge } }
+    if (s.pending) {
+      const id = realDeck(s, s.pending.deck), from = pile(s, id)
+      return { state: s, view: { type: 'purge', n: s.pending.purge, deck: from.deck, deckId: id, deckName: hasDecks(s.data) ? deckName(s.data, id) : '' } }
+    }
     const node = nodeOf(s)
     if (!node || guard > 200) { s.done = 'tbc'; return { state: s, view: { type: 'tbc' } } }
     if (node.type === 'branch') {
@@ -161,6 +217,8 @@ export function enter(state) {
     if (fresh) { s.entered = true; s.visits[id] = (s.visits[id] || 0) + 1 }
     if (node.type === 'fight') {
       if (fresh) {
+        // this fight's deck comes out; "switched" lets the screen say so
+        s.switched = useDeck(s, fightDeck(s.data, node))
         s.round = rollFight(s, node)
         s.entry = snap(s)
         if (node.checkpoint) { s.checkpoint = snap(s); s.lives = s.data.lives || 0 }
@@ -192,7 +250,7 @@ export function fightDone(state, result) {
   const node = nodeOf(state)
   if (!node || node.type !== 'fight') return state
   const s = copy(state)
-  s.notes = []; s.notice = null
+  s.notes = []; s.notice = null; s.switched = false
   s.turns += result.turns || 0
   s.minutes += result.minutes || 0
   const item = { node: s.node, type: 'fight', title: node.title, president: node.president, name: node.name || '', portrait: node.portrait || null, lesson: node.lesson || '', won: !!result.won, snap: s.entry }
@@ -260,10 +318,11 @@ export function puzzleDone(state, { solved = false, gaveUp = false, minutes = 0 
 export function purge(state, tags) {
   const s = copy(state)
   if (!s.pending) return s
-  const want = new Set(tags.slice(0, s.pending.purge))
-  s.purged.push(...s.deck.filter(c => want.has(c.tag)))
-  s.deck = s.deck.filter(c => !want.has(c.tag))
-  s.pending = null
+  const want = new Set(tags.slice(0, s.pending.purge)), from = pile(s, realDeck(s, s.pending.deck))
+  from.purged.push(...from.deck.filter(c => want.has(c.tag)))
+  from.deck = from.deck.filter(c => !want.has(c.tag))
+  const [next, ...more] = s.pending.more || []
+  s.pending = next ? { ...next, ...(more.length ? { more } : {}) } : null
   return s
 }
 export function rewind(state, index) {

@@ -2,7 +2,9 @@
 // No DOM. Used by the editor, the campaign screens, story.js, node tests and the dev server's "Save to game files" (vite.config.js).
 //
 // campaign (v2) = { v:2, story:{opening:[page]}, start:{deck:[Entry],money,node}, lives:0|N, counters:[name], hidden?:[counter name],
-//                   nodes:{ id: Node } }   Node = fight | scene | branch | end | puzzle (see newNode)
+//                   nodes:{ id: Node }, decks:[{id,name,cards:[Entry]}] }   Node = fight | scene | branch | end | puzzle (see newNode)
+// decks = the player's other decks. The normal one is start.deck (id 'main', name start.deckName). A fight says which one is used
+// with playerDeck: id. Effects card/purge and the "cards in the deck" condition may name one (deck: id); {resetDeck: id} restarts one.
 // puzzle = { intro:[page], puzzle: null | {from:'builtin',id} | {from:'custom',position,name,hint,solved}, tries: 0 (no limit)|N,
 //            canSkip, countLoss, win: Out, lose: Out + {mode:'go'|'life'} }
 // Out    = { to:'id'|null, effects:[Effect] }
@@ -305,6 +307,35 @@ export const OPS = ['>=', '<=', '=']
 export const WHATS = [...PATHS.map(f => 'points:' + f), 'losses', 'turns', 'minutes', 'money', 'deck', 'top']   // plus 'counter:NAME'
 export const LOSE_MODES = ['retry', 'life', 'go']
 
+// ---------- the player's decks ----------
+export const MAIN = 'main'
+export const playerDecks = data => [{ id: MAIN, name: data?.start?.deckName || 'Main deck', cards: data?.start?.deck || [] },
+  ...(Array.isArray(data?.decks) ? data.decks : [])]
+export const deckById = (data, id) => (id ? playerDecks(data).find(d => d.id === id) || null : null)
+export const deckName = (data, id) => deckById(data, id)?.name || 'a deck that is gone'
+export const hasDecks = data => !!data?.decks?.length
+// which deck a fight box uses: its own choice, else (or when that deck is gone) the main one
+export const fightDeck = (data, node) => (deckById(data, node?.playerDeck) ? node.playerDeck : MAIN)
+export function newDeckId(data) {
+  let n = 1
+  while (deckById(data, `deck-${n}`)) n++
+  return `deck-${n}`
+}
+// every place in the campaign that names a deck: visit(holder, key)
+export function deckRefs(data, id, visit = () => {}) {
+  let count = 0
+  const hit = (holder, key) => { count++; visit(holder, key) }
+  const walk = v => {
+    if (!v || typeof v !== 'object') return
+    if (v.playerDeck === id) hit(v, 'playerDeck')
+    if (v.resetDeck === id) hit(v, 'resetDeck')
+    if (v.deck === id && (v.card !== undefined || v.purge !== undefined || v.what === 'deck')) hit(v, 'deck')
+    Object.values(v).forEach(walk)
+  }
+  walk(data.nodes)
+  return count
+}
+
 // ---------- puzzle boxes ----------
 // the built-in puzzles (the daily ones); window.__PUZZLES replaces them in tests, as in puzzle.js
 export const builtinPuzzles = () => (globalThis.__PUZZLES || daily.puzzles || []).filter(p => p?.id && Array.isArray(p.position?.players))
@@ -335,7 +366,7 @@ export function newNode(type) {
   const base = { type, title: '', x: 0, y: 0 }
   if (type === 'fight') return { ...base, president: 'washington', name: '', portrait: null, brain: 'easy', vp: 5,
     features: Object.fromEntries(FEATURES.map(f => [f, f !== 'shop'])), deck: ['protestor', 'voter', 'militia', 'militia'], policies: [null, null, null],
-    policyNote: '', pick: [], shop: [], lesson: '', lines: {}, checkpoint: false, win: newOut(), lose: { mode: 'retry', ...newOut() } }
+    policyNote: '', pick: [], shop: [], lesson: '', lines: {}, checkpoint: false, playerDeck: MAIN, win: newOut(), lose: { mode: 'retry', ...newOut() } }
   if (type === 'scene') return { ...base, speaker: '', image: null, text: [''], choices: [], next: newOut() }
   if (type === 'branch') return { ...base, rules: [], else: newOut() }
   if (type === 'end') return { ...base, text: [''], image: null, good: true }
@@ -359,6 +390,7 @@ function normNode(n) {
     out.shop = arr(out.shop).filter(s => isObj(s) && isEntry(s.card))
     out.policies = [0, 1, 2].map(i => { const p = arr(out.policies)[i]; return Number.isInteger(p) || isRandom(p) ? p : null })
     out.lines = isObj(out.lines) ? out.lines : {}
+    out.playerDeck = str(out.playerDeck) || MAIN
     out.win = normOut(n.win)
     out.lose = { ...normOut(n.lose), mode: LOSE_MODES.includes(n.lose?.mode) ? n.lose.mode : 'retry' }
   } else if (n.type === 'scene') {
@@ -384,6 +416,7 @@ export function shapeError2(d) {
   if (!isObj(d.start) || !Array.isArray(d.start.deck) || !d.start.deck.every(isEntry) || !Number.isFinite(d.start.money)) return "The player's starting deck or money is missing."
   if (d.story !== undefined && !(isObj(d.story) && Array.isArray(d.story.opening) && d.story.opening.every(p => typeof p === 'string'))) return 'The opening story is broken.'
   if (!isObj(d.nodes)) return 'The boxes of the campaign are missing.'
+  if (d.decks !== undefined && !(Array.isArray(d.decks) && d.decks.every(x => isObj(x) && typeof x.id === 'string' && x.id && x.id !== MAIN && Array.isArray(x.cards) && x.cards.every(isEntry)))) return "The player's decks are broken."
   for (const [id, n] of Object.entries(d.nodes)) if (!isObj(n) || !NODE_TYPES.includes(n.type)) return `The box "${id}" is broken.`
   return null
 }
@@ -406,7 +439,7 @@ function fromV1(d) {
   })
   if (ids.length) nodes.ending = normNode({ type: 'end', title: 'The end', x: ids.length * 260, y: 0, text: ['You won every election.'], image: null, good: true })
   return { v: 2, start: { deck: data.start.deck, money: data.start.money, node: ids[0] ?? null },
-    story: data.story || { opening: clone(base.story?.opening || []) }, lives: 0, counters: [], nodes }
+    story: data.story || { opening: clone(base.story?.opening || []) }, lives: 0, counters: [], decks: [], nodes }
 }
 
 // any stored or imported campaign as v2, or null when it cannot be read
@@ -417,6 +450,7 @@ export function migrate(any) {
     d.start.node = str(d.start.node) || null
     d.lives = Math.max(0, Math.floor(num(d.lives)))
     d.counters = arr(d.counters).filter(c => typeof c === 'string')
+    d.decks = arr(d.decks).map(x => ({ ...x, name: str(x.name) || x.id }))
     d.story = d.story || { opening: clone(base.story?.opening || []) }
     for (const [id, n] of Object.entries(d.nodes)) d.nodes[id] = normNode(n)
     upgradeLines(d)
@@ -462,13 +496,13 @@ export function setOut(node, key, toId) {
 
 // ---------- plain words ----------
 const WHAT_WORDS = { losses: 'losses', turns: 'turns', minutes: 'minutes played', money: 'money', deck: 'cards in the deck' }
-export function describeCond(c) {
+export function describeCond(c, data) {
   if (!c) return ''
-  if (c.all || c.any) return arr(c.all || c.any).map(describeCond).filter(Boolean).join(c.all ? ' and ' : ' or ')
+  if (c.all || c.any) return arr(c.all || c.any).map(x => describeCond(x, data)).filter(Boolean).join(c.all ? ' and ' : ' or ')
   const what = String(c.what || '')
   if (what === 'top') return `${c.value} is the top path`
   const [kind, name] = what.split(':')
-  const thing = kind === 'points' ? `${name} points` : kind === 'counter' ? name : WHAT_WORDS[kind] || what
+  const thing = kind === 'points' ? `${name} points` : kind === 'counter' ? name : kind === 'deck' && c.deck && data ? `cards in ${deckName(data, c.deck)}` : WHAT_WORDS[kind] || what
   return `${thing} ${c.op === '<=' ? 'at most' : c.op === '=' ? 'exactly' : 'at least'} ${c.value}`
 }
 const signed = n => (n < 0 ? '' : '+') + n
@@ -509,9 +543,15 @@ function validate2(data, CARDS) {
     if (what === 'top') { if (!PATHS.includes(c.value)) add(node, path, 'A condition needs a faction.', 'warn') }
     else if (what.startsWith('counter:')) { if (!d.counters.includes(what.slice(8))) add(node, path, `There is no counter called "${what.slice(8)}".`, 'warn') }
     else if (!WHATS.includes(what) || !Number.isFinite(c.value)) add(node, path, 'A condition is not finished.', 'warn')
+    if (what === 'deck') deckCheck(node, c.deck, path, 'A condition')
+  }
+  function deckCheck(node, id, path, what) {
+    if (id && !deckById(d, id)) add(node, path, `${what} uses a deck that is gone. The usual one is used instead.`, 'warn')
   }
   const effectCheck = (node, o, path) => arr(o?.effects).forEach((e, i) => {
     if (e.card !== undefined) { if (isEntry(e.card)) card(node, e.card, `${path}.effects.${i}`, 'New card'); else add(node, `${path}.effects.${i}`, 'An effect adds a card but none is picked.', 'warn') }
+    if (e.card !== undefined || e.purge) deckCheck(node, e.deck, `${path}.effects.${i}`, 'An effect')
+    if (e.resetDeck !== undefined) deckCheck(node, e.resetDeck, `${path}.effects.${i}`, 'An effect')
     if (e.points && !PATHS.includes(e.points.faction)) add(node, `${path}.effects.${i}`, 'An effect gives points to no faction.', 'warn')
     if (e.counter && !d.counters.includes(e.counter.name)) add(node, `${path}.effects.${i}`, `There is no counter called "${e.counter.name}".`, 'warn')
   })
@@ -537,6 +577,13 @@ function validate2(data, CARDS) {
   if (!d.start.deck.length) add(null, 'start.deck', "The player's starting deck is empty.")
   d.start.deck.forEach((e, i) => card(null, e, `start.deck.${i}`, 'Your starting deck'))
   if (d.start.money < 0) add(null, 'start.money', 'Starting money cannot be below 0.')
+  const deckIds = new Set()
+  for (const x of d.decks) {
+    if (deckIds.has(x.id)) add(null, 'decks', `Two decks share the name "${x.id}".`)
+    deckIds.add(x.id)
+    if (!x.cards.length) add(null, 'decks', `The deck "${x.name}" is empty.`, deckRefs(d, x.id) ? 'error' : 'warn')
+    x.cards.forEach((e, i) => card(null, e, `decks.${x.id}.${i}`, `Your deck "${x.name}"`))
+  }
   let usesLives = false
   for (const [id, n] of Object.entries(nodes)) {
     const name = `"${n.title || id}"`
@@ -546,6 +593,7 @@ function validate2(data, CARDS) {
       if (!BRAINS.includes(n.brain)) add(id, 'brain', `Unknown opponent brain "${n.brain}".`)
       if (!(n.vp >= 1) || !Number.isInteger(n.vp)) add(id, 'vp', 'The VP target must be a whole number, 1 or more.')
       if (!n.deck.length) add(id, 'deck', "The opponent's deck is empty.")
+      if (!deckById(d, n.playerDeck)) add(id, 'playerDeck', 'The player\'s deck for this fight is gone. The main deck is used instead.', 'warn')
       n.deck.forEach((e, i) => {
         card(id, e, `deck.${i}`, 'Opponent deck', { opponent: true })
         if (SHOP_CARDS.includes(e)) add(id, `deck.${i}`, `Opponent deck: ${cardName(e, cards)} uses the shop, and opponents never shop.`, 'warn')

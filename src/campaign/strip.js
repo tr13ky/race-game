@@ -1,6 +1,6 @@
 // The small strip shown during a test run from the editor: where the story stands, and the way back.
 import { backToEditor } from './campaign.js'
-import { PATHS } from './data.js'
+import { PATHS, deckName, hasDecks } from './data.js'
 
 let el = null
 export function testStrip(state, { game = false } = {}) {
@@ -19,6 +19,7 @@ export function testStrip(state, { game = false } = {}) {
   say('Losses', state.losses)
   if (state.data?.lives) say('Lives', state.lives)
   say('Turns', state.turns)
+  if (hasDecks(state.data)) say('Deck', deckName(state.data, state.deckId || 'main'))
   const back = document.createElement('button'); back.type = 'button'; back.className = 'cg-plain cg-back'; back.textContent = 'Back to editor'
   back.onclick = () => backToEditor()
   el.append(back)

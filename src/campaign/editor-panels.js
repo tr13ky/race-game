@@ -256,8 +256,90 @@ function ending(E, body, id, n) {
 }
 
 // ---------- fight ----------
+// ---------- the player's decks ----------
+function addDeck(E, after) {
+  const data = E.data
+  E.askName('New deck', 'It starts as a copy of your main deck. You change its cards in Campaign settings.', `Deck ${D.playerDecks(data).length + 1}`, name => {
+    if (D.playerDecks(E.data).some(d => d.name === name)) { E.say('There is already a deck with that name.', true); return E.redraw() }
+    const id = D.newDeckId(E.data)
+    E.data.decks = [...(E.data.decks || []), { id, name, cards: D.clone(E.data.start.deck) }]
+    after?.(id)
+    E.open.set('decks', true)
+    E.changed()
+  }, () => E.redraw())
+}
+function renameDeck(E, deck) {
+  E.askName('Rename deck', 'The player sees this name.', deck.name, name => {
+    if (name === deck.name) return
+    if (D.playerDecks(E.data).some(d => d.name === name)) return E.say('There is already a deck with that name.', true)
+    if (deck.id === D.MAIN) E.data.start.deckName = name
+    else E.data.decks.find(d => d.id === deck.id).name = name
+    E.changed()
+  })
+}
+function duplicateDeck(E, deck) {
+  let name = `${deck.name} (copy)`
+  for (let n = 2; D.playerDecks(E.data).some(d => d.name === name); n++) name = `${deck.name} (copy ${n})`
+  E.data.decks = [...(E.data.decks || []), { id: D.newDeckId(E.data), name, cards: D.clone(deck.cards) }]
+  E.changed()
+}
+function deleteDeck(E, deck) {
+  const remove = to => {
+    D.deckRefs(E.data, deck.id, (holder, key) => { holder[key] = to })
+    E.data.decks = E.data.decks.filter(d => d.id !== deck.id)
+    E.changed()
+    E.say(`Deck "${deck.name}" deleted.`, false, { undo: true })
+  }
+  const used = D.deckRefs(E.data, deck.id)
+  if (!used) return remove(D.MAIN)
+  const m = E.modal(`Delete "${deck.name}"?`)
+  h('p', '', m.body, `It is used in ${plural(used, 'place')}. Which deck should be used there instead?`)
+  let to = D.MAIN
+  select('ce-wide', m.body, D.playerDecks(E.data).filter(d => d.id !== deck.id).map(d => [d.id, d.name]), to, v => { to = v }, 'Use this deck instead').dataset.a = 'deck-instead'
+  const row = h('div', 'ce-row end', m.body)
+  btn('ce-btn', row, 'Cancel', m.close)
+  btn('ce-btn danger', row, 'Delete the deck', () => { m.close(); remove(to) }).dataset.a = 'confirm'
+}
+// near the top of a fight: which of the player's decks is used in it
+function playerDeckRow(E, body, r) {
+  const data = E.data, now = r.playerDeck || D.MAIN, gone = !D.deckById(data, now)
+  const row = h('div', 'ce-deckrow', body)
+  h('b', '', row, 'Player uses')
+  const s = select('ce-to', row, [...D.playerDecks(data).map(d => [d.id, d.name]), ...(gone ? [[now, 'A deck that was deleted']] : []), ['\u0000new', '+ New deck\u2026']], now, v => {
+    if (v !== '\u0000new') { r.playerDeck = v; return E.changed() }
+    s.value = now
+    addDeck(E, id => { r.playerDeck = id })
+  }, 'Player uses')
+  s.dataset.a = 'player-deck'
+  if (D.hasDecks(data)) btn('ce-btn small', row, 'Edit decks', () => E.openDecks(), 'Change the cards of the decks, in Campaign settings')
+}
+function playerDecksSection(E, body) {
+  const data = E.data, many = D.hasDecks(data)
+  const sec = section(E, body, 'decks', 'Player decks', many ? plural(data.decks.length + 1, 'deck') : 'just one', { open: true,
+    hint: 'The player never picks a deck: each fight says which one is used. Every deck keeps what was bought, won and purged while it was in use. Money is shared.' })
+  if (!sec) return
+  for (const deck of D.playerDecks(data)) {
+    const main = deck.id === D.MAIN
+    const card = h('div', 'ce-card ce-pdeck', sec); card.dataset.deck = deck.id
+    const top = h('div', 'ce-row', card)
+    h('b', '', top, deck.name)
+    const used = Object.values(data.nodes).filter(n => n.type === 'fight' && D.fightDeck(data, n) === deck.id).length
+    h('small', 'ce-hint', top, used ? `used in ${plural(used, 'fight')}` : 'no fight uses it')
+    h('span', 'ce-sp', top)
+    btn('ce-btn small', top, 'Rename', () => renameDeck(E, deck)).dataset.a = 'rename-deck'
+    btn('ce-btn small', top, 'Duplicate', () => duplicateDeck(E, deck)).dataset.a = 'duplicate-deck'
+    if (main) h('p', 'ce-hint', card, 'Its cards are under "Starting deck and money" above.')
+    else {
+      btn('ce-btn small danger', top, 'Delete', () => deleteDeck(E, deck)).dataset.a = 'delete-deck'
+      E.cards.deckEditor(card, deck.cards, { key: `pdeck-${deck.id}`, what: deck.name })
+    }
+  }
+  btn('ce-btn go', sec, '+ Add deck', () => addDeck(E)).dataset.a = 'add-deck'
+}
+
 function fight(E, body, id, r) {
   const p = president(r.president)
+  playerDeckRow(E, body, r)
   const who = section(E, body, 'president', 'Who you fight', r.name || p.name, { open: true })
   if (who) {
     const row = h('div', 'ce-herorow', who)
@@ -344,6 +426,7 @@ export function drawSettings(E, parent) {
     const row = h('div', 'ce-row', st); img('ce-ic', row, ICON.money, 'money')
     stepper(row, data.start.money, { min: 0, max: 99, label: 'starting money', onChange: v => { data.start.money = v; E.changed() } })
   }
+  playerDecksSection(E, body)
   const op = section(E, body, 'story', 'Opening', plural(data.story.opening.length, 'page'), { open: true, hint: 'Shown and read out when a new campaign starts, one page at a time. No pages: no opening.' })
   if (op) pages(E, op, data.story.opening, 'opening')
   const lv = section(E, body, 'lives', 'Lives', data.lives ? plural(data.lives, 'life').replace('lifes', 'lives') : 'off', { open: true, hint: 'How many losses before the player goes back to the last checkpoint. Off means no lives.' })

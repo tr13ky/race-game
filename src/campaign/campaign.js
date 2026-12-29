@@ -9,6 +9,7 @@ import { openCampaign } from './campaign-view.js'
 import { coach } from './coach.js'
 import { testStrip } from './strip.js'
 import { resumeBox } from './puzzle-box.js'
+import { tableArt } from './art.js'
 import { startBoxPuzzle } from '../puzzle.js'
 import { cleanPosition } from '../puzzle-data.js'
 
@@ -51,6 +52,7 @@ const ownedCards = a => Array.isArray(a) && a.every(e => isObj(e) && Object.hasO
 function validV2(s) {
   const CARDS = cardTable(), t = s.state, ids = a => Array.isArray(a) && a.every(id => Object.hasOwn(CARDS, id))
   if (D.shapeError2(s.data) || !isObj(t) || !ownedCards(t.deck) || !ownedCards(t.purged) || !Number.isFinite(t.money)) return false
+  if (t.decks !== undefined && !(isObj(t.decks) && Object.values(t.decks).every(p => isObj(p) && ownedCards(p.deck) && ownedCards(p.purged)))) return false
   if (!Array.isArray(t.history) || !isObj(t.points) || !isObj(t.counters) || !isObj(t.visits)) return false
   const r = t.round
   return !r || (isObj(r) && r.vp >= 1 && ids(r.deck) && r.deck.length > 0 && ids(r.pick) && Array.isArray(r.shop) && r.shop.every(c => Object.hasOwn(CARDS, c.id)) && isObj(r.features) && isObj(r.lines))
@@ -147,6 +149,7 @@ export function play(slot = 'real') {
   setup.hidden = true; setup.inert = false
   const brain = round.brain || 'medium'
   startedAt = Date.now()
+  tableArt(cardTable(), round.features)
   window.campaignStart(round, { deck: state.deck, purged: state.purged, money: state.money }, {
     pick, names: ['You', pres.name.toUpperCase()], bot: RACE.makeAI(brain),
     avatars: [RACE.defaultAvatarFor?.('', 0) || 'obama', RACE.defaultAvatarFor?.(brain, 1) || 'obama'],
@@ -226,7 +229,8 @@ function puzzleBox(slot, key, out) {
   if (view.type === 'fight') h('p', 'cg-small', box, `Next: ${opponent(view.round).name}`)
   const btns = h('div', 'cg-endbtns', box)
   const button = (cls, label, run) => { const b = h('button', cls, btns, label); b.type = 'button'; b.onclick = run; return b }
-  const straight = view.type === 'fight' && !view.round.pick.length && state.notice?.type !== 'checkpoint'
+  // a fight that brings out another deck stops at the campaign screen first, which says so
+  const straight = view.type === 'fight' && !view.round.pick.length && !state.switched && state.notice?.type !== 'checkpoint'
   const main = button('cg-go', again ? 'Try again' : 'Continue', () => reloadInto({ screen: again || straight ? 'play' : 'ladder', slot }))
   button('cg-plain', 'Campaign menu', () => reloadInto({ screen: 'ladder', slot }))
   main.focus({ preventScroll: true })
@@ -279,7 +283,7 @@ function endBox(slot, { round, vp, won, again, view, state }) {
   const fight = view.type === 'fight'
   const main = button('cg-go', !won && again ? 'Try again' : won && fight ? 'Next election' : 'Continue',
     // a retry keeps the card already picked; a new election with a pick stops at the campaign screen for it
-    () => reloadInto(fight && !back && (again || !view.round.pick.length) ? { screen: 'play', slot } : { screen: 'ladder', slot }))
+    () => reloadInto(fight && !back && (again || (!view.round.pick.length && !state.switched)) ? { screen: 'play', slot } : { screen: 'ladder', slot }))
   button('cg-plain', 'Campaign menu', () => reloadInto({ screen: 'ladder', slot }))
   main.focus({ preventScroll: true })
 }

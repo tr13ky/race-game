@@ -183,6 +183,7 @@
 .cg-hearts[hidden]{display:none}
 .cg-changed{align-self:center;justify-self:start;margin:6px 18px 0;padding:4px 12px;border:1px solid #3f7f8a;border-radius:12px;background:#10262b;color:#8fe0e8;font-size:13px;font-weight:700}
 .cg-scroll>.cg-changed{grid-column:1/-1;margin:0}
+.cg-using{align-self:flex-start;width:fit-content;margin-top:4px;padding:5px 14px;border-radius:12px;border:1px solid #c79a45;background:#2a1f10;color:#ffe9b0;font-weight:700}
 .cg-endbox .cg-changed{display:inline-block;margin:6px 0 0}
 .cg-rung.lost button{background:#241514;border-color:#7a3a30}
 .cg-rung.done.lost .cg-n{color:#e08a80}

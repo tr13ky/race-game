@@ -457,6 +457,47 @@ const post = (body, headers) => new Promise((done, no) => {
     check('the copy is restored byte for byte', fs.readFileSync(gameFile).equals(original))
     check('the real game files were never touched', fs.readFileSync(REAL_ROUNDS).equals(realBefore) && realPictures() === picturesBefore)
 
+    // ---- the player's decks ----
+    const settings = () => $('.ce-top [data-a="settings"]').click()
+    const answer = async name => { await $('.ce-modal [data-a="name"]').fill(name); await $('.ce-modal [data-a="confirm"]').click() }
+    await settings()
+    check('with one deck there is nothing extra to set', await $('.ce-pdeck').count() === 1 && !(await $('[data-a="delete-deck"]').count()))
+    await $('[data-a="add-deck"]').click(); await answer('Today')
+    let dd = await data()
+    check('a new deck starts as a copy of the main one', dd.decks.length === 1 && dd.decks[0].name === 'Today' && JSON.stringify(dd.decks[0].cards) === JSON.stringify(dd.start.deck), dd.decks)
+    const deckId = dd.decks[0].id
+    await $(`.ce-pdeck[data-deck="${deckId}"] [data-a="add-card"]`).click()
+    await $('.ce-cell[data-card="intern"]').click(); await $('.ce-modal [data-a="done"]').click()
+    check('its cards are picked like the starting deck', (await data()).decks[0].cards.includes('intern') && !(await data()).start.deck.includes('intern'))
+    if (shots) { await $('[data-path="decks"]').evaluate(e => e.scrollIntoView({ block: 'start' })); await pg.screenshot({ path: path.join(shots, 'decks-settings.png') }) }
+    await $('.ce-toolbar [data-a="fit"]').click()
+    await select(f1)
+    await $('[data-a="player-deck"]').selectOption(deckId)
+    check('a fight uses it, and its box says so', (await data()).nodes[f1].playerDeck === deckId && /Today/.test(await box(f1).innerText()), await box(f1).innerText())
+    const win = $('.ce-card.win')
+    await win.locator('[data-a="add-effect"]').selectOption('purge')
+    await win.locator('[data-effect="purge"] .ce-deckpick').selectOption(deckId)
+    check('a change can name a deck', (await data()).nodes[f1].win.effects.some(e => e.purge && e.deck === deckId), (await data()).nodes[f1].win.effects)
+    if (shots) await pg.screenshot({ path: path.join(shots, 'decks-fight-panel.png') })
+    await $('.ce-phead [data-a="play-from"]').click()
+    check('the test panel shows which deck', /Deck for this fight: Today/.test(await $('.ce-modal').textContent()), await $('.ce-modal').textContent())
+    await pg.keyboard.press('Escape')
+    const file2 = await download()
+    await settings()
+    await $(`.ce-pdeck[data-deck="${deckId}"] [data-a="delete-deck"]`).click()
+    check('deleting a deck in use asks where its fights should go', /Which deck/.test(await $('.ce-modal').innerText()) && await $('[data-a="deck-instead"]').inputValue() === 'main')
+    await $('.ce-modal [data-a="confirm"]').click()
+    dd = await data()
+    check('and they go to the main deck', dd.decks.length === 0 && dd.nodes[f1].playerDeck === 'main' && dd.nodes[f1].win.effects.every(e => !e.purge || e.deck === 'main'), dd.nodes[f1])
+    await $('.ce-toolbar [data-a="undo"]').click()
+    dd = await data()
+    check('undo brings the deck and its fights back', dd.decks.length === 1 && dd.nodes[f1].playerDeck === deckId)
+    await $(`.ce-pdeck[data-deck="${deckId}"] [data-a="delete-deck"]`).click(); await $('.ce-modal [data-a="confirm"]').click()
+    await $('input[data-a="import-file"]').setInputFiles({ name: 'decks.json', mimeType: 'application/json', buffer: Buffer.from(file2) })
+    await $('.ce-modal [data-a="confirm"]').click()
+    dd = await data()
+    check('export and import keep the decks', dd.decks[0]?.name === 'Today' && dd.decks[0].cards.includes('intern') && dd.nodes[f1].playerDeck === deckId && (await download()) === file2)
+
     // ---- reset, and the big screen ----
     await $('[data-a="reset"]').click(); await $('.ce-modal [data-a="confirm"]').click()
     // "shipped" is now what was just saved to the game files

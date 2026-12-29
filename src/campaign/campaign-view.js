@@ -3,7 +3,8 @@
 import './campaign.css'
 import { load, newCampaign, advance, move, replayFrom, setPick, play, clearTest, opponent, cardTable, refreshEntry, count, backToEditor, livesLine } from './campaign.js'
 import { coach } from './coach.js'
-import { openingOf, puzzleOf } from './data.js'
+import { openingOf, puzzleOf, deckName, hasDecks } from './data.js'
+import { artFor } from './art.js'
 import * as S from './story.js'
 import { showOpening } from './opening.js'
 import { showScene, showEnding, showPurge, showPuzzle } from './scene.js'
@@ -99,26 +100,27 @@ export function openCampaign({ slot = 'real', askNew = false, opening = false } 
       return { ...o, key: e => (e.key === 'Escape' ? (o.skip(), true) : e.key === 'ArrowRight' ? (o.next(), true) : false) }
     })
   }
-  function zoom(id) {
+  // features: of the fight this screen is about, so its cards look the way they will at the table
+  function zoom(id, features) {
     const p = popup()
     p.wrap.classList.add('cg-zoom')
-    const i = h('img', '', p.box); i.src = CARDS[id].img; i.alt = CARDS[id].name
+    const i = h('img', '', p.box); i.src = artFor(CARDS, id, features); i.alt = CARDS[id].name
     button('cg-plain', p.box, 'Close', p.close).focus()
   }
-  function cardThumb(parent, id, n) {
-    const b = button('cg-thumb', parent, null, () => zoom(id))
-    const i = h('img', '', b); i.src = CARDS[id].img; i.alt = CARDS[id].name
+  function cardThumb(parent, id, n, features) {
+    const b = button('cg-thumb', parent, null, () => zoom(id, features))
+    const i = h('img', '', b); i.src = artFor(CARDS, id, features); i.alt = CARDS[id].name
     if (n > 1) h('b', '', b, '\u00d7' + n)
     b.title = CARDS[id].name
     return b
   }
-  function pile(parent, label, entries, cls) {
+  function pile(parent, label, entries, cls, features) {
     const box = h('div', 'cg-pile ' + cls, parent)
     h('h4', '', box, `${label} (${entries.length})`)
     const row = h('div', 'cg-thumbs', box)
     const counts = new Map()
     for (const e of entries) counts.set(e.id, (counts.get(e.id) || 0) + 1)
-    for (const [id, n] of counts) cardThumb(row, id, n)
+    for (const [id, n] of counts) cardThumb(row, id, n, features)
     if (!entries.length) h('span', 'cg-none', row, 'Nothing')
   }
 
@@ -198,7 +200,7 @@ export function openCampaign({ slot = 'real', askNew = false, opening = false } 
     }
     if (view.type === 'purge') {
       coach.hush()
-      over(() => showPurge(root, { n: view.n, deck: state.deck, cards: CARDS, note, onClose: () => close(), onDone: tags => { move(slot, s => S.purge(s, tags)); draw() } }))
+      over(() => showPurge(root, { n: view.n, deck: view.deck, deckName: view.deckName, cards: CARDS, note, onClose: () => close(), onDone: tags => { move(slot, s => S.purge(s, tags)); draw() } }))
       return
     }
     // an ending, or nowhere to go
@@ -206,7 +208,7 @@ export function openCampaign({ slot = 'real', askNew = false, opening = false } 
     const good = !tbc && !!node.good
     h('h3', 'cg-won', scroll, tbc ? 'To be continued.' : 'The story is over.')
     h('p', 'cg-sub', scroll, state.history.some(x => x.snap) && !test && !save.data.lives ? 'Click an election on the left to play from there again.' : '')
-    yours(scroll, state, true)
+    yours(scroll, state, true, { data: save.data })
     if (!test) button('cg-plain', foot, 'New campaign', askRestart)
     else button('cg-plain', foot, 'Back to editor', backToEditor)
     const show = () => {
@@ -235,6 +237,7 @@ export function openCampaign({ slot = 'real', askNew = false, opening = false } 
     h('div', 'cg-years', info, pres.years)
     h('div', 'cg-concept', info, words(round.lesson || ''))
     h('div', 'cg-goal', info, `First to ${round.vp} VP wins`)
+    if (state.switched) h('div', 'cg-using', info, `You're using: ${deckName(save.data, state.deckId)}`)
     if (round.lines.intro) coach.quote(h('div', 'cg-quote', info), round.lines.intro, { auto: !introSaid.has(said) })
     introSaid.add(said)
 
@@ -261,21 +264,22 @@ export function openCampaign({ slot = 'real', askNew = false, opening = false } 
           for (const c of row.children) c.setAttribute('aria-pressed', String(c === b))
           start.disabled = false; start.textContent = 'Start election'
         })
-        const i = h('img', '', b); i.src = CARDS[id].img; i.alt = CARDS[id].name
+        const i = h('img', '', b); i.src = artFor(CARDS, id, feats); i.alt = CARDS[id].name
         b.setAttribute('aria-pressed', String(picked === id))
         b.dataset.id = id
       }
     }
-    yours(scroll, state, feats.money !== false)
+    yours(scroll, state, feats.money !== false, { data: save.data, features: feats })
     const need = round.pick.length > 0 && !picked
     start = button('cg-go cg-start', foot, need ? 'Choose a card first' : 'Start election', () => { close(true); play(slot) })
     start.disabled = need
     if (!need) start.focus({ preventScroll: true })
   }
-  function yours(parent, state, showMoney) {
+  function yours(parent, state, showMoney, { data, features } = {}) {
     const box = h('div', 'cg-yours', parent)
-    pile(box, 'Your deck', state.deck, 'deck')
-    if (state.purged.length) pile(box, 'Purged', state.purged, 'purged')
+    // with one deck it is just "Your deck"
+    pile(box, hasDecks(data) ? deckName(data, state.deckId || 'main') : 'Your deck', state.deck, 'deck', features)
+    if (state.purged.length) pile(box, 'Purged', state.purged, 'purged', features)
     if (showMoney || state.money > 0) {
       const m = h('div', 'cg-money', box)
       h('h4', '', m, 'Money')

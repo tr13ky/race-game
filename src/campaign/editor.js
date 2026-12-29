@@ -5,7 +5,7 @@
 // (decks, shops, policies, voice lines), editor-pictures.js.
 import './editor.css'
 import * as D from './data.js'
-import { h, btn, img, plural } from './editor-dom.js'
+import { h, btn, img, select, plural } from './editor-dom.js'
 import { createMap, layout, boxHeight, BOX_W, TYPE_LABEL } from './map.js'
 import { cardForms } from './editor-cards.js'
 import { drawNodePanel, drawSettings, president, portrait } from './editor-panels.js'
@@ -37,7 +37,7 @@ function cardTable() {
 }
 
 const blank = from => ({
-  v: 2, start: { deck: D.clone(from.start.deck), money: from.start.money, node: 'scene-1' }, story: { opening: [] }, lives: 0, counters: [],
+  v: 2, start: { ...D.clone(from.start), node: 'scene-1' }, story: { opening: [] }, lives: 0, counters: [], decks: D.clone(from.decks || []),
   nodes: { 'scene-1': { ...D.newNode('scene'), title: 'First scene', x: 0, y: 0 } },
 })
 
@@ -150,6 +150,8 @@ export function openEditor({ node, attach } = {}) {
       const who = n.name || p.name
       info.sub = info.title === who ? `First to ${n.vp} VP${n.lesson ? ', ' + n.lesson : ''}` : `vs ${who}, first to ${n.vp} VP`
       if (n.checkpoint) info.flags.push('CHECKPOINT')
+      const deck = D.fightDeck(data, n)
+      if (deck !== D.MAIN) info.flags.push(clip(D.deckName(data, deck), 18))
     } else if (n.type === 'scene') {
       info.pic = n.image
       info.sub = clip(n.text.find(t => t.trim()), 44) || 'No text yet'
@@ -418,7 +420,7 @@ export function openEditor({ node, attach } = {}) {
       h('b', '', b, whereOf(p)); h('span', '', b, p.msg)
     }
   }
-  const SECTION_OF = { puzzle: 'puzzle', intro: 'intro', win: 'after', lose: 'after', president: 'president', brain: 'president', vp: 'president', deck: 'deck', pick: 'pick', shop: 'shop', policies: 'policies', features: 'features', 'start': 'start', story: 'story', text: 'scene' }
+  const SECTION_OF = { decks: 'decks', puzzle: 'puzzle', intro: 'intro', win: 'after', lose: 'after', president: 'president', brain: 'president', vp: 'president', deck: 'deck', pick: 'pick', shop: 'shop', policies: 'policies', features: 'features', 'start': 'start', story: 'story', text: 'scene' }
   function sectionFor(p) {
     const key = String(p.path).split('.')[0]
     if (key.startsWith('choice')) return 'choices'
@@ -506,6 +508,7 @@ export function openEditor({ node, attach } = {}) {
     get data() { return data },
     changed, redraw: drawPanel, say, modal, ask, askName, pickPresident, titleOf, boxOptions, connect, openNode: id => (id ? openNode(id) : openPanel(null)),
     openSettings: () => { open.set('lives', true); openPanel({ kind: 'settings' }); scrollToSection('lives') },
+    openDecks: () => { open.set('decks', true); openPanel({ kind: 'settings' }); scrollToSection('decks') },
     newBoxFor, remove, duplicate, playFrom, problemsAt, focus: focusLater,
     pickPuzzle: id => pickPuzzle(E, puzzle => attachPuzzle(id, puzzle)),
     makePuzzle: (id, fresh) => { const n = data.nodes[id]; if (leaveFor()) makePuzzle(id, n, { fresh }) },
@@ -539,7 +542,13 @@ export function openEditor({ node, attach } = {}) {
     check()
     const bad = problems.find(p => p.level === 'error' && (p.node === id || !p.node))
     if (bad) return say(`Fix this first: ${bad.msg}`, true)
-    const t = lastTest ? D.clone(lastTest) : { points: {}, counters: {}, losses: 0, turns: 0, minutes: 0, money: data.start.money, deck: D.clone(data.start.deck) }
+    const t = lastTest ? D.clone(lastTest) : { points: {}, counters: {}, losses: 0, turns: 0, minutes: 0, money: data.start.money }
+    // a fight always uses its own deck; anywhere else it is the one "last played", which you can pick
+    const node = data.nodes[id], fixed = node.type === 'fight'
+    const lists = t.lists || {}
+    delete t.lists
+    const useList = deck => { t.deckId = deck; t.deck = lists[deck] = lists[deck] || D.clone(D.deckById(data, deck).cards) }
+    useList(fixed ? D.fightDeck(data, node) : D.deckById(data, t.deckId) ? t.deckId : D.MAIN)
     const m = modal(`Play from "${clip(titleOf(id), 40)}"`, { wide: true })
     m.panel.classList.add('play')
     h('p', 'ce-hint', m.body, 'A test run. Pretend the player arrives here with these. Your real campaign save is not touched.')
@@ -555,7 +564,12 @@ export function openEditor({ node, attach } = {}) {
     num('Turns played', () => t.turns, v => { t.turns = Math.max(0, v) }, 'turns')
     num('Minutes played', () => t.minutes, v => { t.minutes = Math.max(0, v) }, 'minutes')
     for (const c of data.counters) num(c, () => t.counters[c] || 0, v => { t.counters[c] = v }, c)
-    h('h4', 'ce-gtitle', m.body, 'Deck')
+    h('h4', 'ce-gtitle', m.body, D.hasDecks(data) && fixed ? `Deck for this fight: ${D.deckName(data, t.deckId)}` : 'Deck')
+    if (D.hasDecks(data) && !fixed) {
+      const row = h('div', 'ce-row', m.body)
+      h('span', 'ce-word', row, 'Deck last played')
+      select('', row, D.playerDecks(data).map(d => [d.id, d.name]), t.deckId, v => { useList(v); drawDeck() }, 'Deck last played').dataset.test = 'deck'
+    }
     const deckBox = h('div', '', m.body)
     const drawDeck = () => {
       deckBox.replaceChildren()
@@ -568,7 +582,8 @@ export function openEditor({ node, attach } = {}) {
     const go = btn('ce-btn go', row, '\u25b6 Start test', () => {
       const hook = W.__campaignPlayFrom
       if (!hook) return say('Playing from a box is not ready in this version yet.', true)
-      lastTest = D.clone(t)
+      lists[t.deckId] = t.deck
+      lastTest = D.clone({ ...t, deck: undefined, lists })
       const args = { data: D.clone(data), node: id, state: D.clone(t) }
       try { sessionStorage.setItem(VIEW_KEY, JSON.stringify(map.view)) } catch (e) { /* blocked */ }
       close()
