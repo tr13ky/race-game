@@ -77,46 +77,51 @@ function chair(){
   return s;
 }
 function torso(){
-  // hood behind the neck
-  let s=P('M-84 82 C-128 96 -116 160 -60 168 L60 168 C118 160 128 94 84 82 C48 70 -48 70 -84 82Z','#3d2766',6);
-  // one body shape from the shoulders down to the keyboard
+  // one body shape from the shoulders down to the keyboard: dropped shoulder seams, soft creases, the pocket's top edge
   const B='M-42 106 C-58 118 -84 122 -108 134 C-150 154 -160 196 -166 236 C-172 268 -168 298 -142 306 L142 306 C168 298 172 268 166 236 C160 196 150 154 108 134 C84 122 58 118 42 106Z';
-  s+=P(B,'#5a3b92',7);
-  s+=F('M-108 134C-150 154 -160 196 -166 236C-170 262 -168 288 -152 300L-132 240Q-122 180 -108 134Z','#8a4f62')+F('M108 134C150 154 160 196 166 236C172 268 168 298 142 306L112 306C132 240 126 180 108 134Z','#342057');
-  s+=F('M-92 304C-80 270 -40 252 0 250C40 252 80 270 92 304Z','#4b2f7c');
-  s+=L('M-86 300L-60 262Q0 248 60 262L86 300',INK,4.5)+L('M-56 266Q0 254 56 266','#7a55b8',3)+F('M122 160C158 184 172 240 162 298H128Z','url(#htk)','opacity=".8"');
-  s+=L('M-96 170q16 22 14 46M96 170q-16 22-14 46','#3d2766',4);
-  s+=L('M-154 200C-146 172 -130 150 -104 138','#ffb25c',5)+L('M156 204C150 176 138 154 112 140','#ff3ea5',5);
-  // collar + strings
-  s+=P('M-70 100 C-58 150 -24 166 0 168 C24 166 58 150 70 100 C50 126 26 134 0 136 C-26 134 -50 126 -70 100Z','#7a55b8',5)+L('M-40 140C-22 158 22 158 40 140','#9dffc0',3.5,'opacity=".8"');
-  s+=L('M-22 160q-8 46 -2 74',INK,8)+L('M-22 160q-8 46 -2 74','#e6ddc8',3.5)+L('M22 160q12 40 4 82',INK,8)+L('M22 160q12 40 4 82','#e6ddc8',3.5)+RC(-29,232,11,18,'#b9b2c8',3,2)+RC(21,240,11,18,'#b9b2c8',3,2);
+  let s=P(B,'#5a3b92',7);
+  s+=F('M-108 134C-150 154 -160 196 -166 236C-170 262 -168 288 -152 300L-148 260Q-150 180 -108 134Z','#6c4aa6')+F('M108 134C150 154 160 196 166 236C172 268 168 298 142 306L122 306C142 250 140 180 108 134Z','#432a6e');
+  for(const m of [-1,1]){const d=`M${m*84} 124C${m*112} 154 ${m*120} 196 ${m*112} 244`;s+=L(d,'#2f1d52',4)+L(d,'#8663c2',1.8,'stroke-dasharray="5 6" transform="translate('+(-m*5)+' 0)"');}
+  s+=F('M-76 306L-60 252Q0 244 60 252L76 306Z','#4e3282')+L('M-76 304L-60 252Q0 244 60 252L76 304',INK,4.5)+L('M-55 259Q0 251 55 259M-57 260L-69 300M57 260L69 300','#8663c2',2,'stroke-dasharray="5 5"');
+  s+=L('M-84 196q18 14 22 34M84 200q-20 12-22 32M-30 232q14 8 34 4','#432a6e',4)+L('M-90 194q18 8 24 22','#7a55b8',3);
+  s+=L('M-154 200C-146 172 -130 150 -104 138','#ffb25c',3.5)+L('M156 204C150 176 138 154 112 140','#ff3ea5',3.5);
   return s;
 }
-const neck=()=>P('M-34 70 L-36 122 Q0 152 36 122 L34 70Z','#8a5f63',5)+F('M-34 70L-34 104Q0 124 34 96L34 70Z','#4d3149')+F('M-30 122Q0 146 30 122Q0 134 -30 122Z','#6a3a58');
+/* the neck, and the hood lying down around it: a thick soft roll open in a V over its darker lining, two drawstrings */
+function neck(){
+  let s=P('M-64 90C-62 136 -30 168 0 190C30 168 62 136 64 90Z','#2a1948',4);
+  s+=P('M-34 70L-36 122Q-14 148 0 150Q14 148 36 122L34 70Z','#a87262',4.5)+F('M-34 70L-35 104Q0 130 35 104L34 70Z','#7d5058');
+  const roll=(m,c,hi,low)=>{const g=`<g transform="scale(${m} 1)">`;
+    return g+P('M36 82C62 72 100 82 114 104C128 128 116 156 86 170C62 180 30 182 2 196L-6 182C14 172 34 156 44 138C54 118 52 100 36 82Z',c,6)
+      +F('M110 126C112 148 98 162 78 170C54 179 30 180 6 192L2 188C26 172 56 170 78 160C96 152 106 140 110 126Z',low)
+      +L('M56 86C82 84 102 96 106 116C108 130 100 142 88 150',hi,6)
+      +L('M46 136C38 148 24 162 4 176','#8663c2',2.5)+L('M104 104Q88 108 80 120M92 160Q82 150 66 150M40 178Q44 168 38 160','#2f1d52',3.5)+'</g>';};
+  s+=roll(1,'#5f409a','#7f5dbc','#44296f')+roll(-1,'#69489f','#9270cc','#4b2f7c');
+  s+=L('M-106 100C-122 126 -112 154 -86 168','#ffb25c',3)+L('M106 100C122 126 112 154 86 168','#ff3ea5',3);
+  for(const [d,x,y,a] of [['M-17 176C-26 196 -16 218 -24 244',-24,244,10],['M17 176C28 194 18 212 25 234',25,234,-9]]){
+    s+=L(d,INK,8)+L(d,'#e6ddc8',3.6)+`<g transform="translate(${x} ${y}) rotate(${a})">${EL(0,0,5,4.5,'#e6ddc8',2.5)}${RC(-4.5,3,9,17,'#b9b2c8',2.8,2)}${L('M0 8v9','#6f6882',1.6)}</g>`;}
+  for(const x of [-17,17])s+=EL(x,174,7,7,'#cfd6dd',3)+EL(x,174,3,3,'#1b1030')+L(`M${x-4} 170q4-3 7 0`,'#fff',1.6);
+  return s;
+}
 function ears(){
-  const e=(m)=>`<g transform="scale(${m} 1)">${P('M76 -14 C104 -34 116 -6 106 18 C100 38 86 42 74 32Z',m<0?'#c08468':'#8c5a66',5)}${L('M86 -6q16 -4 10 16q-4 10 -12 10',INK,3)}</g>`;
+  const e=(m)=>`<g transform="scale(${m} 1)">${P('M76 -14 C104 -34 116 -6 106 18 C100 38 86 42 74 32Z','#b98470',5)}${L('M86 -6q16 -4 10 16q-4 10 -12 10',INK,3)}</g>`;
   return e(-1)+e(1);
 }
 const FACE='M-80 -56 C-86 -16 -84 20 -74 46 C-64 80 -40 106 -14 112 C0 115 14 114 24 110 C52 98 70 74 78 44 C86 14 84 -22 80 -56 C60 -108 -60 -108 -80 -56Z';
 function faceBase(){
   let s=P(FACE,'#b98470',7);
   s+=`<clipPath id="fc"><path d="${FACE}"/></clipPath><g clip-path="url(#fc)">`;
-  s+=F('M-100 -120H-52C-66 -40 -64 30 -40 120H-100Z','#e0a070');            // warm side
-  s+=F('M100 -120H40C66 -50 62 20 44 56C34 80 30 100 20 130H100Z','#855064'); // cool side
-  s+=F('M100 -60C70 -10 76 50 40 120H100Z','#62375c')+F('M100 -60C74 0 80 46 46 120H100Z','url(#htk)','opacity=".55"');
-  s+=F('M-92 -30C-74 -34 -62 -18 -64 6C-52 22 -40 40 -46 60C-50 74 -40 92 -30 112H-100Z','#f7b36a')+F('M-66 0C-52 20 -36 40 -44 62C-48 76 -36 92 -26 108L-44 108C-58 90 -60 74 -56 60C-52 44 -62 22 -72 8Z','url(#htw)');
-  s+=F('M-90 -80C-40 -46 40 -46 90 -80V-30C40 -22 -40 -22 -90 -30Z','#6f4558','opacity=".75"');  // hair shadow
-  s+=F('M-90 40C-60 52 -40 96 0 98C40 96 64 56 90 40V130H-90Z','#8d5a6e');   // jaw
-  s+=F('M-60 84C-34 92 -20 90 0 90C22 90 36 92 58 80C46 104 22 116 0 117C-28 116 -46 102 -60 84Z','#74465f'); // plum under the jaw
-  s+=L('M-74 52C-62 82 -40 104 -16 110C0 113 14 112 26 107C48 96 66 76 74 54','#8dffa7',4.5,'opacity=".85"'); // green only as rim
-  s+=F('M-70 46C-40 58 -26 50 0 52C28 50 44 58 72 44C64 84 36 112 2 114C-34 112 -62 84 -70 46Z','url(#htk)','opacity=".18"');
-  s+='</g>';
+  s+=F('M-90 -80C-40 -46 40 -46 90 -80V-30C40 -22 -40 -22 -90 -30Z','#94625c','opacity=".75"');  // hair shadow
+  s+=F('M-60 86C-34 98 -20 98 0 98C22 98 36 96 58 82C46 104 22 116 0 117C-28 116 -46 102 -60 86Z','#9a675c'); // under the jaw
+  s+=L('M-78 -50C-83 -14 -80 18 -70 44C-60 76 -40 99 -16 108','#f7b36a',6)+L('M78 -50C83 -14 80 18 72 43C64 68 48 92 24 106','#c4607e',6);
+  s+=F('M-70 46C-40 58 -26 50 0 52C28 50 44 58 72 44C64 84 36 112 2 114C-34 112 -62 84 -70 46Z','url(#htk)','opacity=".12"');
+  s+='</g>'+L(FACE,INK,7);
   // stubble
   sd=77;let t='';for(let i=0;i<85;i++){const a=rr(-1,1),x=a*62,y=rr(56,108)-a*a*30;if(Math.abs(x)<30&&y<80&&y>58)continue;t+=`M${x.toFixed(1)} ${y.toFixed(1)}l${rr(-1,1).toFixed(1)} ${rr(1.6,3.6).toFixed(1)}`;}
-  s+=L(t,'#3d1c38',1.9,'opacity=".7"');
+  s+=L(t,'#3d1c38',1.9,'opacity=".55"');
   return s;
 }
-function nose(){return F('M2 10C6 26 20 36 20 46C18 56 4 58 -6 52C2 50 6 44 4 36Z','#7d4a58')+L('M-3 6C-2 22 -12 36 -14 44C-13 54 -3 54 3 52C9 56 20 54 19 44',INK,4.5)+F('M-10 52Q2 62 16 52Q4 56 -10 52Z','#7a4260')+L('M-9 18l-3 16','#f2c096',3);}
+function nose(){return F('M2 10C6 26 20 36 20 46C18 56 4 58 -6 52C2 50 6 44 4 36Z','#a47062')+L('M-3 6C-2 22 -12 36 -14 44C-13 54 -3 54 3 52C9 56 20 54 19 44',INK,4.5)+F('M-10 52Q2 62 16 52Q4 56 -10 52Z','#7a4260')+L('M-9 18l-3 16','#f2c096',3);}
 const LENS=[[-41,4],[41,4]];
 function glassesFrame(){
   let s='';for(const [x,y] of LENS)s+=`<circle cx="${x}" cy="${y}" r="35" fill="none" stroke="${INK}" stroke-width="9.5"/><circle cx="${x}" cy="${y}" r="35" fill="none" stroke="#8a78a8" stroke-width="2.2"/><path d="M${x-30} ${y+19}A35 35 0 0 0 ${x+30} ${y+19}" fill="none" stroke="#9dffc0" stroke-width="3" stroke-linecap="round"/>`;
@@ -127,7 +132,7 @@ function eyesAwake(){
   for(const [x,y] of LENS){const m=x<0?1:-1;
     s+=`<circle cx="${x}" cy="${y}" r="34" fill="#2b6a55" opacity=".3"/>`;
     s+=`<g class="eye">${F(`M${x-22} ${y+2}Q${x} ${y-15} ${x+22} ${y+2}Q${x} ${y+21} ${x-22} ${y+2}Z`,'#e8f6da')}<circle cx="${x+m*4}" cy="${y+5}" r="8.5" fill="#1b3a2c"/><circle cx="${x+m*4}" cy="${y+5}" r="4" fill="${INK}"/><circle cx="${x+m*4-3}" cy="${y+2}" r="2.4" fill="#fff"/>
-      ${F(`M${x-24} ${y+1}Q${x} ${y-18} ${x+24} ${y+1}Q${x} ${y-5} ${x-24} ${y+1}Z`,'#9a6666')}${L(`M${x-24} ${y+2}Q${x} ${y-9} ${x+24} ${y+2}`,INK,5)}${L(`M${x-20} ${y-10}Q${x} ${y-18} ${x+20} ${y-10}`,INK,2.5)}</g>`;
+      ${F(`M${x-24} ${y+1}Q${x} ${y-18} ${x+24} ${y+1}Q${x} ${y-5} ${x-24} ${y+1}Z`,'#a87462')}${L(`M${x-24} ${y+2}Q${x} ${y-9} ${x+24} ${y+2}`,INK,5)}${L(`M${x-20} ${y-10}Q${x} ${y-18} ${x+20} ${y-10}`,INK,2.5)}</g>`;
     s+=`<g class="lid">${L(`M${x-22} ${y+3}Q${x} ${y+12} ${x+22} ${y+3}`,INK,5)}</g>`;
     s+=L(`M${x-17} ${y+20}Q${x} ${y+27} ${x+17} ${y+20}`,'#5a2f52',3.6)+L(`M${x-10} ${y+27}Q${x} ${y+31} ${x+11} ${y+27}`,'#5a2f52',2.4);
     // screen reflections
@@ -147,7 +152,7 @@ function hair(){
 const headAwake=()=>ears()+faceBase()+nose()+mouth()+eyesAwake()+brows()+glassesFrame()+hair()+L('M-80 20C-83 40 -73 62 -60 78','#ff9a4a',4)+L('M80 26C77 48 68 66 56 80','#3fd9ff',4);
 function headAsleep(){
   let s=ears()+faceBase();
-  for(const [x,y] of LENS)s+=F(`M${x-23} ${y+4}Q${x} ${y-10} ${x+23} ${y+4}Q${x} ${y+9} ${x-23} ${y+4}Z`,'#8a5866')+L(`M${x-22} ${y+6}Q${x} ${y+17} ${x+22} ${y+6}`,INK,5.5)+L(`M${x-10} ${y+14}l-3 7M${x+2} ${y+17}v7M${x+13} ${y+14}l3 7`,INK,2.5)+L(`M${x-15} ${y+28}Q${x} ${y+34} ${x+15} ${y+28}`,'#5a2f52',3);
+  for(const [x,y] of LENS)s+=F(`M${x-23} ${y+4}Q${x} ${y-10} ${x+23} ${y+4}Q${x} ${y+9} ${x-23} ${y+4}Z`,'#a87462')+L(`M${x-22} ${y+6}Q${x} ${y+17} ${x+22} ${y+6}`,INK,5.5)+L(`M${x-10} ${y+14}l-3 7M${x+2} ${y+17}v7M${x+13} ${y+14}l3 7`,INK,2.5)+L(`M${x-15} ${y+28}Q${x} ${y+34} ${x+15} ${y+28}`,'#5a2f52',3);
   s+=L('M-72 -24Q-48 -38 -16 -26M16 -26Q46 -36 72 -22',INK,9);
   // CPAP straps and mask
   s+=L('M-30 34C-52 14 -72 -6 -88 -30M34 34C56 14 74 -6 90 -30M-32 82C-54 76 -68 60 -82 40M36 82C56 76 70 60 84 40',INK,10)+L('M-30 34C-52 14 -72 -6 -88 -30M34 34C56 14 74 -6 90 -30M-32 82C-54 76 -68 60 -82 40M36 82C56 76 70 60 84 40','#5b6f86',5);
@@ -170,31 +175,34 @@ function arm(m){ // m=1 left of picture, -1 right. Local to Jim: shoulder, down 
   if(m>0)s+=F(P2('M-106 136C-146 154 -170 200 -176 252C-182 290 -172 312 -156 315C-164 290 -158 262 -150 236C-142 196 -126 160 -96 142Z'),'#d98a5e')+F(P2('M-96 142C-126 160 -142 196 -150 236C-158 262 -164 290 -156 315L-144 310C-148 286 -142 262 -136 238C-128 200 -112 168 -90 148Z'),'url(#htw)');
   s+=L(P2('M-118 248 C-134 254 -144 264 -150 276 M-116 232 L-142 230 M-106 256 L-112 272'),INK,4);
   s+=L(P2('M-64 237 C-84 240 -98 245 -112 248'),m>0?'#ffb25c':'#ff3ea5',4)+L(P2('M-168 236 C-164 204 -148 174 -124 156'),m>0?'#ffb25c':'#ff3ea5',5);
+  s+=L(P2('M-170 274 Q-150 268 -136 282 M-176 252 Q-160 256 -150 270 M-160 296 Q-148 290 -140 298'),'#2a1a48',4);
   return `<g transform="translate(${JX} ${JY})">${s}</g>`;
 }
-function hand(m){ // chunky cartoon hand seen from the front, knuckles up, fingers curled down on the keys. m=1 left of picture
-  const cx=JX-m*68, X=x=>cx+m*x;
-  const skin=m>0?'#d8997a':'#a97286', shade=m>0?'#9a5f62':'#6c4263';
-  let s='';
-  // four fat fingers; the palm covers their roots so lifting never opens a gap
-  [[-34,591],[-17,603],[1,606],[19,598]].forEach(([x,y],i)=>{const a=X(x),b=X(x+17),l=Math.min(a,b),r=Math.max(a,b);
-    s+=`<g class="fg f${i}">${P(`M${l} 556 L${l} ${y-9} Q${l} ${y+2} ${(l+r)/2} ${y+2} Q${r} ${y+2} ${r} ${y-9} L${r} 556Z`,skin,4)}${F(`M${r-7} 568H${r-2.5}V${y-8}Q${r-3} ${y-2} ${r-7} ${y-1}Z`,shade)}${L(`M${l+6} ${y-4}h5`,'#dfffe8',3.5,'opacity=".8"')}</g>`;});
-  // back of the hand
-  s+=P(`M${X(-24)} 536 C${X(-38)} 546 ${X(-40)} 564 ${X(-34)} 572 Q${X(-25)} 580 ${X(-17)} 572 Q${X(-8)} 583 ${X(1)} 575 Q${X(10)} 584 ${X(19)} 574 Q${X(29)} 580 ${X(36)} 568 C${X(38)} 554 ${X(30)} 540 ${X(22)} 536Z`,skin,4.5);
-  s+=F(`M${X(18)} 538C${X(30)} 544 ${X(36)} 556 ${X(34)} 567Q${X(30)} 573 ${X(23)} 572Q${X(27)} 555 ${X(18)} 538Z`,shade);
-  s+=L(`M${X(-26)} 564q${m*6} -5 ${m*11} 0M${X(-9)} 567q${m*6} -5 ${m*11} 0M${X(8)} 567q${m*6} -5 ${m*11} 0`,'#f6cfa6',3,'opacity=".75"');
-  // thumb, inner side, lying across toward the space bar
-  s+=P(`M${X(20)} 544 C${X(36)} 540 ${X(48)} 556 ${X(47)} 574 Q${X(46)} 588 ${X(37)} 586 Q${X(29)} 584 ${X(29)} 572 C${X(29)} 564 ${X(24)} 561 ${X(18)} 560`,skin,4.5)+L(`M${X(37)} 580h${m*4}`,'#dfffe8',3.5,'opacity=".8"');
+// a hand seen from the front, typing: the back of the hand, four fingers bending down to the keys, the thumb inward.
+// Drawn around its wrist with the thumb at +x; m=1 left of picture, -1 the mirror of it. One skin colour, a thin rim of light
+const SKIN='#b98470',CREASE='#80504c';
+function hand(m){
+  const rim=m>0?'#ffb25c':'#ff3ea5';
+  // thumb, behind the palm's inner edge
+  let s=P('M12 6C30 6 43 18 49 34C54 48 52 60 44 61C36 62 34 53 33 46C31 38 25 34 14 33Z',SKIN,4.5)+L('M36 33q7-3 12 2',CREASE,2.2)+P('M39 49q6-4 9 1q2 7-3 8q-6 0-6-9Z','#d5a190',1.8);
+  // fingers: root x, tip x, tip y, width at the root, at the tip. Little finger first
+  [[-27,-33,72,15,11.5],[-11,-14,83,16.5,13],[6,7,87,17,13.5],[22,26,81,16.5,13]].forEach(([b,t,y,w,v],i)=>{
+    const j=(b+t)/2,jw=(w+v)/2,my=(36+y)/2+2;
+    s+=`<g class="fg f${i}">${P(`M${b-w/2} 34C${b-w/2} 46 ${j-jw/2-2} ${my-6} ${j-jw/2} ${my}C${j-jw/2+1} ${my+7} ${t-v/2} ${y-14} ${t-v/2} ${y-7}C${t-v/2} ${y+2} ${t+v/2} ${y+2} ${t+v/2} ${y-7}C${t+v/2} ${y-14} ${j+jw/2-1} ${my+7} ${j+jw/2} ${my}C${j+jw/2+2} ${my-6} ${b+w/2} 46 ${b+w/2} 34Z`,SKIN,4)}${L(`M${j-jw/2+3} ${my}q${jw/2-3} 4 ${jw-6} 0`,CREASE,2.2)}${P(`M${t-v*.3} ${y-10}q${v*.3}-3 ${v*.6} 0q1 8-${v*.3} 8q-${v*.3+1} 0-${v*.3+1}-8Z`,'#d5a190',1.6)}</g>`;});
+  // back of the hand over the roots of the fingers, outlined at its sides only
+  s+=F('M-21 2C-28 14 -36 24 -35 41Q-27 48 -19 43Q-11 50 -2 45Q7 51 14 45Q22 49 31 40C32 26 30 14 21 2Z',SKIN);
+  s+=L('M-21 2C-28 14 -36 24 -35 41M21 2C30 14 32 26 31 40',INK,4.5);
+  s+=L('M-30 38q5-5 11 0M-14 40q6-5 12 0M3 40q6-5 12 0M19 37q5-4 10 0',CREASE,2.2)+L('M-14 16L-18 31M0 16L-1 32M13 16L18 30',CREASE,1.6,'opacity=".45"');
+  s+=L('M-19 10C-25 19 -31 28 -31 38',rim,3);
   // ribbed cuff closing the sleeve
-  s+=P(`M${X(-27)} 516 Q${X(0)} 508 ${X(27)} 516 L${X(27)} 540 Q${X(0)} 550 ${X(-27)} 540Z`,'#7a55b8',5)+L(`M${X(-15)} 517v23M${X(-2)} 515v27M${X(11)} 517v24`,'#3d2766',3);
-  return `<g transform="rotate(${-m*24} ${cx} 528)">${s}</g>`;
+  s+=P('M-24 -17Q0 -26 24 -17L23 6Q0 15 -23 6Z','#7a55b8',5)+L('M-14 -17L-13 8M-5 -20L-4 10M5 -20L4 10M14 -17L13 8','#44296f',3)+L('M-19 -14L-18 4',rim,2.5);
+  return `<g transform="translate(${JX-m*66} 525) scale(${m*1.06} 1.06) rotate(-13)">${s}</g>`;
 }
 function keyboard(){
   let s=F('M668 578L926 578L946 640L646 640Z','#000','opacity=".55"')+P('M672 568 L912 568 L934 626 L650 626Z','#2b2836',5)+P('M650 626 L934 626 L932 640 L652 640Z','#17141f',4);
   for(let r=0;r<4;r++){const y=573+r*13,x0=676-r*5.4,w=232+r*11;const n=13-r;for(let i=0;i<n;i++){const kw=w/n;s+=`<rect x="${x0+i*kw}" y="${y}" width="${kw-3}" height="9.5" rx="2" fill="${(i+r)%7==3?'#ff5a7a':'#57546a'}" stroke="${INK}" stroke-width="1.6"/>`;if((i*3+r)%5==0)s+=`<rect x="${x0+i*kw+2}" y="${y+1.5}" width="${kw-8}" height="2" fill="#9dffc0" opacity=".8"/>`;}}
   return s;
 }
-const armsType=()=>jimBody()+svg(590,400,410,220,arm(1)+arm(-1),'jimsvg');
 const hands=()=>svg(690,520,210,100,`<g class="hand hl">${hand(1)}</g><g class="hand hr">${hand(-1)}</g>`,'handsvg');
 
 /* ---------- the room ---------- */
@@ -204,12 +212,37 @@ const shadow=(cx,cy,rx,ry,o=.55)=>EL(cx,cy,rx,ry,'#05030a',0,`opacity="${o}"`);
 // wall and floor carried on past the 1280x720 picture, for a window of another shape (no random marks: back() keeps its own)
 function beyond(){
   const L0=-900,W=3080,side=(x,w,c)=>`<rect x="${x}" y="-600" width="${w}" height="${FL+600}" fill="${c}"/>`;
-  let s=side(L0,900+1,'#151126')+side(1279,901,'#130f22')+side(0,1280,'#1b1630')+`<rect x="${L0}" y="${FL}" width="${W}" height="${1100-FL}" fill="#4a2f2c"/><rect x="${L0}" y="${FL}" width="${W}" height="40" fill="#3a242a"/>`;
+  let s=side(L0,900+1,'#151126')+side(1279,901,'#130f22')+side(0,1280,'#1b1630')+``;
   for(let x=-850;x<2180;x+=124)if(x<-40||x>1320)s+=L(`M${x} -600V${FL}`,'#0b0716',2.6,'opacity=".8"')+L(`M${x+5} -600V${FL}`,'#463d66',1.4,'opacity=".5"');
   s+=F(`M${L0} -600H-40V280L${L0} 660Z`,'url(#hatch)','opacity=".55"')+F(`M2180 -600H1320V250L2180 640Z`,'url(#hatch)','opacity=".55"');
-  s+=F(`M${L0} ${FL}H-40V700L${L0} 1100Z`,'url(#hatch)','opacity=".35"')+F(`M2180 ${FL}H1320V660L2180 1060Z`,'url(#hatch)','opacity=".35"');
   s+=`<rect x="${L0}" y="${FL-18}" width="${W}" height="18" fill="#2e2342" stroke="${INK}" stroke-width="3.2"/>`+L(`M${L0} ${FL-15}H2180`,'#6a5a90',2,'opacity=".7"')+L(`M${L0} ${FL+2}H2180`,INK,5);
   return s;
+}
+// floorboards: every long edge runs to one vanishing point, equal widths, end joints staggered, grain, knots, nail heads.
+// Carried past the picture on both sides for a wide window
+function floor(){
+  const VX=640,HY=208,Y1=1100,BW=40; // BW: a board's width where the floor meets the wall
+  const px=(a,y)=>+(VX+(a-VX)*(y-HY)/(FL-HY)).toFixed(1);
+  let q=91;const rnd=()=>(q=(q*16807)%2147483647)/2147483647;
+  const tones=['#4a2f2c','#52352f','#442a29','#4e312c','#56382f'];
+  let fills='',grainD='',lightD='',gap='',edge='',nails='',knots='',last=-1;
+  for(let a=-920;a<2200;a+=BW){
+    let c;do c=rnd()*tones.length|0;while(c===last);last=c;
+    const b=a+BW;
+    fills+=F(`M${a} ${FL}H${b}L${px(b,Y1)} ${Y1}H${px(a,Y1)}Z`,tones[c]);
+    gap+=`M${a} ${FL}L${px(a,Y1)} ${Y1}`;edge+=`M${a+2.5} ${FL}L${px(a+2.5,Y1)} ${Y1}`;
+    for(let k=0;k<7;k++){const u=a+BW*(.18+rnd()*.64),y0=FL+rnd()*rnd()*520,y1=Math.min(Y1,y0+20+rnd()*90),u2=u+(rnd()-.5)*5;
+      const d=`M${px(u,y0)} ${y0.toFixed(1)}Q${px((u+u2)/2+(rnd()-.5)*7,(y0+y1)/2)} ${((y0+y1)/2).toFixed(1)} ${px(u2,y1)} ${y1.toFixed(1)}`;k<5?grainD+=d:lightD+=d;}
+    // end joints: a board is the same true length wherever it lies, so it shrinks with distance
+    const T=.00125;for(let t=1/(Y1-HY)+rnd()*T;t<1/(FL-HY);t+=T*(.85+rnd()*.3)){
+      const y=HY+1/t,k=(y-HY)/(FL-HY);if(y<FL+8)continue;
+      gap+=`M${px(a,y)} ${y.toFixed(1)}H${px(b,y)}`;edge+=`M${px(a+2.5,y+2.6)} ${(y+2.6).toFixed(1)}H${px(b-1,y+2.6)}`;
+      for(const u of [a+BW*.24,a+BW*.76])for(const dy of [-5*k,6*k])nails+=EL(px(u,y+dy),+(y+dy).toFixed(1),+(1.3*k).toFixed(1),+(1*k).toFixed(1),'#140a10');
+    }
+    if(rnd()<.3){const u=a+BW*(.3+rnd()*.4),y=FL+30+rnd()*270,k=(y-HY)/(FL-HY),ang=(Math.atan2(u-VX,FL-HY)*-180/Math.PI).toFixed(1);
+      knots+=`<g transform="translate(${px(u,y)} ${y.toFixed(1)}) rotate(${ang}) scale(${k.toFixed(2)})">${EL(0,0,3.6,7,'#24120f')}<ellipse rx="6" ry="12" fill="none" stroke="#24120f" stroke-width="1.3" opacity=".7"/></g>`;}
+  }
+  return `<clipPath id="flc"><rect x="-900" y="${FL}" width="3080" height="${Y1-FL}"/></clipPath><g clip-path="url(#flc)">${fills}${L(grainD,'#2a1614',1.5,'opacity=".6"')}${L(lightD,'#7a5042',1.3,'opacity=".55"')}${L(edge,'#7a5042',1.3,'opacity=".6"')}${L(gap,'#170c14',2.6)}${knots}${nails}${F(`M-900 ${FL}H2180V${FL+34}H-900Z`,'#12080f','opacity=".35"')}</g>`;
 }
 function back(){
   let s=`<rect x="-40" y="-30" width="1360" height="${FL+30}" fill="#1b1630"/>`;
@@ -219,12 +252,7 @@ function back(){
   for(let x=-10;x<1320;x+=rr(100,150)){const d=rr(-4,4);s+=L(`M${x} -30L${x+d} ${FL}`,'#0b0716',rr(2,3.2),'opacity=".8"')+L(`M${x+5} -30L${x+5+d} ${FL}`,'#463d66',1.4,'opacity=".5"');}
   for(let i=0;i<70;i++){const x=rr(0,1280),y=rr(0,FL-40);s+=L(`M${x} ${y}l${rr(-3,3)} ${rr(8,34)}`,'#4a4170',1.2,'opacity=".45"');}
   s+=F('M-40 -30H330L-40 280Z','url(#hatch)','opacity=".55"')+F('M1320 -30H1030L1320 250Z','url(#hatch)','opacity=".55"');
-  /* floor: boards running away from us, lighter than the wall so the joint reads */
-  s+=`<rect x="-40" y="${FL}" width="1360" height="${760-FL}" fill="#4a2f2c"/>`;
-  s+=F(`M-40 ${FL}H1320V${FL+40}H-40Z`,'#3a242a');
-  for(let x=-900;x<2200;x+=92){const a=640+(x-640)*.42;s+=L(`M${a} ${FL}L${x} 760`,'#170c14',3.2)+L(`M${a+4} ${FL}L${x+9} 760`,'#7a5042',1.4,'opacity=".6"');}
-  for(let i=0;i<34;i++){const y=rr(FL+20,720),x=rr(-20,1280),w=rr(28,60)*(1+(y-FL)/300);s+=L(`M${x} ${y}h${w}`,'#170c14',2.6,'opacity=".8"');}
-  s+=F(`M-40 ${FL}H260L-40 700Z`,'url(#hatch)','opacity=".35"')+F(`M1320 ${FL}H1080L1320 660Z`,'url(#hatch)','opacity=".35"');
+  s+=floor();
   /* skirting board */
   s+=RC(-40,FL-18,1360,18,'#2e2342',3.2,0)+L(`M-40 ${FL-15}H1320`,'#6a5a90',2,'opacity=".7"')+L(`M-40 ${FL+2}H1320`,INK,5);
   return s;
@@ -271,23 +299,35 @@ function tv(){
   const scr=`left:${(tx(188)-228).toFixed(1)}px;top:${(ty(236)-168).toFixed(1)}px;width:${148*k}px;height:${116*k}px`;
   return obj('tv',228,168,182,304,far(c,.3)+`<g transform="translate(315 352) scale(${k}) translate(-282 -386)">${far(s,.3)}</g>`,`<canvas class="tvc" width="74" height="58" style="${scr}"></canvas><div class="tvshine" style="${scr}"></div>`);
 }
-/* bed along the right of the back wall, seen a little from above */
+/* bed along the right of the back wall, seen from its long side and a little from above. A point of it is u along the bed
+   from the headboard, v back into the room (0 near edge, 1 far), h above the mattress: depth runs up and to the left */
 function bed(){
-  let s=F('M1040 502L1300 502V532L1060 532Z','#05030a','opacity=".5"');
-  /* head end: tall post and slatted headboard */
-  s+=RC(1052,310,92,100,'#7a4c38',3.6,8)+L('M1076 320v74M1100 320v74M1124 320v74',INK,3.5)+L('M1056 318H1138','#b88866',3.5);
-  s+=RC(1038,286,20,226,'#8a5a42',3.6,5)+EL(1048,283,15,15,'#b88866',3.6);
-  /* mattress: top face, front face */
-  s+=P('M1056 386H1266V436H1044Z','#f1eefc',3.6)+P('M1044 436H1266V466H1044Z','#b9b4d2',3.6);
-  /* pillow */
-  s+=P('M1062 400Q1056 366 1090 374Q1116 364 1144 374Q1174 368 1166 400Q1174 424 1142 418Q1114 428 1086 420Q1056 426 1062 400Z','#fffdf6',4)+L('M1078 388q14 6 10 24M1152 388q-12 8-4 20','#a9a4c4',2.8);
-  /* blanket with turned-down edge, hanging over the front */
-  s+=P('M1172 380Q1200 368 1228 380T1266 380V486Q1236 496 1208 484T1168 488L1162 436Z','#4696c0',3.6)+P('M1172 380Q1188 374 1198 380L1192 438L1194 488L1168 488L1162 436Z','#f6f8ff',3.2);
-  s+=L('M1194 436Q1230 426 1264 434','#1e4a6c',3.5)+L('M1228 382l-6 50M1248 382l-4 50','#2a6a94',5)+L('M1220 438v50M1244 438v48','#2a6a94',5)+L('M1196 462H1264','#2a6a94',5);
-  s+=F('M1196 446H1264V484Q1236 492 1196 482Z','url(#htk)','opacity=".55"');
-  /* frame rail, footboard, legs */
-  s+=RC(1040,480,230,18,'#7a4c38',3.6,3)+RC(1260,350,17,166,'#8a5a42',3.6,5)+EL(1268.5,348,12,12,'#b88866',3.6)+RC(1044,496,13,20,'#4a2e24',3);
-  return EL(1122,543,186,17,'#05030a',0,'opacity=".6"')+EL(1122,543,200,25,'url(#htk)',0,'opacity=".7"')+`<g transform="translate(1276 540) scale(1.3) translate(-1277 -516)">${navy(thin(s),.18)}</g>`;
+  const at=(u,v,h=0)=>`${(1022+u-30*v).toFixed(1)} ${(462-62*v-h).toFixed(1)}`;
+  const quad=(pts,fill,sw=3.6)=>P('M'+pts.map(p=>at(...p)).join('L')+'Z',fill,sw);
+  const post=(u,v,top,c)=>{const [x,y]=at(u,v,top).split(' ').map(Number),h=top+80;return RC(x-6,y,14,h,c,3.6,3)+EL(x+1,y-2,10,9,'#b88866',3.6);};
+  const W=232;
+  let s=post(0,1,66,'#6c4232')+post(W,1,40,'#6c4232');
+  // mattress: top, near side, wooden rail
+  s+=quad([[0,0],[W,0],[W,1],[0,1]],'#e4e0f6')+quad([[0,0],[W,0],[W,0,-30],[0,0,-30]],'#b9b4d2')+quad([[0,0,-30],[W,0,-30],[W,0,-50],[0,0,-50]],'#7a4c38');
+  // pillow across the head of the bed, leaning up on the headboard: its long side goes back into the room
+  const body=`M${at(14,.04,44)}Q${at(2,.5,66)} ${at(16,.96,46)}Q${at(26,1.04,50)} ${at(40,.82,38)}Q${at(66,1.04,42)} ${at(86,.94,8)}Q${at(108,.5,8)} ${at(94,.05,6)}Q${at(100,0,-4)} ${at(78,.04,-2)}Q${at(40,-.04,-4)} ${at(18,.06,2)}Q${at(2,.02,20)} ${at(14,.04,44)}Z`;
+  s+=F(`M${at(30,-.02)}L${at(112,.04)}L${at(108,.9)}L${at(60,.9)}Z`,'#4c4676','opacity=".4"')+P(body,'#cfcae6',4);
+  s+=P(`M${at(14,.04,44)}Q${at(2,.5,66)} ${at(16,.96,46)}Q${at(26,1.04,50)} ${at(40,.82,38)}Q${at(66,1.04,42)} ${at(86,.94,8)}Q${at(108,.5,8)} ${at(94,.05,6)}Q${at(48,0,6)} ${at(14,.04,44)}Z`,'#fffdf6',3);
+  // the dent where his head has been: a soft hollow under the dip in its edge
+  s+=F(`M${at(40,.82,38)}C${at(64,.76,22)} ${at(70,.46,18)} ${at(54,.28,26)}C${at(34,.34,40)} ${at(28,.62,44)} ${at(40,.82,38)}Z`,'#e2def2')+L(`M${at(54,.28,26)}C${at(68,.44,19)} ${at(65,.66,22)} ${at(54,.76,28)}`,'#a29cc6',2.4)+L(`M${at(40,.82,38)}Q${at(44,.72,33)} ${at(45,.64,31)}`,'#a29cc6',2);
+  s+=L(`M${at(20,.14,40)}L${at(32,.3,38)}M${at(22,.84,46)}L${at(34,.72,44)}M${at(86,.14,10)}L${at(74,.3,16)}M${at(80,.86,16)}L${at(70,.74,24)}`,'#a9a4c4',2.4);
+  // blanket: over the foot half and down the near side, its top turned back
+  s+=P(`M${at(122,0,8)}C${at(150,0,12)} ${at(200,0,8)} ${at(W,0,6)}L${at(W,1,6)}C${at(190,1,10)} ${at(150,1,8)} ${at(122,1,8)}Z`,'#4696c0',3.6);
+  s+=P(`M${at(122,0,8)}C${at(160,0,12)} ${at(200,0,8)} ${at(W,0,6)}L${at(W,0,-40)}Q${at(200,0,-50)} ${at(176,0,-40)}T${at(124,0,-44)}Z`,'#377fa8',3.6);
+  s+=P(`M${at(118,0,8)}Q${at(125,0,13)} ${at(134,0,10)}L${at(134,1,9)}Q${at(125,1,14)} ${at(118,1,7)}Z`,'#f6f8ff',3.2)+P(`M${at(118,0,8)}Q${at(125,0,13)} ${at(134,0,10)}L${at(134,0,-24)}Q${at(127,0,-29)} ${at(120,0,-22)}Z`,'#dfe2f4',3.2);
+  for(const v of [.34,.68])s+=L(`M${at(136,v,11)}C${at(164,v,14)} ${at(200,v,10)} ${at(W-10,v,9)}`,'#2a6a94',4);
+  s+=L(`M${at(168,0,8)}L${at(168,1,10)}M${at(204,0,7)}L${at(204,1,9)}M${at(168,0,8)}L${at(166,0,-38)}M${at(204,0,7)}L${at(204,0,-42)}M${at(134,0,-14)}H${1022+W-4}`,'#2a6a94',4);
+  s+=F(`M${at(172,0,-16)}L${at(W,0,-18)}L${at(W,0,-40)}Q${at(200,0,-50)} ${at(172,0,-40)}Z`,'url(#htk)','opacity=".55"');
+  // headboard: the end of the bed, running back into the room; then the footboard
+  s+=quad([[0,0,-50],[0,0,54],[0,1,54],[0,1,-50]],'#7a4c38')+quad([[0,0,54],[11,0,54],[11,1,54],[0,1,54]],'#b88866',3)+L(`M${at(0,.12,40)}L${at(0,.88,40)}L${at(0,.88,-20)}M${at(0,.12,40)}L${at(0,.12,-20)}M${at(0,.5,38)}L${at(0,.5,-30)}`,'#4a2e24',3);
+  s+=quad([[W,0,-50],[W,0,28],[W,1,28],[W,1,-50]],'#7a4c38')+quad([[W,0,28],[W+11,0,28],[W+11,1,28],[W,1,28]],'#b88866',3);
+  s+=post(0,0,66,'#8a5a42')+post(W,0,40,'#8a5a42');
+  return EL(1140,520,160,34,'#05030a',0,'opacity=".45"')+EL(1140,522,176,42,'url(#htk)',0,'opacity=".55"')+navy(thin(s),.18);
 }
 /* CPAP machine on its nightstand, between Jim and the bed */
 function cpap(){
@@ -311,7 +351,7 @@ function chairBack(){
   const SH='M-150 330 L-166 70 Q-170 -40 -96 -54 Q-120 -190 0 -186 Q120 -190 96 -54 Q170 -40 166 70 L150 330Z';
   return full(EL(NX,420,250,230,'url(#gG)')+`<g transform="${JT}"><g transform="translate(${JX+22} ${JY-22})">${F(SH,'#04020a','opacity=".5"')}${L(SH,'url(#htk)',16,'opacity=".45"')}</g>${jat(chair(),'')}</g>`);
 }
-const jimBody=()=>jat(torso(),'breathe')+jat(neck(),'breathe')+`<g class="awake">${jat(headAwake(),'head')}</g><g class="asleep"><g transform="translate(${JX-10} ${JY+18}) rotate(-13)"><g class="breathe">${headAsleep()+glassesUp()}</g></g></g>`;
+const jimBody=()=>jat(torso(),'breathe')+arm(1)+arm(-1)+jat(neck(),'breathe')+`<g class="awake">${jat(headAwake(),'head')}</g><g class="asleep"><g transform="translate(${JX-10} ${JY+18}) rotate(-13)"><g class="breathe">${headAsleep()+glassesUp()}</g></g></g>`;
 /* ---------- desk and the things on it ---------- */
 function desk(){
   let s=F('M330 494H1112L1240 760H214Z','#05030a','opacity=".45"');
@@ -323,18 +363,39 @@ function desk(){
   s+=EL(NX,540,210,60,'#7dff9a',0,'opacity=".11"')+EL(NX,532,130,36,'#7dff9a',0,'opacity=".12"');
   s+=F('M1118 492L1196 760H980L1090 492Z','url(#hatch)','opacity=".4"')+F('M262 760L290 660L520 760Z','url(#hatch)','opacity=".6"');
   s+=EL(590,672,28,9,'none',0,'stroke="#1d1009" stroke-width="3" opacity=".6"');
-  s+=shadow(872,648,26,24,.5)+P('M846 640q0-28 21-28t23 26q0 24-21 26t-23-24Z','#2a2a36',5)+L('M867 614v18','#7de9ff',4)+L('M867 612C866 596 880 588 870 570',INK,6);
+  // mouse, its nose to the camera: the palm's hump toward Jim, buttons and wheel at our end, cable off the desk's near edge
+  let ms=shadow(880,652,36,34,.5)+L('M875 672C875 692 858 700 864 722C870 742 888 748 888 790',INK,9)+L('M875 672C875 692 858 700 864 722C870 742 888 748 888 790','#6a6e86',3.5);
+  ms+=P('M848 624C846 598 859 586 877 586C895 586 908 598 906 624L899 660C896 674 887 680 875 680C863 680 854 674 852 660Z','#14141d',5);
+  ms+=P('M851 618C850 593 861 578 877 578C893 578 904 593 903 618L896 652C893 664 886 668 875 668C864 668 858 664 855 652Z','#2e2f41',4);
+  ms+=F('M858 604C860 588 868 582 877 582C886 582 895 588 896 604C888 596 866 596 858 604Z','#565973')+L('M852 622Q877 638 902 622',INK,3)+L('M877 630V668',INK,3);
+  ms+=RC(871,637,12,23,'#0c0c14',2.5,6)+RC(873.5,640,7,17,'#7de9ff',0,3.5)+L('M874 644h6M874 649h6M874 653h6',INK,1.8);
+  ms+=L('M854 614Q855 594 866 584','#9dffc0',3,'opacity=".8"');
+  s+=`<g transform="translate(6 6)">${ms}</g>`;
   return full(heavy(s));
 }
+// a closed ring binder lying on the desk, square to it: its sides run to the desk's own vanishing point
 function binder(){
-  let s=F('M276 604L492 590L522 700L296 718Z','#000','opacity=".55"');
-  s+=P('M276 590 L470 576 L500 674 L298 692Z','#8e2a42',6)+P('M298 692 L500 674 L499 688 L300 707Z','#d9cfae',4)+P('M300 707 L499 688 L498 697 L302 716Z','#511426',4)+P('M276 590 L298 692 L302 716 L282 614Z','#3a0d1c',5);
-  s+=L('M296 590L319 689',INK,4)+L('M304 589L327 688','#c45a70',3);
-  s+=`<g transform="rotate(-6 410 624)">${RC(358,602,108,42,'#e6d9b4',4,2)}${L('M370 616h80M370 630h54','#1b1420',4)}</g>`;
-  s+=`<g transform="rotate(16 488 596)">${RC(470,560,40,60,'#e6d9b4',4,4)}${RC(475,567,30,28,'#d9672c',0)}${F('M478 595L488 572L494 582L500 574L502 595Z','#2a3f6a')}${L('M477 603h26M477 611h18','#3a3048',2.5)}${EL(474,564,7,7,'#3fa9ff',2.5)}</g>`+P('M276 590 L470 576 L474 588 L280 603Z','#a83a50',3);
-  s+=F('M440 578L500 674L420 681Z','url(#htk)','opacity=".55"')+L('M280 591L468 577','#ffb08a',3.5);
-  for(const [x,y] of [[314,668],[476,654]])s+=P(`M${x} ${y}l16-2-1 13z`,'#d9b25c',2.5);
-  return obj('binder',370,584,190,132,`<g transform="translate(464 650) scale(.76) translate(-395 -638)">${heavy(s)}</g>`);
+  const Y=696,x=(a,y)=>+(738+(a-738)*(y+810)/(Y+810)).toFixed(1);
+  const L0=404,R0=524,FY=594;                          // near corners at Y, far edge at FY
+  const pt=(a,y,d=0)=>`${x(a,y)} ${y+d}`;
+  const th=y=>+(22*(y+810)/(Y+810)).toFixed(1);        // thickness, smaller far away
+  let s=F(`M${pt(L0-6,FY+10)}L${pt(R0+10,FY+6)}L${pt(R0+14,Y,30)}L${pt(L0+2,Y,28)}Z`,'#000','opacity=".5"');
+  // the spine, the side we can see: rounded, two rivets
+  s+=P(`M${pt(R0,FY)}Q${x(R0,FY)+9} ${FY+th(FY)/2} ${pt(R0,FY,th(FY))}L${pt(R0,Y,22)}Q${x(R0,Y)+10} ${Y+11} ${pt(R0,Y)}Z`,'#6e1c30',5);
+  for(const y of [FY+22,Y-18])s+=EL(x(R0,y)+2,y+12,2.6,3.4,'#d9b25c',1.8);
+  // near end: lower board, the pages with the rings in them, upper board
+  s+=P(`M${pt(L0,Y)}H${x(R0,Y)}Q${x(R0,Y)+10} ${Y+11} ${pt(R0,Y,22)}H${x(L0,Y)}Z`,'#511426',5);
+  s+=P(`M${pt(L0+7,Y,5)}H${x(R0-8,Y)}V${Y+17}H${x(L0+7,Y)}Z`,'#efe4c6',2.5)+L(`M${pt(L0+9,Y,9)}H${x(R0-10,Y)}M${pt(L0+9,Y,13)}H${x(R0-24,Y)}`,'#a2916c',1.4);
+  for(const a of [R0-24,R0-14])s+=L(`M${a} ${Y+17}q-5-12 6-12`,INK,4.5)+L(`M${a} ${Y+17}q-5-12 6-12`,'#dfe4ee',2);
+  // front cover
+  s+=P(`M${pt(L0,FY)}L${pt(R0,FY)}L${pt(R0,Y)}L${pt(L0,Y)}Z`,'#97304a',5);
+  s+=L(`M${pt(R0-17,FY,3)}L${pt(R0-17,Y,-3)}`,'#4c1122',4.5)+L(`M${pt(R0-21,FY,3)}L${pt(R0-21,Y,-3)}`,'#c45a70',2);
+  s+=L(`M${pt(L0+4,Y,-5)}L${pt(L0+4,FY,4)}L${pt(R0-24,FY,4)}`,'#ffa486',2.5);
+  s+=F(`M${pt(L0+70,Y,-2)}L${pt(R0-23,FY+40)}L${pt(R0-23,Y,-2)}Z`,'url(#htk)','opacity=".4"');
+  // a small embossed emblem
+  const cx=x(L0+51,645),cy=645;
+  s+=EL(cx+1,cy+1.5,19,15,'none',0,'stroke="#c45a70" stroke-width="2.5"')+EL(cx,cy,19,15,'none',0,'stroke="#5c1528" stroke-width="3"')+P(`M${cx} ${cy-10}l3 7h9l-7 5 3 8-8-5-8 5 3-8-7-5h9Z`,'#7c223a',0);
+  return obj('binder',370,584,190,132,s);
 }
 function trash(){
   const ball=(x,y,r,c)=>{sd=x|0;let d='';for(let i=0;i<9;i++){const a=i/9*6.283,k=r*rr(.72,1.18);d+=(i?'L':'M')+(x+Math.cos(a)*k).toFixed(1)+' '+(y+Math.sin(a)*k).toFixed(1);}return P(d+'Z',c,3.5)+L(`M${x-r*.5} ${y-r*.2}L${x+r*.1} ${y+r*.1}L${x+r*.5} ${y-r*.4}M${x-r*.1} ${y+r*.6}L${x+r*.1} ${y+r*.1}`,INK,2);};
@@ -343,7 +404,6 @@ function trash(){
   s+=P('M26 556 Q96 586 166 556 L150 700 Q96 718 42 700Z','#5f6d84',6);
   for(const x of [50,73,96,119,142])s+=L(`M${x} 578L${96+(x-96)*.8} 698`,INK,7)+L(`M${x+1} 580L${97+(x-96)*.8} 696`,'#1c2030',3);
   s+=F('M120 572L166 556L150 700L112 710Z','url(#htk)','opacity=".6"')+L('M26 556Q96 586 166 556','#c4d2e6',6)+L('M34 572L48 694','#ffb765',5,'opacity=".8"');
-  s+=ball(178,706,11,'#d9cfae');
   return obj('trash',190,528,112,166,`<g transform="translate(244 614) scale(.74) translate(-96 -628)">${heavy(s)}</g>`);
 }
 function props(){
@@ -353,7 +413,7 @@ function props(){
   let m=shadow(560,612,42,10)+L('M582 566q28 0 22 22q-6 16-26 12',INK,15)+L('M582 566q28 0 22 22q-6 16-26 12','#c9c0d8',7)+P('M526 552h60l-4 52q-26 12-52 0Z','#c9c0d8',5)+EL(556,552,30,9,'#2a1208',5)+F('M566 560l20-6-4 50-18 6Z','#7f769a')+L('M540 576q14 8 30 0M542 590h24','#ff3ea5',4)+F('M530 560v40l10 4v-44Z','#ffe2b8','opacity=".7"')
     +`<g class="steam">${L('M546 536q-10-14 0-26t0-26','#cfe8ff',3,'opacity=".35"')}${L('M566 538q10-14 0-24t2-20','#cfe8ff',3,'opacity=".25"')}</g>`;
   const can=(x,y,c1,c2,rot)=>`<g transform="rotate(${rot} ${x+17} ${y+56})">${shadow(x+20,y+66,28,7)}${P(`M${x} ${y+6}q17-9 34 0v54q-17 9-34 0Z`,c1,4.5)}${EL(x+17,y+6,17,5,'#b9c2cc',4)}${L(`M${x+11} ${y+6}h10`,INK,2.5)}${F(`M${x+2} ${y+28}q16 12 30-6v14q-14 16-30 8Z`,c2)}${F(`M${x+22} ${y+10}h11v50l-11 3Z`,'url(#htk)','opacity=".7"')}${L(`M${x+6} ${y+14}v44`,'#fff',3,'opacity=".6"')}</g>`;
-  return full(heavy(`<g transform="translate(404 576) scale(.8) translate(-238 -598)">${l}</g><g transform="translate(866 566) scale(.92) translate(-556 -582)">${m}</g>${can(960,556,'#8a2a6a','#ffb765',5)}`));
+  return full(heavy(`<g transform="translate(404 576) scale(.8) translate(-238 -598)">${l}</g><g transform="translate(868 550) scale(.92) translate(-556 -582)">${m}</g>${can(960,556,'#8a2a6a','#ffb765',5)}`));
 }
 /* what the vote against the other bots leaves on the desk */
 function votedNote(){
@@ -377,7 +437,7 @@ function room(){
   const glow=(x,y,w,h,c,extra='')=>`<div ${extra} style="left:${x-w/2}px;top:${y-h/2}px;width:${w}px;height:${h}px;background:radial-gradient(closest-side,${c},transparent)"></div>`;
   return layer(-5,svg(-40,-30,1360,790,beyond()+back()+far(windowHigh(),.3)+far(poster(),.6)+bed())+door()+tv()+notes()+cpap())
     +layer(-7,chairBack())
-    +layer(4,desk()+full(`<g transform="${JT}">${heavy(keyboard())}${jimBody()}</g>`,'jimsvg')+full(`<g transform="${JT}">${arm(1)}${arm(-1)}</g>`,'jimsvg')+full(`<g transform="${JT}"><g class="hand hl">${hand(1)}</g><g class="hand hr">${hand(-1)}</g></g>`,'handsvg')+props()+binder()+trash()+votedNote()+hose())
+    +layer(4,desk()+full(`<g transform="${JT}">${heavy(keyboard())}${jimBody()}</g>`,'jimsvg')+full(`<g transform="${JT}"><g class="hand hl">${hand(1)}</g><g class="hand hr">${hand(-1)}</g></g>`,'handsvg')+props()+binder()+trash()+votedNote()+hose())
     +layer(10,fore())
     +`<div class="rfx light">${glow(470,500,460,340,'rgba(255,165,80,.3)')+glow(468,462,130,80,'rgba(255,215,150,.6)')+glow(NX,230,560,400,'rgba(60,150,170,.1)')+glow(NX,420,380,300,'rgba(70,255,140,.07)','id="gface"')+glow(300,300,340,270,'rgba(90,190,255,.17)','id="gtv"')+glow(922,380,300,250,'rgba(255,40,30,.55)','class="r-red"')+glow(1180,330,420,360,'rgba(255,50,160,.09)')}</div>`
     +`<div class="rfx dots"></div><div class="rfx vig"></div><div class="rfx grain" style="background:url(${grain})"></div>`;

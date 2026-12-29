@@ -6,7 +6,7 @@ import { hallwaySVG } from './art/hallway.js'
 import { h, button, still } from './dom.js'
 
 // drawn things a room's object can stand for, by its kind or id. computer, bed and paper have no hotspot of their own
-const DRAWN = { ...Art.BOXES, computer: [.45, .70, .2, .09], bed: [.8, .42, .19, .4], paper: Art.BOXES.notes }
+const DRAWN = { ...Art.BOXES, computer: [.45, .70, .2, .09], bed: [.775, .43, .22, .33], paper: Art.BOXES.notes }
 const ALWAYS = { binder: 'Your deck', trash: 'Purge pile', notes: "Jim's rules", tv: 'TV' }
 const JIM = (Art.CROP[0] + Art.CROP[2] / 2) / 1280
 const LOCK = '<svg class="cgd-padlock" viewBox="0 0 60 70" aria-hidden="true" stroke-linejoin="round" stroke-linecap="round"><path d="M17 33Q14 8 30 7Q47 6 44 33" fill="none" stroke="#0b0714" stroke-width="14"/><path d="M17 33Q14 8 30 7Q47 6 44 33" fill="none" stroke="#c4c8da" stroke-width="6"/><rect x="9" y="30" width="42" height="34" rx="6" fill="#f2d95a" stroke="#0b0714" stroke-width="5"/><circle cx="30" cy="44" r="5" fill="#0b0714"/><path d="M30 47v8" stroke="#0b0714" stroke-width="5"/></svg>'
