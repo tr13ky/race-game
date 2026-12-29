@@ -16,12 +16,12 @@ const DISTRICTS = ['Capital', 'Heartland', 'Coast']
 const words = t => String(t).replace(/\{(\w+)\}/g, (_, k) => ({ money: 'money', vote: 'votes', pop: 'popularity', atk: 'Attack', corp: 'corporations' }[k] || k))
 let current = null
 let desks = null, loading = null   // the desk's code, once loaded
-const loadDesk = () => (loading ||= Promise.all([import('./desk/index.js'), import('./desk/screens.js'), import('./desk/apps.js'), import('./desk/intro.js')])
-  .then(async ([a, b, c, d]) => {
+const loadDesk = () => (loading ||= Promise.all([import('./desk/index.js'), import('./desk/screens.js'), import('./desk/apps.js'), import('./desk/intro.js'), import('./desk/art/paper.js')])
+  .then(async ([a, b, c, d, e]) => {
     // the robot is there as soon as the first window is
     const robot = new Image(); robot.src = ROBOT
     await robot.decode().catch(() => {})
-    return (desks = { ...a, ...b, ...c, ...d })
+    return (desks = { ...a, ...b, ...c, ...d, ...e })
   }))
 const introSaid = new Set()
 
@@ -69,6 +69,9 @@ export function openCampaign({ slot = 'real', askNew = false, opening = false } 
   function build() {
     desk = desks.createDesk(root, top, { onApp })
     mapBox = h('div', 'cgd-map', desk.body('map'))
+    const paper = desks.sheetArt()
+    mapBox.style.setProperty('--holes', paper.side); mapBox.style.setProperty('--rings', paper.rings); mapBox.style.setProperty('--folds', paper.folds)
+    root.style.setProperty('--doodle', desks.DOODLE)
     const left = h('div', 'cgd-left', mapBox)
     ladder = h('ol', 'cg-ladder', left)
     tally = h('div', 'cgd-tally', left)
@@ -222,6 +225,8 @@ export function openCampaign({ slot = 'real', askNew = false, opening = false } 
     const li = h('li', 'cg-rung ' + kind, ladder)
     const b = button('', li, null, onClick)
     b.disabled = !onClick && kind !== 'now'
+    if (ladder.children.length > 1) li.insertAdjacentHTML('afterbegin', desks.wayArrow(kind.startsWith('done')))
+    if (kind.startsWith('now')) b.insertAdjacentHTML('beforeend', desks.nowRing())
     h('span', 'cg-n', b, mark)
     if (pres) face(b, pres); else h('div', 'cg-face cg-talkface', b, '>')
     const t = h('span', 'cg-rtext', b)
@@ -244,6 +249,8 @@ export function openCampaign({ slot = 'real', askNew = false, opening = false } 
         onClick: canReplay && x.snap ? () => ask(`Play round ${n} again?`, `You go back to the deck and money you had before ${pres.name}. Your progress after it is lost.`, 'Play again', () => { looking = false; replayFrom(slot, i); draw() }) : null,
         label: `Simulation ${n}, ${pres.name}, ${x.won ? 'won' : 'lost'}` })
     })
+    // nothing behind you yet: your pawn waits at the start of the way
+    if (!state.history.length) { const you = h('li', 'cgd-you', ladder); you.setAttribute('aria-hidden', 'true'); you.innerHTML = desks.pawn() }
     const node = ['fight', 'scene', 'puzzle', 'room'].includes(view.type) ? view.node : null
     if (!node) return
     const step = (n, kind, mark) => {
@@ -365,6 +372,7 @@ export function openCampaign({ slot = 'real', askNew = false, opening = false } 
     if (note) h('div', 'cg-changed', scroll, note)
     const hero = h('div', 'cg-hero', scroll)
     face(hero, pres, 'big')
+    hero.insertAdjacentHTML('beforeend', desks.paperclip())
     const info = h('div', 'cg-info', hero)
     h('div', 'cg-kicker', info, `Simulation ${n}`)
     h('h3', '', info, pres.name)
@@ -442,6 +450,11 @@ export function openCampaign({ slot = 'real', askNew = false, opening = false } 
       h('span', 'cg-sr', l, `Lives ${state.lives}`)
       for (let i = 0; i < state.lives; i++) h('i', '', l).setAttribute('aria-hidden', 'true')
       h('b', '', l, String(state.lives)).setAttribute('aria-hidden', 'true')
+    }
+    if (state.money > 0 || state.round?.features?.money !== false) {
+      const coins = h('div', 'cgd-coins', tally); coins.setAttribute('aria-hidden', 'true')
+      for (let i = 0; i < 2; i++) { const c = h('img', '', coins); c.src = 'icons/money.png'; c.alt = '' }
+      h('b', '', coins, String(state.money))
     }
     const deck = button('cgd-deck', tally, null, () => screen('deck'))
     deck.setAttribute('aria-label', `Your deck, ${state.deck.length} cards`)

@@ -14,13 +14,13 @@ const TICK = 83   // about 12 frames a second
 // the game's flat portraits get the comic ink of the desk; each is drawn over once, and stays flat if that fails
 const inked = new Map()
 const asData = t => 'data:image/svg+xml;base64,' + btoa(String.fromCharCode(...new TextEncoder().encode(t)))
+export function inkedURL(src) {
+  if (!/(president-[\w-]+|candidate-robot)\.svg$/.test(src)) return Promise.resolve(null)
+  if (!inked.has(src)) inked.set(src, fetch(src).then(r => (r.ok ? r.text() : Promise.reject())).then(t => inkFace(asData(t))).then(u => (u.startsWith('data:image/svg+xml,') ? u : null)).catch(() => null))
+  return inked.get(src)
+}
 export function ink(root) {
-  for (const img of root.querySelectorAll('img')) {
-    const src = img.getAttribute('src') || ''
-    if (!/(president-[\w-]+|candidate-robot)\.svg$/.test(src)) continue
-    if (!inked.has(src)) inked.set(src, fetch(src).then(r => (r.ok ? r.text() : Promise.reject())).then(t => inkFace(asData(t))).catch(() => null))
-    inked.get(src).then(u => { if (u && u.startsWith('data:image/svg+xml,')) img.src = u })
-  }
+  for (const img of root.querySelectorAll('img')) inkedURL(img.getAttribute('src') || '').then(u => { if (u) img.src = u })
 }
 
 export function createDesk(root, tray, { onApp } = {}) {
