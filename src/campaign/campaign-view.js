@@ -427,7 +427,7 @@ export function openCampaign({ slot = 'real', askNew = false, opening = false } 
     let next = null
     const toMap = () => {
       clearTimeout(mapTimer); next?.remove()
-      desk.show('map'); desk.next('map'); desk.cam.state({ online: !!load(slot).state.flags?.includes('online') })
+      desk.show('map'); desk.next('map'); scrollNow(); desk.cam.state({ online: !!load(slot).state.flags?.includes('online') })
       const start = main.querySelector('.cg-start')
       if (start && !start.disabled && !root.querySelector('.cg-pop')) start.focus({ preventScroll: true })
     }

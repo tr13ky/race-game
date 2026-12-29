@@ -457,3 +457,30 @@
 
 /* ---------- bot chat: a wall of doodles ---------- */
 .cgd-w-chat .kbody{background:linear-gradient(112deg,rgba(35,40,66,.86) 0 58%,rgba(26,27,50,.86) 58% 82%,rgba(20,18,38,.86) 82%),var(--doodle,none) 0 0/360px 320px,#4a5a8a}
+/* a thing with no drawing of its own in Jim's room: a fine line until it is pointed at */
+.cgd-stage169 .cg-roomview .cg-thing:not(.drawn){border-width:3px;border-color:rgba(234,255,216,.55);box-shadow:0 0 0 2px rgba(11,7,20,.7),0 0 12px rgba(125,255,154,.5)}
+.cgd-stage169 .cg-roomview .cg-thing:not(.drawn):hover:not(:disabled),.cgd-stage169 .cg-roomview .cg-thing:not(.drawn):focus-visible{border-color:#eaffd8;box-shadow:0 0 0 4px #0b0714,0 0 24px #7dff9a}
+.cgd-stage169 .cg-roomview .cg-thing:not(.drawn):disabled{border-color:transparent;box-shadow:none}
+/* a room with its own picture has no drawing to lean on: outlines at full strength */
+#stage.pictured .cg-roomview .cg-thing:not(:disabled){border-width:6px;border-color:#eaffd8;box-shadow:0 0 0 4px #0b0714,0 0 24px #7dff9a}
+
+/* small screens: the sheet's stops shrink with the window they are in */
+.cgd.phone .cg-ladder{padding:18px 34px 14px;gap:12px 44px;align-content:safe center}
+.cgd.phone .cg-rung+.cg-rung .cgd-way,.cgd.phone .cgd-way{width:44px;height:22px;top:18px}
+.cgd.phone .cg-rung.now button{width:100px}
+.cgd.phone .cg-rung.now .cg-face{width:68px;height:68px;box-shadow:0 0 0 2px #f4ecd8,0 0 0 5px #0b0714}
+.cgd.phone .cgd-ring{top:34px;width:116px;height:116px}
+.cgd.phone .cg-rung.now .cg-rtext{margin-top:12px}
+.cgd.phone .cg-rung.now .cg-rtext b{font-size:15px}
+.cgd.phone .cgd-pawn{width:44px}
+.cgd.phone .cgd-left{min-height:240px}
+.cgd.phone .cg-ladder{max-height:none;flex:1;min-height:0;flex-wrap:nowrap;justify-content:safe center}
+.cgd.phone.low .cgd-left{min-height:0}
+.cgd.phone.low .cg-ladder{padding-block:14px 8px}
+/* a test run's strip keeps to the bottom edge; the desk ends above it */
+body:has(#cg-strip:not(.game)) .cgd-stage{padding-bottom:48px}
+@media (max-width:600px){#cg-strip:not(.game){flex-wrap:wrap;left:0;right:0;gap:4px 10px;font-size:11px}body:has(#cg-strip:not(.game)) .cgd-stage{padding-bottom:64px}}
+@media (max-height:520px){#cg-end.cgd-end .cgd-head .cg-score{margin-top:12px}}
+.cgd.phone:not(.low) .cg-main{flex:1 1 0;min-height:300px}
+@media (max-width:600px){body:has(#cg) #cg-strip{flex-wrap:wrap;white-space:normal;right:2px;gap:2px 10px;font-size:11px}body:has(#cg-strip) .cgd-stage{padding-bottom:64px}}
+@media (prefers-reduced-motion:reduce){.cgd *,.cgd *::before,.cgd *::after,#cg-end.cgd-end *{animation:none!important;transition:none!important}.cgd-chips .drop{display:none}}
