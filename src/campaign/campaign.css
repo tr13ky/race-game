@@ -95,3 +95,11 @@ body:has(#ce) #cg-strip{display:none}
 #cg-turns.last{border-color:#ff7a5a;background:#7a2416;color:#fff}
 body:has(#ce) #cg-turns,body:has(#cg) #cg-turns{display:none}
 @media (max-height:480px){#cg-turns{padding:1px 9px}}
+
+/* ---------- the opening film, over everything of the campaign screen ---------- */
+.cg-film{position:fixed;inset:0;z-index:60;background:#000;transition:opacity .3s linear}
+.cg-film.out{opacity:0;pointer-events:none}
+.cg-film video{position:absolute;inset:0;width:100%;height:100%;object-fit:contain}
+.cg-film button.cg-filmskip{position:absolute;right:max(18px,env(safe-area-inset-right));bottom:max(18px,env(safe-area-inset-bottom));min-width:104px;padding:8px 22px;font:400 19px 'Desk Marker',system-ui,sans-serif;color:#fff3dc;text-shadow:2px 2px 0 #0b0714;background:radial-gradient(circle,rgba(70,0,12,.45) 30%,transparent 36%) 0 0/8px 8px,linear-gradient(176deg,#e8464a,#a8182b);border:4px solid #0b0714;border-radius:10px;box-shadow:0 0 0 2px #f4ecd8,5px 7px 0 rgba(8,3,14,.6);cursor:pointer;opacity:.92}
+.cg-film button.cg-filmskip:hover,.cg-film button.cg-filmskip:focus-visible{opacity:1;outline:3px solid #7de9ff;outline-offset:3px}
+.cg-film button.cg-filmskip[hidden]{display:none}

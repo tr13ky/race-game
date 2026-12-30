@@ -33,9 +33,11 @@ const REAL = JSON.parse(fs.readFileSync(path.join(UI, 'src', 'campaign', 'rounds
 const SHIPPED = REAL.v === 2 ? JSON.parse(fs.readFileSync(path.join(UI, 'tests', 'campaign-v1.json'), 'utf8')) : REAL
 const PAGES = SHIPPED.story.opening
 
+const NOFILM = () => localStorage.setItem('race.campaign.nofilm', '1')   // the opening film has its own checks at the end
 async function open(size) {
   if (ctx) await ctx.close()
   ctx = await browser.newContext({ viewport: size })
+  await ctx.addInitScript(NOFILM)
   if (REAL.v === 2) await ctx.addInitScript(data => { window.__CAMPAIGN_SHIPPED = data }, SHIPPED)
   pg = await ctx.newPage()
   pg.on('pageerror', e => errors.push(String(e.stack || e)))
@@ -480,6 +482,7 @@ async function main() {
   if (REAL.v === 2) {
     await ctx.close()
     ctx = await browser.newContext({ viewport: { width: 1280, height: 720 } })
+    await ctx.addInitScript(NOFILM)
     pg = await ctx.newPage()
     pg.on('pageerror', e => errors.push(String(e.stack || e)))
     await pg.goto(base); await ready()
@@ -490,9 +493,52 @@ async function main() {
     check('with its picture', await pg.waitForFunction(() => document.querySelector('.cg-pic img')?.naturalWidth > 0, null, { timeout: 10000 }).then(() => true, () => false))
   }
 
+  await film()
+
   await browser.close(); server.close()
   check('no page errors', !errors.length, errors.slice(0, 5))
   console.log(`\ncampaign: pass ${pass} fail ${fail}`)
   process.exit(fail ? 1 : 0)
+}
+// The opening film. The test browser has no H.264, so a small stand-in answers for the file.
+async function film() {
+  const STAND_IN = fs.readFileSync(path.join(UI, 'tests', 'fixtures', 'film.webm'))
+  let asked = 0
+  const visit = async ({ missing = false, motion = 'no-preference' } = {}) => {
+    if (ctx) await ctx.close()
+    ctx = await browser.newContext({ viewport: { width: 1280, height: 720 }, reducedMotion: motion })
+    pg = await ctx.newPage()
+    pg.on('pageerror', e => errors.push(String(e.stack || e)))
+    await pg.route('**/film/opening.mp4', r => { asked++; return missing ? r.fulfill({ status: 404, body: '' }) : r.fulfill({ status: 200, contentType: 'video/webm', body: STAND_IN }) })
+    await pg.goto(base); await ready()
+  }
+  const up = () => pg.locator('.cg-film').count()
+  const playing = () => pg.waitForFunction(() => document.querySelector('.cg-film video')?.currentTime > .2, null, { timeout: 8000 }).then(() => true, () => false)
+  const after = () => pg.waitForSelector('#cg .cg-story, #cg .cg-start', { timeout: 8000 }).then(() => true, () => false)
+  const gone = () => pg.waitForSelector('.cg-film', { state: 'detached', timeout: 8000 }).then(() => true, () => false)
+
+  await visit()
+  check('film: not fetched by the start menu', asked === 0, asked)
+  await pg.click('.cg-entry .cg-go')
+  check('film: a new campaign plays it, before the first page', await playing() && !(await pg.locator('.cg-story').count()))
+  check('film: at the effects volume, with a Skip button', await pg.evaluate(() => { const v = document.querySelector('.cg-film video'); return !v.muted && Math.abs(v.volume - .4) < .01 }) && await pg.isVisible('.cg-filmskip'))
+  await pg.keyboard.press('Escape')
+  check('film: Escape skips it and the story starts, the campaign staying open', await gone() && await after())
+  await reload(); await pg.click('.cg-entry .cg-go'); await pg.waitForSelector('#cg .cg-story, #cg .cg-start')
+  check('film: not when a saved campaign is continued', !(await up()))
+  await pg.click('#cg .cg-burger'); await pg.click('.cg-replay')
+  check('film: Replay the opening plays it', await playing())
+  await pg.keyboard.press('Enter')
+  check('film: Enter skips it', await gone() && await after())
+  await visit(); await pg.click('.cg-entry .cg-go'); await playing(); await pg.click('.cg-filmskip')
+  check('film: the Skip button skips it', await gone() && await after())
+  await visit(); await pg.click('.cg-entry .cg-go')
+  check('film: at its end the desk takes over', await playing() && await gone() && await after())
+  await visit({ missing: true }); await pg.click('.cg-entry .cg-go')
+  check('film: a missing file is passed over', await after() && await gone())
+  await visit({ motion: 'reduce' }); const before = asked; await pg.click('.cg-entry .cg-go')
+  check('film: reduced motion does not play it by itself', await after() && !(await up()) && asked === before)
+  await pg.click('#cg .cg-burger'); await pg.click('.cg-replay')
+  check('film: but Replay still does', await playing())
 }
 main().catch(async e => { console.error(e); if (errors.length) console.error(errors.slice(0, 5)); try { await shot('crash') } catch (x) { /* gone */ } process.exit(1) })

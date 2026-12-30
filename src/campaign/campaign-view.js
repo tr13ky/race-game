@@ -9,6 +9,7 @@ import { openingOf, puzzleOf, deckName, hasDecks, toBeContinued } from './data.j
 import { artFor } from './art.js'
 import * as S from './story.js'
 import { showOpening } from './opening.js'
+import { playFilm, filmWanted, filmOff } from './film.js'
 import { showScene, showEnding, showPurge, showPuzzle } from './scene.js'
 import { testStrip } from './strip.js'
 
@@ -58,6 +59,7 @@ export function openCampaign({ slot = 'real', askNew = false, opening = false } 
   const ac = new AbortController()
   let story = null    // the opening, a scene, a purge or an ending on top of this screen
   let looking = false // an ending was put aside to look back
+  let film = null     // the opening film, while it is up
 
   const root = h('rt-x', 'cg')   // rt-x: our words stay words
   root.id = 'cg'; root.setAttribute('role', 'dialog'); root.setAttribute('aria-modal', 'true'); root.setAttribute('aria-label', 'Campaign')
@@ -71,7 +73,7 @@ export function openCampaign({ slot = 'real', askNew = false, opening = false } 
   const menu = open => { top.hidden = !open; burger.setAttribute('aria-expanded', String(open)) }
   top.addEventListener('click', () => menu(false))
   root.addEventListener('pointerdown', e => { if (!corner.contains(e.target)) menu(false) })
-  const replay = test ? null : button('cg-link cg-replay', top, 'Replay the opening', () => tell(() => burger.focus({ preventScroll: true })))
+  if (!test) button('cg-link cg-replay', top, 'Replay the opening', () => tell(() => burger.focus({ preventScroll: true }), true))
   if (!test) button('cg-plain cg-new', top, 'New campaign', askRestart)
   button('cg-x', top, '\u00d7', () => close()).setAttribute('aria-label', test ? 'End test' : 'Back to start menu')
   root.append(corner)
@@ -181,7 +183,14 @@ export function openCampaign({ slot = 'real', askNew = false, opening = false } 
   function askRestart() {
     ask('Start a new campaign?', 'Your progress, deck and money are thrown away.', 'New campaign', restart)
   }
-  function restart() { introSaid.clear(); looking = false; clearStory(); newCampaign(); tell() }
+  function restart() { introSaid.clear(); looking = false; clearStory(); newCampaign(); tell(null, filmWanted()) }
+  // started at once, inside the player's click, so it may have sound
+  function startFilm() {
+    if (test || filmOff()) return
+    coach.hush()
+    film?.stop()
+    film = playFilm(root)
+  }
 
   function clearStory() {
     story?.stop(); story = null
@@ -194,8 +203,27 @@ export function openCampaign({ slot = 'real', askNew = false, opening = false } 
     mapBox.inert = true
     story = make()
   }
-  // The opening scene over this screen, then the campaign. Never for a test run.
-  function tell(after) {
+  // The opening film if asked for (or already running), then the opening scene over this screen, then the campaign.
+  // Never for a test run.
+  function tell(after, withFilm) {
+    if (withFilm) startFilm()
+    const mine = film
+    if (!mine) return pagesOf(after)
+    // the desk waits underneath, its windows where the film's last picture has them
+    clearStory()
+    view = null
+    main.hidden = true
+    drawDock(load(slot))
+    desk.show('idle')
+    desk.cam.state({})
+    mine.done.then(() => {
+      if (ac.signal.aborted || film !== mine) return
+      film = null
+      mine.fade()
+      setTimeout(() => { if (!ac.signal.aborted && !film) pagesOf(after) }, 300)
+    })
+  }
+  function pagesOf(after) {
     const pages = test ? [] : openingOf(load(slot)?.data)
     const done = () => {
       clearStory()
@@ -279,7 +307,6 @@ export function openCampaign({ slot = 'real', askNew = false, opening = false } 
     if (!step) { if (test) return close(); newCampaign(); return draw() }
     const { save } = step, state = save.state
     view = step.view; at = `${view.type}|${state.node}|${state.chat?.node || ''}`
-    if (replay) replay.hidden = !openingOf(save.data).length
     if (test) testStrip(state)
     drawLadder(save, view)
     drawTally(save)
@@ -485,6 +512,11 @@ export function openCampaign({ slot = 'real', askNew = false, opening = false } 
     // an editor or settings window on top of this screen keeps its keys
     if ((editor && editor.offsetParent !== null && root.compareDocumentPosition(editor) & Node.DOCUMENT_POSITION_FOLLOWING) || document.getElementById('st-ovl')?.offsetParent) return
     if (!e.ctrlKey) e.stopPropagation()   // no game hotkeys underneath
+    if (film) {
+      if (e.key === 'Escape' || e.key === 'Enter') { e.preventDefault(); film.skip() }
+      else if (e.key === 'Tab') e.preventDefault()
+      return
+    }
     const pop = root.querySelector('.cg-pop')
     if (e.key === 'Escape' && !top.hidden) { e.preventDefault(); menu(false); burger.focus(); return }
     if (e.key === 'Escape' && pop) { e.preventDefault(); pop.remove(); return }
@@ -497,7 +529,7 @@ export function openCampaign({ slot = 'real', askNew = false, opening = false } 
   }, { capture: true, signal: ac.signal })
 
   function close(toGame) {
-    clearTimeout(mapTimer); story?.stop(); story = null; desk?.destroy(); ac.abort(); root.remove(); current = null
+    clearTimeout(mapTimer); film?.stop(); film = null; story?.stop(); story = null; desk?.destroy(); ac.abort(); root.remove(); current = null
     if (setup) setup.inert = false
     if (toGame) return
     coach.hush()
@@ -506,6 +538,7 @@ export function openCampaign({ slot = 'real', askNew = false, opening = false } 
   }
   current = { close, el: root }
   openCampaign.close = () => current?.close()
+  if (opening && filmWanted()) startFilm()
   const start = () => {
     if (ac.signal.aborted) return
     build()
