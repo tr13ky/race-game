@@ -1,4 +1,4 @@
-// OBAMA and ABE LINCOLN think in a Web Worker, so the screen keeps drawing while they do (their search takes about 250 ms a move).
+// OBAMA and the other trained bots think in a Web Worker, so the screen keeps drawing while they do (their search takes about 250 ms a move).
 // Only the search moves: the worker gets a copy of the game, answers "option number k", and the page's own bot code then plays
 // that option. If the worker cannot start, breaks or is too slow, the page searches itself as before, so a game never waits forever.
 // Only this UI loads this file: tests, training and other headless callers keep the plain synchronous search.
@@ -60,7 +60,7 @@ function start() {
 }
 
 // A plain copy of the game: same shared references, no functions (callbacks of the open step), and a name instead of the big net.
-function pack(root, memo, lincoln) {
+function pack(root, memo) {
   const walk = v => {
     if (v === null || typeof v !== 'object') return typeof v === 'function' ? undefined : v
     let out = memo.get(v)
@@ -72,7 +72,7 @@ function pack(root, memo, lincoln) {
     if (v.nodeType) return undefined
     out = {}; memo.set(v, out)
     for (const k of Object.keys(v)) {
-      if (k === 'net' && v.rl && v[k]) { if (v[k] === lincoln) out.__net = 'lincoln'; continue }
+      if (k === 'net' && v.rl && v[k]) { const level = netLevel(v[k]); if (level) out.__net = level; continue }
       const x = v[k]
       if (typeof x !== 'function') out[k] = walk(x)
     }
@@ -81,8 +81,8 @@ function pack(root, memo, lincoln) {
   return walk(root)
 }
 
-let lincolnNet
-const lincoln = () => (lincolnNet !== undefined ? lincolnNet : (lincolnNet = window.makeAI('lincoln').net || null))
+// which of bridge.js's extra nets this is, by name (the worker has its own copies)
+const netLevel = net => Object.keys(window.EXTRA_NETS || {}).find(level => window.EXTRA_NETS[level] === net)
 
 // One question to the worker. null = no answer (search on the page).
 async function ask(kind, p, extra) {
@@ -92,8 +92,8 @@ async function ask(kind, p, extra) {
   const id = ++seq
   const msg = {
     t: 'ask', id, kind, pi: p.idx, ...extra, uid: g('UID'),
-    g: pack(G, memo, lincoln()),
-    polsrc: G.districts.map(D => pack((D.policy && POLSRC.get(D.policy)) || null, memo, lincoln())),
+    g: pack(G, memo),
+    polsrc: G.districts.map(D => pack((D.policy && POLSRC.get(D.policy)) || null, memo)),
     search: pack({ ...g('RL_SEARCH'), stats: undefined }, new Map()),
     seed: info.seed ? info.seed() : null,
   }
@@ -142,7 +142,7 @@ async function decide(kind, p, extra) {
   return null
 }
 
-const usable = (kind, p) => BOT_WORKER && fails < MAX_FAILS && !g('G').sim && !!window.ismctsShouldRun && g('isRL')(p) && window.ismctsShouldRun(p, kind) && (!p.ai.net || p.ai.net === lincoln())
+const usable = (kind, p) => BOT_WORKER && fails < MAX_FAILS && !g('G').sim && !!window.ismctsShouldRun && g('isRL')(p) && window.ismctsShouldRun(p, kind) && (!p.ai.net || !!netLevel(p.ai.net))
 
 // run the page's own bot code with the answer handed to its rlPick call
 async function replay(p, type, answer, fn) {

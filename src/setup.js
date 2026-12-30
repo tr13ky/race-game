@@ -38,7 +38,7 @@ export function showSetup(RACE, onStart, startTab) {
     <button type="button" class="pk-mini" title="Coins for Super PACs">${coin}<b class="pk-coins"></b><span class="pk-sr">coins</span></button>
     <div class="row"><label for="ui-np">Players</label><select id="ui-np"><option>2</option><option>3</option><option>4</option></select></div>
     <div id="ui-seats"></div>
-    <div class="row"><label for="ui-vp">Points to win</label><input id="ui-vp" type="number" min="1" max="99" value="${RACE.VP_DEFAULT || 12}" style="width:70px"></div>
+    <div class="row"><label for="ui-vp">Points to win</label><input id="ui-vp" type="number" min="1" max="99" value="${RACE.VP_DEFAULT || 15}" style="width:70px"></div>
     <div id="ui-note" class="ui-note" hidden></div>
     <button class="start" id="ui-start">Start game</button></div>
     <div data-pane="puzzles"></div>

@@ -16,7 +16,7 @@ export const PACK_COST = 100, PACK_SIZE = 5
 const KEY = 'race.collection', START = 100
 const ODDS = { foil: 0.8, poster: 0.0395, 'poster-blue': 0.0395, 'poster-green': 0.0395, 'poster-purple': 0.0395, gold: 0.042 }   // slots 1-4
 const LAST = { poster: 0.1975, 'poster-blue': 0.1975, 'poster-green': 0.1975, 'poster-purple': 0.1975, gold: 0.21 }             // slot 5
-const BOT = { easy: 40, overthrow: 60, medium: 60, hard: 75, rl: 120, lincoln: 130 }
+const BOT = { easy: 40, overthrow: 60, medium: 60, hard: 75, rl: 120, lincoln: 130, gemini31: 130, gemini150: 130 }
 const KEYS = FINISHES.map(f => f.key)
 // which look a card uses when several are owned, highest first; 'none' = the plain card
 const ORDER = [...KEYS].reverse().concat('none')
