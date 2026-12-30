@@ -12,7 +12,7 @@ const RL={net:null,on:false};
 const RL_FACS=['Progressive','Fascist','Foreigner','Corporate','Conspiracy','Citizen','Cabal','Parasite','Child'];
 const RL_TYPES=['lay','buy','target','district','activate','choose','vote'];
 const RL_MAXOPT=64;
-const rlVW=()=>typeof vpWin==='function'?vpWin():(typeof VP_DEFAULT!=='undefined'?VP_DEFAULT:(typeof VP_WIN!=='undefined'?VP_WIN:12));
+const rlVW=()=>typeof vpWin==='function'?vpWin():(typeof VP_DEFAULT!=='undefined'?VP_DEFAULT:(typeof VP_WIN!=='undefined'?VP_WIN:15));
 
 /* ---------- features (only what the deciding player can see) ---------- */
 let _rlDSnap=null;
@@ -93,19 +93,22 @@ function rlState(p){
   s.push((topD&&(topD.__publicTop!=null||(topD.__knownTop!=null&&(topD.__knownTopBy==null||topD.__knownTopBy===p.idx))))?1:0);
   rlStratState(s,p);
   rlIdeaState(s,p);
+  rlBlindState(s,p);
   s.board=rlBoard(p);
   return s;
 }
-/* ---------- cf2 board view: one token per card VISIBLE to p (public or own information only) ----------
-   s.board = {n, I:[card id | null = identity hidden], F: Float32Array(RL_BMAXT*RL_BTF)}; set by rlState, used only by "board" (cf2) nets.
+/* ---------- cf2/cf7 board view: one token per card VISIBLE to p (public or own information only) ----------
+   s.board = {n, I:[card id | null = identity hidden], F: Float32Array(RL_BMAXT*RL_BTF)}; set by rlState, used only by "board" (cf2+) nets.
    Token slots: 0..7 zone one-hot (own hand, own district card, opp district card, shop, own classified, opp classified, opp hand revealed to p,
    own deck+discard grouped by id) | 8..10 district | 11 faceUp | 12 identity hidden | 13 atk/5 | 14 votes/3 | 15 entrenched | 16 silenced
-   | 17 copies/4 | 18 shop card affordable | 19 activated. RL_BT_VERSION=1. */
-const RL_BT_VERSION=1,RL_BTF=20,RL_BMAXT=48;
+   | 17 copies/4 | 18 shop card affordable | 19 activated | 20 my.top (known) | 21 opp.discard (grouped) | 22 my.purged (grouped) | 23 opp.purged (grouped).
+   RL_BT_VERSION=2 (cf7). */
+const RL_BT_VERSION=2,RL_BTF=24,RL_BMAXT=64;
 function rlBoard(p){
   const I=[],F=new Float32Array(RL_BMAXT*RL_BTF);let n=0;
   const see=c=>c.owner===p.idx||(typeof canSee==='function'&&canSee(c,p.idx));
   const tok=(zone,id,copies)=>{if(n>=RL_BMAXT)return -1;const o=n*RL_BTF;F[o+zone]=1;F[o+17]=copies/4;I.push(id&&CARDS[id]?id:null);if(!id)F[o+12]=1;n++;return o};
+  const tokGrouped=(zone,arr)=>{if(!arr||!arr.length)return;const m=new Map();for(const c of arr)if(c&&c.id)m.set(c.id,(m.get(c.id)||0)+1);for(const id of [...m.keys()].sort())tok(zone,id,m.get(id))};
   for(const c of p.hand)tok(0,c.id,1);
   for(let d=0;d<G.districts.length&&d<3;d++){for(const c of G.districts[d].cards){
     const mine=c.owner===p.idx,vis=c.faceUp||see(c),o=tok(mine?1:2,vis?c.id:null,1);if(o<0)continue;
@@ -122,6 +125,14 @@ function rlBoard(p){
   // own library: grouped by id and sorted, so the (hidden) draw order cannot reach the net
   const lib=new Map();for(const c of p.deck)lib.set(c.id,(lib.get(c.id)||0)+1);for(const c of p.discard)lib.set(c.id,(lib.get(c.id)||0)+1);
   for(const id of [...lib.keys()].sort())tok(7,id,lib.get(id));
+  // cf7 public/known board tokens: known top of own deck, opp discard, own/opp purged (grouped & sorted)
+  const topD=p.deck&&p.deck.length?p.deck[p.deck.length-1]:null;
+  const topKn=topD&&(topD.__publicTop!=null||(topD.__knownTopBy==null?topD.__knownTop!=null:topD.__knownTopBy===p.idx)||(typeof seesHidden==='function'&&seesHidden(p.idx)));
+  if(topKn&&topD.id)tok(20,topD.id,1);
+  const opp=G.players.find(q=>q!==p);
+  if(opp)tokGrouped(21,opp.discard);
+  tokGrouped(22,p.purged);
+  if(opp)tokGrouped(23,opp.purged);
   return {n,I,F};
 }
 /* ---------- strategic inputs (2026-12-23): policies, opponent/own deck cycle, classified timing, game end ----------
@@ -186,8 +197,18 @@ const RL_TA_NAMES=[...RL_TE_EFF.map(e=>'eff.'+e),'eff.harm','tgt.mine','tgt.mine
 const RL_CA_KINDS=['chooseOne','handCard','refresh','shopPlay','corpYield','voteSpend','activateWhich','player','yesno','actOrder','other'];
 const RL_CA_NAMES=[...RL_CA_KINDS.map(k=>'ch.'+k),'ch.hard','ch.n','ch.idx','oc.unit','oc.atk','oc.cost','oc.pop','oc.votes','oc.act','oc.disrupt','oc.draw','oc.money','oc.ent','oc.starter','oc.mine',
   'lb.kill','lb.move','lb.classify','lb.money','lb.draw','lb.vote','lb.atk','lb.corp','lb.buy','lb.silence','lb.pop','pl.me','pl.vpDiff','pl.leader','vs.local','vs.ent','yn.yes','ch.none'];
+const RL_BA_NAMES=['opt.sharesType','opt.units3After','opt.stackHitBySrc','opt.clsAge','opt.dynAtkDiff','opt.dynVotesDiff','opt.debaterTrap','opt.tgtKillPurge','opt.tgtControl','opt.tgtToMe',
+  'ch.wager','ch.wagerFrac','ch.wagerHits10','ch.wagerBeatsOpp','ch.wagerCardVal','ch.wagerCardVotes','ch.wagerCardAtk',
+  'ch.cyMoney','ch.cyPop','ch.cyAtk','ch.cyVotes','ch.faction','ch.facOwnFrac','ch.corpMove','ch.deepState','ch.cardName',
+  'opt.hitsMinus10','opt.crossesDownHit3','opt.crossesUpHit3',
+  'ch.dsToHand','ch.dsToDiscard','ch.dsToPurge','ch.dsToTop','ch.dsToClassified',
+  'stack.isKillPurge','stack.isSilence','stack.isDiscard','stack.isControl','stack.isMove','stack.isVotes','stack.isPop','stack.srcCardVal','stack.hitsMyStrong'];
+const RL_BX_NAMES=(()=>{const n=[];for(let d=0;d<3;d++)n.push(`d${d}.unitsFrac`,`d${d}.unitsGe3`,`d${d}.popDiff`,`d${d}.votesStay`,`d${d}.slotLeft`);
+  n.push('my.purgeCount','opp.purgeCount','my.purgeVotes','opp.purgeVotes','my.discardCount','my.discardUnits','opp.discardUnits','stack.active','stack.hitsMe','game.noTgtUnits','my.corpChoice','my.hasDeepState','my.topKnownVotes');return n})();
 const RL_CA_HARD=RL_CA_KINDS.length; // index of ch.hard inside the block
-const RL_SX=RL_SX_NAMES.length,RL_AX=RL_AX_NAMES.length,RL_IX=RL_IX_NAMES.length,RL_IA=RL_IA_NAMES.length,RL_TA=RL_TA_NAMES.length,RL_CA=RL_CA_NAMES.length,RL_SD=RL_SS+RL_IX,RL_AI=RL_AS+RL_IA,RL_AT=RL_AI+RL_TA,RL_AD=RL_AT+RL_CA; // RL_AI = cf4 width, RL_AT = cf5 width
+const RL_SX=RL_SX_NAMES.length,RL_AX=RL_AX_NAMES.length,RL_IX=RL_IX_NAMES.length,RL_IA=RL_IA_NAMES.length,RL_TA=RL_TA_NAMES.length,RL_CA=RL_CA_NAMES.length,RL_BX=RL_BX_NAMES.length,RL_BA=RL_BA_NAMES.length;
+const RL_S_CF5=RL_SS+RL_IX,RL_AI=RL_AS+RL_IA,RL_AT=RL_AI+RL_TA,RL_A_CF5B=RL_AT+RL_CA,RL_A_CF6=RL_A_CF5B+26;
+const RL_SD=RL_S_CF5+RL_BX,RL_AD=RL_A_CF5B+RL_BA; // RL_AI = cf4, RL_AT = cf5, RL_S_CF5/RL_A_CF5B = cf5b, RL_A_CF6 = cf6, RL_SD/RL_AD = cf7
 const RL_HARD_COL=RL_A0+1,RL_STRAT_COL=RL_A0,RL_ID_DIM=8,RL_HARD_PRIOR=2.5;
 
 // ---- per-card facts (cached per compiled rule object, so card edits are picked up) ----
@@ -465,23 +486,26 @@ function rlIdeaData(p){
   const C0=_rlIdeaC;if(C0&&_rlDSnap&&C0.snap===_rlDSnap&&C0.p===p&&C0.stamp===stamp)return C0;
   const x={snap:_rlDSnap,p,stamp},opp=_rlLeadOpp(p),nd=G.districts.length;x.opp=opp;
   const seen=(q,c)=>c.faceUp||(!!(c.rev||(typeof seesHidden==='function'&&seesHidden(p.idx)))&&canSee(c,p.idx));
-  // unseen pools of the opponents
   const pub=G.players.map(q=>q===p?null:rlPublicCards(q,p.idx));
   const mean=pub.map(u=>{if(!u)return null;let n=0,a=0,v=0,o=0;for(const [id,k] of u.U){const c=rlCardInfo(id);if(!c)continue;n+=k;a+=k*c.atk;v+=k*c.votes;o+=k*c.pop}return n?[a/n,v/n,o/n]:[0,0,0]});
-  // pending own cards, face-down opponent cards, power, board contents, corps
-  // the decision's District snapshot gives power/control for free in 2 players (not inside search, where it is the root's)
   const snap=G.players.length===2&&!(typeof _ismInSearch!=='undefined'&&_ismInSearch)?_rlDSnap:null;
   const votes=new Map(),vOn=c=>{let v=votes.get(c);if(v===undefined){v=votesOn(c);votes.set(c,v)}return v};
+  const popCtl=G.districts.map(D=>!!(D.policy&&D.policy.popControl));
+  const elseAtk=[0,0,0],elseBy=G.districts.map(()=>G.players.map(()=>0));
+  for(let d=0;d<3;d++){const D=G.districts[d];if(!D)continue;
+    for(const c of D.cards){if(c.id!=='proxy-pylon'||c.silenced)continue;
+      if(c.owner===p.idx&&!c.faceUp){const a=rlCardInfo(c.id)?.atk||0;for(let od=0;od<3;od++)if(od!==d&&!popCtl[od])elseAtk[od]+=a}
+      else if(c.owner!==p.idx&&!c.faceUp&&seen(G.players[c.owner],c)){const a=rlCardInfo(c.id)?.atk||0;for(let od=0;od<3;od++)if(od!==d&&!popCtl[od])elseBy[od][c.owner]+=a}}}
   x.pend=[];x.fd=[];x.board=[];x.corp=[];x.pw=[];x.ctl=[];
   let pendPop=0;
   for(let d=0;d<3;d++){
-    const D=G.districts[d],pe={n:0,atk:0,votes:0,pop:0},fd={n:0,atk:0,votes:0,by:G.players.map(()=>0)},bd=[[0,0,0,0,0,0],[0,0,0,0,0,0]];
+    const D=G.districts[d],pc=popCtl[d],pe={n:0,atk:0,ctrl:elseAtk[d],votes:0,pop:0},fd={n:0,atk:0,votes:0,by:elseBy[d].slice()},bd=[[0,0,0,0,0,0],[0,0,0,0,0,0]];
     x.pend.push(pe);x.fd.push(fd);x.board.push(bd);
     if(!D){x.corp.push([0,0,0,0,0]);x.pw.push(G.players.map(()=>0));x.ctl.push(null);continue}
     for(const c of D.cards){
       const mine=c.owner===p.idx;
-      if(mine&&!c.faceUp){const ci=rlCardInfo(c.id);if(ci){pe.n++;pe.atk+=ci.atk+(ci.unit?(c.atkMod||0):0);pe.votes+=ci.votes;pe.pop+=ci.pop}}
-      if(!mine&&!c.faceUp){fd.n++;if(seen(G.players[c.owner],c)){const ci=rlCardInfo(c.id);if(ci){fd.atk+=ci.atk;fd.votes+=ci.votes;fd.by[c.owner]+=ci.atk}}else{const m=mean[c.owner];fd.atk+=m[0];fd.votes+=m[1];fd.by[c.owner]+=m[0]}}
+      if(mine&&!c.faceUp){const ci=rlCardInfo(c.id);if(ci){const ca=ci.atk+(ci.unit?(c.atkMod||0):0);pe.n++;pe.atk+=ca;pe.ctrl+=pc?ci.pop:(c.id==='proxy-pylon'?0:ca);pe.votes+=ci.votes;pe.pop+=ci.pop}}
+      if(!mine&&!c.faceUp){fd.n++;if(seen(G.players[c.owner],c)){const ci=rlCardInfo(c.id);if(ci){fd.atk+=ci.atk;fd.votes+=ci.votes;fd.by[c.owner]+=pc?ci.pop:(c.id==='proxy-pylon'?0:ci.atk)}}else{const m=mean[c.owner];fd.atk+=m[0];fd.votes+=m[1];fd.by[c.owner]+=pc?m[2]:m[0]}}
       if(!mine&&!seen(G.players[c.owner],c))continue;
       const ci=rlIdeaCard(c.id);if(!ci)continue;const s=bd[mine?0:1],off=c.silenced;
       if(c.faceUp&&!off&&ci.act&&!c.activated)s[0]++;
@@ -503,7 +527,7 @@ function rlIdeaData(p){
   const votesOf=(q,extraPop,extra)=>q?(G.fist?G.fist[q.idx]||0:(locked(q,extraPop)?0:onCards(q)+extra)+(q.bank||0)):0;
   let myPend=0,opExp=0;for(let d=0;d<3;d++){if(stay[d])continue;myPend+=x.pend[d].votes;opExp+=x.fd[d].votes}
   x.vNow=[votesOf(p,0,0),votesOf(opp,0,0)];x.vProj=[votesOf(p,pendPop,myPend),votesOf(opp,0,opExp)];
-  x.ctlProj=x.ctl.map((c,d)=>{const m=x.pw[d][p.idx]+x.pend[d].atk;let o=0,oi=null;for(const q of G.players)if(q!==p){const v=(x.pw[d][q.idx]||0)+x.fd[d].by[q.idx];if(v>o){o=v;oi=q.idx}}
+  x.ctlProj=x.ctl.map((c,d)=>{const m=x.pw[d][p.idx]+x.pend[d].ctrl;let o=0,oi=null;for(const q of G.players)if(q!==p){const v=(x.pw[d][q.idx]||0)+x.fd[d].by[q.idx];if(v>o){o=v;oi=q.idx}}
     return m>o?p.idx:o>m?oi:c});
   x.now=_rlElecOutcome(E,x.vNow,x.ctl);x.proj=_rlElecOutcome(E,x.vProj,x.ctlProj);
   // hand
@@ -586,7 +610,8 @@ function rlIdeaOpt(a,type,p,{id=null,c=null,d=null,add=0,amt=null,none=0,cls=0,n
   const x=rlIdeaData(p),lay=type==='lay';
   if(hasD){
     const pe=x.pend[d],fd=x.fd[d];let op=0,opE=0;for(const q of G.players)if(q!==p){const v=x.pw[d][q.idx]||0;op=Math.max(op,v);opE=Math.max(opE,v+fd.by[q.idx])}
-    const atk=lay&&card?card.atk:0,my=(x.pw[d][p.idx]||0)+pe.atk+atk,pop=p.net+x.pendPop+(lay&&card?card.pop:0);
+    const pc=!!(G.districts[d]&&G.districts[d].policy&&G.districts[d].policy.popControl);
+    const atk=lay&&card?(pc?card.pop:(id==='proxy-pylon'?0:card.atk)):0,my=(x.pw[d][p.idx]||0)+pe.ctrl+atk,pop=p.net+x.pendPop+(lay&&card?card.pop:0);
     a[b]=pe.atk/5;a[b+1]=pe.votes/3;a[b+2]=pe.pop/5;a[b+3]=my/10;a[b+4]=(my-op)/5;a[b+5]=pop>=3?1:0;a[b+6]=pop<=-3?1:0;
     a[b+7]=fd.n/3;a[b+8]=fd.atk/10;a[b+9]=(my-opE)/5;
     const my_=x.board[d][0],ob=x.board[d][1];a[b+17]=my_[0]/3;a[b+18]=ob[0]/3;a[b+19]=(ob[1]+ob[2])/3;a[b+20]=ob[4]/3;
@@ -595,6 +620,7 @@ function rlIdeaOpt(a,type,p,{id=null,c=null,d=null,add=0,amt=null,none=0,cls=0,n
     if(lay&&card){
       const votes=x.vProj.slice();if(!x.stay[d]&&!G.fist)votes[0]+=card.votes;
       const ctl=x.ctlProj.slice();if(my>opE)ctl[d]=p.idx;
+      if(id==='proxy-pylon'){for(let od=0;od<3;od++)if(od!==d&&!G.districts[od]?.policy?.popControl){let oo=0;for(const q of G.players)if(q!==p)oo=Math.max(oo,(x.pw[od][q.idx]||0)+x.fd[od].by[q.idx]);if((x.pw[od][p.idx]||0)+x.pend[od].ctrl+card.atk>oo)ctl[od]=p.idx}}
       const o=_rlElecOutcome(x.E,votes,ctl);
       a[b+10]=(votes[0]-votes[1])/5;a[b+11]=o.pres>0?1:0;a[b+12]=ctl[d]===p.idx?1:0;a[b+13]=o.iWin;a[b+14]=o.mg/4}
   }
@@ -606,7 +632,7 @@ function rlIdeaOpt(a,type,p,{id=null,c=null,d=null,add=0,amt=null,none=0,cls=0,n
     a[b+44]=mate/5;a[b+45]=ra/10;a[b+46]=rv/5;
     const t=x.threat,any=j=>1-(1-t[0][j])*(1-t[1][j])*(1-t[2][j]);
     if(type==='activate'&&!no){a[b+47]=any(1);a[b+48]=any(0);a[b+49]=any(2)}
-    if(lay){a[b+50]=any(2)*(card.unit?1:0);a[b+51]=any(1)*(cls?0:1)}
+    if(lay){a[b+50]=any(2)*(card.unit?1:0)*(cls?0:1);a[b+51]=any(1)*(cls?0:1)}
   }
 }
 // Buy-phase hook data: turn history and tendency snapshots (public events only; frozen inside search)
@@ -666,7 +692,8 @@ function _rlTgtEff(title,desc){
   if(!desc||!desc.prim){if(/vote/i.test(t))return 'vote';if(/attack/i.test(t))return 'buff';return 'other'}
   const pr=desc.prim,v=desc.verb;
   if(pr==='moveZone'){if(v==='discard')return 'kill';if(v==='purge')return 'purge';if(v==='hand')return 'hand';if(v==='top'||v==='deck')return 'top';if(v==='classified')return 'classify';if(v==='district')return 'move';return 'other'}
-  if(pr==='moveUnitOrCorp')return 'move';if(pr==='setStatus')return 'silence';if(pr==='swap')return 'swap';
+  if(pr==='moveUnitOrCorp')return 'move';if(pr==='setStatus')return desc.status==='activated'?'buff':(desc.status==='entrenched'?'debuff':'silence');if(pr==='swap')return 'swap';if(pr==='control')return 'debuff';
+  if(pr==='target'&&desc.srcId==='hyperstition')return 'play';
   if(pr==='modify')return desc.harm?'debuff':(/vote/i.test(desc.what||'')?'vote':'buff');
   if(pr==='play')return 'play';return 'other';
 }
@@ -677,8 +704,15 @@ function rlTgtOpt(a,p,teff,c){
   const e=_rlTgtEff(teff.title,teff.desc),E=RL_TE_EFF.length;a[b+RL_TE_EFF.indexOf(e)]=1;a[b+E]=teff.desc&&teff.desc.harm?1:0;
   if(!c)return;
   const mine=c.owner===p.idx,bad=_RL_TE_BAD.has(e),ip=typeof inPlay==='function'&&inPlay(c);
-  a[b+E+1]=mine?1:0;a[b+E+2]=mine&&bad?1:0;a[b+E+3]=!mine&&bad?1:0;a[b+E+4]=ip?1:0;
-  if(!mine&&!c.faceUp)return;
+  const vis=mine||c.faceUp||(typeof canSee==='function'&&canSee(c,p.idx));
+  const debater=!!(vis&&(c.id==='master-debater'||c.id==='ghostly-grifter'));
+  const byOwnerTrig=!!(teff.desc&&(teff.desc.prim==='trigAct'||teff.desc.prim==='trigPE')&&teff.desc.byOwner);
+  const topGift=!mine&&e==='top'&&!ip&&vis&&((rlCardInfo(c.id)?.votes||0)>0||(rlCardInfo(c.id)?.atk||0)>=3||(rlCardInfo(c.id)?.cost||0)>=2);
+  const oppRes=!mine&&isUnit(c)&&(e==='kill'||e==='purge')&&typeof allInPlay==='function'&&allInPlay().some(r=>r.owner!==p.idx&&r.id==='resentment'&&r.faceUp&&!r.silenced);
+  const mineBad=oppRes?(allInPlay().some(r=>r.owner===p.idx&&isUnit(r))):((byOwnerTrig||(debater&&(e==='kill'||e==='purge')))?false:(mine&&bad));
+  const oppBad=(byOwnerTrig||topGift||oppRes||(debater&&(e==='kill'||e==='purge')))?false:(!mine&&(bad||e==='purge'));
+  a[b+E+1]=mine?1:0;a[b+E+2]=mineBad?1:0;a[b+E+3]=oppBad?1:0;a[b+E+4]=ip?1:0;
+  if(!vis)return;
   const dc=def(c)||{};a[b+E+5]=(typeof atkOf==='function'?atkOf(c):0)/5;a[b+E+6]=(typeof votesOn==='function'&&ip?votesOn(c):(dc.votes||0))/3;
   a[b+E+7]=dc.entrenched||(dc.rule&&dc.rule.entX)?1:0;a[b+E+9]=dc.starter?1:0;
   if(ip&&typeof controller==='function'){const d=districtOf(c);if(d!=null&&controller(d)===c.owner){const my=power(d,c.owner)-atkOf(c);let op=0;for(const q of G.players)if(q.idx!==c.owner)op=Math.max(op,power(d,q.idx));if(my<=op)a[b+E+8]=1}}
@@ -691,19 +725,111 @@ function rlChoOpt(a,p,cho){
   a[b+K]=cho.hard?1:0;a[b+K+1]=Math.min(1,cho.n/5);a[b+K+2]=Math.min(1,cho.idx/5);
   let id=null,c=null;
   if(v&&v.uid!=null){c=v;if(c.owner===p.idx||c.faceUp)id=c.id}
+  else if(cho.card&&cho.card.id){id=cho.card.id}
   else if(typeof v==='number'&&(cho.kind==='refresh'||cho.kind==='shopPlay')&&G.shop[v])id=G.shop[v];
   const o=b+K+3;
   if(id){const ci=rlCardInfo(id);if(ci){a[o]=ci.unit;a[o+1]=ci.atk/5;a[o+2]=ci.cost/6;a[o+3]=ci.pop/5;a[o+4]=ci.votes/3;a[o+5]=ci.act;a[o+6]=ci.disrupt;a[o+7]=ci.draw;a[o+8]=ci.money;a[o+9]=ci.ent;a[o+10]=CARDS[id]&&CARDS[id].starter?1:0}}
   if(c)a[o+11]=c.owner===p.idx?1:0;
   const lb=String(cho.label||'').replace(/<[^>]*>/g,' ');for(let i=0;i<_RL_CA_LB.length;i++)if(_RL_CA_LB[i].test(lb))a[o+12+i]=1;
+  if(cho.corpRes){const cr=cho.corpRes;if(cr==='money')a[o+12+3]=1;if(cr==='vote'||cr==='votes')a[o+12+5]=1;if(cr==='atk')a[o+12+6]=1;if(cr==='pop')a[o+12+10]=1}
   const q=o+12+_RL_CA_LB.length;
   if(v&&v.idx!=null&&v.hand){let mx=-1e9;for(const x of G.players)mx=Math.max(mx,x.vp||0);a[q]=v===p?1:0;a[q+1]=((v.vp||0)-(p.vp||0))/12;a[q+2]=(v.vp||0)>=mx?1:0}
   if(v&&v.loc!=null)a[q+3]=1;if(c&&(def(c)||{}).entrenched)a[q+4]=1;
   if(v===true)a[q+5]=1;if(v==null)a[q+6]=1;
 }
+function rlBlindState(s,p){
+  const opp=_rlLeadOpp(p);
+  for(let d=0;d<3;d++){const D=G.districts[d];if(!D){s.push(0,0,0,0,0);continue}
+    let u3=0;const pops=G.players.map(()=>0);
+    for(const c of D.cards){if(!c.faceUp)continue;if(isUnit(c))u3++;pops[c.owner]+=(def(c).pop||0)}
+    let mxO=-1e9,hasO=false;for(const q of G.players)if(q!==p){hasO=true;if(pops[q.idx]>mxO)mxO=pops[q.idx]}
+    s.push(Math.min(1,u3/3),u3>=3?1:0,(pops[p.idx]-(hasO?mxO:0))/10,(typeof votesStay==='function'&&votesStay(d))?1:0,(D.slot?D.slot.length:0)/2);
+  }
+  const pv=q=>(q&&q.purged?q.purged.filter(c=>{const ci=rlCardInfo(c.id);return ci&&ci.votes>0}).length:0)/5;
+  const du=q=>(q&&q.discard?q.discard.filter(c=>isUnit(c)).length:0)/5;
+  const st=G.stack&&G.stack.length?G.stack[G.stack.length-1]:null;
+  const src=st&&st.src!=null&&typeof findCard==='function'?findCard(st.src):null;
+  const hitMe=(src&&src.owner!==p.idx&&Array.isArray(st.tg)&&st.tg.some(u=>{const tc=typeof u==='number'?findCard(u):null;return (tc&&tc.owner===p.idx)||u==='p'+p.idx}))?1:0;
+  const hasDS=typeof allInPlay==='function'&&allInPlay().some(c=>c.owner===p.idx&&!c.silenced&&(def(c).rule.abilities||[]).some(a=>a.on==='replace'&&a.event==='moved'))?1:0;
+  const topD=p.deck&&p.deck.length?p.deck[p.deck.length-1]:null;
+  const topKn=topD&&(topD.__publicTop!=null||(topD.__knownTopBy==null?topD.__knownTop!=null:topD.__knownTopBy===p.idx)||(typeof seesHidden==='function'&&seesHidden(p.idx)));
+  s.push((p.purged||[]).length/10,opp?(opp.purged||[]).length/10:0,pv(p),pv(opp),(p.discard||[]).length/15,du(p),du(opp),src?1:0,hitMe,G.noTgtUnits?1:0,p.corpChoice?1:0,hasDS,topKn?((rlCardInfo(topD.id)?.votes||0)/3):0);
+}
+function rlBlindOpt(a,type,p,{id=null,c=null,d=null,teff=null,cho=null}={}){
+  const b=a.length;for(let i=0;i<RL_BA;i++)a.push(0);
+  const vis=!c||c.owner===p.idx||c.faceUp||(typeof canSee==='function'&&canSee(c,p.idx));
+  const vid=vis?id:null;
+  if(vid&&d!=null&&d>=0&&d<3&&G.districts[d]){const fs=(CARDS[vid]&&CARDS[vid].factions)||[];
+    if(G.districts[d].cards.some(k=>k!==c&&k.owner===p.idx&&k.faceUp&&(typeof factionsOf==='function'?factionsOf(k):(CARDS[k.id]?.factions||[])).some(f=>fs.includes(f))))a[b]=1;
+    if(type==='lay'||type==='district'){const u3=G.districts[d].cards.filter(k=>k.faceUp&&isUnit(k)).length+(CARDS[vid]&&CARDS[vid].atk!=null?1:0);if(u3>=3)a[b+1]=1}}
+  else if(d!=null&&d>=0&&d<3&&G.districts[d]&&type==='district'){if(G.districts[d].cards.filter(k=>k.faceUp&&isUnit(k)).length>=3)a[b+1]=1}
+  if(c&&c.uid!=null&&G.stack&&G.stack.some(e=>e.src===c.uid))a[b+2]=1;
+  if(vis&&c&&p.classified.includes(c)&&c.played)a[b+3]=Math.min(1,Math.max(0,(G.round||0)-c.played)/4);
+  if(vis&&c&&isUnit(c))a[b+4]=(atkOf(c)-rlNum(CARDS[c.id].atk))/5;
+  if(vis&&c)a[b+5]=(votesOn(c)-((CARDS[c.id].rule&&CARDS[c.id].rule.votes)||0))/3;
+  if(vis&&vid&&(vid==='master-debater'||vid==='ghostly-grifter'))a[b+6]=1;
+  if(teff){const e=_rlTgtEff(teff.title,teff.desc);if(e==='kill'||e==='purge')a[b+7]=1;
+    if(teff.desc&&teff.desc.prim==='control')a[b+8]=1;
+    if(teff.desc&&(teff.desc.toCtl==='activator'||teff.desc.prim==='control'||teff.desc.srcId==='hyperstition'))a[b+9]=1}
+  if(cho){
+    if(cho.kind==='wager'){a[b+10]=1;a[b+11]=cho.bidFrac||0;a[b+12]=cho.hits10?1:0;a[b+13]=cho.beatsOpp?1:0;
+      if(cho.card&&cho.card.id){const ci=rlCardInfo(cho.card.id);a[b+14]=Math.max(-1,Math.min(2,(typeof cardValue==='function'?cardValue(cho.card.id,p):0)/5));if(ci){a[b+15]=ci.votes/3;a[b+16]=ci.atk/5}}}
+    if(cho.corpRes==='money')a[b+17]=1;if(cho.corpRes==='pop')a[b+18]=1;if(cho.corpRes==='atk')a[b+19]=1;if(cho.corpRes==='vote'||cho.corpRes==='votes')a[b+20]=1;
+    if(cho.kind==='faction'){a[b+21]=1;if(typeof cho.val==='string'){const ow=rlOwned(p);const m=ow.filter(k=>(CARDS[k.id]?.factions||[]).includes(cho.val)).length;a[b+22]=ow.length?m/ow.length:0}}
+    if(cho.kind==='corp'||cho.kind==='multiMove'||cho.kind==='ucMove')a[b+23]=1;
+    if(cho.kind==='deepState'){a[b+24]=1;
+      const tz=cho.val;
+      if(tz==='hand')a[b+29]=1;else if(tz==='discard')a[b+30]=1;else if(tz==='purge')a[b+31]=1;else if(tz==='top'||tz==='deck')a[b+32]=1;else if(tz==='classified')a[b+33]=1}
+    if(cho.kind==='cardName')a[b+25]=1;
+  }
+  // cf7: pop threshold flags on lay/activate (matches core.js addPop -10 lock and +-3 turn thresholds)
+  if(vid&&(type==='lay'||type==='activate')&&!cho){
+    const dCard=CARDS[vid];
+    if(dCard){
+      let dp=0;
+      if(type==='lay'&&typeof dCard.pop==='number')dp=dCard.pop;
+      if(dCard.rule&&Array.isArray(dCard.rule.abilities)){
+        const wantOn=type==='lay'?'enter':'activate';
+        for(const ab of dCard.rule.abilities){
+          if(!ab||ab.on!==wantOn)continue;
+          if(ab.pay&&typeof ab.pay.pop==='number')dp-=ab.pay.pop;
+          if(Array.isArray(ab.do)){for(const st of ab.do){if(st&&st.a==='pop'&&(st.who==null||st.who==='me')&&typeof st.n==='number')dp+=st.n}}
+        }
+      }
+      if(dp!==0){
+        const curPop=p.pop||0,newPop=Math.max(-10,Math.min(10,curPop+dp));
+        const curNet=(p.net!=null?p.net:(curPop-(p.popStart??curPop))),newNet=curNet+dp;
+        if(newPop<=-10||p.hit10)a[b+26]=1;
+        if(dp<0&&!p.downHit&&curNet>-3&&newNet<=-3)a[b+27]=1;
+        if(dp>0&&!p.upHit&&curNet<3&&newNet>=3)a[b+28]=1;
+      }
+    }
+  }
+  // cf7: top G.stack effect/card features (visible stack source & effect type for clsReveal / choices)
+  if(G.stack&&G.stack.length){
+    const st=G.stack[G.stack.length-1];
+    const src=st&&st.src!=null&&typeof findCard==='function'?findCard(st.src):null;
+    const srcVis=src&&(src.owner===p.idx||src.faceUp||(typeof canSee==='function'&&canSee(src,p.idx)));
+    if(srcVis&&CARDS[src.id]){
+      const abTxt=String(CARDS[src.id].auto||'')+' '+JSON.stringify((CARDS[src.id].rule&&CARDS[src.id].rule.abilities)||[]);
+      if(/kill|purge|destroy/i.test(abTxt))a[b+34]=1;
+      if(/silenc/i.test(abTxt))a[b+35]=1;
+      if(/discard/i.test(abTxt))a[b+36]=1;
+      if(/control|steal/i.test(abTxt))a[b+37]=1;
+      if(/move|toZone|massZone/i.test(abTxt))a[b+38]=1;
+      if(/removeVote|vote/i.test(abTxt))a[b+39]=1;
+      if(/"a":"pop"|popularity/i.test(abTxt))a[b+40]=1;
+      a[b+41]=Math.max(-1,Math.min(2,(typeof cardValue==='function'?cardValue(src.id,p):0)/5));
+    }
+    if(src&&src.owner!==p.idx&&Array.isArray(st.tg)&&typeof findCard==='function'){
+      for(const u of st.tg){const tc=typeof u==='number'?findCard(u):null;if(tc&&tc.owner===p.idx&&tc.faceUp){
+        const atk=typeof atkOf==='function'&&isUnit(tc)?atkOf(tc):0,vt=typeof votesOn==='function'?votesOn(tc):0;
+        if(atk>=2||vt>=1){a[b+42]=1;break}}}}
+  }
+}
 function rlOpt(type,p,{id=null,c=null,d=null,add=0,none=0,cls=0,yes=0,no=0,harm=0,optional=0,amt=null,voteF=null,pol=null,strat=null,slot=null,teff=null,cho=null}={}){
   if(strat){ // policy / Classified-response decisions: identical old columns (only the type), so an untrained net follows the Hard AI's pick
-    const a=new Array(RL_A0).fill(0);a[39+RL_TYPES.indexOf(type)]=1;rlStratOpt(a,p,{id,c,d,pol,strat});rlIdeaOpt(a,type,p,{id,c,d});rlTgtOpt(a,p,null,null);rlChoOpt(a,p,null);return {id,a,d,c,amt}}
+    const a=new Array(RL_A0).fill(0);a[39+RL_TYPES.indexOf(type)]=1;rlStratOpt(a,p,{id,c,d,pol,strat});rlIdeaOpt(a,type,p,{id,c,d});rlTgtOpt(a,p,null,null);rlChoOpt(a,p,null);rlBlindOpt(a,type,p,{});return {id,a,d,c,amt}}
   const a=[];rlCardF(a,id,c,p);rlDistF(a,d,p,add);a.push(none,cls,yes,no,harm,optional);
   for(let i=0;i<RL_TYPES.length;i++)a.push(RL_TYPES[i]===type?1:0);
   if(voteF){for(let i=0;i<5;i++)a.push(voteF[i]||0)}else{for(let i=0;i<5;i++)a.push(0)}
@@ -712,6 +838,7 @@ function rlOpt(type,p,{id=null,c=null,d=null,add=0,none=0,cls=0,yes=0,no=0,harm=
   rlIdeaOpt(a,type,p,{id,c,d,add,amt,none,cls,no,slot});
   rlTgtOpt(a,p,teff,none?null:c);
   rlChoOpt(a,p,cho);
+  rlBlindOpt(a,type,p,{id,c:none?null:c,d,teff,cho});
   return slot?{id,a,d,c,amt,slot}:{id,a,d,c,amt};
 }
 
@@ -727,8 +854,8 @@ function rlOpt(type,p,{id=null,c=null,d=null,add=0,none=0,cls=0,yes=0,no=0,harm=
      then triggers (RL_CF_TRIG + other) | owners (RL_CF_OWN + other) | who (RL_CF_WHO + other) | zones (RL_CF_ZONES + other) counts /3
      then structure keys (RL_CF_KEYS) counts /3 | _rlCardTags booleans (RL_CF_TAGS) | text keyword flags (RL_CF_TXT)
    -------------------------------------------------------------------------------------------------------------------- */
-const RL_CF_VERSION=1;
-const RL_CF_VERBS=['chooseOne','move','moveCorp','money','moveUnitOrCorp','toZone','atk','discardHand','corp','playAI','target','trigPE','trigAct','draw','control','entrench','deckToDiscard','purgeTop','killEach','removeVote','classifyTop','killAll','search','shuffleIn','votes','multiMove','silence','skipDiscard','play','byDistrict','destroyCorp','shopPile','againByPurge','manipulate','pop','buy','auction','refresh','forEachDistrict','killStrongest','cant','massZone','vp','choose','revealTop','untap','playShopTop','gainFaction','corpChoice','noTargetUnits','stealCorp'];
+const RL_CF_VERSION=2;
+const RL_CF_VERBS=['chooseOne','move','moveCorp','money','moveUnitOrCorp','toZone','atk','discardHand','corp','playAI','target','trigPE','trigAct','draw','control','entrench','deckToDiscard','purgeTop','killEach','removeVote','classifyTop','killAll','search','shuffleIn','votes','multiMove','silence','skipDiscard','play','byDistrict','destroyCorp','shopPile','againByPurge','manipulate','pop','buy','auction','refresh','forEachDistrict','killStrongest','cant','massZone','vp','choose','revealTop','untap','playShopTop','gainFaction','corpChoice','noTargetUnits','stealCorp','giveControl'];
 const RL_CF_MAGV=['money','pop','atk','votes','draw','vp','removeVote'];
 const RL_CF_TRIG=['activate','myUnits','persistent','bought','phaseEnd','whenever','target','zone','buyCost','district','zoneAct','replace','allHere','lastD'];
 const RL_CF_OWN=['any','me','opp','president'];
@@ -777,12 +904,20 @@ function rlCardFeat(id){
 // flat Float32Array [(ids.length+1)*RL_CF]; row 0 = zeros (no card), row k = feat of ids[k-1]
 function rlCardFeatTable(ids){const t=new Float32Array((ids.length+1)*RL_CF);for(let k=0;k<ids.length;k++)t.set(rlCardFeat(ids[k]),(k+1)*RL_CF);return t}
 
+// Card-feature v1 nets (201 inputs: OBAMA, ABE LINCOLN, cf6) have no 'giveControl' verb column; it counted as 'other' for them.
+// Give the new column the weights of 'other', so those nets see every card exactly as before.
+function _rlCardEncUp(ce){
+  if(!ce||ce.version!==1||ce.cf!==RL_CF-1)return ce;
+  const at=25+RL_CF_VERBS.indexOf('giveControl'),hid=ce.ba.length,Wa=[];
+  for(let j=0;j<hid;j++){const r=ce.Wa.slice(j*ce.cf,(j+1)*ce.cf);r.splice(at,0,r[at]);for(const x of r)Wa.push(x)}
+  return {...ce,version:RL_CF_VERSION,cf:RL_CF,Wa};
+}
 /* ---------- the network ---------- */
 function rlLoad(w){
   if(!w||!w.dims)return null;const {E,H,H2}=w.dims;const oldS=w.dims.S,oldA=w.dims.A;
-  if((oldS!==RL_SD&&oldS!==RL_SS&&oldS!==RL_S0&&oldS!==48)||(oldA!==RL_AD&&oldA!==RL_AT&&oldA!==RL_AI&&oldA!==RL_AS&&oldA!==RL_A0&&oldA!==49&&oldA!==43))return null;
+  if((oldS!==RL_SD&&oldS!==RL_S_CF5&&oldS!==RL_SS&&oldS!==RL_S0&&oldS!==48)||(oldA!==RL_AD&&oldA!==RL_A_CF6&&oldA!==RL_A_CF5B&&oldA!==RL_AT&&oldA!==RL_AI&&oldA!==RL_AS&&oldA!==RL_A0&&oldA!==49&&oldA!==43))return null;
   if(w.board)return _rlLoadBoard(w);
-  const S=RL_SD,A=RL_AD,IN=S+A+E;const n={...w.dims,S,A,slotBuys:oldS===RL_SD,cards:w.cards,ix:new Map(w.cards.map((id,i)=>[id,i+1]))};
+  const S=RL_SD,A=RL_AD,IN=S+A+E;const n={...w.dims,S,A,slotBuys:oldS===RL_SD||oldS===RL_S_CF5,cards:w.cards,ix:new Map(w.cards.map((id,i)=>[id,i+1]))};
   let W1;
   if(oldS===S&&oldA===A){W1=Float32Array.from(w.W1)}
   else{
@@ -795,7 +930,7 @@ function rlLoad(w){
   const b1=Float32Array.from(w.b1);
   n.W1=W1;n.b1=b1;n.W2=Float32Array.from(w.W2);n.b2=Float32Array.from(w.b2);n.w3=Float32Array.from(w.w3);n.b3=w.b3[0];n.IN=IN;
   if(w.cardEnc){
-    const ce=w.cardEnc;if(ce.cf!==RL_CF||ce.version!==RL_CF_VERSION)return null;
+    const ce=_rlCardEncUp(w.cardEnc);if(ce.cf!==RL_CF||ce.version!==RL_CF_VERSION)return null;
     n.cardEnc={Wa:Float32Array.from(ce.Wa),ba:Float32Array.from(ce.ba),Wb:Float32Array.from(ce.Wb),bb:Float32Array.from(ce.bb),hid:ce.ba.length,nullEmb:Float32Array.from(ce.nullEmb||new Array(E).fill(0))};
     _rlLoadStrat(n,w);
     rlRebuildCardTable(n);
@@ -820,8 +955,9 @@ function _rlLoadStrat(n,w){
   const ie=w.idEmb;n.idEmb=null;n.strat=null;n.stratW=null;
   if(ie&&ie.dim)n.idEmb={dim:ie.dim,ids:ie.ids,row:new Map(ie.ids.map((id,i)=>[id,i+1])),W:Float32Array.from(ie.W),P:Float32Array.from(ie.P)};
   if(w.strat){n.strat={prior:w.strat.prior};n.stratW=Float32Array.from(w.strat.W)}
-  n.tgtLin=null;if(w.tgtLin&&(w.tgtLin.length===RL_TA||w.tgtLin.length===RL_TA+RL_CA)){n.tgtLin=new Float32Array(RL_TA+RL_CA);n.tgtLin.set(w.tgtLin)} // cf5 skip over the target-effect (+ choice) inputs
-  n.choice=!!(w.tgtLin&&w.tgtLin.length===RL_TA+RL_CA); // nets trained with the choice inputs make the formerly scripted choices
+  const fullTgt=RL_TA+RL_CA+RL_BA;
+  n.tgtLin=null;if(w.tgtLin&&(w.tgtLin.length===RL_TA||w.tgtLin.length===RL_TA+RL_CA||w.tgtLin.length===RL_TA+RL_CA+26||w.tgtLin.length===fullTgt)){n.tgtLin=new Float32Array(fullTgt);n.tgtLin.set(w.tgtLin)}
+  n.choice=!!(w.tgtLin&&w.tgtLin.length>=RL_TA+RL_CA);
 }
 // Note: rl/model.py also defines a training-only auxiliary `vp_head` (vp_margin / 12); JS inference ignores it while keeping exact parity on policy logits & rlValue.
 // (Re)build n.cards / n.ix / n.ep of a cardEnc net from the CURRENT CARDS (call again after editing CARDS at runtime; clearCache drops cached features).
@@ -860,13 +996,13 @@ function _rlNzList(s,S){let n=0;const ix=_rlNzBuf.ix;for(let i=0;i<S;i++)if(s[i]
 /* ---------- cf2 ("board") nets: set encoder over s.board, option->board cross-attention, column-wise sparse trunk ---------- */
 function _rlLoadBoard(w){
   const {S,A,E,H,H2,VH}=w.dims,b=w.board,D=b.D;
-  if((S!==RL_SD&&S!==RL_SS&&S!==RL_S0)||(A!==RL_AD&&A!==RL_AT&&A!==RL_AI&&A!==RL_AS&&A!==RL_A0)||!w.cardEnc||b.version!==RL_BT_VERSION||b.TF!==RL_BTF)return null;
-  const ce=w.cardEnc;if(ce.cf!==RL_CF||ce.version!==RL_CF_VERSION)return null;
+  if((S!==RL_SD&&S!==RL_S_CF5&&S!==RL_SS&&S!==RL_S0)||(A!==RL_AD&&A!==RL_A_CF6&&A!==RL_A_CF5B&&A!==RL_AT&&A!==RL_AI&&A!==RL_AS&&A!==RL_A0)||!w.cardEnc||b.version!==RL_BT_VERSION||b.TF!==RL_BTF)return null;
+  const ce=_rlCardEncUp(w.cardEnc);if(ce.cf!==RL_CF||ce.version!==RL_CF_VERSION)return null;
   const F=a=>Float32Array.from(a),IN=RL_SD+RL_AD+E+3*D;
   // zero-pad old widths: state and option columns are appended inside their own blocks
   const pad=(src,rows,parts)=>{const o=[];const oc=parts.reduce((t,x)=>t+x[0],0),nc=parts.reduce((t,x)=>t+x[1],0);if(oc===nc)return F(src);const out=new Float32Array(rows*nc);
     for(let r=0;r<rows;r++){let i=r*oc,j=r*nc;for(const [a0,a1] of parts){for(let k=0;k<a0;k++)out[j+k]=src[i+k];i+=a0;j+=a1}}return out};
-  const n={...w.dims,S:RL_SD,A:RL_AD,slotBuys:S===RL_SD,arch:w.arch,cards:w.cards,ix:null,IN};
+  const n={...w.dims,S:RL_SD,A:RL_AD,slotBuys:S===RL_SD||S===RL_S_CF5,arch:w.arch,cards:w.cards,ix:null,IN};
   n.W1=pad(w.W1,H,[[S,RL_SD],[A,RL_AD],[E+3*D,E+3*D]]);n.b1=F(w.b1);n.b2=F(w.b2);n.w3=F(w.w3);n.b3=w.b3[0];
   // transposed copies: inputs that are zero are skipped, one column per non-zero input
   const tr=(src,rows,cols)=>{const o=new Float32Array(rows*cols);for(let r=0;r<rows;r++)for(let c=0;c<cols;c++)o[c*rows+r]=src[r*cols+c];return o};
@@ -1406,6 +1542,10 @@ const RL_PERSONAS={
   // Dec 25 league step: forced-removal opponents (AlphaStar-style forced strategy). Heavy bonus to buying/activating disrupting cards and aiming harm at enemies.
   removal:{rem:5,disrupt:0.6,harm:1.2,buyNone:-0.4,k:5},
   removal2:{rem:2.5,disrupt:0.5,harm:0.9,atk:0.15,buyAtk:0.3,flip:0.6,k:4},
+  // Dec 28 blind-spot challengers: aggressive auction bidders, Classified reactive trappers, corp/draw engines.
+  auction_shark:{disrupt:0.4,harm:0.8,wagerPop:0.9,k:5},
+  cls_trapper:{clsHold:1.6,disrupt:0.7,expose:1.0,harm:1.1,k:5},
+  engine_builder:{cost:0.35,money:1.1,draw:0.9,corp:1.0,syn:1.4,buyNone:-1.0,hold:0.8,k:4},
 };
 const RL_REMOVAL_IDS=new Set(["redact", "assassinate", "semi-auto-assault-rifle", "molotov-cocktail", "baby-rattler", "transition", "space-laser", "unalive-vest", "alien", "pride-boys", "private-island-manager", "deep-state", "voter-id", "voter-fraud", "ufo"]); // 'rem' persona weight: true removal cards (kill / silence / steal / purge an enemy card)
 let _rlSyn=null; // {cards:{id:value}, pairs:{"a|b":interaction}} (ids sorted) built by rl/eval/synergy.py --export; optional (without it "combo" adds nothing)
@@ -1439,7 +1579,8 @@ function _rlPersonaAdjust(p,type,opts,z,name){
           const half=a[32]===1?0.5:1; // Classified: the card's printed effect is delayed
           x+=half*((w.atk||0)*atk+(w.votes||0)*votes+(w.pop||0)*pop);
           if(type==='buy')x+=(w.cost||0)*cost+(w.buyAtk||0)*(atk-1.5);
-          if(tg){if(tg.moneyGain||tg.corp||tg.extraBuy)x+=w.money||0;if(tg.draw)x+=w.draw||0;if(tg.disrupt)x+=w.disrupt||0}
+          if(tg){if(tg.moneyGain||tg.corp||tg.extraBuy)x+=w.money||0;if(tg.corp&&w.corp)x+=w.corp;if(tg.draw)x+=w.draw||0;if(tg.disrupt)x+=w.disrupt||0}
+          if(w.clsHold&&a[32]===1)x+=w.clsHold;
           if(w.rem&&RL_REMOVAL_IDS.has(op.id))x+=w.rem;
           if(w.syn&&_rlSyn){const s=Math.max(-2,Math.min(2,rlSynergySum(op.id,owned)));x+=(type==='buy'?1:0.5)*(w.syn*s+(w.base||0)*(_rlSyn.cards[op.id]||0))}
           if(type==='lay'&&D){
@@ -1458,6 +1599,8 @@ function _rlPersonaAdjust(p,type,opts,z,name){
         if(tg.disrupt)x+=w.disrupt||0;if(tg.moneyGain||tg.corp)x+=w.money||0;if(w.rem&&op.id&&RL_REMOVAL_IDS.has(op.id))x+=w.rem;
       }else if(type==='vote'&&w.beat){
         x+=a[45]>0?w.beat*(a[45]-0.8*a[44]):-0.5*w.beat*a[44];
+      }else if(type==='choose'&&w.wagerPop&&a[RL_A_CF5B+10]===1){
+        x+=w.wagerPop*(a[RL_A_CF5B+11]-0.2)*(a[RL_A_CF5B+12]===1?-0.5:1);
       }
       dz+=k*(w.k||1)*x;
     }
@@ -1547,7 +1690,9 @@ function rlPick(p,type,opts){
     const lpVal=(z[k]-m)/effT-Math.log(sumT);
     const chosenId=opts[k]&&opts[k].id?opts[k].id:null;
     const wp=wpVal;
-    ai.buf.push({bd,s,o:opts.map(o=>[o.id?(net.ix.get(o.id)||0):0,o.a]),k,lp:lpVal,t:RL_TYPES.indexOf(type),id:chosenId,wp,sq,sims:simsUsed,rq:sq>=-0.5?sq:wp,qs:qStd});
+    const recEnt={bd,s,o:opts.map(o=>[o.id?(net.ix.get(o.id)||0):0,o.a]),k,lp:lpVal,t:RL_TYPES.indexOf(type),id:chosenId,wp,sq,sims:simsUsed,rq:sq>=-0.5?sq:wp,qs:qStd};
+    if(ai.recOracle)recEnt.so=_rlOracleState(p);
+    ai.buf.push(recEnt);
     if(ai.logSearch&&sq>=-0.5&&typeof RL_SEARCH!=='undefined'&&(RL_SEARCH.lastPi||RL_SEARCH.lastVisits)){
       if(!ai.sLog)ai.sLog=[];
       const tgt=(RL_SEARCH.lastPi||RL_SEARCH.lastVisits).slice();
@@ -1593,6 +1738,7 @@ function rlSlotCands(p){
   return out;
 }
 function rlBuy(p){
+  if(!(typeof _ismInSearch!=='undefined'&&_ismInSearch)&&typeof aiTryShopRefresh==='function')aiTryShopRefresh(p);
   const idxs=[];G.shop.forEach((id,i)=>{if((G.campaign?campaignPrice(id,i):C(id).cost)<=p.money&&!(p._nbR===G.round&&(p._noBuy||[]).includes(id)))idxs.push(i)});
   const net=(p.ai&&p.ai.net)||RL.net,slots=net&&net.slotBuys?rlSlotCands(p):[]; // only nets saved with the idea inputs
   return idxs.length||slots.length?rlBuyFrom(p,idxs,slots):null;
@@ -1634,7 +1780,7 @@ function rlVote(p,f){
 }
 function rlPickDistrict(p,title,ds,desc){
   _rlDSnap=_rlBuildDSnap(p);
-  try{const harm=/kill all|-\d|−/i.test(title)||rlHarmful(title)?1:0;
+  try{const harm=(desc&&desc.harm?1:0)||(/kill all|-\d|−/i.test(title)||rlHarmful(title)?1:0);
     return ds[rlPick(p,'district',ds.map(d=>rlOpt('district',p,{d,harm})))]}finally{_rlDSnap=null}
 }
 
@@ -1653,18 +1799,34 @@ function rlPickStrat(p,kind,options,hardValue,desc){
 
 /* Formerly scripted choices (cf5b). Every option carries the scripted bot's pick as ch.hard; a new net starts with a large
    skip weight on it (tgtLin), so it first plays exactly like the scripted bot and training moves it from there. */
-const RL_CHOICE_KINDS=new Set(['chooseOne','handCard','refresh','shopPlay','corpYield','voteSpend','activateWhich','player']);
+const RL_CHOICE_KINDS=new Set(['chooseOne','handCard','refresh','shopPlay','corpYield','voteSpend','activateWhich','player','wager','faction','cardName','corp','multiMove','ucMove','deepState','actOrder']);
 function rlChoiceKind(kind,vals){
   if(RL_CHOICE_KINDS.has(kind))return kind;
   if(kind==='manipulate'||kind==='policy'||kind==='clsReveal'||kind==='buy'||kind==='human')return null;
   if(vals.length&&vals.every(v=>typeof v==='boolean'))return 'yesno';
   if(vals.some(v=>v&&v.hand&&v.idx!=null))return 'player';
   return null}
-function rlPickChoice(p,kind,options,hardValue,labels){
+function rlPickChoice(p,kind,options,hardValue,desc){
   if(options.length<2)return hardValue;
+  if(kind==='wager'&&options.length>RL_MAXOPT){
+    const mx=options[options.length-1].value;const keep=new Set([0,1,2,3,4,5,hardValue,mx]);
+    for(const q of G.players)if(q!==p&&desc){const oppB=desc.res==='money'?(q.money||0):Math.max(0,(q.pop||0)+9);keep.add(Math.min(mx,oppB));keep.add(Math.min(mx,oppB+1))}
+    const step=Math.max(1,Math.ceil(options.length/(RL_MAXOPT-12)));for(let i=0;i<options.length;i+=step)keep.add(options[i].value);
+    options=options.filter(o=>keep.has(o.value)).slice(0,RL_MAXOPT);
+    if(!options.some(o=>o.value===hardValue))return hardValue;
+  }
   const n=options.length,prev=_rlDSnap;_rlDSnap=_rlBuildDSnap(p);
+  const maxOppB=(kind==='wager'&&desc)?Math.max(0,...G.players.filter(q=>q!==p).map(q=>desc.res==='money'?(q.money||0):Math.max(0,(q.pop||0)+9))):0;
+  const maxSelfB=(kind==='wager'&&desc)?Math.max(1,desc.res==='money'?p.money:(p.pop+10)):1;
   try{
-    const opts=options.map((o,i)=>rlOpt('choose',p,{cho:{kind,hard:o.value===hardValue,n,idx:i,val:o.value,label:labels?labels[i]:o.label}}));
+    const opts=options.map((o,i)=>{
+      const extra={kind,hard:o.value===hardValue,n,idx:i,val:o.value,label:o.label};
+      if(desc){
+        if(desc.card)extra.card=desc.card;
+        if(kind==='corpYield'&&desc.opts&&desc.opts[o.value])extra.corpRes=desc.opts[o.value].res;
+        if(kind==='wager'){const bid=+o.value||0;extra.bidFrac=Math.min(1,bid/maxSelfB);extra.hits10=(desc.res!=='money'&&p.pop-bid<=-10);extra.beatsOpp=bid>=maxOppB}
+      }
+      return rlOpt('choose',p,{cho:extra,d:(desc&&desc.d!=null)?desc.d:null})});
     opts.strat=true;
     return options[rlPick(p,'choose',opts)].value;
   }finally{_rlDSnap=prev}
@@ -1678,17 +1840,20 @@ const _rlNetChoice=p=>{if(!isRL(p)||(typeof _ismInSearch!=='undefined'&&_ismInSe
     for(let guard=0;guard<30;guard++){
       const cs=G.districts.flatMap(d=>d.cards).filter(c=>c.owner===p.idx&&c.faceUp&&(!c.activated||ownLeftNow(c)||extraLeft(c)>0)&&!c.silenced&&def(c).act&&c.__skipR!==G.round&&actPayable(c,p));
       if(!cs.length)break;
-      const isManip=c=>JSON.stringify((def(c).rule&&def(c).rule.abilities)||[]).includes('manipulate');
-      const manips=cs.filter(isManip);
-      const hard=manips.length?manips[0]:rand(cs);
+      const actPri=c=>{const js=JSON.stringify((def(c).rule&&def(c).rule.abilities)||[]);if(js.includes('manipulate'))return 4;if(js.includes('"money"')||js.includes('"res":"money"'))return 3;if(js.includes('massZone')||c.id==='voter-id'||c.id==='info-radio-host')return 0;if(js.includes('playFromHand'))return 2.5;if(js.includes('"pay"'))return 1;return 2};
+      const hard=cs.slice().sort((a,b)=>actPri(b)-actPri(a))[0];
       const c=cs.length>1?rlPickChoice(p,'actOrder',cs.map(x=>({value:x,label:''})),hard):hard;
-      const pay=(def(c).rule.abilities.find(a=>a.on==='activate'&&a.pay)||{}).pay;
-      if(pay&&((pay.pop&&p.pop-pay.pop<w.popFloor)||(pay.money&&p.money<pay.money))){c.__skipR=G.round;continue}
+      const _acts=(def(c).rule&&def(c).rule.abilities||[]).filter(a=>a.on==='activate'&&(!a.if||typeof cond!=='function'||cond(a.if,{p,card:c,d:districtOf(c)})));
+      const _hasPayable=!_acts.length||_acts.some(a=>!a.pay||((!a.pay.pop||p.pop-a.pay.pop>=w.popFloor)&&(!a.pay.money||p.money>=a.pay.money)));
+      if(!_hasPayable){c.__skipR=G.round;continue}
       if(!aiWantsActivate(c,p)){c.__skipR=G.round;continue}
       await applyTool(c,'act');await flushPending();await pause();if(G.over)return;
     }
-    for(const c of [...p.hand,...p.discard,...p.purged,...p.classified])if(canZoneAct(c,p)){const a=zoneActs(c).find(a=>zoneActOK(c,a,p));if(a){await useZoneAct(c,a,p);await flushPending();await pause();if(G.over)return}}
-    for(const D of G.districts)for(const k of D.corps.slice())if(k.owner===p.idx&&!k.used&&D.corps.includes(k)){await corpActivate(p,D,k);await pause();if(G.over)return}
+    if(typeof aiActivateExtras==='function')await aiActivateExtras(p);
+    else{
+      for(const c of [...p.hand,...p.discard,...p.purged,...p.classified])if(canZoneAct(c,p)){const a=zoneActs(c).find(a=>zoneActOK(c,a,p));if(a){await useZoneAct(c,a,p);await flushPending();await pause();if(G.over)return}}
+      for(const D of G.districts)for(const k of D.corps.slice())if(k.owner===p.idx&&!k.used&&D.corps.includes(k)){await corpActivate(p,D,k);await pause();if(G.over)return}
+    }
   };
 }
 
@@ -1719,12 +1884,13 @@ const _rlNetChoice=p=>{if(!isRL(p)||(typeof _ismInSearch!=='undefined'&&_ismInSe
     const v=_ch(p,title,options,desc);
     const kind=desc&&desc.kind;
     if(_rlNetChoice(p)){const ok=options.filter(o=>!o.disabled),ck=rlChoiceKind(kind,ok.map(o=>o.value));
-      if(ck&&ok.length>1&&ok.some(o=>o.value===v))return rlPickChoice(p,ck,ok,v)}
+      if(ck&&ok.length>1&&ok.some(o=>o.value===v))return rlPickChoice(p,ck,ok,v,desc)}
     if((kind==='policy'||kind==='clsReveal')&&isRL(p)&&!(typeof _ismInSearch!=='undefined'&&_ismInSearch)){
       const net=p.ai.net||RL.net;if(net&&net.strat)return rlPickStrat(p,kind,options.filter(o=>!o.disabled),v,desc)}
     return v}
   if(typeof aiWantsActivate==='function'){const _wa=aiWantsActivate;aiWantsActivate=function(c,p,...r){if(!isRL(p))return _wa(c,p,...r);
-    if(c.id==='silence'&&!allInPlay().some(t=>t.owner!==p.idx&&silenceable(t)))return false;
+    if(typeof aiSpecialActOK==='function'){if(!aiSpecialActOK(c,p))return false}
+    else if(c.id==='silence'&&!allInPlay().some(t=>t.owner!==p.idx&&silenceable(t)))return false;
     const d=inPlay(c)?districtOf(c):null,prev=_rlDSnap;_rlDSnap=_rlBuildDSnap(p);
     try{return rlPick(p,'activate',[rlOpt('activate',p,{id:c.id,c,d,yes:1}),rlOpt('activate',p,{id:c.id,c,d,no:1})])===0}finally{_rlDSnap=prev}}}
   const _mk=makeAI;makeAI=function(level,w){if(typeof level==='string'&&level.startsWith('rl-')&&RL_PERSONAS[level.slice(3)])return rlPersonaAI(level.slice(3));if(level==='rl'){const a=_mk('hard');a.level='rl';a.rl=true;a.temp=0.3;a.gene=(typeof RL_WEIGHTS!=='undefined'&&RL_WEIGHTS&&RL_WEIGHTS.meta&&RL_WEIGHTS.meta.bestGene&&RL_WEIGHTS.meta.bestGene.apply)?RL_WEIGHTS.meta.bestGene:null;if(!RL.net)a.rl=false;return a}return _mk(level,w)};
@@ -1738,7 +1904,21 @@ if(RL.net&&typeof drawNames==='function')try{drawNames()}catch(e){}
 
 /* ---------- training support (used by rl/rollout.cjs in a headless browser) ---------- */
 function rlCardList(){return Object.keys(CARDS).filter(k=>k!=='card-back'&&!CARDS[k].campaign).sort()} // campaign-only cards stay out, so nets keep their card table
-function rlAgent(net,temp,rec,gene=null){const a=_rlHard();a.level='rl';a.rl=true;a.net=net;a.temp=temp;a.rec=rec;a.gene=gene;a.buf=[];return a}
+function _rlOracleState(p){
+  let hA=0,hV=0,hD=0,hR=0,cA=0,cV=0,cS=0,cK=0,fdA=0,fdV=0,dtA=0,dtV=0,dAvg=0,dCnt=0,oppM=0,trueAtk=0,hidThr=0;
+  for(const q of G.players){if(q===p)continue;
+    oppM=Math.max(oppM,(q.money||0)-(p.money||0));
+    for(const c of q.hand){const ci=rlCardInfo(c.id);if(!ci)continue;hA+=ci.atk;hV+=ci.votes;hD+=ci.disrupt;hR+=ci.reactive;if(ci.silence||ci.kill)hidThr++}
+    for(const c of q.classified){const ci=rlCardInfo(c.id);if(!ci)continue;cA+=ci.atk;cV+=ci.votes;cS+=ci.silence;cK+=ci.kill;hidThr++}
+    const td=q.deck&&q.deck.length?q.deck[q.deck.length-1]:null;
+    if(td){const ci=rlCardInfo(td.id);if(ci){dtA=Math.max(dtA,ci.atk);dtV=Math.max(dtV,ci.votes)}}
+    for(const c of q.deck){const ci=rlCardInfo(c.id);if(ci){dAvg+=ci.votes*1.5+ci.atk;dCnt++}}
+    let qAtk=0;for(const D of G.districts){for(const c of D.cards){if(c.owner===q.idx&&!c.faceUp){const ci=rlCardInfo(c.id);if(ci){fdA+=ci.atk;fdV+=ci.votes;qAtk+=ci.atk}}else if(c.owner===q.idx&&c.faceUp)qAtk+=atkOf(c)}}
+    trueAtk=Math.max(trueAtk,qAtk);
+  }
+  return [hA/10,hV/5,hD/3,hR/3,cA/5,cV/3,cS/2,cK/2,fdA/10,fdV/5,dtA/5,dtV/3,dCnt?dAvg/(dCnt*5):0,oppM/10,trueAtk/15,hidThr/4];
+}
+function rlAgent(net,temp,rec,gene=null,recOracle=false){const a=_rlHard();a.level='rl';a.rl=true;a.net=net;a.temp=temp;a.rec=rec;a.recOracle=!!recOracle;a.gene=gene;a.buf=[];return a}
 function _rlHard(){return makeAI('hard')}
 // Play `games` games and return the recorded decisions of every RL seat that has rec:true.
 // mix: probabilities of opponent kinds {self, hard, medium, snap}; sizes: probabilities of 2/3/4 players.
@@ -1749,7 +1929,7 @@ function _rlGameId64(runName,cycle,workerId,gameSeed,gameIdx){
   const hi=_rlHash32((gameSeed>>>0)^0x9e3779b9,tag+':hi');
   return [lo>>>0,hi>>>0];
 }
-async function rlRollout({games=32,mix={self:0.5,hard:0.35,medium:0.05,snap:0.1},sizes={2:1},temp=1,pool='auto',extraRate=0,genes=null,snapProbs=null,searchRate=0,searchBudget=35,searchSimBudget=null,searchPhaseSimBudgets=null,searchWallCapMult=null,searchTempEarly=null,searchTempLate=null,searchTempSwitchRound=null,searchAlgo=null,searchDepth=null,searchRolloutRounds=null,searchGumbelK=null,searchCVisit=null,searchCScale=null,searchAdaptive=null,searchDets=4,searchIters=16,searchPhases=null,searchPhaseBudgets=null,logSearch=false,logConfidence=false,runName='gpu1',cycle=0,workerId=0,netIter=0,seeds=null,matchups=null,vpRange=null,freeCard=null,personas=null}={}){
+async function rlRollout({games=32,mix={self:0.5,hard:0.35,medium:0.05,snap:0.1},sizes={2:1},temp=1,pool='auto',extraRate=0,genes=null,snapProbs=null,searchRate=0,searchBudget=35,searchSimBudget=null,searchPhaseSimBudgets=null,searchWallCapMult=null,searchTempEarly=null,searchTempLate=null,searchTempSwitchRound=null,searchAlgo=null,searchDepth=null,searchRolloutRounds=null,searchGumbelK=null,searchCVisit=null,searchCScale=null,searchAdaptive=null,searchDets=4,searchIters=16,searchPhases=null,searchPhaseBudgets=null,logSearch=false,logConfidence=false,oracleCritic=false,runName='gpu1',cycle=0,workerId=0,netIter=0,seeds=null,matchups=null,vpRange=null,freeCard=null,personas=null}={}){
   const net=RL.train,snap=RL.snap||net,poolNets=(RL.snapPool&&RL.snapPool.length)?RL.snapPool:[snap];
   // Rolling / PFSP Opponent Pool
   const pickOldSnap=()=>{
@@ -1759,7 +1939,7 @@ async function rlRollout({games=32,mix={self:0.5,hard:0.35,medium:0.05,snap:0.1}
     }
     return poolNets[Math.floor(Math.random()*poolNets.length)];
   };
-  const S=[],O=[],I=[],OF=[0],K=[],LP=[],R=[],T=[],GID=[],SQ=[],GID64=[],CYCLE=[],NETITER=[],SIMS=[],ROOTQ=[],QSTD=[],VPM=[],searchLog=[],confRecords=[];
+  const S=[],O=[],I=[],OF=[0],K=[],LP=[],R=[],T=[],GID=[],SQ=[],GID64=[],CYCLE=[],NETITER=[],SIMS=[],ROOTQ=[],QSTD=[],VPM=[],SO=[],searchLog=[],confRecords=[];
   const st={games:0,wins:0,decided:0,vsHard:[0,0],rounds:0,hung:0,dec:0,geneStats:{},cardWpa:{},pairWpa:{},cardWin:{},searchGames:0};
   const BN=[],BI=[],BF=[];
   const freeGames=[],freeSamples=[];const fcStat={games:0,deckOk:0,given:{}};
@@ -1795,10 +1975,10 @@ async function rlRollout({games=32,mix={self:0.5,hard:0.35,medium:0.05,snap:0.1}
         if(role==='snap'){const a=rlAgent(snap,temp,true,null);a.search=sSeat;a.logSearch=lSeat;return a}
         return makeAI(role||'hard');
       }
-      if(pz)return rlAgent(net,temp,true,null);
-      if(i===me){const a=rlAgent(net,temp,true,activeGene);if(useSearch){a.search=true;if(logSearch)a.logSearch=true}else a.search=false;return a}
+      if(pz)return rlAgent(net,temp,true,null,oracleCritic);
+      if(i===me){const a=rlAgent(net,temp,true,activeGene,oracleCritic);if(useSearch){a.search=true;if(logSearch)a.logSearch=true}else a.search=false;return a}
       if(persona){const a=rlAgent(net,temp,false,null);a.persona=persona;a.search=false;return a}
-      if(kind==='self'){const a=rlAgent(net,temp,true,null);if(logSearch&&searchRate>=1){a.search=true;a.logSearch=true}else a.search=false;return a}
+      if(kind==='self'){const a=rlAgent(net,temp,true,null,oracleCritic);if(logSearch&&searchRate>=1){a.search=true;a.logSearch=true}else a.search=false;return a}
       if(kind==='league'){const a=Math.random()<0.72?rlAgent(net,temp,false):rlAgent(pickOldSnap(),temp,false);a.search=false;return a}
       if(kind==='snap'){const a=rlAgent(pickOldSnap(),temp,false);a.search=false;return a}
       return makeAI(kind==='medium'?'medium':(kind==='overthrow'?'overthrow':'hard'));
@@ -1818,7 +1998,7 @@ async function rlRollout({games=32,mix={self:0.5,hard:0.35,medium:0.05,snap:0.1}
         if(out.winner===pz.s&&out.rounds===pz.r)st.puzzleSolved=(st.puzzleSolved||0)+1;
       }
       else if(Array.isArray(seeds)&&seeds[g]!=null){out=await rlPlaySeeded(seats,gameSeed,{pool,vpRange})}
-      else if(fcPick){const vpT=_rlPickVp(vpRange);fcVp=vpT||(typeof VP_DEFAULT!=='undefined'?VP_DEFAULT:12);out=await _rlSimGameFree(seats,pool,vpT,fcPick,fcChk)}
+      else if(fcPick){const vpT=_rlPickVp(vpRange);fcVp=vpT||(typeof VP_DEFAULT!=='undefined'?VP_DEFAULT:15);out=await _rlSimGameFree(seats,pool,vpT,fcPick,fcChk)}
       else{out=await simGame(seats,pool,_rlPickVp(vpRange))}
     }finally{
       if(logConfidence&&n===2&&_rlConfLog){confRecords.push(_rlAnalyzeConf(_rlConfLog,out?out.winner:null));_rlConfLog=null}
@@ -1856,6 +2036,7 @@ async function rlRollout({games=32,mix={self:0.5,hard:0.35,medium:0.05,snap:0.1}
       for(let bi=0;bi<a.buf.length;bi++){const d=a.buf[bi];
         for(let q=0;q<d.s.length;q++)S.push(d.s[q]);
         if(net.board){const b=d.bd;BN.push(b?b.n:0);if(b){for(const x of b.I)BI.push(x);for(let q=0;q<b.F.length;q++)BF.push(b.F[q])}}K.push(d.k);LP.push(d.lp);R.push(r);T.push(d.t);GID.push(g*4+i);SQ.push(d.sq!=null?d.sq:-2);
+        if(oracleCritic&&d.so){for(let q=0;q<16;q++)SO.push(d.so[q]||0)}
         GID64.push(gid64[0],gid64[1]);CYCLE.push(cycle>>>0);NETITER.push(netIter>>>0);SIMS.push(d.sims||0);ROOTQ.push(d.rq!=null?d.rq:0.5);QSTD.push(d.qs||0);VPM.push(vpMargin);
         for(const [id,v] of d.o){I.push(id);for(let q=0;q<v.length;q++)O.push(v[q])}OF.push(I.length);
         if(i===me&&d.id&&(typeof STARTER_IDS==='undefined'||!STARTER_IDS.includes(d.id))){
@@ -1901,6 +2082,7 @@ async function rlRollout({games=32,mix={self:0.5,hard:0.35,medium:0.05,snap:0.1}
     GID64:b64(Uint32Array.from(GID64)),CYCLE:b64(Uint32Array.from(CYCLE)),NETITER:b64(Uint32Array.from(NETITER)),
     SIMS:b64(Uint16Array.from(SIMS)),ROOTQ:b64(Float32Array.from(ROOTQ)),QSTD:b64(Float32Array.from(QSTD)),VPM:b64(Float32Array.from(VPM))};
   if(net&&net.board){outObj.BN=b64(Int32Array.from(BN));outObj.BI=b64(Int32Array.from(BI));outObj.BF=b64(Float32Array.from(BF))}
+  if(oracleCritic&&SO.length===K.length*16){outObj.SO=b64(Float32Array.from(SO))}
   if(fcStat.games){st.freeCard=fcStat;outObj.freeGames=freeGames;if(freeSamples.length)outObj.freeSamples=freeSamples}
   if(searchLog.length)outObj.searchLog=searchLog;
   if(confRecords.length)outObj.confRecords=confRecords;

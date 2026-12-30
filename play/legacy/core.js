@@ -8,7 +8,7 @@ Adderall|2||0|Corporate Conspiracy
 Adrenochrome|-3||1|Conspiracy
 AI|-1|1||Foreigner Parasite|token=1
 AI Creative Cosiety|1||2|Corporate Progressive Conspiracy
-AI Polycule|0|1|1|Corporate Progressive
+AI Polycule|1|1|1|Corporate Progressive
 Alcohol|1||0|Fascist Conspiracy
 Alien|-2|1|2|Foreigner Conspiracy
 All Natural Test|-2||3|Fascist
@@ -30,7 +30,7 @@ Brat|1|1|1|Progressive Foreigner
 Bull|3|3|3|Corporate
 Bureaucrat|-4|1|3|Corporate
 Cancel|-1||1|Progressive
-Chinese Businessman|-1|2|3|Corporate Foreigner
+Chinese Businesswoman|1|2|3|Corporate Foreigner
 Clockwork Elves|-2|2|5|Conspiracy
 Coyote|0|2|2|Foreigner
 Crisis Actor|1|1|1|Conspiracy Citizen
@@ -110,7 +110,7 @@ Space Laser|-2||2|Conspiracy
 State-Assigned Body|1|1|2|Child
 Student Activist|0|2|1|Progressive
 Subversive Socialist|0|2|2|Progressive
-Supreme Commander|-3|4|3|Fascist
+Confederate Statue|-3|4|3|Fascist
 Synthetic Flock|0|0|2|Corporate Fascist Progressive
 T.A.R.O.T. W.I.T.C.H.|0|2|2|Progressive Conspiracy
 Tech Bro|0|1|1|Corporate Citizen
@@ -151,12 +151,17 @@ Wall Street Wolf|-4|4|2|Corporate
 Luigi|2|3|2|Child
 Paranoia|1||3|Cabal Parasite
 Insurance CEO|-3|1|2|Corporate
-Militia|-1|2|0|Citizen|campaign=1`;
+Militia|-1|2|0|Citizen|campaign=1
+PEPE|4|2|2|Child`;
 
 const PCOLORS=['#e5533d','#3d8fe5','#3fc46c','#e5c33d'];
 const DISTRICT_NAMES=['Capital','Heartland','Coast']; // GUESS
 // A card whose printed name was corrected keeps its old id (art file, learned AI rows, saved games).
-const ID_KEEP={'russian-bot-farm':'russain-bot-farm'};
+const ID_KEEP={'russian-bot-farm':'russain-bot-farm','chinese-businesswoman':'chinese-businessman','confederate-statue':'supreme-commander'};
+// Data a player saved under a card's old printed name (card editor edits, notes, images, test hand) is moved to the new name.
+const OLD_NAMES={'Chinese Businessman':'Chinese Businesswoman','Supreme Commander':'Confederate Statue'};
+const newName=n=>OLD_NAMES[n]||n;
+function renameKeys(o){for(const [a,b] of Object.entries(OLD_NAMES))if(o&&Object.prototype.hasOwnProperty.call(o,a)){if(!Object.prototype.hasOwnProperty.call(o,b))o[b]=o[a];delete o[a]}return o}
 const slug=n=>{const s=n.toLowerCase().replace(/[^a-z0-9]+/g,'-').replace(/^-|-$/g,'');return ID_KEEP[s]||s};
 
 const CARDS={};
@@ -179,7 +184,7 @@ const SHOP_POOL=Object.keys(CARDS).filter(k=>!CARDS[k].starter&&!CARDS[k].token&
 // The 28 real policies (from Colin's Canva). Colour = faction; colour sets what a sold corporation yields.
 const ICON={money:'icons/money.png',vote:'icons/vote.png',pop:'icons/pop.png',atk:'icons/atk.png',corp:'icons/corp.png'};
 const ic=k=>`<img class="ic" src="${ICON[k]}" alt="${k}">`;
-const VP_DEFAULT=12; // VP needed to win, chosen on the setup screen (Colin: default 12)
+const VP_DEFAULT=15; // VP needed to win, chosen on the setup screen (Colin: default 15)
 const vpWin=()=>(typeof G!=='undefined'&&G&&G.vpWin)||VP_DEFAULT;
 const LOCAL_ELECTION_COST=1; // held votes a local election costs
 // G.oldRules is set only for a player-made puzzle published before this price (see position.js): it keeps 2 votes, and
@@ -1289,10 +1294,10 @@ function toMain(){hideHint();if(G)G.over=true;G=null;$('#modal').hidden=true;$('
 function toggleDrawer(id,open){if(G&&G.sim)return;if(id==='shopDrawer'&&G&&G.campaign&&!G.campaign.features.shop)return; if(id==='logDrawer'&&!PREF.log)return;const d=$('#'+id);d.classList.toggle('open',open);if(id==='logDrawer'&&d.classList.contains('open')){renderLog();const b=$('#logBody');b.scrollTop=b.scrollHeight}}
 const RULES_HTML=`<h2 class="rl-title">Rules</h2>
 <p>These are the rules from the current playtest build. They still change.</p>
-<div class="rl-stats"><div class="rl-stat"><span>Players</span><b>2-4</b></div><div class="rl-stat"><span>Play time</span><b>40-90 min</b></div><div class="rl-stat"><span>Win at</span><b>12 VP (default)</b></div></div>
+<div class="rl-stats"><div class="rl-stat"><span>Players</span><b>2-4</b></div><div class="rl-stat"><span>Play time</span><b>40-90 min</b></div><div class="rl-stat"><span>Win at</span><b>15 VP (default)</b></div></div>
 <nav class="rl-nav"><span>On this page</span><a href="#rl-turn-structure" data-rl="rl-turn-structure">Turn structure</a><a href="#rl-popularity" data-rl="rl-popularity">Popularity</a><a href="#rl-entrenched" data-rl="rl-entrenched">Entrenched</a><a href="#rl-classified" data-rl="rl-classified">Classified</a><a href="#rl-attack-and-districts" data-rl="rl-attack-and-districts">Attack and districts</a><a href="#rl-corporations" data-rl="rl-corporations">Corporations</a><a href="#rl-other-rules" data-rl="rl-other-rules">Other rules</a><a href="#rl-keywords" data-rl="rl-keywords">Keywords</a></nav>
 <section class="rl-sec" id="rl-turn-structure"><h3>Turn structure</h3>
-<p>Win by reaching 12 victory points (VP) by default; the target can be changed at setup. Each turn has five parts, in this order.</p>
+<p>Win by reaching 15 victory points (VP) by default; the target can be changed at setup. Each turn has five parts, in this order.</p>
 <div class="rl-step"><h4><span class="rl-num">1</span>Upkeep</h4>
 <ul>
 <li>Draw 5 cards.</li>
