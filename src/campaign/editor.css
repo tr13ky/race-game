@@ -341,3 +341,14 @@
 .ce-badge{font-style:normal;font-size:12px;font-weight:700;padding:1px 8px;border-radius:999px;background:#2f5a34;color:#d8f5d0}
 .ce-pagepic{display:block;padding:0;margin:4px 0;background:none;border:1px solid #5a4a30;border-radius:8px;cursor:pointer;line-height:0}
 .ce-pagepic img{max-width:120px;max-height:70px;border-radius:7px}
+
+/* Jim's internet: words as chips, ordered links, facts, and "Try it" */
+.ce-chip{display:inline-flex;align-items:center;gap:4px;padding:3px 6px 3px 10px;border-radius:14px;background:#3a2c1c;border:1px solid #8a6a32}
+.ce-chip button{background:none;border:0;padding:0 3px;font-size:15px;cursor:pointer}
+.ce-addword input,.ce-fact input{flex:1;min-width:0;width:0}
+.ce-links,.ce-facts{display:flex;flex-direction:column;gap:6px;align-items:stretch}
+.ce-linkrow{padding:3px 8px;background:#2a2016;border-radius:8px}
+.ce-facts>.ce-btn{align-self:flex-start}
+.ce-reach{margin:0}
+.ce-form{display:flex;flex-direction:column;gap:8px;margin:0}
+.ce-try{height:min(62vh,560px);min-height:300px;border:4px solid #0b0714;border-radius:8px;overflow:hidden}

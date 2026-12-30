@@ -225,6 +225,11 @@ function scene(E, body, id, n) {
       const k = h('input', '', l); k.type = 'checkbox'; k.checked = !!c.hide
       h('span', '', l, 'Hide this choice when it is not allowed (otherwise it shows greyed out)')
       k.onchange = () => { c.hide = k.checked; E.changed() }
+      if (!c.hide) {
+        const why = h('input', 'ce-wide', card); why.value = c.why || ''; why.placeholder = "Why it's locked (empty: the reason is made up for you)"
+        why.dataset.why = i; why.setAttribute('aria-label', `Why choice ${i + 1} is locked`)
+        why.oninput = () => { if (why.value) c.why = why.value; else delete c.why; E.changed({ redraw: false, coalesce: `choice:${id}:${i}:why` }) }
+      }
     }
   })
   btn('ce-btn go', ch, '+ Add choice', () => {

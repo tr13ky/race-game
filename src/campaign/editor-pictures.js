@@ -8,8 +8,8 @@ export const MAX_SIDE = 900, MAX_BYTES = 120 * 1024
 const ROBOT = 'icons/candidate-robot.svg'
 const BOTS = ['biden', 'bernie', 'trump', 'desantis', 'obama'].map(n => `icons/bot-${n}.svg`)
 
-// Jim's marked-up "screenshots"
-const STORY = [['icons/campaign/jim-attack.webp', 'The attack'], ['icons/campaign/jim-votes.webp', 'The votes'], ['icons/campaign/jim-popularity.webp', 'Popularity']]
+// Jim's marked-up "screenshots", and the machine by his bed
+const STORY = [['icons/campaign/jim-attack.webp', 'The attack'], ['icons/campaign/jim-votes.webp', 'The votes'], ['icons/campaign/jim-popularity.webp', 'Popularity'], ['icons/campaign/cpap-machine.svg', 'CPAP machine']]
 
 const bytesOf = url => Math.floor((url.length - url.indexOf(',') - 1) * 3 / 4)
 

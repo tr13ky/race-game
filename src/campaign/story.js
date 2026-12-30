@@ -15,7 +15,8 @@
 //   openChat(state, id) -> { state, view }            view null: not open. While state.chat is set, enter() and choose() are
 //                                                     about the conversation and the story stays where it is
 //   seeApp(state, id) -> state                        an app was opened, so it is no longer new
-import { clone, migrate, PATHS, rollEntry, priceOf, describeEffect, describeCond, random, POLICY_IDS, policyFaction, lossGoes, MAIN, deckById, deckName, fightDeck, hasDecks, boxAt, isScreen, isRoom, ROOM, appName } from './data.js'
+//   search(state, text) -> [{id,title,preview}]       what typing that at the internet brings up
+import { clone, migrate, PATHS, rollEntry, priceOf, describeEffect, describeCond, random, POLICY_IDS, policyFaction, lossGoes, MAIN, deckById, deckName, fightDeck, hasDecks, boxAt, isScreen, isRoom, ROOM, appName, searchesOf, blocksOf } from './data.js'
 
 const HISTORY = 200
 const isObj = v => !!v && typeof v === 'object' && !Array.isArray(v)
@@ -215,7 +216,7 @@ export function rollFight(state, node) {
 export function choicesOf(state, node = nodeOf(state)) {
   return (node?.choices || []).map((c, i) => {
     const ok = cond(state, c.if)
-    return { i, text: c.text, ok, hidden: !ok && !!c.hide, reason: ok ? '' : 'Needs ' + describeCond(c.if, state.data) }
+    return { i, text: c.text, ok, hidden: !ok && !!c.hide, reason: ok ? '' : c.why?.trim() || 'Needs ' + describeCond(c.if, state.data) }
   })
 }
 export function enter(state) {
@@ -372,10 +373,58 @@ export function desktop(state) {
   const rooms = Object.keys(state.data.rooms || {}).map(k => ROOM + k)
   const here = isRoom(state.node) && rooms.includes(state.node) ? state.node : rooms[0] || null
   const apps = d.apps.filter(a => cond(state, a.if)).map(a => {
-    const unread = a.id === 'internet' ? pages.some(p => !p.read) : a.id === 'chat' ? chats.some(c => !c.read) : false
+    // where pages are searched for, the player is not to know how many there are
+    const unread = a.id === 'internet' ? !searchesOf(state.data).length && pages.some(p => !p.read) : a.id === 'chat' ? chats.some(c => !c.read) : false
     return { id: a.id, to: a.id === 'webcam' ? (rooms.includes(a.to) ? a.to : here) : null, fresh: unread || (!!a.if && !wasRead(state, 'app:' + a.id)) }
   })
   return { apps, pages, chats }
+}
+// ---------- what typing brings up ----------
+// lower case, without accents, apostrophes, punctuation or extra spaces
+export const plainWords = t => String(t || '').normalize('NFKD').replace(/[\u0300-\u036f'\u2019]/g, '').toLowerCase()
+  .replace(/\b(?:\p{L}\.){2,}/gu, m => m.replace(/\./g, '')).replace(/[^\p{L}\p{N}]+/gu, ' ').trim()
+// one typing mistake: a letter wrong, missing or extra, or two next to each other swapped
+function oneOff(a, b) {
+  if (a === b || Math.abs(a.length - b.length) > 1) return false
+  let i = 0
+  while (i < a.length && a[i] === b[i]) i++
+  if (a.length !== b.length) {
+    const [long, short] = a.length > b.length ? [a, b] : [b, a]
+    return long.slice(i + 1) === short.slice(i)
+  }
+  return a.slice(i + 1) === b.slice(i + 1) || (a[i] === b[i + 1] && a[i + 1] === b[i] && a.slice(i + 2) === b.slice(i + 2))
+}
+// the typed text has the words but for one mistake, in a word of four letters or more
+function nearly(typed, words) {
+  const t = typed.split(' '), w = words.split(' ')
+  for (let at = 0; at + w.length <= t.length; at++) {
+    const off = w.map((x, k) => [x, t[at + k]]).filter(([x, y]) => x !== y)
+    if (off.length === 1 && off[0][0].length >= 4 && oneOff(off[0][0], off[0][1])) return true
+  }
+  return false
+}
+// 0: the words are in what was typed; 1: they start with it; 2: one mistake; null: no
+function howClose(typed, words) {
+  if (` ${typed} `.includes(` ${words} `)) return 0
+  if (typed.length >= 3 && words.startsWith(typed)) return 1
+  return nearly(typed, words) ? 2 : null
+}
+export function search(state, text) {
+  const typed = plainWords(text)
+  if (!typed) return []
+  const open = new Set(desktop(state).pages.map(p => p.id))
+  const hits = []
+  for (const x of searchesOf(state.data)) {
+    if (!cond(state, x.if)) continue
+    const best = Math.min(3, ...x.words.map(plainWords).filter(Boolean).map(w => howClose(typed, w) ?? 3))
+    if (best < 3) hits.push({ best, x })
+  }
+  // the sort keeps the order they are listed in
+  const ids = [...new Set(hits.sort((a, b) => a.best - b.best).flatMap(h => h.x.results))].filter(id => open.has(id))
+  return ids.map(id => {
+    const p = deskOf(state).pages.find(q => q.id === id)
+    return { id, title: p.title, preview: blocksOf(p.body).find(b => b.text)?.text || '' }
+  })
 }
 export function seeApp(state, id) {
   if (!appOpen(state, id) || wasRead(state, 'app:' + id)) return state

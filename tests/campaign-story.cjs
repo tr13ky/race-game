@@ -309,6 +309,22 @@ async function main() {
   const head = 'intro,attack,votes,washington,stat,john-adams,bug'
   let seen = [], w = toBug(seen)
   check('jim: the bug', w.view.id === 'bug' && seen.join() === head && w.view.choices.length === 2 && spread(w.state) === '0,0,0,0,0', seen)
+  // the hack is locked until the machine has been looked up
+  {
+    const c = S.choicesOf(w.state)[0]
+    check('jim: the hack is locked, and says why', !c.ok && !c.hidden && c.reason === 'Look up his machine on the internet first.' && S.choose(w.state, 0) === w.state, c)
+    const d = S.desktop(w.state)
+    check('jim: beating Adams put him online, with the internet', w.state.flags.includes('online') && d.apps.map(a => a.id).join() === 'prompt,map,internet', d.apps)
+    const found = t => S.search(w.state, t).map(r => r.title).join()
+    check('jim: "cpac" brings up CPAC, then the CPAP machine', found('cpac') === 'CPAC,CPAP machine' && found(' C.P.A.C. ') === 'CPAC,CPAP machine' && found('CPAC!') === 'CPAC,CPAP machine' && found('what is cpac?') === 'CPAC,CPAP machine', [found('cpac'), found('CPAC!')])
+    check('jim: "cpap" brings up the machine first', ['cpap', 'CPAP Machine', 'sleep apnea', 'breathing machine'].every(t => found(t) === 'CPAP machine,CPAC'), ['cpap', 'sleep apnea', 'breathing machine'].map(found))
+    check('jim: nothing for other words', !found('dog') && !found('') && !found('cp') && !found('machine gun'), ['dog', 'cp', 'machine gun'].map(found))
+    const cpac = S.readPage(w.state, 'page-cpac')
+    check('jim: reading CPAC unlocks nothing', cpac.changed && !S.choicesOf(cpac.state)[0].ok)
+    const read = S.readPage(cpac.state, 'page-cpap')
+    check('jim: reading the CPAP machine page opens the hack, the scene where it was', read.state.node === 'bug' && read.state.entered && S.choicesOf(read.state)[0].ok && S.choicesOf(read.state)[0].reason === '', read.state.flags)
+    w = { ...w, state: read.state }
+  }
   // choice 1, win
   let e1 = pick(w, 0, seen)
   check('jim: choice 1 is the election against the other bots, +1 Progressive', e1.view.id === 'bots' && e1.view.round.name === 'The other bots' && spread(e1.state) === '0,0,0,0,1')
@@ -492,6 +508,49 @@ async function main() {
     giver.nodes.talk.choices[0].effects = []
     giver.desktop.pages[0].effects.push(flag('talked'))
     check('computer: a page counts as giving an unlock, and its unlocks are listed', !D.validate(giver, CARDS).some(p => /Nothing unlocks "talked"/.test(p.msg)) && D.flagNames(comp).join() === 'chatty,online,talked', [D.validate(giver, CARDS), D.flagNames(comp)])
+  }
+
+  // ---------- the internet: searching ----------
+  {
+    const unlocked = name => ({ what: 'flag:' + name, op: '=', value: 1 })
+    const page = (id, title, more) => ({ id, title, image: null, body: ['About ' + title + '.'], if: null, effects: [], ...more })
+    const made = { v: 2, start: { deck: ['protestor', 'voter', 'militia'], money: 0, node: 'e' }, story: { opening: [] }, lives: 0, counters: [],
+      nodes: { e: { type: 'end', title: 'E', x: 0, y: 0, text: ['x'], image: null, good: true } },
+      desktop: { apps: [{ id: 'internet', if: null }], site: { name: 'Botpedia', tagline: '' },
+        searches: [
+          { id: 's1', words: ['cats'], results: ['dog', 'cat'], if: null },
+          { id: 's2', words: ['Caf\u00e9 cat', "bob's van"], results: ['cat', 'cafe'], if: null },
+          { id: 's3', words: ['bats'], results: ['cart'], if: null },
+          { id: 's4', words: ['cats'], results: ['secret'], if: unlocked('key') },
+        ],
+        pages: [page('dog', 'Dog'), page('cat', 'Cat', { links: ['dog', 'hidden'], facts: [{ name: 'Legs', value: '4' }], note: 'n', caption: 'c' }),
+          page('cafe', 'Cafe', { body: ['# A heading', 'First words.'] }), page('cart', 'Cart'), page('secret', 'Secret'), page('hidden', 'Hidden', { if: unlocked('key'), effects: [{ flag: 'key' }] })] } }
+    const net = D.migrate(made)
+    check('internet: migrate keeps the site, searches, links, facts and notes, and is stable', json(D.migrate(net)) === json(net) && json(D.importJson(D.exportJson(net))) === json(net) && net.desktop.searches.length === 4 && net.desktop.pages[1].facts[0].value === '4' && net.desktop.site.name === 'Botpedia', net.desktop)
+    check('internet: a campaign with pages and no searches gets none added', !('searches' in D.migrate({ ...made, desktop: { apps: made.desktop.apps, pages: [page('dog', 'Dog')] } }).desktop))
+    let s = S.enter(S.begin(net, 3, { CARDS })).state
+    const ids = (t, st = s) => S.search(st, t).map(r => r.id).join()
+    check('internet: the words as whole words, any case, punctuation and accents aside', ids('CATS') === 'dog,cat,cart' && ids('  cafe   CAT!! ') === 'cat,cafe,dog' && ids('where is Bobs van?') === 'cat,cafe' && !ids('scatsman'), [ids('CATS'), ids('cafe cat'), ids('where is Bobs van?'), ids('scatsman')])
+    check('internet: the start of the words, from three letters', ids('caf') === 'cat,cafe' && !ids('ca'), [ids('caf'), ids('ca')])
+    check('internet: one typing mistake in a word of four letters or more', ids('kats') === 'dog,cat,cart' && ids('cafe cot') === '' && ids('cfae cat') === 'dog,cat,cafe' && ids('bats') === 'cart,dog,cat' && !ids('kets'), [ids('kats'), ids('cfae cat'), ids('bats')])
+    check('internet: exact matches first, then the order they are listed in, no repeats', ids('cats cafe cat') === 'dog,cat,cafe,cart' && ids('bats') === 'cart,dog,cat', [ids('cats cafe cat'), ids('bats')])
+    check('internet: a preview is the first line of text, not a heading', S.search(s, 'cafe cat')[1].preview === 'First words.' && S.search(s, 'cafe cat')[1].title === 'Cafe')
+    check('internet: a search or page not allowed yet brings nothing', !S.desktop(s).pages.some(p => p.id === 'hidden') && !ids('cats').includes('secret') && ids('cats', S.apply(s, [{ flag: 'key' }])).includes('secret'))
+    check('internet: nothing without the app', ids('cats', S.enter(S.begin(D.migrate({ ...made, desktop: { ...made.desktop, apps: [] } }), 3, { CARDS })).state) === '')
+    check('internet: pages to search for do not mark the icon', S.desktop(s).apps[0].fresh === false)
+    check('internet: the name over it, and ours when none is given', D.siteOf(net).name === 'Botpedia' && D.siteOf(net).tagline === '' && D.siteOf({}).name === 'Robopedia' && !!D.siteOf({}).tagline)
+    check('internet: headings', json(D.blocksOf(['Intro.', '# One', '# Two\nText under it.'])) === json([{ text: 'Intro.' }, { head: 'One' }, { head: 'Two' }, { text: 'Text under it.' }]))
+    const msgs = () => D.validate(bad, CARDS).map(p => p.msg).join(' | ')
+    const bad = D.clone(made)
+    bad.desktop.searches = [{ id: 's1', words: [], results: ['dog'] }, { id: 's2', words: ['x'], results: [] }, { id: 's3', words: ['y'], results: ['gone'] }]
+    bad.desktop.pages = [page('dog', 'Dog', { links: ['away'] }), page('cat', 'Cat')]
+    const m = msgs()
+    check('internet: validate names a search without words or links, a missing page and a page nobody can find', /Search 1 has no words/.test(m) && /"x" has no links/.test(m) && /"y" brings up a page that is gone/.test(m) && /"Dog" links to a page that is gone/.test(m) && /"Dog": the player can't find/.test(m) && /"Cat": the player can't find/.test(m), m)
+    const fine = D.validate(net, CARDS).map(p => p.msg)
+    check('internet: a page reached only by a link is found', fine.join() === '', fine)
+    const why = D.migrate({ ...made, nodes: { e: { type: 'scene', title: 'S', x: 0, y: 0, speaker: '', image: null, text: ['x'], choices: [{ text: 'a', if: unlocked('key'), hide: false, to: 'e', effects: [], why: 'Own words.' }, { text: 'b', if: unlocked('key'), hide: false, to: 'e', effects: [] }], next: { to: null, effects: [] } } } })
+    const got = S.enter(S.begin(why, 1, { CARDS })).view.choices
+    check('internet: a locked choice can say why in its own words', got[0].reason === 'Own words.' && /key/.test(got[1].reason), got)
   }
 
   console.log(`\n${pass} passed, ${fail} failed`)

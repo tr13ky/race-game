@@ -465,7 +465,8 @@ function normNode(n) {
     out.lose = { ...normOut(n.lose), mode: LOSE_MODES.includes(n.lose?.mode) ? n.lose.mode : 'retry' }
   } else if (n.type === 'scene') {
     out.text = arr(out.text).filter(isPage)
-    out.choices = arr(out.choices).filter(isObj).map(c => ({ ...normOut(c), text: str(c.text), if: c.if || null, hide: !!c.hide }))
+    out.choices = arr(out.choices).filter(isObj).map(c => ({ ...normOut(c), text: str(c.text), if: c.if || null, hide: !!c.hide,
+      ...(c.why !== undefined ? { why: str(c.why) } : {}) }))
     out.next = normOut(n.next)
     if (!SCENE_STYLES.includes(out.style) || out.style === 'window') delete out.style
   } else if (n.type === 'branch') {
@@ -548,6 +549,34 @@ export function newDeskId(list, stem) {
 }
 export const newApp = id => ({ id, if: null, ...(id === 'chat' ? { chats: [] } : {}) })
 export const newPage = data => ({ id: newDeskId(pagesOf(data), 'page'), title: '', image: null, body: [], if: null, effects: [] })
+// the internet (desktop.site, desktop.searches): the name over it, and what typing finds
+export const SITE = { name: 'Robopedia', tagline: 'The encyclopedia any bot can edit' }
+export const siteOf = data => ({ name: data?.desktop?.site?.name?.trim() || SITE.name, tagline: data?.desktop?.site ? String(data.desktop.site.tagline ?? '').trim() : SITE.tagline })
+export const searchesOf = data => data?.desktop?.searches || []
+export const newSearch = data => ({ id: newDeskId(searchesOf(data), 'search'), words: [], results: [], if: null })
+// a page's text as [{ head } | { text }]: a line starting "# " is a heading
+export function blocksOf(body) {
+  const out = []
+  for (const t of arr(body)) {
+    const lines = String(t).split('\n')
+    while (lines.length && /^\s*#\s/.test(lines[0])) out.push({ head: lines.shift().replace(/^\s*#\s+/, '').trim() })
+    const text = lines.join('\n').trim()
+    if (text) out.push({ text })
+  }
+  return out
+}
+// the pages a player can get to by searching and then following links
+export function findable(data) {
+  const pages = pagesOf(data), have = new Set(pages.map(p => p.id)), seen = new Set()
+  const todo = searchesOf(data).filter(x => x.words.length).flatMap(x => x.results)
+  while (todo.length) {
+    const id = todo.pop()
+    if (seen.has(id) || !have.has(id)) continue
+    seen.add(id)
+    todo.push(...(pages.find(p => p.id === id).links || []))
+  }
+  return seen
+}
 export const newChat = data => ({ id: newDeskId(chatsOf(data), 'chat'), title: '', if: null, once: false, to: null })
 function normList(list, stem, shape) {
   const seen = new Set()
@@ -558,6 +587,7 @@ function normList(list, stem, shape) {
     return { ...x, id, ...shape(x) }
   })
 }
+const strings = v => arr(v).filter(t => typeof t === 'string' && t.trim())
 function normDesktop(d) {
   const apps = []
   for (const a of arr(d.apps).filter(isObj)) {
@@ -568,8 +598,13 @@ function normDesktop(d) {
     apps.push(out)
   }
   const pages = normList(d.pages, 'page', p => ({ title: str(p.title), image: str(p.image) || null, body: arr(p.body).filter(t => typeof t === 'string'), if: p.if || null,
-    effects: arr(p.effects).filter(e => isObj(e) && !e.purge) }))
-  return { ...d, apps, pages }
+    effects: arr(p.effects).filter(e => isObj(e) && !e.purge),
+    // only where there are any, so campaigns from before stay as they were
+    ...(p.links !== undefined ? { links: strings(p.links) } : {}), ...(p.note !== undefined ? { note: str(p.note) } : {}), ...(p.caption !== undefined ? { caption: str(p.caption) } : {}),
+    ...(p.facts !== undefined ? { facts: arr(p.facts).filter(isObj).map(f => ({ name: str(f.name), value: str(f.value) })) } : {}) }))
+  return { ...d, apps, pages,
+    ...(d.site !== undefined ? { site: { name: str(d.site?.name), tagline: str(d.site?.tagline) } } : {}),
+    ...(d.searches !== undefined ? { searches: normList(d.searches, 'search', x => ({ words: strings(x.words), results: [...new Set(strings(x.results))], if: x.if || null })) } : {}) }
 }
 
 // every unlock named anywhere in the campaign
@@ -888,11 +923,22 @@ function validate2(data, CARDS) {
       }
     }
     if (d.desktop.pages.length && !deskApp(d, 'internet')) flag('pages', 'There are internet pages, but the Internet app is not ticked, so nobody can read them.')
+    const searches = searchesOf(d), found = findable(d), pageIds = new Set(d.desktop.pages.map(p => p.id))
+    if (searches.length && !deskApp(d, 'internet')) flag('searches', 'There are searches, but the Internet app is not ticked, so nobody can use them.')
+    searches.forEach((x, i) => {
+      const path = 'searches.' + x.id, name = x.words.length ? `The search "${x.words[0]}"` : `Search ${i + 1}`
+      if (!x.words.length) flag(path, `${name} has no words. Say what the player types.`)
+      if (!x.results.length) flag(path, `${name} has no links. Add what comes up.`)
+      else if (x.results.some(id => !pageIds.has(id))) flag(path, `${name} brings up a page that is gone.`)
+      only(x.if, path)
+    })
     d.desktop.pages.forEach((p, i) => {
       const path = 'pages.' + p.id, name = p.title.trim() ? `The page "${p.title.trim()}"` : `Internet page ${i + 1}`
       if (!p.title.trim()) flag(path, `${name} has no title.`)
       if (!p.body.some(t => t.trim())) flag(path, `${name} has no text.`)
       only(p.if, path)
+      if ((p.links || []).some(id => !pageIds.has(id))) flag(path, `${name} links to a page that is gone.`)
+      if (searches.length && !found.has(p.id)) flag(path, `${name}: the player can't find this page. No search or link leads to it.`)
       p.effects.forEach((e, k) => effectCheck(null, { effects: [e] }, `desktop.${path}.${k}`))
     })
     chatsOf(d).forEach((c, i) => {

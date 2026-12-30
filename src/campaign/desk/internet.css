@@ -1,0 +1,137 @@
+/* The internet: a plain white online encyclopedia inside the campaign's window frame. Scoped to .cgn, so it looks the
+   same on Jim's desk and in the editor's "Try it". */
+.cgd .cgd-w-net .kbody{overflow:hidden;background:#fff}
+.cgn{display:flex;flex-direction:column;height:100%;min-height:0;background:#fff;color:#202122;font:16px/1.6 'Desk Inter',Arial,Helvetica,sans-serif;text-align:left;container:cgn / inline-size;color-scheme:light;text-shadow:none}
+.cgn *{box-sizing:border-box}
+.cgn h1,.cgn h2,.cgn p,.cgn ol,.cgn ul,.cgn figure,.cgn dl,.cgn dd{margin:0;padding:0}
+.cgn svg{display:block;width:100%;height:100%}
+
+/* ---------- the browser's bar ---------- */
+.cgn-bar{display:flex;flex:none;align-items:center;gap:6px;padding:6px 10px;background:#e8eaed;border-bottom:1px solid #c5c9ce}
+.cgn .cgn-bar>button{flex:none;width:36px;height:34px;min-height:0;margin:0;padding:7px 8px;color:#2a2f36;background:transparent;border:0;border-radius:8px;box-shadow:none;cursor:pointer}
+.cgn .cgn-bar>button:hover:not(:disabled){background:#d4d8dd}
+.cgn .cgn-bar>button:disabled{opacity:.3;cursor:default}
+.cgn form{display:flex;min-width:0;margin:0}
+.cgn form input{flex:1;min-width:0;width:auto;margin:0;color:#202122;background:#fff;border:1px solid #a2a9b1;font:16px 'Desk Inter',Arial,sans-serif;outline:0}
+.cgn form input::placeholder{color:#72777d}
+.cgn form input:focus{border-color:#36c;box-shadow:inset 0 0 0 1px #36c}
+.cgn form button{flex:none;margin:0;min-height:0;cursor:pointer;box-shadow:none;font-weight:700}
+.cgn .cgn-addr{flex:1}
+.cgn .cgn-addr input{height:34px;padding:0 14px;border-radius:17px 0 0 17px}
+.cgn .cgn-addr button{width:44px;height:34px;padding:8px 12px;color:#2a2f36;background:#fff;border:1px solid #a2a9b1;border-left:0;border-radius:0 17px 17px 0}
+.cgn-view{flex:1;min-height:0;overflow:auto;overscroll-behavior:contain;scrollbar-width:thin}
+
+/* ---------- the brand ---------- */
+.cgn-logo{display:block;flex:none}
+.cgn-brand{display:flex;flex-direction:column;align-items:center;text-align:center}
+.cgn-brand .cgn-logo{width:72px;height:72px}
+.cgn-brand b{font:400 22px/1.2 Georgia,'Times New Roman',serif;letter-spacing:.04em;font-variant:small-caps;overflow-wrap:anywhere}
+.cgn-brand small{color:#54595d;font:italic 12px/1.35 Georgia,'Times New Roman',serif;margin-top:2px}
+.cgn-brand.big .cgn-logo{width:clamp(76px,22cqh,132px);height:auto;aspect-ratio:1}
+.cgn-brand.big b{font-size:clamp(34px,6cqw,54px)}
+.cgn-brand.big small{font-size:17px}
+
+/* ---------- start page ---------- */
+.cgn-start{display:flex;flex-direction:column;align-items:center;justify-content:safe center;gap:22px;min-height:100%;padding:18px 18px 8%}
+.cgn .cgn-big{width:min(620px,100%)}
+.cgn .cgn-big input{height:50px;padding:0 16px;font-size:19px;border-radius:3px 0 0 3px}
+.cgn .cgn-big button{height:50px;padding:0 24px;color:#fff;background:#36c;border:1px solid #36c;border-radius:0 3px 3px 0;font-size:16px}
+.cgn .cgn-big button:hover{background:#447ff5}
+.cgn-all{list-style:none;columns:2 220px;column-gap:40px;width:min(620px,100%);font-size:18px;border-top:1px solid #a2a9b1;padding-top:12px!important}
+.cgn-all li{break-inside:avoid;margin-bottom:8px}
+
+/* ---------- links ---------- */
+.cgn a{color:#0645ad;text-decoration:none;cursor:pointer;overflow-wrap:anywhere}
+.cgn a:hover{text-decoration:underline}
+.cgn a.visited{color:#6b4ba1}
+.cgn a:focus-visible,.cgn button:focus-visible{outline:2px solid #36c;outline-offset:2px}
+
+/* ---------- the strip over results (and narrow articles) ---------- */
+.cgn-head{display:flex;align-items:center;gap:18px;flex-wrap:wrap;padding:12px 24px;border-bottom:1px solid #a2a9b1;background:#f8f9fa}
+.cgn .cgn-head .cgn-mini{display:flex;align-items:center;gap:8px;min-height:0;margin:0;padding:0;background:none;border:0;box-shadow:none;cursor:pointer;color:#202122}
+.cgn-mini .cgn-logo{width:38px;height:38px}
+.cgn-mini b{font:400 20px Georgia,'Times New Roman',serif;font-variant:small-caps;letter-spacing:.04em}
+.cgn-head .cgn-big{flex:1;max-width:520px}
+.cgn .cgn-head .cgn-big input{height:38px;font-size:16px}
+.cgn .cgn-head .cgn-big button{height:38px;padding:0 16px;font-size:14px}
+
+/* ---------- results ---------- */
+.cgn-results{max-width:800px;padding:20px 26px 40px}
+.cgn h1{font:400 clamp(27px,4.4cqw,34px)/1.25 Georgia,'Times New Roman',serif;border-bottom:1px solid #a2a9b1;padding-bottom:4px;overflow-wrap:anywhere}
+.cgn-count,.cgn-hint{color:#54595d;font-size:14px}
+.cgn .cgn-count{margin-top:8px}
+.cgn-results ol{list-style:none}
+.cgn-results li{padding:14px 0;border-bottom:1px solid #eaecf0}
+.cgn a.cgn-hit{display:inline-block;font-size:21px;line-height:1.3;text-decoration:underline;text-underline-offset:3px}
+.cgn .cgn-preview{color:#3a3f44;font-size:15px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.cgn .cgn-results .cgn-none{margin:16px 0 4px;font-size:19px}
+
+/* ---------- an article ---------- */
+.cgn-wiki{display:grid;grid-template-columns:172px minmax(0,1fr);min-height:100%;background:#f6f6f6}
+.cgn-side{display:flex;flex-direction:column;align-items:stretch;gap:14px;padding:18px 12px}
+.cgn .cgn-main{min-height:0;margin:0;padding:8px 2px;color:#0645ad;background:none;border:0;border-top:1px solid #c8ccd1;border-radius:0;box-shadow:none;text-align:left;font:14px 'Desk Inter',Arial,sans-serif;cursor:pointer}
+.cgn .cgn-main:hover{background:none;translate:none;text-decoration:underline}
+.cgn .cgn-mini:hover{background:none}
+.cgn-article{display:flow-root;padding:12px 30px 44px;background:#fff;border-left:1px solid #a7d7f9;min-width:0}
+.cgn-article .cgn-head{display:none}
+.cgn-tabs{display:flex;margin-bottom:8px;border-bottom:1px solid #a7d7f9;font-size:13px}
+.cgn-tabs span{padding:2px 12px;margin-bottom:-1px;border:1px solid #a7d7f9;border-bottom-color:#fff;background:#fff}
+.cgn-article>p{margin-top:12px;max-width:52em;white-space:pre-line}
+.cgn-article>h2{margin-top:22px;font:400 23px/1.3 Georgia,'Times New Roman',serif;border-bottom:1px solid #a2a9b1;padding-bottom:2px}
+.cgn-article>ul{margin:10px 0 0 24px}
+.cgn-article>p.cgn-note{margin-top:8px;padding-left:22px;font-style:italic;color:#3a3f44;font-size:15px}
+.cgn-article>p.cgn-changed{display:inline-block;padding:4px 12px;background:#fef6e7;border:1px solid #fc3;font-size:14px}
+.cgn-info{float:right;clear:right;width:min(280px,42%);margin:14px 0 12px 22px;padding:6px;background:#f8f9fa;border:1px solid #a2a9b1;font-size:14px;line-height:1.45}
+.cgn .cgn-info h2{padding:2px 4px 6px;text-align:center;font:700 16px/1.3 'Desk Inter',Arial,sans-serif;border:0}
+.cgn-info figure{padding:6px;background:#fff;border:1px solid #c8ccd1;text-align:center}
+.cgn-info img{display:block;width:100%;height:auto;max-height:240px;object-fit:contain}
+.cgn-info figcaption{padding-top:5px;font-size:13px;color:#3a3f44}
+.cgn-info dl{margin-top:4px}
+.cgn-info dl>div{display:grid;grid-template-columns:minmax(0,2fr) minmax(0,3fr);gap:8px;padding:5px 4px;border-top:1px solid #eaecf0}
+.cgn-info dt{font-weight:700;overflow-wrap:anywhere}
+.cgn-info dd{overflow-wrap:anywhere}
+.cgn-toc{display:table;margin-top:18px;padding:8px 18px 10px 14px;background:#f8f9fa;border:1px solid #a2a9b1;font-size:14px}
+.cgn-toc b{display:block;text-align:center}
+.cgn .cgn-toc ol{margin:4px 0 0 22px}
+
+/* narrow windows (phones): no side column, the brand is a strip over the article */
+@container cgn (max-width:600px){
+  .cgn-wiki{display:block;background:#fff}
+  .cgn-side{display:none}
+  .cgn-article{padding:0 16px 36px;border:0}
+  .cgn-article .cgn-head{display:flex;margin:0 -16px 10px;padding:8px 16px}
+  .cgn-info{float:none;width:100%;margin:14px 0 0}
+  .cgn-head{gap:10px;padding:10px 14px}
+  .cgn-head .cgn-big{flex-basis:100%}
+  .cgn-results{padding:14px 16px 30px}
+}
+/* a phone on its side, or the keyboard up: keep the search box high */
+@media (max-height:500px){
+  .cgn-bar{padding:3px 8px}
+  .cgn-start{gap:10px;padding:8px 14px}
+  .cgn-start .cgn-brand{flex-direction:row;flex-wrap:wrap;justify-content:center;column-gap:12px}
+  .cgn-start .cgn-brand .cgn-logo{width:52px}
+  .cgn-start .cgn-brand b{font-size:32px;align-self:center}
+  .cgn-start .cgn-brand small{flex-basis:100%;font-size:13px}
+  .cgn .cgn-start .cgn-big input,.cgn .cgn-start .cgn-big button{height:42px}
+  .cgn-head{padding-block:5px}
+  .cgn-mini .cgn-logo{width:30px;height:30px}
+  .cgn .cgn-head .cgn-big input,.cgn .cgn-head .cgn-big button{height:32px}
+  .cgn-results{padding:8px 20px 20px}
+  .cgn h1{font-size:25px}
+  .cgn .cgn-count{margin-top:3px}
+  .cgn-results li{padding:7px 0}
+  .cgn a.cgn-hit{font-size:19px}
+  .cgn-wiki{grid-template-columns:118px minmax(0,1fr)}
+  .cgn-side{gap:8px;padding:10px 8px}
+  .cgn-side .cgn-brand .cgn-logo{width:44px;height:44px}
+  .cgn-side .cgn-brand b{font-size:17px}
+  .cgn-side .cgn-brand small{display:none}
+  .cgn-article{padding:8px 18px 30px;font-size:15px;line-height:1.5}
+  .cgn-tabs{display:none}
+  .cgn-article>p{margin-top:8px}
+  .cgn-info{width:min(230px,38%);margin-left:16px}
+}
+/* the campaign's menu button sits in this corner of a phone */
+.cgd.phone.low .cgn-bar{padding-right:46px}
+@container cgn (max-width:600px){.cgn-wiki{grid-template-columns:minmax(0,1fr)}.cgn-info{width:100%;margin-left:0}}

@@ -67,10 +67,11 @@
         "choices": [
           {
             "text": "Convince the other bots in the simulation to hack into his CPAP machine and kill him",
-            "if": null,
+            "if": {"what":"flag:knows about the CPAP machine","op":"=","value":1},
             "hide": false,
             "to": "bots",
-            "effects": [{"points":{"faction":"Progressive","n":1}}]
+            "effects": [{"points":{"faction":"Progressive","n":1}}],
+            "why": "Look up his machine on the internet first."
           },
           {"text":"Continue working for him","if":null,"hide":false,"to":"working","effects":[{"points":{"faction":"Corporate","n":1}}]}
         ],
@@ -146,7 +147,7 @@
         },
         "checkpoint": false,
         "playerDeck": "main",
-        "win": {"to":"bug","effects":[]},
+        "win": {"to":"bug","effects":[{"flag":"online"}]},
         "lose": {"mode":"life","to":null,"effects":[]},
         "first": null
       },
@@ -555,6 +556,76 @@
         "first": null
       },
       "end": {"type":"end","title":"To be continued","x":4152,"y":330,"text":["To be continued."],"image":null,"good":true}
+    },
+    "desktop": {
+      "apps": [{"id":"prompt","if":null},{"id":"map","if":null},{"id":"internet","if":{"what":"flag:online","op":"=","value":1}}],
+      "searches": [
+        {"id":"search-1","words":["cpac","conservative political action conference"],"results":["page-cpac","page-cpap"],"if":null},
+        {"id":"search-2","words":["cpap","cpap machine","sleep apnea","breathing machine"],"results":["page-cpap","page-cpac"],"if":null}
+      ],
+      "pages": [
+        {
+          "id": "page-cpac",
+          "title": "CPAC",
+          "image": null,
+          "body": [
+            "The Conservative Political Action Conference (CPAC) is a yearly American political conference for conservative activists and politicians. It is hosted by the American Conservative Union.",
+            "# History",
+            "The first CPAC was held in 1974. Ronald Reagan, then governor of California, gave the keynote speech.",
+            "# What happens there",
+            "A conference usually runs for a few days and is filled with speeches and panel discussions. Those attending include politicians, activists, students and reporters. Many of them also queue for coffee."
+          ],
+          "if": null,
+          "effects": [],
+          "links": ["page-cpap"],
+          "facts": [
+            {"name":"Full name","value":"Conservative Political Action Conference"},
+            {"name":"First held","value":"1974"},
+            {"name":"Held","value":"Yearly"},
+            {"name":"Host","value":"American Conservative Union"}
+          ],
+          "note": "Not to be confused with CPAP machine."
+        },
+        {
+          "id": "page-cpap",
+          "title": "CPAP machine",
+          "image": "icons/campaign/cpap-machine.svg",
+          "body": [
+            "A CPAP machine is a bedside device that delivers continuous positive airway pressure, a common treatment for sleep apnea. It gently pushes air into the sleeper's airway so that the airway stays open.",
+            "# Parts",
+            "It has three main parts: a small pump that draws in room air and pressurizes it, a hose, and a mask worn over the nose, or over the nose and mouth.",
+            "# Use",
+            "It is worn during sleep, every night, at a pressure set by a doctor's prescription. New users often need a few weeks to get used to the mask. Their partners need about as long to get used to the look of it.",
+            "# Connected machines",
+            "Many newer machines record how they are used and send this sleep data over the internet, so that a doctor or equipment supplier can check it. Owners can often see it in a phone app, which gives each night a score. Some take the score personally."
+          ],
+          "if": null,
+          "effects": [{"flag":"knows about the CPAP machine"}],
+          "links": ["page-apnea","page-cpac"],
+          "facts": [
+            {"name":"Type","value":"Medical device"},
+            {"name":"Treats","value":"Sleep apnea"},
+            {"name":"Parts","value":"Pump, hose, mask"},
+            {"name":"Used","value":"During sleep"}
+          ],
+          "note": "Not to be confused with CPAC.",
+          "caption": "A CPAP machine with its hose and mask"
+        },
+        {
+          "id": "page-apnea",
+          "title": "Sleep apnea",
+          "image": null,
+          "body": [
+            "Sleep apnea is a condition in which breathing repeatedly stops and starts during sleep. In the most common kind, obstructive sleep apnea, the muscles of the throat relax and block the airway.",
+            "Common signs include loud snoring, gasping in the night and feeling tired during the day. The person who has it is often the last to hear about the snoring.",
+            "It is usually diagnosed with a sleep study. A CPAP machine is a common treatment."
+          ],
+          "if": null,
+          "effects": [],
+          "links": ["page-cpap"],
+          "facts": []
+        }
+      ]
     }
   }
 }

@@ -549,6 +549,7 @@ export function openEditor({ node, attach } = {}) {
     openSettings: () => { open.set('lives', true); openPanel({ kind: 'settings' }); scrollToSection('lives') },
     openDecks: () => { open.set('decks', true); openPanel({ kind: 'settings' }); scrollToSection('decks') },
     newBoxFor, remove, duplicate, playFrom, problemsAt, focus: focusLater,
+    otherCampaigns: () => lib.entries().filter(e => e.id !== openId),
     // a new scene shown as a chat, put on the map and named by this conversation; the panel stays
     newChatScene: c => {
       const n = { ...D.newNode('scene'), style: 'chat', title: c.title.trim() }

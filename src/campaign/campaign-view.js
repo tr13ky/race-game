@@ -94,7 +94,7 @@ export function openCampaign({ slot = 'real', askNew = false, opening = false } 
     log = h('div', 'cgd-log', desk.body('prompt'))
     desk.cam.onScreen(name => screen({ binder: 'deck', trash: 'purge', notes: 'rules' }[name]))
     net = desks.internet(desk.body('net'), {
-      get: () => { const s = load(slot); return { data: s.data, pages: desks.computer(s.data, s.state).pages } },
+      get: () => { const s = load(slot); return { data: s.data, state: s.state } },
       read: id => {
         let out
         move(slot, s => (out = S.readPage(s, id)).state)
@@ -128,11 +128,12 @@ export function openCampaign({ slot = 'real', askNew = false, opening = false } 
   // an icon was pressed: the window is open, now put in it what it shows
   function onApp(id) {
     peek?.remove(); peek = null
+    if (id === 'net') id = 'internet'   // the dock names its window, the story names the app
     let save = load(slot)
     if (!view || !save?.data.desktop) return
     const before = desks.computer(save.data, save.state).apps.find(a => a.id === id)
     if (before?.fresh) { move(slot, s => S.seeApp(s, id)); save = load(slot) }
-    if (id === 'internet') net.draw()
+    if (id === 'internet') { net.draw(); net.focus() }
     if (id === 'chat') drawChats(save)
     if (id === 'webcam' && before?.to && before.to !== save.state.node) {
       const picture = S.nodeOf({ ...save.state, chat: null, node: before.to })?.room?.picture
@@ -181,7 +182,7 @@ export function openCampaign({ slot = 'real', askNew = false, opening = false } 
   function askRestart() {
     ask('Start a new campaign?', 'Your progress, deck and money are thrown away.', 'New campaign', restart)
   }
-  function restart() { introSaid.clear(); looking = false; clearStory(); newCampaign(); tell() }
+  function restart() { introSaid.clear(); looking = false; clearStory(); newCampaign(); net?.reset(); tell() }
 
   function clearStory() {
     story?.stop(); story = null
@@ -298,7 +299,7 @@ export function openCampaign({ slot = 'real', askNew = false, opening = false } 
     drawTally(save)
     peek?.remove(); peek = null
     desk.body('chat').replaceChildren()
-    net.home()
+    net.draw()
     drawDock(save)
     const online = !!state.flags?.includes('online')
     desk.cam.stopRoom()
@@ -497,6 +498,8 @@ export function openCampaign({ slot = 'real', askNew = false, opening = false } 
     // an editor or settings window on top of this screen keeps its keys
     if ((editor && editor.offsetParent !== null && root.compareDocumentPosition(editor) & Node.DOCUMENT_POSITION_FOLLOWING) || document.getElementById('st-ovl')?.offsetParent) return
     if (!e.ctrlKey) e.stopPropagation()   // no game hotkeys underneath
+    // words typed into the internet are only words
+    if (e.key !== 'Escape' && e.target.matches?.('.cgn input')) return
     const pop = root.querySelector('.cg-pop')
     if (e.key === 'Escape' && !top.hidden) { e.preventDefault(); menu(false); burger.focus(); return }
     if (e.key === 'Escape' && pop) { e.preventDefault(); pop.remove(); return }
