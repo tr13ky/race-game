@@ -378,9 +378,9 @@ C['Subversive Socialist']=[
 C['Confederate Statue']=[
   t('PE: no enemy units here: gain 1 VP',{d0:['Confederate Statue']},[['pe']],{d:{'me.vp':1}}),
   t('PE: enemy unit here: no VP',{d0:['Confederate Statue',OV('o')]},[['pe']],{d:{'me.vp':0}}),
-  t('PE: the VP reaches the target: wins right away',{me:{vp:11},d0:['Confederate Statue']},[['pe'],['probe','w',"[G.over,G.winner]"]],{d:{'me.vp':1},probe:{w:[true,0]}}),
-  t('PE: below the target: the game goes on',{me:{vp:10},d0:['Confederate Statue']},[['pe']],{d:{'me.vp':1},eq:{over:false}}),
-  t('PE: both reach the target: the President\'s card goes first and wins, the other gains nothing',{president:'opp',me:{vp:11},opp:{vp:11},d0:['Confederate Statue'],d1:['opp:Confederate Statue']},[['pe'],['probe','w',"[G.over,G.winner]"]],{d:{'me.vp':0,'opp.vp':1},probe:{w:[true,1]}}),
+  t('PE: the VP reaches the target: wins right away',{vpWin:12,me:{vp:11},d0:['Confederate Statue']},[['pe'],['probe','w',"[G.over,G.winner]"]],{d:{'me.vp':1},probe:{w:[true,0]}}),
+  t('PE: below the target: the game goes on',{vpWin:12,me:{vp:10},d0:['Confederate Statue']},[['pe']],{d:{'me.vp':1},eq:{over:false}}),
+  t('PE: both reach the target: the President\'s card goes first and wins, the other gains nothing',{president:'opp',vpWin:12,me:{vp:11},opp:{vp:11},d0:['Confederate Statue'],d1:['opp:Confederate Statue']},[['pe'],['probe','w',"[G.over,G.winner]"]],{d:{'me.vp':0,'opp.vp':1},probe:{w:[true,1]}}),
   ENT('Confederate Statue',1)];
 C['Synthetic Flock']=[
   t('enters District A: gain $1',{me:{hand:['Synthetic Flock']}},[['play','S',0]],{d:{'me.money':1}}),
@@ -483,8 +483,8 @@ const NOGEN=['Education Camp','Fish Ins','Houthi Pirates','Florida Man'];
 C['Prophecy']=[
   t('exactly 3 units here: gain 1 VP',{d0:['Prophecy',V('u1'),V('u2'),V('u3')]},[ACT()],{d:{'me.vp':1,'opp.vp':0},eq:{over:false}}),
   t('units of every player count towards the 3',{d0:['Prophecy',V('u1'),OV('o1'),OV('o2')]},[ACT()],{d:{'me.vp':1,'opp.vp':0}}),
-  t('the VP reaches the target: wins right away',{me:{vp:11},d0:['Prophecy',V('u1'),V('u2'),V('u3')]},[ACT(),['probe','w',"[G.over,G.winner]"]],{d:{'me.vp':1},probe:{w:[true,0]}}),
-  t('below the target: the game goes on',{me:{vp:10},d0:['Prophecy',V('u1'),V('u2'),V('u3')]},[ACT()],{d:{'me.vp':1},eq:{over:false}}),
+  t('the VP reaches the target: wins right away',{vpWin:12,me:{vp:11},d0:['Prophecy',V('u1'),V('u2'),V('u3')]},[ACT(),['probe','w',"[G.over,G.winner]"]],{d:{'me.vp':1},probe:{w:[true,0]}}),
+  t('below the target: the game goes on',{vpWin:12,me:{vp:10},d0:['Prophecy',V('u1'),V('u2'),V('u3')]},[ACT()],{d:{'me.vp':1},eq:{over:false}}),
   t('not exactly 3 units: nothing (2 units)',{d0:['Prophecy',V('u1'),V('u2')]},[ACT()],{d:{'me.vp':0}}),
   t('not exactly 3 units: nothing (4 units)',{d0:['Prophecy',V('u1'),V('u2'),V('u3'),V('u4')]},[ACT()],{d:{'me.vp':0}})];
 C['Wall Street Wolf']=[

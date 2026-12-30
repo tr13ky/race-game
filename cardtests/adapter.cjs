@@ -97,7 +97,7 @@ function install(){
     newGame(['Me','Opp'],false,{sim:true,pool:'all',ai:[]});
     A.q=[];A.trace=[];A.misses=[];A.tags={};A.count={};A.bought=null;
     G.over=false;G.pending=[];G.popQ=[];G.shop=[];G.shopDeck=[];G.shopDiscard=[];G.log=[];G.stack=[];G.limbo=[];
-    G.round=S.round||3;G.phase=S.phase||'Activate';G.president=S.president==='opp'?1:0;G.actor=null;G.noTgtUnits=false;
+    G.round=S.round||3;G.phase=S.phase||'Activate';G.president=S.president==='opp'?1:0;if(S.vpWin)G.vpWin=S.vpWin;G.actor=null;G.noTgtUnits=false;
     G.districts.forEach((d,i)=>{d.cards=[];d.corps=[];d.slot=[];d.policy={...POL,...((S.policy||{})['d'+i]||{})}});
     G.players.forEach((p,i)=>{const s=S[i?'opp':'me']||{};
       p.hand=[];p.deck=[];p.discard=[];p.purged=[];p.classified=[];p.money=s.money||0;p.pop=s.pop||0;p.vp=s.vp||0;

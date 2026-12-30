@@ -2,17 +2,29 @@
 // 1) renders go through Pixi, 2) exposes what the ES-module UI needs as window.RACE.
 (function () {
   try { if (typeof RL_SYNERGY !== 'undefined' && typeof rlSetSynergy === 'function') rlSetSynergy(RL_SYNERGY) } catch (e) { console.error('synergy', e) }
-  // ABE LINCOLN: a second trained bot (ui/bot/rl-weights.js, RL_WEIGHTS_LINCOLN). Same as the 'rl' bot, but with its own net and best gene.
-  try {
-    if (typeof RL_WEIGHTS_LINCOLN !== 'undefined' && typeof rlLoad === 'function') {
-      var lincolnNet = rlLoad(RL_WEIGHTS_LINCOLN), lincolnGene = RL_WEIGHTS_LINCOLN.meta && RL_WEIGHTS_LINCOLN.meta.bestGene && RL_WEIGHTS_LINCOLN.meta.bestGene.apply ? RL_WEIGHTS_LINCOLN.meta.bestGene : null
-      var mkBeforeLincoln = makeAI
-      makeAI = function (level, w) {
-        if (level !== 'lincoln' || !lincolnNet) return mkBeforeLincoln(level, w)
-        var a = mkBeforeLincoln('rl', w); a.level = 'lincoln'; a.net = lincolnNet; a.gene = lincolnGene; return a
+  // More trained bots beside 'rl' (ui/bot/rl-weights.js): the same bot, each with its own net and best gene (none: no gene).
+  // window.EXTRA_NETS holds the ones that loaded (botworker.js and its worker use it). A net that does not load is reported;
+  // its level then makes a plain heuristic bot, never the 'rl' net.
+  window.EXTRA_NETS = {}
+  ;[['lincoln', function () { return RL_WEIGHTS_LINCOLN }], ['gemini31', function () { return RL_WEIGHTS_GEMINI31 }, 'bot'],
+    ['gemini150', function () { return RL_WEIGHTS_GEMINI150 }, 'bot']].forEach(function (row) {
+    var level = row[0], avatar = row[2]
+    try {
+      if (avatar) {
+        var avatarBefore = defaultAvatarFor
+        defaultAvatarFor = function (ai, idx) { return (typeof ai === 'string' ? ai : ai && ai.level) === level ? avatar : avatarBefore(ai, idx) }
       }
-    }
-  } catch (e) { console.error('lincoln bot', e) }
+      var weights = row[1](), net = rlLoad(weights)
+      if (!net) throw new Error('rl.js cannot read these weights')
+      var gene = weights.meta && weights.meta.bestGene && weights.meta.bestGene.apply ? weights.meta.bestGene : null
+      var mkBefore = makeAI
+      makeAI = function (l, w) {
+        if (l !== level) return mkBefore(l, w)
+        var a = mkBefore('rl', w); a.level = level; a.net = net; a.gene = gene; return a
+      }
+      window.EXTRA_NETS[level] = net
+    } catch (e) { console.error(level + ' bot', e) }
+  })
   var legacyRenderFn = render
   window.legacyRender = legacyRenderFn
   var names = ['newGame', 'makeAI', 'laySelect', 'layTo', 'layUndo', 'endStep', 'quickAct', 'actEntries', 'corpClick', 'corpReady', 'doneActivating',

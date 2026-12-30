@@ -184,7 +184,7 @@ const SHOP_POOL=Object.keys(CARDS).filter(k=>!CARDS[k].starter&&!CARDS[k].token&
 // The 28 real policies (from Colin's Canva). Colour = faction; colour sets what a sold corporation yields.
 const ICON={money:'icons/money.png',vote:'icons/vote.png',pop:'icons/pop.png',atk:'icons/atk.png',corp:'icons/corp.png'};
 const ic=k=>`<img class="ic" src="${ICON[k]}" alt="${k}">`;
-const VP_DEFAULT=12; // VP needed to win, chosen on the setup screen (Colin: default 12)
+const VP_DEFAULT=15; // VP needed to win, chosen on the setup screen (Colin: default 15)
 const vpWin=()=>(typeof G!=='undefined'&&G&&G.vpWin)||VP_DEFAULT;
 const LOCAL_ELECTION_COST=1; // held votes a local election costs
 // G.oldRules is set only for a player-made puzzle published before this price (see position.js): it keeps 2 votes, and
@@ -1294,10 +1294,10 @@ function toMain(){hideHint();if(G)G.over=true;G=null;$('#modal').hidden=true;$('
 function toggleDrawer(id,open){if(G&&G.sim)return;if(id==='shopDrawer'&&G&&G.campaign&&!G.campaign.features.shop)return; if(id==='logDrawer'&&!PREF.log)return;const d=$('#'+id);d.classList.toggle('open',open);if(id==='logDrawer'&&d.classList.contains('open')){renderLog();const b=$('#logBody');b.scrollTop=b.scrollHeight}}
 const RULES_HTML=`<h2 class="rl-title">Rules</h2>
 <p>These are the rules from the current playtest build. They still change.</p>
-<div class="rl-stats"><div class="rl-stat"><span>Players</span><b>2-4</b></div><div class="rl-stat"><span>Play time</span><b>40-90 min</b></div><div class="rl-stat"><span>Win at</span><b>12 VP (default)</b></div></div>
+<div class="rl-stats"><div class="rl-stat"><span>Players</span><b>2-4</b></div><div class="rl-stat"><span>Play time</span><b>40-90 min</b></div><div class="rl-stat"><span>Win at</span><b>15 VP (default)</b></div></div>
 <nav class="rl-nav"><span>On this page</span><a href="#rl-turn-structure" data-rl="rl-turn-structure">Turn structure</a><a href="#rl-popularity" data-rl="rl-popularity">Popularity</a><a href="#rl-entrenched" data-rl="rl-entrenched">Entrenched</a><a href="#rl-classified" data-rl="rl-classified">Classified</a><a href="#rl-attack-and-districts" data-rl="rl-attack-and-districts">Attack and districts</a><a href="#rl-corporations" data-rl="rl-corporations">Corporations</a><a href="#rl-other-rules" data-rl="rl-other-rules">Other rules</a><a href="#rl-keywords" data-rl="rl-keywords">Keywords</a></nav>
 <section class="rl-sec" id="rl-turn-structure"><h3>Turn structure</h3>
-<p>Win by reaching 12 victory points (VP) by default; the target can be changed at setup. Each turn has five parts, in this order.</p>
+<p>Win by reaching 15 victory points (VP) by default; the target can be changed at setup. Each turn has five parts, in this order.</p>
 <div class="rl-step"><h4><span class="rl-num">1</span>Upkeep</h4>
 <ul>
 <li>Draw 5 cards.</li>
