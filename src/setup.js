@@ -38,7 +38,7 @@ export function showSetup(RACE, onStart, startTab) {
     <button type="button" class="pk-mini" title="Coins for Super PACs">${coin}<b class="pk-coins"></b><span class="pk-sr">coins</span></button>
     <div class="row"><label for="ui-np">Players</label><select id="ui-np"><option>2</option><option>3</option><option>4</option></select></div>
     <div id="ui-seats"></div>
-    <div class="row"><label for="ui-vp">Points to win</label><input id="ui-vp" type="number" min="1" max="99" value="${RACE.VP_DEFAULT || 12}" style="width:70px"></div>
+    <div class="row"><label for="ui-vp">Points to win</label><input id="ui-vp" type="number" min="1" max="99" value="${RACE.VP_DEFAULT || 15}" style="width:70px"></div>
     <div id="ui-note" class="ui-note" hidden></div>
     <button class="start" id="ui-start">Start game</button></div>
     <div data-pane="puzzles"></div>
@@ -94,8 +94,14 @@ function checkFives(el) {
 
 // ---------- the Packs tab ----------
 function packsPane() {
-  const odds = [['foil', '80%', ''], ['poster', '15%', '75%'], ['gold', '4.2%', '21%'], ['black', '0.8%', '4%']]
-  const rows = odds.map(([k, a, b]) => { const f = FINISHES.find(x => x.key === k); return `<tr><th><i class="pk-dot" style="background:${f.color}"></i>${f.name}</th><td>${a}</td><td>${b || '-'}</td><td>${f.dup}</td></tr>` }).join('')
+  // one row for the four coloured posters: same odds, same refund
+  const odds = [[['foil'], '80%', ''], [['poster', 'poster-blue', 'poster-green', 'poster-purple'], '3.95%', '19.75%'], [['gold'], '4.2%', '21%']]
+  const rows = odds.map(([keys, a, b]) => {
+    const fs = keys.map(k => FINISHES.find(x => x.key === k)), f = fs[0]
+    const dots = fs.map(x => `<i class="pk-dot" style="background:${x.color}"></i>`).join('')
+    const name = fs.length > 1 ? `Propaganda ${fs.map(x => x.short).join(', ')} <small>(each)</small>` : f.name
+    return `<tr><th>${dots}${name}</th><td>${a}</td><td>${b || '-'}</td><td>${f.dup}</td></tr>`
+  }).join('')
   return `<div class="pk-balance">${coin}<b class="pk-coins"></b> coins</div>
     <div class="pk-progress"></div>
     <div class="pk-fives" role="status" hidden></div>

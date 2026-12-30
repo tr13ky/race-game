@@ -12,7 +12,8 @@ import { installSeatGuard } from './seatguard.js'
 import { installManip, syncManip } from './manip.js'
 import { installZonePlay, syncZonePlay } from './zoneplay.js'
 import { installTestMode } from './testmode.js'
-import { installAim } from './aim.js'
+import { installAim, installRightClose } from './aim.js'
+import { installPileCard } from './pilecard.js'
 import { loadJson, loadScript, showLoading, showBootError } from './loader.js'
 import { installRichDom } from './richtext.js'
 import { resumePuzzle, installShopBlock } from './puzzle.js'
@@ -39,6 +40,8 @@ async function boot() {
   installShopBlock(RACE)   // no free take from the shop outside testing mode (flag in puzzle.js)
   installBotWorker(RACE)   // the strongest bots search in a Web Worker (switch: BOT_WORKER in botworker.js)
   // 3) Pixi
+  installRightClose()   // before app.init: its window listeners must run ahead of Pixi's
+  installPileCard()     // after installRightClose: with a card already in front, that one closes it first
   const app = new Application()
   await app.init({ resizeTo: window, antialias: true, autoDensity: true, resolution: window.devicePixelRatio || 1, background: '#0b0907' })
   document.getElementById('pixi').appendChild(app.canvas)
