@@ -631,7 +631,7 @@ i.cgd-cpap>svg{display:block;width:100%;height:100%}
 @media (max-width:700px) and (min-height:521px){
   #cg-end.cgd-end .cg-endbox,#cg-end.cgd-end.picking .cg-endbox{display:flex;flex-direction:column;gap:10px;height:96vh;overflow:auto;padding:40px 12px 12px}
   .cgd-l{flex:none}
-  .cgd-scene{height:20vh;flex:none}
+  .cgd-scene{height:26vh;flex:none}
   .cgd-jim{top:4px;bottom:2px}
   .cgd-desk{gap:14px;min-height:66px}
   .cgd-r{flex:none;overflow:visible;padding:8px 0}
@@ -681,7 +681,7 @@ i.cgd-cpap>svg{display:block;width:100%;height:100%}
 .cg-foot:has(>.cg-plain+.cg-start){align-items:center;gap:26px;padding-inline:12px}
 .cgd .cg-foot>.cg-plain+.cg-start{width:auto;min-width:0;flex:1;max-width:420px}
 @media (max-width:700px) and (min-height:521px){
-  #cg-end.cgd-end.picking .cgd-scene{height:11vh}
+  #cg-end.cgd-end.picking .cgd-scene{height:17vh}
   #cg-end.cgd-end.picking .cgd-desk{min-height:56px}
 }
 /* held upright: the buttons share one line */

@@ -82,8 +82,9 @@ export function createCam(body, where) {
     const w = view.clientWidth, hgt = view.clientHeight
     if (!w || !hgt) return
     const { layout, phone } = where(), H = 1280 / ratio
-    const whole = (room || layout === 'cam') && !(phone && hgt > w)
     const pictured = stage.classList.contains('pictured')
+    // a story room is shown whole; Jim's own room only when it is the main window, at the side it stays on Jim
+    const whole = (layout === 'cam' || layout === 'room' || (!!room && pictured)) && !(phone && hgt > w)
     const things = pictured ? boxes : Object.values(Art.BOXES)
     s = whole ? Math.min(w / 1280, hgt / H) : Math.max(w / 1280, hgt / H)
     // a picture fills the window when that cuts little off it and none of its things
