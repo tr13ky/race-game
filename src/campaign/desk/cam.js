@@ -1,14 +1,14 @@
-// The webcam window: Jim's drawn room, or a story room of its own. The binder, trash can, notes and television of the
-// drawn room always work; its other things only when a room has an object for them. A room with its own picture shows
+// The webcam window: Jim's room (the owner's picture), or a story room of its own. The binder, trash can, notes and television
+// of Jim's room always work; its other things only when a room has an object for them. A room with its own picture shows
 // that picture with glowing outlines. No words are drawn on anything.
 import { Art } from './art/room.js'
 import { hallwaySVG } from './art/hallway.js'
 import { h, button, still } from './dom.js'
 
-// drawn things a room's object can stand for, by its kind or id. computer, bed and paper have no hotspot of their own
-const DRAWN = { ...Art.BOXES, computer: [.45, .70, .2, .09], bed: [.775, .43, .22, .33], paper: Art.BOXES.notes }
+// things in the picture a room's object can stand for, by its kind or id. computer, bed and paper have no hotspot of their own
+const DRAWN = { ...Art.BOXES, paper: Art.BOXES.notes }
 const ALWAYS = { binder: 'Your deck', trash: 'Purge pile', notes: "Jim's rules", tv: 'TV' }
-const JIM = (Art.CROP[0] + Art.CROP[2] / 2) / 1280
+const JIM = Art.JIM
 const LOCK = '<svg class="cgd-padlock" viewBox="0 0 60 70" aria-hidden="true" stroke-linejoin="round" stroke-linecap="round"><path d="M17 33Q14 8 30 7Q47 6 44 33" fill="none" stroke="#0b0714" stroke-width="14"/><path d="M17 33Q14 8 30 7Q47 6 44 33" fill="none" stroke="#c4c8da" stroke-width="6"/><rect x="9" y="30" width="42" height="34" rx="6" fill="#f2d95a" stroke="#0b0714" stroke-width="5"/><circle cx="30" cy="44" r="5" fill="#0b0714"/><path d="M30 47v8" stroke="#0b0714" stroke-width="5"/></svg>'
 
 // static, drawn once: specks on a clear ground, drawn out sideways for the bands
@@ -29,7 +29,8 @@ function speckle(w, hgt, long) {
 export function createCam(body, where) {
   const view = h('div', 'cgd-view', body)
   const stage = h('div', 'cgd-stage169', view); stage.id = 'stage'
-  stage.innerHTML = Art.DEFS + Art.room()
+  stage.innerHTML = Art.room()
+  view.style.setProperty('--behind', `url("${Art.picture}")`)
   // the old tape over the live picture: rolling bands, scan noise, the recording light and corner brackets
   const tape = h('div', 'cgd-tape', body); tape.setAttribute('aria-hidden', 'true')
   tape.innerHTML = '<i class="snow"></i><i class="roll"><i></i></i><i class="roll two"><i></i></i><i class="br tl"></i><i class="br tr"></i><i class="br bl"></i><i class="br br2"></i><span class="cgd-recdot"><i></i><b>REC</b></span>'
@@ -53,7 +54,7 @@ export function createCam(body, where) {
   const hots = Object.entries(ALWAYS).map(([k, label]) => {
     const b = button('cgd-hot', stage, null, () => {
       if (room) return
-      if (k === 'tv') { tvMode = (tvMode + 1) % 3; Art.drawTV(tvMode, 1) }
+      if (k === 'tv') { tvMode = (tvMode + 1) % 3; Art.drawTV(stage, tvMode, 1) }
       else { push(Art.BOXES[k]); onScreen?.(k) }
     })
     b.dataset.hot = k; b.setAttribute('aria-label', label); place(b, Art.BOXES[k])
@@ -83,23 +84,20 @@ export function createCam(body, where) {
     const { layout, phone } = where(), H = 1280 / ratio
     const whole = (room || layout === 'cam') && !(phone && hgt > w)
     const pictured = stage.classList.contains('pictured')
+    const things = pictured ? boxes : Object.values(Art.BOXES)
     s = whole ? Math.min(w / 1280, hgt / H) : Math.max(w / 1280, hgt / H)
-    // a picture of its own fills the window when that cuts little off it and none of its things
-    if (whole && pictured) {
+    // a picture fills the window when that cuts little off it and none of its things
+    if (whole) {
       const c = Math.max(w / 1280, hgt / H), vw = w / c, vh = hgt / c, x0 = (1280 - vw) / 2, y0 = (H - vh) / 2
-      if (Math.min(vw / 1280, vh / H) >= .78 && boxes.every(([x, y, bw, bh]) => x * 1280 >= x0 && (x + bw) * 1280 <= x0 + vw && y * H >= y0 && (y + bh) * H <= y0 + vh)) s = c
+      if (Math.min(vw / 1280, vh / H) >= .78 && things.every(([x, y, bw, bh]) => x * 1280 >= x0 && (x + bw) * 1280 <= x0 + vw && y * H >= y0 && (y + bh) * H <= y0 + vh)) s = c
     }
     const free = w - 1280 * s, spare = hgt - H * s
     const left = whole || free > 0 ? free / 2 : Math.min(0, Math.max(free, w / 2 - aim * 1280 * s))
-    // the drawn room has floor to spare below only a little: a taller window gets more wall
-    const top = whole && !pictured && spare > 0 ? Math.max(spare / 2, spare - 40 * s) : spare / 2
+    const top = spare / 2
     stage.style.width = '1280px'; stage.style.height = H + 'px'
     stage.style.transform = `scale(${s})`
     stage.style.left = left + 'px'
     stage.style.top = top + 'px'
-    // the drawn room's walls and floor carry on to the window's edges, and its shading with them
-    stage.classList.toggle('wide', whole && !pictured && (free > 1 || spare > 1))
-    for (const [k, v] of [['--vx', -left / s], ['--vy', -top / s], ['--vw', w / s], ['--vh', hgt / s]]) stage.style.setProperty(k, v + 'px')
     pan(left)
   }
   const watch = new ResizeObserver(fit); watch.observe(view)
@@ -143,7 +141,7 @@ export function createCam(body, where) {
       stage.classList.add('pictured')
       const i = h('img', 'cg-roompic', root)
       i.alt = ''; i.onload = () => { ratio = i.naturalWidth / i.naturalHeight || 16 / 9; fit() }
-      i.onerror = () => { i.remove(); stage.classList.remove('pictured'); view.style.removeProperty('--behind'); fit() }
+      i.onerror = () => { i.remove(); stage.classList.remove('pictured'); view.style.setProperty('--behind', `url("${Art.picture}")`); fit() }
       i.src = picture
       // where the picture cannot fill the window, a dim copy of it does
       view.style.setProperty('--behind', `url("${new URL(picture, document.baseURI).href.replace(/["\\]/g, '\\$&')}")`)
@@ -206,7 +204,7 @@ export function createCam(body, where) {
     body.querySelector('.cgd-roomx')?.remove()
     aim = JIM
     stage.classList.remove('pictured')
-    view.style.removeProperty('--behind'); boxes = []
+    view.style.setProperty('--behind', `url("${Art.picture}")`); boxes = []
     fit()
   }
 
@@ -218,7 +216,7 @@ export function createCam(body, where) {
       if (typing && asleep) state({ online: true, talk: true })
       else if (!typing && stage.classList.contains('talk') && stage.classList.contains('online')) state({ online: true })
       stage.classList.toggle('talk', typing)
-      Art.step(tick, { typing, tvMode })
+      Art.step(stage, tick, { typing, tvMode })
     },
     destroy: () => watch.disconnect(),
   }

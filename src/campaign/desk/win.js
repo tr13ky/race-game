@@ -7,7 +7,6 @@ import { artFor } from '../art.js'
 import { h, button, still } from './dom.js'
 import { textures } from './art/desktop.js'
 import { Art } from './art/room.js'
-import { lamp } from './art/lamp.js'
 import { ink } from './index.js'
 
 const LOUPE = '<svg viewBox="0 0 24 24" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="3" stroke-linecap="round"><circle cx="10" cy="10" r="6.5"/><path d="M15 15l6 6"/></svg>'
@@ -28,10 +27,13 @@ function decorate(end) {
   head.append(title, score)
   if (face) { const photo = h('div', 'cgd-loser', top); photo.append(face); ink(photo) }
 
-  // Jim behind his desk, under the lamp
+  // Jim at his desk: his part of the room's picture, as a print pinned up
   const scene = h('div', 'cgd-scene', left)
-  scene.innerHTML = `<div class="cgd-jim" aria-hidden="true">${Art.DEFS}<svg class="bust"><g>${Art.bust(false)}</g></svg></div>${lamp()}`
-  const jim = scene.querySelector('.bust')
+  const [bx, by, bw, bh] = Art.BUST, [W, H] = Art.size
+  const jim = h('div', 'cgd-jim', scene)
+  jim.setAttribute('aria-hidden', 'true'); jim.style.aspectRatio = `${bw} / ${bh}`
+  const crop = h('img', '', jim); crop.alt = ''; crop.src = Art.picture
+  Object.assign(crop.style, { width: W / bw * 100 + '%', left: -bx / bw * 100 + '%', top: -by / bh * 100 + '%' })
   const deskTop = h('div', 'cgd-desk', left)
 
   // lives, money and the deck, on the desk
@@ -64,9 +66,6 @@ function decorate(end) {
   const count = h('b', '', stack, String(state.deck.length))
 
   right.append(...told, btns)
-  const b = jim.firstElementChild.getBBox()
-  if (b.width) jim.setAttribute('viewBox', `${b.x - 8} ${b.y - 8} ${b.width + 16} ${b.height + 8}`)
-
   const round = state.round
   if (!won || !round?.pick?.length || state.history.at(-1)?.node === state.node) return
   end.classList.add('picking')
