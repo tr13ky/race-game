@@ -8,10 +8,12 @@ const OFF = 'race.campaign.nofilm'   // set to 1 by tests: no film at all
 const game = name => { try { return (0, eval)(name) } catch (e) { return null } }
 export function filmOff() { try { return localStorage.getItem(OFF) === '1' } catch (e) { return false } }
 // whether a new campaign shows it by itself (Replay always does)
-export const filmWanted = () => !filmOff() && !window.matchMedia?.('(prefers-reduced-motion: reduce)').matches
+export const filmWanted = () => !filmOff()
+// with reduced motion there is no crossfade: the film cuts to what is under it
+const still = () => !!window.matchMedia?.('(prefers-reduced-motion: reduce)').matches
 
 // Returns { done, skip, fade, stop }. done resolves with 'ended', 'skipped' or 'failed'; the last frame then stays up until
-// fade() (a 300 ms crossfade to what is under it) or stop(). Call it from the player's click, so it may have sound.
+// fade() (a 300 ms crossfade to what is under it, or a cut with reduced motion; returns the ms it takes) or stop(). Call it from the player's click, so it may have sound.
 export function playFilm(parent) {
   const root = document.createElement('div'); root.className = 'cg-film'
   root.setAttribute('role', 'group'); root.setAttribute('aria-label', 'The opening')
@@ -58,8 +60,10 @@ export function playFilm(parent) {
     done,
     skip: () => finish('skipped'),
     fade() {
+      if (still()) { root.remove(); return 0 }
       root.classList.add('out')
       setTimeout(() => root.remove(), FADE)
+      return FADE
     },
     stop() { finish('stopped'); root.remove() },
   }

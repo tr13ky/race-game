@@ -536,9 +536,9 @@ async function film() {
   check('film: at its end the desk takes over', await playing() && await gone() && await after())
   await visit({ missing: true }); await pg.click('.cg-entry .cg-go')
   check('film: a missing file is passed over', await after() && await gone())
-  await visit({ motion: 'reduce' }); const before = asked; await pg.click('.cg-entry .cg-go')
-  check('film: reduced motion does not play it by itself', await after() && !(await up()) && asked === before)
-  await pg.click('#cg .cg-burger'); await pg.click('.cg-replay')
-  check('film: but Replay still does', await playing())
+  await visit({ motion: 'reduce' }); await pg.click('.cg-entry .cg-go')
+  check('film: reduced motion plays it too', await playing() && !(await pg.locator('.cg-story').count()))
+  await pg.click('.cg-filmskip')
+  check('film: and Skip leads to the first page, with a cut', !(await up()) && await after())
 }
 main().catch(async e => { console.error(e); if (errors.length) console.error(errors.slice(0, 5)); try { await shot('crash') } catch (x) { /* gone */ } process.exit(1) })

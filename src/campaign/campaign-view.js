@@ -219,8 +219,7 @@ export function openCampaign({ slot = 'real', askNew = false, opening = false } 
     mine.done.then(() => {
       if (ac.signal.aborted || film !== mine) return
       film = null
-      mine.fade()
-      setTimeout(() => { if (!ac.signal.aborted && !film) pagesOf(after) }, 300)
+      setTimeout(() => { if (!ac.signal.aborted && !film) pagesOf(after) }, mine.fade())
     })
   }
   function pagesOf(after) {
