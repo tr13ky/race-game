@@ -1,13 +1,16 @@
 // Campaign ("Presidents"): a ladder of 1v1 elections. Seat 0 is the player, seat 1 the president.
 // Rules side only; everything is gated on G.campaign, so other games behave exactly as before. The UI owns the screens and the save.
 // newGame(names, false, {ai:[null,bot], avatars, vp, campaign:cfg, onEnd, onOver}) where cfg is already resolved (no random entries):
-//   {round, features:{popularity,money,shop,classified,policies,overthrow}, playerDeck:[{id,tag}], purged:[{id,tag}], money,
+//   {round, turns:N (win by the end of turn N or lose; 0 or missing = no limit), features:{popularity,money,shop,classified,policies,overthrow}, playerDeck:[{id,tag}], purged:[{id,tag}], money,
 //    oppDeck:[id], policies:[id|null ×3], shop:[{id,price}], first:0|1|null}
-// G.campaign = {round, features, moneyIn, slots:[{id,price,sold}], cards:[{id,tag}], nextTag, done, result}. G.shop = ids of the unsold slots, in slot order.
+// G.campaign = {round, turns, timeUp, features, moneyIn, slots:[{id,price,sold}], cards:[{id,tag}], nextTag, done, result}. G.shop = ids of the unsold slots, in slot order.
 
 const CAMPAIGN_BANNED_POLICIES=[5,6]; // "Holds shop cards": the campaign shop is fixed, so these are never in play
 const CAMPAIGN_SHOP_TOUCH=['intern','foreign-aid','hyperstition','trading-card-scalper','bull','houthi-pirates','victim']; // never rolled into an opponent's deck
 const CAMPAIGN_FEATURES={popularity:true,money:true,shop:true,classified:true,policies:true,overthrow:true};
+
+// A round's turn limit. Data from before there was one (no "turns") gets max(8, VP to win + 3); 0 = no limit.
+const campaignTurns=r=>Number.isFinite(r.turns)?Math.max(0,Math.floor(r.turns)):Math.max(8,(+r.vp||0)+3);
 
 /* ---------- rolling random slots and building a game (used by the UI, the editor and tools/campaign-sim.cjs) ---------- */
 // The cards a random slot can become: normal shop cards that the game runs by itself.
@@ -57,7 +60,7 @@ function campaignStartState(rolled){return {deck:rolled.start.deck.map((id,i)=>(
 function campaignConfig(round,state,{pick=null,first}={}){
   const deck=state.deck.map(e=>({...e})),purged=(state.purged||[]).map(e=>({...e}));
   if(pick)deck.push({id:pick,tag:campaignNextTag([...deck,...purged])});
-  return {round:round.id,features:{...CAMPAIGN_FEATURES,...round.features},playerDeck:deck,purged,money:state.money||0,
+  return {round:round.id,turns:campaignTurns(round),features:{...CAMPAIGN_FEATURES,...round.features},playerDeck:deck,purged,money:state.money||0,
     oppDeck:[...round.deck],policies:[...(round.policies||[null,null,null])],shop:round.shop.map(s=>({...s})),
     first:first!==undefined?first:(round.first??null)};
 }
@@ -73,7 +76,7 @@ function campaignStart(round,state,{pick=null,first,onEnd,onOver,names,avatars,a
 function campaignInit(G,cfg){
   const c=cfg.campaign;const features={...CAMPAIGN_FEATURES,...c.features};
   const all=[...(c.playerDeck||[]),...(c.purged||[])];
-  const state=G.campaign={round:c.round,features,moneyIn:+c.money||0,slots:[],cards:[],nextTag:campaignNextTag(all),done:false,result:null};
+  const state=G.campaign={round:c.round,turns:c.turns>0?Math.floor(c.turns):0,timeUp:false,features,moneyIn:+c.money||0,slots:[],cards:[],nextTag:campaignNextTag(all),done:false,result:null};
   Object.defineProperty(G,'campaignOnEnd',{value:cfg.onEnd||c.onEnd||null,writable:true,configurable:true,enumerable:false}); // not copied by clones, snapshots or the bot worker
   const [me,opp]=G.players;
   for(const p of G.players){p.deck=[];p.hand=[];p.discard=[];p.classified=[];p.purged=[];p.money=0}
@@ -130,11 +133,19 @@ function campaignResult(g=G){
   g.districts.forEach(d=>d.cards.forEach(c=>see(c,false)));(g.limbo||[]).forEach(c=>see(c,false));
   const deck=[],purged=[];
   for(const e of g.campaign.cards){const w=where.get(e.tag);(w&&w.purged?purged:deck).push({id:w?w.id:e.id,tag:e.tag})} // in no zone right now = still owned
-  return {won:!!g.over&&g.winner===0,money:g.campaign.features.money?g.players[0].money:g.campaign.moneyIn,deck,purged};
+  return {won:!!g.over&&g.winner===0,timeUp:!!g.campaign.timeUp,money:g.campaign.features.money?g.players[0].money:g.campaign.moneyIn,deck,purged};
 }
 // The election is decided (G.over and G.winner are set): hand the result to cfg.onEnd, once. Deferred a tick, so a new game started from
 // onEnd does not run into the end of this one.
 function campaignFinish(g=G){
   if(g.__search||g.campaign.done)return;g.campaign.done=true;
   setTimeout(()=>{const r=g.campaign.result=campaignResult(g);if(g.campaignOnEnd)g.campaignOnEnd(r)},30);
+}
+// The last turn of the limit is over, end-of-turn scoring included, and nobody has won: the player is out of turns and loses.
+// Only the real game's turn loop asks this, so the bots know nothing of it.
+function campaignTimeUp(g=G){
+  if(g.over||!g.campaign.turns||g.round<g.campaign.turns)return;
+  g.over=true;g.phase='Game over';g.winner=1;g.target=null;g.campaign.timeUp=true;
+  log(`Out of turns: the election had to be won in ${g.campaign.turns}.`);
+  if(g.onOver)g.onOver(g.players[1]);campaignFinish(g);if(!g.sim)render();
 }
