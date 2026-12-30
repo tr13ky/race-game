@@ -56,12 +56,6 @@ export function nowRing(){ seed=23; return svg(240,240,ring(120,120,100,96,'#d32
 // the hand-drawn way from one stop to the next
 export function wayArrow(done){ const c=done?K:'#4f4434'
   return svg(60,30,`<path d="M3 17Q18 9 30 15T52 15" fill="none" stroke="${c}" stroke-width="4.5" stroke-linecap="round" ${done?'':'stroke-dasharray="10 9"'}/><path d="M45 7L55 15L44 24" fill="none" stroke="${c}" stroke-width="4.5" stroke-linecap="round" stroke-linejoin="round"/>`,'cgd-way') }
-// you, a tin pawn on the sheet
-export const pawn=()=>svg(80,110,`<defs><linearGradient id="tin" x1="0" x2="1"><stop offset="0" stop-color="#e9d9ae"/><stop offset=".35" stop-color="#a99a74"/><stop offset="1" stop-color="#2c3a2c"/></linearGradient></defs>
-  <ellipse cx="52" cy="98" rx="28" ry="11" fill="#000" opacity=".35"/><ellipse cx="38" cy="94" rx="24" ry="9" fill="#232018"/><ellipse cx="38" cy="89" rx="24" ry="9" fill="url(#tin)"/>
-  <path d="M20 88 Q22 60 30 54 L47 54 Q55 60 57 88 Q38 97 20 88Z" fill="url(#tin)" stroke="#1c1710" stroke-width="2"/><circle cx="38" cy="71" r="6" fill="#b4222a" stroke="#1c1710" stroke-width="2"/>
-  <rect x="31" y="47" width="15" height="9" fill="#453d2b"/><rect x="17" y="18" width="43" height="32" rx="9" fill="url(#tin)" stroke="#1c1710" stroke-width="2.5"/><rect x="22" y="26" width="33" height="15" rx="6" fill="#0b160e"/>
-  <circle cx="31" cy="33.5" r="4" fill="#8dffa7"/><circle cx="46" cy="33.5" r="4" fill="#8dffa7"/><path d="M38 18V7" stroke="#453d2b" stroke-width="3"/><circle cx="38" cy="6" r="5" fill="#d3262a" stroke="#1c1710" stroke-width="2"/>`,'cgd-pawn')
 export const paperclip=()=>svg(34,70,`<path d="M9 52V14a8 8 0 0 1 16 0v42a12 12 0 0 1 -23 0V20" fill="none" stroke="#5d6166" stroke-width="3.4" stroke-linecap="round"/><path d="M8 50V15" stroke="#e8ecef" stroke-width="1.2"/>`,'cgd-clip')
 // the four scraps on the binder's lined page
 export function scraps(){

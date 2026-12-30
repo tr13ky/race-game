@@ -278,10 +278,32 @@ function campaignFilesPlugin() {
   }
 }
 
+// Which campaign players get. Normally src/campaign/rounds.json. CAMPAIGN_PLAYERS=<draft id> (release-prep --players) builds
+// with drafts/<id>.json in its place; neither file is changed. The dev server, and so the editor, is left alone.
+function playersCampaignPlugin() {
+  const id = process.env.CAMPAIGN_PLAYERS
+  const rounds = path.join(CAMPAIGN, 'rounds.json')
+  return {
+    name: 'race-players-campaign',
+    apply: 'build',
+    enforce: 'pre',
+    load(file) {
+      if (!id || path.resolve(file.split('?')[0]) !== rounds) return null
+      return JSON.stringify(playersData(id))
+    },
+  }
+}
+// a draft file {id,name,data} as rounds.json is written
+export function playersData(id) {
+  if (!/^[a-z0-9-]+$/.test(id)) throw new Error(`"${id}" is not the name of a campaign draft.`)
+  const draft = JSON.parse(fs.readFileSync(path.join(CAMPAIGN, 'drafts', id + '.json'), 'utf8').replace(/^\uFEFF/, ''))
+  return { ...draft.data, id: draft.id, name: draft.name }
+}
+
 export default defineConfig({
   base: './',
   define: { __BUILD__: JSON.stringify(Date.now().toString(36)) },   // see src/loader.js
-  plugins: [legacyPlugin(), campaignFilesPlugin()],
+  plugins: [playersCampaignPlugin(), legacyPlugin(), campaignFilesPlugin()],
   server: { fs: { allow: ['..'] }, host: '127.0.0.1' },
   build: { chunkSizeWarningLimit: 1500 },
 })

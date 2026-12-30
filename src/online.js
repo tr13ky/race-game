@@ -70,7 +70,7 @@ function hostName(RACE, ctx) {
 
 function lobby(RACE, ctx, code) {
   const N = NET(), link = linkFor(code)
-  const S = { players: 2, lv: [null, 'open', 'open', 'open'], vp: RACE.VP_DEFAULT || 12, pool: 'auto' }
+  const S = { players: 2, lv: [null, 'open', 'open', 'open'], vp: RACE.VP_DEFAULT || 15, pool: 'auto' }
   const b = screen(`<h1>RACE</h1><div class="sub">Online game - you are the host</div>
     <div class="ol-linkrow"><input id="ol-link" readonly value="${esc(link)}" aria-label="Game link"><button type="button" class="ol-btn" id="ol-copy">Copy link</button></div>
     <div class="ol-codeline">Code <b>${esc(code)}</b> <span class="ol-hint" id="ol-copied"></span></div>
@@ -109,7 +109,7 @@ function lobby(RACE, ctx, code) {
   }
   N.ui = { lobby: () => { drawSeats() }, status() { }, notice: showNotice }
   q('#ol-np').onchange = () => { S.players = +q('#ol-np').value; drawSeats(); publish() }
-  q('#ol-vp').onchange = () => { S.vp = Math.max(1, Math.min(99, +q('#ol-vp').value || 12)); q('#ol-vp').value = S.vp; publish() }
+  q('#ol-vp').onchange = () => { S.vp = Math.max(1, Math.min(99, +q('#ol-vp').value || RACE.VP_DEFAULT || 15)); q('#ol-vp').value = S.vp; publish() }
   q('#ol-pool').onchange = () => { S.pool = q('#ol-pool').value; publish() }
   q('#ol-copy').onclick = async () => {
     const inp = q('#ol-link'), msg = q('#ol-copied')

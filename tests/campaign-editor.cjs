@@ -105,6 +105,7 @@ const post = (body, headers, at = 'save', method = 'POST') => new Promise((done,
   base = `http://127.0.0.1:${server.httpServer.address().port}/`
   const browser = await chromium.launch()
   const ctx = await browser.newContext({ viewport: { width: 1280, height: 720 }, acceptDownloads: true })
+  await ctx.addInitScript(() => localStorage.setItem('race.campaign.nofilm', '1'))
   pg = await ctx.newPage()
   pg.on('pageerror', e => errors.push(String(e.stack || e)))
   pg.on('console', m => { if (m.type() === 'error' && !/status of (403|422)/.test(m.text())) errors.push(m.text() + ' ' + (m.location().url || '')) })

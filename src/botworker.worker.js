@@ -29,13 +29,15 @@
 
   const rng = a => () => { a = a + 0x6D2B79F5 | 0; let t = Math.imul(a ^ a >>> 15, 1 | a); t = t + Math.imul(t ^ t >>> 7, 61 | t) ^ t; return ((t ^ t >>> 14) >>> 0) / 4294967296 }
   const STOP = { stop: true }
-  let lincoln = null
 
   // The bot's own functions build the candidates; the first call of rlPick is the decision we were asked for.
   async function decide(m) {
     G = m.g; UID = m.uid
     for (const k in m.search) RL_SEARCH[k] = m.search[k]
-    for (const p of G.players) if (p.ai && p.ai.__net === 'lincoln') { if (!lincoln) throw new Error('no lincoln net'); p.ai.net = lincoln }
+    for (const p of G.players) if (p.ai && p.ai.__net) {   // never search with the 'rl' net in place of a missing one
+      p.ai.net = self.EXTRA_NETS[p.ai.__net]
+      if (!p.ai.net) throw new Error('no ' + p.ai.__net + ' net')
+    }
     m.polsrc.forEach((s, i) => { if (s && G.districts[i].policy) POLSRC.set(G.districts[i].policy, s) })
     const p = G.players[m.pi], real = rlPick, out = { called: false, k: -1, n: 0 }, random = Math.random
     const before = RL_SEARCH.stats, stats = { calls: 0, sims: 0, totalMs: 0, wallCapHits: 0, skipped: 0, cloneMs: 0, clones: 0, byPhase: {} }
@@ -61,7 +63,6 @@
       try {
         store = m.store
         importScripts(...m.urls)
-        const a = makeAI('lincoln'); lincoln = a && a.level === 'lincoln' ? a.net : null
         if (!RL.net) throw new Error('no weights')
         self.postMessage({ t: 'ready' })
       } catch (err) { self.postMessage({ t: 'fatal', error: String(err && err.stack || err) }) }

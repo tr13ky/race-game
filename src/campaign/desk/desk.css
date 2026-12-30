@@ -68,14 +68,49 @@
 /* clip: focusing a thing out of view must not scroll the window, cam.js pans to it */
 .cgd-view{position:absolute;inset:0;overflow:clip;background:#0b0814;touch-action:pan-y}
 .cgd-stage169{position:absolute;left:0;top:0;width:1280px;height:720px;transform-origin:0 0;overflow:clip;background:#14101f}
-.cgd-rec{position:absolute;right:10px;top:10px;width:24px;height:24px;border-top:3px solid #efe4c6;border-right:3px solid #efe4c6;pointer-events:none}
-.cgd-rec::after{content:"";position:absolute;right:6px;top:6px;width:7px;height:7px;border:3px solid #efe4c6;border-radius:50%}
+.cgd-room,.cgd-room>.base,.cgd-room>.fx{position:absolute;inset:0;width:100%;height:100%;display:block}
+.cgd-room>.base{user-select:none}
+.cgd-room>canvas,.cgd-room>i{position:absolute;display:block;pointer-events:none}
+.cgd-room .tvc{border-radius:13%/16%;opacity:.86;box-shadow:inset 0 0 8px 3px rgba(0,0,0,.6);mix-blend-mode:normal}
+.cgd-room .lampglow{border-radius:50%;background:radial-gradient(closest-side,rgba(255,190,110,.2),transparent);mix-blend-mode:screen}
+.cgd-room .ekg rect{fill:#0c1a14}.cgd-room .ekg path{fill:none;stroke:#7dff9a;stroke-width:2.4;stroke-linejoin:round;stroke-linecap:round}
+.cgd-room .steam path{fill:none;stroke:#efe9dc;stroke-linecap:round}
+/* nothing moving shows until the room has taken a step: a still room is the picture */
+#stage:not(.moving) .live,.cgd-room :is(.keys,.lid,.ajar,.asleep,.hacked){display:none}
+#stage.k0 .keys.k0,#stage.k1 .keys.k1,#stage.k2 .keys.k2,#stage.lid-half .lid.half,#stage.lid-shut .lid.shut,#stage.sleep .lid.shut{display:inline}
+#stage.online .ajar,#stage.sleep .asleep,#stage.red .hacked{display:inline}
+#stage.red .ekg{display:none}
+#stage.red.knows-cpap .wifi{animation:cgd-blink 1s steps(2) infinite}
+.cgd-room .obj path{fill:none;stroke:none;stroke-width:5;stroke-linejoin:round}
+.cgd-room .obj.on path{stroke:#eaffd8;filter:drop-shadow(0 0 7px #7dff9a) drop-shadow(0 0 3px #0b0714)}
+.cgd-room .obj.shake{animation:cgd-shake .4s steps(8)}
+.cgd-room .obj.shake path{stroke:#ffd25a}
+.cgd-tape{position:absolute;inset:0;z-index:1;overflow:hidden;pointer-events:none}
+.cgd-tape>i,.cgd-tape .roll>i{position:absolute;display:block}
+.cgd-tape .snow{inset:-64px;background:var(--snow),repeating-linear-gradient(0deg,#0000 0 2px,rgba(0,0,0,.55) 2px 3px);opacity:.065;animation:cgd-snow .5s steps(1) infinite}
+@keyframes cgd-snow{25%{transform:translate(-31px,18px)}50%{transform:translate(23px,-42px)}75%{transform:translate(-14px,-27px)}}
+.cgd-tape .roll{inset:0;transform:translateY(22%);animation:cgd-roll 7s steps(84) infinite}
+.cgd-tape .roll>i{left:0;right:0;top:0;height:22px;background:var(--band);opacity:.2}
+.cgd-tape .roll.two{transform:translateY(68%);animation-duration:11s;animation-delay:-4s}
+.cgd-tape .roll.two>i{height:5px;opacity:.28}
+@keyframes cgd-roll{from{transform:translateY(-6%)}to{transform:translateY(106%)}}
+.cgd-tape .br{width:22px;height:22px;border:0 solid #7fd6dc;opacity:.7}
+.cgd-tape .tl{left:10px;top:10px;border-width:2px 0 0 2px}.cgd-tape .tr{right:10px;top:10px;border-width:2px 2px 0 0}
+.cgd-tape .bl{left:10px;bottom:10px;border-width:0 0 2px 2px}.cgd-tape .br2{right:10px;bottom:10px;border-width:0 2px 2px 0}
+.cgd-recdot{position:absolute;left:20px;top:18px;display:flex;align-items:center;gap:7px;font:700 14px/1 'Desk Mono',ui-monospace,monospace;letter-spacing:.08em;color:#f4ecd8;text-shadow:1px 1px 0 #0b0714}
+.cgd-recdot i{width:11px;height:11px;border-radius:50%;background:#e5353a;box-shadow:0 0 0 2px #0b0714;animation:cgd-blink 1.4s steps(1) infinite}
+@keyframes cgd-blink{50%{opacity:.15}}
+/* the small live picture keeps only the light and the static */
+.cgd:not(.phone)[data-layout=map] .cgd-tape :is(.br,b){display:none}
+.cgd:not(.phone)[data-layout=map] .cgd-recdot{left:9px;top:9px}
+.cgd:not(.phone)[data-layout=map] .cgd-recdot i{width:9px;height:9px}
+.cgd:not(.phone)[data-layout=map] .cgd-tape .roll>i{height:10px}
 .cgd-hot{position:absolute;padding:0;background:none;border:0;border-radius:14px;cursor:pointer;z-index:2}
 #stage.talk .cgd-hot{cursor:default}
 #stage:has(.cg-roomview) .cgd-hot{display:none}
 .cg-story.cg-roomview{display:block;position:absolute;inset:0;z-index:3;background:none}
 .cg-roomview .cg-chathead{padding:0}
-/* below the live picture's corner mark */
+/* inside the picture's top right bracket, below it */
 .cgd .kbody>.cgd-roomx{position:absolute;right:6px;top:42px;width:42px;height:42px;z-index:5}
 .cg-roompic{position:absolute;inset:0;width:100%;height:100%;display:block}
 #stage.pictured>:not(.cg-roomview){visibility:hidden}
@@ -86,9 +121,9 @@
 .cg-thing:disabled{pointer-events:none;border-color:transparent;box-shadow:none}
 .cg-thing b,.cg-thing small{position:absolute;width:1px;height:1px;overflow:hidden;clip-path:inset(50%);white-space:nowrap}
 .cgd-padlock{position:absolute;left:50%;top:50%;width:60px;height:70px;margin:-35px 0 0 -30px;pointer-events:none}
-.cg-thing.shake,.obj.shake{animation:cgd-shake .4s steps(8)}
+.cg-thing.shake{animation:cgd-shake .4s steps(8)}
 @keyframes cgd-shake{15%{translate:-12px 0}35%{translate:12px 0}55%{translate:-8px 0}75%{translate:5px 0}}
-.cgd-w-cam .kbody>.cg-changed{position:absolute;left:8px;top:8px;margin:0}
+.cgd-w-cam .kbody>.cg-changed{position:absolute;left:14px;top:44px;margin:0;z-index:2}
 
 /* ---------- prompt window: Jim's terminal ---------- */
 .cgd-w-prompt .kbody,.cgd-w-chat .kbody{container-type:size;background:repeating-linear-gradient(0deg,#0000 0 3px,#0000002e 3px 4px),radial-gradient(ellipse 110% 100% at 45% 45%,#162a1c,#0b130f);font-size:22px}
@@ -236,7 +271,7 @@
 .cg-pol b{display:block;font-size:12px;text-transform:uppercase}
 .cg-policy small{display:block;margin-top:4px;font-style:italic}
 .cg-picks{text-align:center}
-.cg-picks h4,.cg-pile h4,.cg-money h4{margin:0 0 6px;font:400 15px 'Desk Marker',cursive}
+.cg-picks h4,.cg-pile h4{margin:0 0 6px;font:400 15px 'Desk Marker',cursive}
 .cg-pickrow{display:flex;gap:14px;justify-content:center}
 .cg-picks .cg-pick img{width:auto;height:clamp(140px,26vh,300px)}
 .cg-yours{display:flex;flex-wrap:wrap;gap:10px 24px;align-items:flex-start;padding-top:8px;border-top:3px solid #0b0714}
@@ -348,9 +383,6 @@
 .cg-rung.now .cg-n{left:14px}
 .cg-rung .cg-face img{filter:grayscale(1) contrast(1.2) sepia(.22)}
 .cg-rung.now .cg-face img{filter:contrast(1.1) sepia(.18)}
-.cgd-you{flex:none;align-self:center}
-.cgd-pawn{display:block;width:clamp(70px,13vh,110px);height:auto}
-.cgd-you+.cg-rung .cgd-way{display:block}
 .cgd-coins{gap:0}
 .cgd-coins img{width:40px;height:40px;margin-right:-14px;filter:drop-shadow(2px 0 0 #0b0714) drop-shadow(-2px 0 0 #0b0714) drop-shadow(0 2px 0 #0b0714) drop-shadow(0 -2px 0 #0b0714) drop-shadow(4px 5px 0 rgba(8,3,14,.5))}
 .cgd-coins b{margin-left:22px}
@@ -393,9 +425,6 @@
 .cgd-scraps span{display:block;height:clamp(50px,13vh,130px);aspect-ratio:200/152}
 .cgd-scraps svg{display:block;width:100%;height:100%;filter:drop-shadow(-2px 0 0 rgba(255,45,115,.75)) drop-shadow(2px 0 0 rgba(45,215,255,.7))}
 
-/* a locked thing: ink along its own outline */
-.obj.shake{filter:drop-shadow(5px 0 0 #0b0714) drop-shadow(-5px 0 0 #0b0714) drop-shadow(0 5px 0 #0b0714) drop-shadow(0 -5px 0 #0b0714) drop-shadow(0 0 14px #ff4438)}
-
 /* ---------- the internet ---------- */
 .cgd-w-net .kbody{overflow:hidden}
 .cgd-web{display:flex;flex-direction:column;gap:0;height:100%;max-width:none;margin:0;padding:0}
@@ -432,7 +461,6 @@
 .cgd.phone .cgd-ring{top:34px;width:116px;height:116px}
 .cgd.phone .cg-rung.now .cg-rtext{margin-top:12px}
 .cgd.phone .cg-rung.now .cg-rtext b{font-size:15px}
-.cgd.phone .cgd-pawn{width:44px}
 .cgd.phone .cgd-left{min-height:240px}
 .cgd.phone .cg-ladder{max-height:none;flex:1;min-height:0;flex-wrap:nowrap;justify-content:safe center}
 .cgd.phone.low .cgd-left{min-height:0}
@@ -522,9 +550,9 @@ i.cgd-cpap>svg{display:block;width:100%;height:100%}
 /* ---------- Jim's sticky notes ---------- */
 .cgd-close.s-rules .cg-popbox{max-width:min(1100px,95vw)}
 .cgd-stickies{display:flex;flex-wrap:wrap;justify-content:center;align-content:flex-start;gap:20px;width:100%;max-height:70vh;overflow:auto;padding:14px 6px}
-.cgd-sticky{flex:0 1 250px;margin:0;padding:22px 16px 18px;min-height:150px;font:400 17px/1.35 'Desk Marker',cursive;color:#1b120c;text-align:left;white-space:pre-line;background:linear-gradient(180deg,rgba(0,0,0,.12) 0 14px,transparent 14px),#f2d95a;border:4px solid #0b0714;box-shadow:6px 8px 0 rgba(8,3,14,.55);rotate:-1.4deg}
-.cgd-sticky:nth-child(4n+2){background-color:#8fe0c8;rotate:1.2deg}
-.cgd-sticky:nth-child(4n+3){background-color:#f2a0b4;rotate:-.5deg}
+.cgd-sticky{flex:0 1 250px;margin:0;padding:22px 16px 18px;min-height:150px;font:400 17px/1.35 'Desk Marker',cursive;color:#1b120c;text-align:left;white-space:pre-line;background:linear-gradient(180deg,rgba(0,0,0,.12) 0 14px,transparent 14px),#ead255;border:4px solid #0b0714;box-shadow:6px 8px 0 rgba(8,3,14,.55);rotate:-1.4deg}
+.cgd-sticky:nth-child(4n+2){background-color:#7fd2bc;rotate:1.2deg}
+.cgd-sticky:nth-child(4n+3){background-color:#f08aa8;rotate:-.5deg}
 .cgd-sticky:nth-child(4n){background-color:#9ac8f0;rotate:1.8deg}
 .cgd button.cgd-allrules{flex:0 0 150px;display:grid;place-items:center;background-color:#eee2be;cursor:pointer}
 .cgd button.cgd-allrules:hover,.cgd button.cgd-allrules:focus-visible{translate:0 -4px}
@@ -555,11 +583,10 @@ i.cgd-cpap>svg{display:block;width:100%;height:100%}
 #cg-end.cgd-end .cgd-loser img{display:block;width:100%;height:100%;margin:0;border:0;border-radius:0;object-fit:cover;filter:grayscale(1) contrast(1.2) sepia(.22)}
 #cg-end.cgd-end.won .cgd-loser::after{content:"";position:absolute;inset:8%;background:linear-gradient(45deg,transparent 45%,#d3262a 45% 55%,transparent 55%),linear-gradient(-45deg,transparent 45%,#d3262a 45% 55%,transparent 55%)}
 .cgd-scene{position:relative;flex:1;min-height:0}
-.cgd-jim{position:absolute;inset:8px 0 0 70px;line-height:0}
-.cgd-jim>.bust{width:100%;height:100%}
-.won .cgd-jim>.bust{filter:drop-shadow(5px 0 0 #8dffa7) drop-shadow(-2px 0 0 rgba(255,45,115,.8)) drop-shadow(0 0 14px rgba(125,255,154,.45))}
-.lost .cgd-jim>.bust{filter:brightness(.72) saturate(.7)}
-.cgd-lamp{position:absolute;left:-4px;bottom:-14px;width:clamp(110px,13vw,170px);z-index:1;filter:drop-shadow(-2px 0 0 rgba(255,45,115,.75)) drop-shadow(2px 0 0 rgba(45,215,255,.7))}
+.cgd-jim{position:absolute;top:8px;bottom:6px;left:50%;translate:-50% 0;rotate:-1.5deg;max-width:96%;overflow:hidden;background:#14101f;border:5px solid #0b0714;border-radius:6px;box-shadow:0 0 0 2px #7a6aa0,8px 10px 0 rgba(8,3,14,.5)}
+.cgd-jim>img{position:absolute;display:block;max-width:none}
+.won .cgd-jim{box-shadow:0 0 0 2px #8dffa7,0 0 18px rgba(125,255,154,.45),8px 10px 0 rgba(8,3,14,.5)}
+.lost .cgd-jim>img{filter:brightness(.72) saturate(.7)}
 .cgd-desk{position:relative;display:flex;flex:none;justify-content:center;align-items:center;gap:26px;min-height:82px;padding:10px 8px;background:#7a5030;border:5px solid #0b0714;border-radius:6px;box-shadow:inset 0 5px 0 #d99a5a}
 .cgd-desk>*{display:flex;align-items:center}
 .cgd-desk b{margin-left:14px;font:400 22px 'Desk Marker',cursive;color:#17100a;background:var(--paper),#e3d2a6;border:4px solid #0b0714;border-radius:4px;padding:0 10px}
@@ -604,9 +631,8 @@ i.cgd-cpap>svg{display:block;width:100%;height:100%}
 @media (max-width:700px) and (min-height:521px){
   #cg-end.cgd-end .cg-endbox,#cg-end.cgd-end.picking .cg-endbox{display:flex;flex-direction:column;gap:10px;height:96vh;overflow:auto;padding:40px 12px 12px}
   .cgd-l{flex:none}
-  .cgd-scene{height:20vh;flex:none}
-  .cgd-jim{inset:4px 0 0}
-  .cgd-lamp{width:80px}
+  .cgd-scene{height:26vh;flex:none}
+  .cgd-jim{top:4px;bottom:2px}
   .cgd-desk{gap:14px;min-height:66px}
   .cgd-r{flex:none;overflow:visible;padding:8px 0}
   .cgd-winpicks{gap:8px}
@@ -655,8 +681,7 @@ i.cgd-cpap>svg{display:block;width:100%;height:100%}
 .cg-foot:has(>.cg-plain+.cg-start){align-items:center;gap:26px;padding-inline:12px}
 .cgd .cg-foot>.cg-plain+.cg-start{width:auto;min-width:0;flex:1;max-width:420px}
 @media (max-width:700px) and (min-height:521px){
-  #cg-end.cgd-end.picking .cgd-scene{height:11vh}
-  #cg-end.cgd-end.picking .cgd-lamp{display:none}
+  #cg-end.cgd-end.picking .cgd-scene{height:17vh}
   #cg-end.cgd-end.picking .cgd-desk{min-height:56px}
 }
 /* held upright: the buttons share one line */
@@ -671,9 +696,6 @@ i.cgd-cpap>svg{display:block;width:100%;height:100%}
 
 /* ---------- the webcam fills its window ---------- */
 .cgd-view{background:linear-gradient(rgba(8,5,16,.66),rgba(8,5,16,.66)),var(--behind,none) center/cover,#0b0814}
-#stage.wide{overflow:visible}
-#stage.wide .rfx:is(.dots,.vig,.grain){left:var(--vx);top:var(--vy);width:var(--vw);height:var(--vh)}
-#stage.wide .foresvg{display:none}
 
 /* ---------- the prompt window's buttons sit at the bottom right ---------- */
 .cg-storyrow{justify-content:flex-end}
@@ -710,3 +732,5 @@ i.cgd-cpap>svg{display:block;width:100%;height:100%}
 @container (min-width:600px) and (min-height:401px){
   .cgd button.cg-choice{background:linear-gradient(180deg,transparent 16px,rgba(200,40,40,.5) 16px 18px,transparent 18px),var(--index),#eee2be;padding-top:24px}
 }
+/* a low phone: two opponents still stand side by side, the arrow between them */
+.cgd.phone.low .cg-ladder{padding-inline:20px}

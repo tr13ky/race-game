@@ -29,9 +29,9 @@ const game = (levels, more = {}) => ({ over: true, winner: 0, vpWin: 12, players
 
 async function main() {
   let C = await fresh()
-  check('exports', ['FINISHES', 'PACK_COST', 'PACK_SIZE', 'coins', 'addCoins', 'buyPack', 'owned', 'shownFinish', 'setShown', 'totals', 'onChange', 'rewardForGame', 'awardGame', 'awardDaily', 'awardFives', 'fivesPaid'].every(k => C[k] !== undefined) && Object.keys(C).length === 16, Object.keys(C))
-  check('finishes', C.FINISHES.map(f => f.key + ':' + f.dup).join() === 'foil:5,poster:15,gold:40,black:100' && C.FINISHES.every(f => /^#[0-9a-f]{6}$/i.test(f.color)) && C.PACK_COST === 100 && C.PACK_SIZE === 5)
-  check('a new player has 100 coins and nothing', C.coins() === 100 && C.totals().have === 0 && C.totals().all === 588 && writes === 0, C.totals())
+  check('exports', ['FINISHES', 'PACK_COST', 'PACK_SIZE', 'coins', 'addCoins', 'buyPack', 'owned', 'shownFinish', 'setShown', 'totals', 'onChange', 'rewardForGame', 'awardGame', 'awardDaily', 'awardFives', 'fivesPaid', 'skinOrder', 'setSkinOrder'].every(k => C[k] !== undefined) && Object.keys(C).length === 18, Object.keys(C))
+  check('finishes', C.FINISHES.map(f => f.key + ':' + f.dup).join() === 'foil:5,poster:15,poster-blue:15,poster-green:15,poster-purple:15,gold:40' && C.FINISHES.every(f => /^#[0-9a-f]{6}$/i.test(f.color)) && C.PACK_COST === 100 && C.PACK_SIZE === 5)
+  check('a new player has 100 coins and nothing', C.coins() === 100 && C.totals().have === 0 && C.totals().all === 882 && writes === 0, C.totals())
 
   // one pack, one write
   let changed = 0
@@ -47,7 +47,7 @@ async function main() {
   C = await fresh({ v: 1, coins: 40000 * 100 })
   const rng = seeded(12345), first = {}, last = {}, seen = {}
   let dupIds = 0, tokens = 0, refunds = 0, wrongRefund = 0
-  const have = new Set(), dup = { foil: 5, poster: 15, gold: 40, black: 100 }, PACKS = 40000
+  const have = new Set(), dup = { foil: 5, poster: 15, 'poster-blue': 15, 'poster-green': 15, 'poster-purple': 15, gold: 40 }, PACKS = 40000
   for (let i = 0; i < PACKS; i++) {
     const p = C.buyPack(rng)
     if (new Set(p.map(c => c.id)).size !== 5) dupIds++
@@ -61,8 +61,8 @@ async function main() {
     })
   }
   const near = (got, total, want) => Object.entries(want).every(([k, w]) => Math.abs((got[k] || 0) / total - w) < 4 * Math.sqrt(w * (1 - w) / total))
-  check('odds of slots 1-4', near(first, PACKS * 4, { foil: 0.8, poster: 0.15, gold: 0.042, black: 0.008 }), first)
-  check('odds of slot 5', near(last, PACKS, { poster: 0.75, gold: 0.21, black: 0.04 }), last)
+  check('odds of slots 1-4', near(first, PACKS * 4, { foil: 0.8, poster: 0.0395, 'poster-blue': 0.0395, 'poster-green': 0.0395, 'poster-purple': 0.0395, gold: 0.042 }), first)
+  check('odds of slot 5', near(last, PACKS, { poster: 0.1975, 'poster-blue': 0.1975, 'poster-green': 0.1975, 'poster-purple': 0.1975, gold: 0.21 }), last)
   check('slot 5 is never foil', !last.foil)
   check('no repeated card in any pack, no tokens', dupIds === 0 && tokens === 0, { dupIds, tokens })
   const each = Object.values(seen), mean = PACKS * 5 / 147
@@ -74,9 +74,50 @@ async function main() {
   // shown finish
   C = await fresh({ v: 1, coins: 0, cards: { c1: { foil: 1, gold: 1 } } })
   check('highest owned is shown', C.shownFinish('c1') === 'gold' && C.shownFinish('c2') === null)
-  C.setShown('c1', 'foil'); const a = C.shownFinish('c1'); C.setShown('c1', 'none'); const b = C.shownFinish('c1'); C.setShown('c1', 'black'); const c = C.shownFinish('c1'); C.setShown('c1', null)
+  C.setShown('c1', 'foil'); const a = C.shownFinish('c1'); C.setShown('c1', 'none'); const b = C.shownFinish('c1'); C.setShown('c1', 'poster-blue'); const c = C.shownFinish('c1'); C.setShown('c1', null)
   check('choosing the shown finish', a === 'foil' && b === null && c === null && C.shownFinish('c1') === 'gold', [a, b, c])
-  check('owned: zeros when none', JSON.stringify(C.owned('c2')) === '{"foil":0,"poster":0,"gold":0,"black":0}')
+  check('owned: zeros when none', JSON.stringify(C.owned('c2')) === '{"foil":0,"poster":0,"poster-blue":0,"poster-green":0,"poster-purple":0,"gold":0}')
+
+  // Black Budget and Black & White became Gold
+  const before = JSON.stringify({ v: 1, coins: 7, cards: { c1: { black: 1, foil: 1 }, c2: { poster: 1 }, c3: { 'poster-bw': 1 }, c4: { gold: 1, black: 1 }, c5: { black: 1, 'poster-bw': 1 } }, show: { c1: 'black', c2: 'poster' } })
+  C = await fresh(before)
+  check('the retired looks become Gold, red stays red', ['c1', 'c3', 'c4', 'c5'].every(id => C.owned(id).gold === 1 && !('black' in C.owned(id)) && !('poster-bw' in C.owned(id))) && C.owned('c1').foil === 1 && C.owned('c2').poster === 1 && C.owned('c2').gold === 0)
+  check('100 coins for each one that had no Gold to become', C.coins() === 207, C.coins())
+  check('a retired show choice becomes Gold', C.shownFinish('c1') === 'gold' && C.shownFinish('c2') === 'poster')
+  check('reading writes nothing, no copy yet', writes === 0 && store.get(KEY) === before && !store.has(KEY + '.old'))
+  C.addCoins(1)
+  check('the old value is copied once before it is overwritten', store.get(KEY + '.old') === before && saved().cards.c1.gold === 1 && !('black' in saved().cards.c1) && saved().show.c1 === 'gold' && saved().coins === 208 && C.coins() === 208, saved())
+  C.addCoins(1); store.set(KEY, JSON.stringify({ v: 1, coins: 0, cards: { c9: { black: 1 } } })); C.addCoins(1)
+  check('an existing copy is never overwritten', store.get(KEY + '.old') === before)
+  C = await fresh({ v: 1, coins: 0, cards: { c1: { foil: 1 } } }); C.addCoins(1)
+  check('no black, no copy', !store.has(KEY + '.old'))
+
+  // skin order
+  const DEF = 'gold,poster-purple,poster-green,poster-blue,poster,foil,none'
+  const own = { v: 1, coins: 0, cards: { c1: { foil: 1 }, c2: { foil: 1, gold: 1 }, c3: { poster: 1, 'poster-blue': 1 } } }
+  C = await fresh(own)
+  check('default order, not stored', C.skinOrder().join() === DEF && C.shownFinish('c2') === 'gold' && C.shownFinish('c3') === 'poster-blue' && writes === 0)
+  const move = (k, before) => { const o = C.skinOrder().filter(x => x !== k); o.splice(o.indexOf(before), 0, k); C.setSkinOrder(o) }
+  let told = 0; C.onChange(() => told++)
+  move('none', 'foil')
+  check('Default above Foil: a foil-only card is plain, a gold one stays gold', C.shownFinish('c1') === null && C.shownFinish('c2') === 'gold' && told === 1 && saved().order.indexOf('none') === 5, saved().order)
+  move('foil', 'gold')
+  check('Foil above Gold', C.shownFinish('c2') === 'foil' && C.shownFinish('c1') === 'foil')
+  move('poster', 'poster-blue')
+  check('a colour above another', C.shownFinish('c3') === 'poster')
+  C.setShown('c2', 'gold')
+  check('a per-card choice wins over the order', C.shownFinish('c2') === 'gold')
+  C.setShown('c2', null)
+  check('automatic follows the order again', C.shownFinish('c2') === 'foil')
+  C.setSkinOrder(null)
+  check('reset', C.skinOrder().join() === DEF && !('order' in saved()) && C.shownFinish('c2') === 'gold')
+  C.setSkinOrder(DEF.split(','))
+  check('the default order is not stored', !('order' in saved()))
+  const got_ = async order => { C = await fresh({ ...own, order }); return C.skinOrder().join() }
+  check('unknown and repeated keys are dropped', await got_(['foil', 'zzz', 'foil', 'gold', 'poster-bw', 'poster-purple', 'poster-green', 'poster-blue', 'poster', 'none']) === 'foil,gold,poster-purple,poster-green,poster-blue,poster,none', C.skinOrder())
+  check('a missing key goes below its default neighbour', await got_(['foil', 'gold', 'poster-green', 'poster-blue', 'poster', 'none']) === 'foil,gold,poster-purple,poster-green,poster-blue,poster,none', C.skinOrder())
+  check('a missing top key goes first, but below a Default put first', await got_(['poster-purple', 'poster-green', 'poster-blue', 'poster', 'foil', 'none']) === DEF && await got_(['none', 'poster-purple', 'poster-green', 'poster-blue', 'poster', 'foil']) === 'none,' + DEF.slice(0, -5), C.skinOrder())
+  check('a missing Default goes last, an empty or broken order is the default', await got_(['foil', 'gold']) .then(o => o.endsWith(',none')) && await got_([]) === DEF && await got_('nope') === DEF, C.skinOrder())
 
   // two tabs
   C = await fresh()
