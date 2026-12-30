@@ -165,45 +165,66 @@ const glassesUp=()=>`<g transform="translate(8 -84) rotate(-11) scale(.82)"><cir
 /* close-up portrait used by the other screens */
 const bust=(asleep)=>chair()+torso()+neck()+(asleep?headAsleep()+glassesUp():headAwake());
 
-function arm(m){ // m=1 left of picture, -1 right. Local to Jim: shoulder, down to the elbow, then the forearm runs in and up to the wrist
+function arm(m){ // m=1 left of picture, -1 right. Local to Jim: shoulder, out and down to the elbow, then the forearm comes down and in to the cuff
   const P2=d=>d.replace(/(-?\d+) (-?\d+)/g,(_,x,y)=>(x*m)+' '+y);
   const c=m>0?'#68469f':'#4a3180';
-  const shape=P2('M-106 134 C-146 152 -170 200 -176 252 C-182 290 -172 314 -150 316 C-134 318 -116 302 -90 288 L-40 268 L-58 232 C-78 236 -100 244 -118 248 C-118 222 -112 196 -98 172 Z');
-  let s=F(P2('M-112 140 C-154 158 -184 210 -186 262 C-188 306 -170 326 -146 324 L-90 296 L-40 276 L-90 250Z'),'#05030a','opacity=".35"')+P(shape,c,6.5);
-  s+=F(P2('M-175 268C-178 296 -168 312 -150 313C-134 314 -116 300 -90 286L-42 266L-47 256L-94 272C-122 286 -140 298 -154 296C-166 294 -172 282 -175 268Z'),m>0?'#47306e':'#2f1e58');
-  s+=F(P2('M-162 312L-150 314C-134 315 -116 301 -90 287L-42 267L-44 262L-92 280C-118 294 -140 312 -162 312Z'),'#57a57e');
-  if(m>0)s+=F(P2('M-106 136C-146 154 -170 200 -176 252C-182 290 -172 312 -156 315C-164 290 -158 262 -150 236C-142 196 -126 160 -96 142Z'),'#d98a5e')+F(P2('M-96 142C-126 160 -142 196 -150 236C-158 262 -164 290 -156 315L-144 310C-148 286 -142 262 -136 238C-128 200 -112 168 -90 148Z'),'url(#htw)');
-  s+=L(P2('M-118 248 C-134 254 -144 264 -150 276 M-116 232 L-142 230 M-106 256 L-112 272'),INK,4);
-  s+=L(P2('M-64 237 C-84 240 -98 245 -112 248'),m>0?'#ffb25c':'#ff3ea5',4)+L(P2('M-168 236 C-164 204 -148 174 -124 156'),m>0?'#ffb25c':'#ff3ea5',5);
-  s+=L(P2('M-170 274 Q-150 268 -136 282 M-176 252 Q-160 256 -150 270 M-160 296 Q-148 290 -140 298'),'#2a1a48',4);
+  const shape=P2('M-106 134 C-146 152 -172 186 -182 224 C-188 254 -170 270 -150 266 C-132 262 -116 252 -100 246 L-58 222 C-68 210 -84 196 -100 184 C-112 172 -112 154 -106 134 Z');
+  let s=F(P2('M-112 140 C-156 158 -190 198 -192 232 C-194 264 -170 282 -148 276 L-98 254 L-66 234 L-100 220Z'),'#05030a','opacity=".35"')+P(shape,c,6);
+  s+=F(P2('M-180 232C-182 254 -168 265 -151 263C-132 259 -116 249 -101 243L-64 222L-70 214L-104 231C-124 241 -140 250 -154 248C-168 246 -176 241 -180 232Z'),m>0?'#47306e':'#2f1e58');
+  if(m>0)s+=F(P2('M-106 136C-146 154 -171 188 -181 224C-185 242 -181 254 -172 260C-170 240 -164 220 -154 200C-142 176 -124 154 -96 142Z'),'#d98a5e')+F(P2('M-96 142C-124 154 -142 176 -154 200C-164 220 -170 240 -172 260L-160 254C-156 234 -148 214 -138 196C-126 174 -110 158 -90 148Z'),'url(#htw)');
+  s+=L(P2('M-100 184 C-120 190 -134 202 -142 216 M-112 204 L-138 198 M-104 214 L-116 236'),INK,4);
+  s+=L(P2('M-94 194 C-82 202 -74 208 -68 214'),m>0?'#ffb25c':'#ff3ea5',3.5)+L(P2('M-176 226 C-170 198 -152 172 -126 154'),m>0?'#ffb25c':'#ff3ea5',5);
+  s+=L(P2('M-172 244 Q-156 238 -142 248 M-164 222 Q-150 224 -142 234'),'#2a1a48',4);
   return `<g transform="translate(${JX} ${JY})">${s}</g>`;
 }
-// a hand seen from the front, typing: the back of the hand, four fingers bending down to the keys, the thumb inward.
-// Drawn around its wrist with the thumb at +x; m=1 left of picture, -1 the mirror of it. One skin colour, a thin rim of light
-const SKIN='#b98470',CREASE='#80504c';
+// a hand typing, as the camera sees it: the wrist comes out of the cuff at the top, a broad back, four fingers fanning down
+// over the keys (the middle one longest, the little one short and set further back), the thumb in to the space bar. Gaps
+// open only towards the tips. Drawn around the wrist with the thumb at +x; m=1 left of picture, -1 the mirror of it.
+// One skin colour (the face's), one flat shadow with strokes that thicken, a thin rim of light on the outer edge
+const SKIN='#b98470',SHADE='#99655b',CREASE='#6e433f',NAIL='#d6a795',WX=76,WY=516,TILT=-20;
+// a tapered stroke: thin at its start, w wide at its end
+const taper=(x,y,x2,y2,w)=>{const d=Math.hypot(x2-x,y2-y)||1,nx=-(y2-y)/d*w/2,ny=(x2-x)/d*w/2,f=v=>v.toFixed(1);return F(`M${f(x)} ${f(y)}L${f(x2+nx)} ${f(y2+ny)}Q${f(x2+(x2-x)/d*w/2)} ${f(y2+(y2-y)/d*w/2)} ${f(x2-nx)} ${f(y2-ny)}Z`,CREASE,'opacity=".8"')};
+// one finger from its root (under the palm) to the middle of its tip; w and v: its width there
+function finger(bx,by,tx,ty,w,v){
+  const l=Math.hypot(tx-bx,ty-by),dx=(tx-bx)/l,dy=(ty-by)/l;
+  // u along the finger, k across it (k<0: the outer side)
+  const p=(u,k)=>{k-=2.6*Math.sin(Math.PI*Math.min(u,1.15)*.87);return `${(bx+dx*l*u-dy*-k).toFixed(1)} ${(by+dy*l*u-dx*k).toFixed(1)}`;};
+  const at=(u,side)=>p(u,side*((w+(v-w)*u)/2));
+  const end=v*.52/l;
+  const d=`M${at(0,-1)}L${p(.56,-(w+v)/4-.5)}L${at(.9,-1)}C${p(1+end*1.25,-v*.58)} ${p(1+end*1.25,v*.58)} ${at(.9,1)}L${p(.56,(w+v)/4+.5)}L${at(0,1)}Z`;
+  // a small nail, set inside the round tip
+  const nail=`M${p(.88,-v*.24)}Q${p(.85,0)} ${p(.88,v*.24)}C${p(.98,v*.3)} ${p(1+end*.55,v*.2)} ${p(1+end*.55,0)}C${p(1+end*.55,-v*.2)} ${p(.98,-v*.3)} ${p(.88,-v*.24)}Z`;
+  return F(d,INK,`stroke="${INK}" stroke-width="2.6" stroke-linejoin="round" transform="translate(-.7 1.1)"`)+F(d,SKIN,`stroke="${INK}" stroke-width="1.7" stroke-linejoin="round"`)
+    +F(nail,NAIL)+L(`M${p(.88,-v*.24)}Q${p(.85,0)} ${p(.88,v*.24)}`,CREASE,1.2)+L(`M${p(.53,-v*.22)}L${p(.56,0)}L${p(.54,v*.22)}`,CREASE,1.4);
+}
 function hand(m){
   const rim=m>0?'#ffb25c':'#ff3ea5';
-  // thumb, behind the palm's inner edge
-  let s=P('M12 6C30 6 43 18 49 34C54 48 52 60 44 61C36 62 34 53 33 46C31 38 25 34 14 33Z',SKIN,4.5)+L('M36 33q7-3 12 2',CREASE,2.2)+P('M39 49q6-4 9 1q2 7-3 8q-6 0-6-9Z','#d5a190',1.8);
-  // fingers: root x, tip x, tip y, width at the root, at the tip. Little finger first
-  [[-27,-33,72,15,11.5],[-11,-14,83,16.5,13],[6,7,87,17,13.5],[22,26,81,16.5,13]].forEach(([b,t,y,w,v],i)=>{
-    const j=(b+t)/2,jw=(w+v)/2,my=(36+y)/2+2;
-    s+=`<g class="fg f${i}">${P(`M${b-w/2} 34C${b-w/2} 46 ${j-jw/2-2} ${my-6} ${j-jw/2} ${my}C${j-jw/2+1} ${my+7} ${t-v/2} ${y-14} ${t-v/2} ${y-7}C${t-v/2} ${y+2} ${t+v/2} ${y+2} ${t+v/2} ${y-7}C${t+v/2} ${y-14} ${j+jw/2-1} ${my+7} ${j+jw/2} ${my}C${j+jw/2+2} ${my-6} ${b+w/2} 46 ${b+w/2} 34Z`,SKIN,4)}${L(`M${j-jw/2+3} ${my}q${jw/2-3} 4 ${jw-6} 0`,CREASE,2.2)}${P(`M${t-v*.3} ${y-10}q${v*.3}-3 ${v*.6} 0q1 8-${v*.3} 8q-${v*.3+1} 0-${v*.3+1}-8Z`,'#d5a190',1.6)}</g>`;});
-  // back of the hand over the roots of the fingers, outlined at its sides only
-  s+=F('M-21 2C-28 14 -36 24 -35 41Q-27 48 -19 43Q-11 50 -2 45Q7 51 14 45Q22 49 31 40C32 26 30 14 21 2Z',SKIN);
-  s+=L('M-21 2C-28 14 -36 24 -35 41M21 2C30 14 32 26 31 40',INK,4.5);
-  s+=L('M-30 38q5-5 11 0M-14 40q6-5 12 0M3 40q6-5 12 0M19 37q5-4 10 0',CREASE,2.2)+L('M-14 16L-18 31M0 16L-1 32M13 16L18 30',CREASE,1.6,'opacity=".45"');
-  s+=L('M-19 10C-25 19 -31 28 -31 38',rim,3);
+  // the thumb, from the inner edge of the palm, its tip turned in
+  const th='M15 2C27 7 33 17 38 29C44 41 53 51 54 63C55 77 41 79 36 70C33 63 33 56 28 50C24 46 18 43 13 39Z';
+  let s=F(th,INK,`stroke="${INK}" stroke-width="3.6" stroke-linejoin="round" transform="translate(.8 1)"`)+F(th,SKIN,`stroke="${INK}" stroke-width="2" stroke-linejoin="round"`)
+    +F('M28 50C33 56 33 64 37 71C41 76 47 76 51 73C45 70 41 63 38 55C35 49 30 45 24 42Z',SHADE)
+    +F('M43 62C46 60 50 63 50.5 67C51 71 48 72.5 46 71C43.500 69 42 65 43 62Z',NAIL)+L('M43.5 62C47 60 50 63 51 66',CREASE,1.3)+L('M38 49l7-3',CREASE,1.4);
+  // fingers, little first: root, tip, width at both
+  [[-23,30,-36,75,16,12],[-10,35,-16,95,18,13.5],[5,37,4,103,18.5,14],[20,33,22,94,18.5,14]].forEach(f=>{s+=`<g class="fg">${finger(...f)}</g>`;});
+  // the back of the hand over their roots; inked at its sides only, so it runs on into the fingers
+  const back='M-19 -4C-23 10 -30 20 -33 32L-35 46Q-27 49 -18 51Q-10 49 -2 56Q6 52 13 55Q21 49 28 48C31 36 29 16 20 -4Z';
+  s+=F(back,SKIN);
+  s+=F('M-19 -4C-23 10 -30 20 -33 32L-34.5 43Q-29 45 -24 48C-24 36 -22 24 -15 14C-12 8 -12 2 -12 -4Z',SHADE)
+    +taper(-31,24,-22,21,2.6)+taper(-33,32,-23,28,3.2)+taper(-33,40,-23,35,3.6);
+  s+=L('M-19 -4C-23 10 -30 20 -33 32L-35 45',INK,3.6)+L('M20 -4C26 8 29 18 31 28',INK,2.6)+L('M31 28C33 36 31 44 28 50',INK,1.8);
+  // three knuckles and two cords
+  s+=taper(-5,44,-14,44,2.8)+taper(13,42,3,43,2.8)+taper(27,38,19,39,2.4)+L('M-7 14L-9 33M7 13L8 34',CREASE,1.2,'opacity=".5"');
+  // rim of light, and its colour slipping off the print
+  s+=L('M-18.5 4C-22 13 -28 21 -30.5 32L-31.5 41',rim,2.4);
   // ribbed cuff closing the sleeve
-  s+=P('M-24 -17Q0 -26 24 -17L23 6Q0 15 -23 6Z','#7a55b8',5)+L('M-14 -17L-13 8M-5 -20L-4 10M5 -20L4 10M14 -17L13 8','#44296f',3)+L('M-19 -14L-18 4',rim,2.5);
-  return `<g transform="translate(${JX-m*66} 525) scale(${m*1.06} 1.06) rotate(-13)">${s}</g>`;
+  s+=P('M-25 -20Q0 -27 25 -20L22 3Q0 11 -21 3Z','#7a55b8',4.5)+L('M-15 -20L-13 5M-5 -22L-4 8M6 -22L5 8M16 -20L14 5','#44296f',2.6)+L('M-21 -17L-19 1',rim,2.2);
+  return `<g transform="translate(${JX-m*WX} ${WY}) scale(${m} 1) rotate(${TILT})">${s}</g>`;
 }
 function keyboard(){
   let s=F('M668 578L926 578L946 640L646 640Z','#000','opacity=".55"')+P('M672 568 L912 568 L934 626 L650 626Z','#2b2836',5)+P('M650 626 L934 626 L932 640 L652 640Z','#17141f',4);
-  for(let r=0;r<4;r++){const y=573+r*13,x0=676-r*5.4,w=232+r*11;const n=13-r;for(let i=0;i<n;i++){const kw=w/n;s+=`<rect x="${x0+i*kw}" y="${y}" width="${kw-3}" height="9.5" rx="2" fill="${(i+r)%7==3?'#ff5a7a':'#57546a'}" stroke="${INK}" stroke-width="1.6"/>`;if((i*3+r)%5==0)s+=`<rect x="${x0+i*kw+2}" y="${y+1.5}" width="${kw-8}" height="2" fill="#9dffc0" opacity=".8"/>`;}}
+  for(let r=0;r<4;r++){const y=573+r*13,x0=676-r*5.4,w=232+r*11;const n=13-r;for(let i=0;i<n;i++){const kw=w/n;if(!r&&i>4&&i<9)continue;s+=`<rect x="${x0+i*kw}" y="${y}" width="${!r&&i===4?kw*5-3:kw-3}" height="9.5" rx="2" fill="${(i+r)%7==3?'#ff5a7a':'#57546a'}" stroke="${INK}" stroke-width="1.6"/>`;if((i*3+r)%5==0)s+=`<rect x="${x0+i*kw+2}" y="${y+1.5}" width="${kw-8}" height="2" fill="#9dffc0" opacity=".8"/>`;}}
   return s;
 }
-const hands=()=>svg(690,520,210,100,`<g class="hand hl">${hand(1)}</g><g class="hand hr">${hand(-1)}</g>`,'handsvg');
 
 /* ---------- the room ---------- */
 const FL=440; /* where the back wall meets the floor */
@@ -463,7 +484,8 @@ function step(tick,o={}){
   const q=s=>stage.querySelectorAll(s);
   drawTV(o.tvMode||0,tick);
   const sleeping=stage.classList.contains('sleep'),fast=!!o.typing,every=fast?1:3,active=!sleeping&&(fast||(tick%48)<30);
-  q('.fg').forEach((f,n)=>{const i=n%4;tr(f,0,active&&((Math.floor(tick/every)+i*(i>2?2:1))%3===0)?(fast?-7:-4):0)});
+  // one finger of each hand up at a time, in a ragged order
+  q('.fg').forEach((f,n)=>{const k=Math.floor(tick/every),up=active&&[2,0,3,1,3,0,2,1][(k+(n>3?3:0))%8]===n%4;tr(f,n%4===0?(up?1:0):0,up?-8:0)});
   q('.hl.hand').forEach(e=>tr(e,0,active&&Math.floor(tick/every)%2?(fast?-4:-1):0));
   q('.hr.hand').forEach(e=>tr(e,0,active&&!(Math.floor(tick/every)%2)?(fast?-4:-1):0));
   const br=Math.sin(tick/(sleeping?5:9));

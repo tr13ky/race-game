@@ -120,7 +120,7 @@ async function journey(size, full) {
   check(`${tag}: a small line says what changed`, (await pg.textContent('#cg .cg-changed')).trim() === '+1 Fascist, +1 Trust', await pg.textContent('#cg .cg-changed'))
   check(`${tag}: lives are shown`, /Lives 3/.test(await pg.textContent('.cg-hearts')))
   let ladder = await rungs()
-  check(`${tag}: the list has what was done and where you are, nothing after a fork`, ladder.length === 2 && ladder[0].kind === 'done scene' && ladder[1].kind === 'now', ladder)
+  check(`${tag}: the map has no stop for a scene, only the opponent you face`, ladder.length === 1 && ladder[0].kind === 'now', ladder)
   check(`${tag}: and no "of N" while the way is open`, (await pg.textContent('#cg .cg-kicker')).trim() === 'Simulation 1', await pg.textContent('#cg .cg-kicker'))
 
   // a loss that goes to another scene
@@ -151,7 +151,7 @@ async function journey(size, full) {
   const factions = await pg.evaluate(ids => ids.map(id => CARDS[id].factions), s.round.shop.map(x => x.id))
   check(`${tag}: the path shop only offers cards of the factions you have points in`, s.points.Corporate === 1 && s.points.Fascist === 1 && factions.length === 6 && factions.every(f => f.includes('Corporate') || f.includes('Fascist') || f.includes('Conspiracy')) && new Set(s.round.shop.map(x => x.id)).size === 6, factions)
   ladder = await rungs()
-  check(`${tag}: mid-branch list: scenes, a lost election, the next one`, ladder.map(l => l.kind).join() === 'done scene,done lost,done scene,done scene,now', ladder)
+  check(`${tag}: mid-branch map: the lost election and the next one, no scenes`, ladder.map(l => l.kind).join() === 'done lost,now', ladder)
   await shot('build-progress')
 
   // ---------- the checkpoint and three lives ----------
@@ -276,7 +276,7 @@ async function puzzles(size) {
   await press('Continue'); await pg.waitForSelector('#cg .cg-story')
   let s = await state()
   check(`${tag}: solving goes its own way; deck and purge pile as before, money from the effect only`, s.node === 'vault' && s.money === 5 && s.points.Corporate === 1 && s.losses === 0 && s.turns === 0 && JSON.stringify([s.deck, s.purged]) === own, [s.node, s.money, s.losses])
-  check(`${tag}: the list has the solved puzzle`, (await rungs()).map(l => l.kind).join() === 'done puzzle,now puzzle', await rungs())
+  check(`${tag}: the map has no stop for a puzzle`, (await rungs()).length === 0, await rungs())
   check(`${tag}: daily record, coins and records untouched`, JSON.stringify(await outside()) === JSON.stringify(before), await outside())
 
   // the custom one: two tries, a reload in the middle
@@ -377,7 +377,7 @@ async function twoDecks(size) {
   })
   await reload()
   await pg.click('.cg-entry .cg-go'); await pg.waitForSelector('#cg .cg-start')
-  check(`${tag}: a save without decks carries on, with just "Your deck"`, /Your deck/.test((await h4())[0]) && !(await pg.locator('.cg-using').count()) && (await state()).deck.length === 4, await h4())
+  check(`${tag}: a save without decks carries on, its cards with no heading`, !(await h4()).length && await pg.getAttribute('.cg-pile.deck', 'aria-label') === 'Your deck, 4 cards' && !(await pg.locator('.cg-using').count()) && (await state()).deck.length === 4, await h4())
   await pg.click('#cg .cg-start'); await inGame(); await pg.waitForTimeout(400); await force(0)
   await press('Next election'); await inGame()
   check(`${tag}: and on to the next fight`, (await state()).node === 'b' && names((await state()).deck) === 'militia,protestor,voter,voter')

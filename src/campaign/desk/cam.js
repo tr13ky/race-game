@@ -11,11 +11,29 @@ const ALWAYS = { binder: 'Your deck', trash: 'Purge pile', notes: "Jim's rules",
 const JIM = (Art.CROP[0] + Art.CROP[2] / 2) / 1280
 const LOCK = '<svg class="cgd-padlock" viewBox="0 0 60 70" aria-hidden="true" stroke-linejoin="round" stroke-linecap="round"><path d="M17 33Q14 8 30 7Q47 6 44 33" fill="none" stroke="#0b0714" stroke-width="14"/><path d="M17 33Q14 8 30 7Q47 6 44 33" fill="none" stroke="#c4c8da" stroke-width="6"/><rect x="9" y="30" width="42" height="34" rx="6" fill="#f2d95a" stroke="#0b0714" stroke-width="5"/><circle cx="30" cy="44" r="5" fill="#0b0714"/><path d="M30 47v8" stroke="#0b0714" stroke-width="5"/></svg>'
 
+// static, drawn once: specks on a clear ground, drawn out sideways for the bands
+function speckle(w, hgt, long) {
+  const c = document.createElement('canvas'); c.width = w; c.height = hgt
+  const g = c.getContext('2d')
+  if (!g) return ''
+  let q = 7 + long
+  const next = () => (q = (q * 16807) % 2147483647) / 2147483647
+  for (let y = 0; y < hgt; y += 2) for (let x = 0; x < w; x += 2 * long) {
+    const v = next() < .5 ? 20 : 235
+    g.fillStyle = `rgba(${v},${v},${v},${next().toFixed(2)})`
+    g.fillRect(x, y, 2 * long, long > 1 ? 1 : 2)
+  }
+  return c.toDataURL()
+}
+
 export function createCam(body, where) {
   const view = h('div', 'cgd-view', body)
   const stage = h('div', 'cgd-stage169', view); stage.id = 'stage'
   stage.innerHTML = Art.DEFS + Art.room()
-  h('i', 'cgd-rec', body).setAttribute('aria-hidden', 'true')
+  // the old tape over the live picture: rolling bands, scan noise, the recording light and corner brackets
+  const tape = h('div', 'cgd-tape', body); tape.setAttribute('aria-hidden', 'true')
+  tape.innerHTML = '<i class="snow"></i><i class="roll"><i></i></i><i class="roll two"><i></i></i><i class="br tl"></i><i class="br tr"></i><i class="br bl"></i><i class="br br2"></i><span class="cgd-recdot"><i></i><b>REC</b></span>'
+  tape.style.setProperty('--snow', `url(${speckle(128, 128, 1)})`); tape.style.setProperty('--band', `url(${speckle(256, 24, 3)})`)
   // arrows for a narrow window, where the room is wider than what shows
   const pans = [['l', -1, 'Pan left', 'M18 5L6 20L18 35'], ['r', 1, 'Pan right', 'M6 5L18 20L6 35']].map(([side, d, label, path]) => {
     const b = button('cgd-pan ' + side, body, null, () => pan((parseFloat(stage.style.left) || 0) - d * view.clientWidth * .6))

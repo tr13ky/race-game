@@ -1,5 +1,5 @@
 // The campaign screen: everything happens on the desktop inside Jim's computer (desk/). The map window has what you have
-// done and the next stop, its folder the next opponent, the card pick, your cards and Start. Scenes, purges and endings
+// faced and who is next, its folder the next opponent, the card pick, your cards and Start. Scenes, purges and endings
 // (scene.js) open in the prompt or chat window, rooms in the webcam window. Also used for a test run (slot 'test').
 // The desk is loaded when the campaign is first opened, so the start menu stays fast.
 import './campaign.css'
@@ -227,9 +227,11 @@ export function openCampaign({ slot = 'real', askNew = false, opening = false } 
     if (n > 1) h('b', '', b, '\u00d7' + n)
     return b
   }
-  function pile(parent, label, entries, cls, features) {
+  // the cards speak for themselves: a heading only for the pile that needs telling apart
+  function pile(parent, label, entries, cls, features, heading = true) {
     const box = h('div', 'cg-pile ' + cls, parent)
-    h('h4', '', box, `${label} (${entries.length})`)
+    box.setAttribute('role', 'group'); box.setAttribute('aria-label', `${label}, ${entries.length} cards`)
+    if (heading) h('h4', '', box, `${label} (${entries.length})`)
     const row = h('div', 'cg-thumbs', box)
     const counts = new Map()
     for (const e of entries) counts.set(e.id, (counts.get(e.id) || 0) + 1)
@@ -237,17 +239,15 @@ export function openCampaign({ slot = 'real', askNew = false, opening = false } 
     if (!entries.length) h('span', 'cg-none', row, 'Nothing')
   }
 
-  // ---------- the list on the left ----------
-  function rung(state, kind, { mark, pres, title, sub, onClick, label }) {
-    // only an election carries a name under its stop
-    if (!pres) title = sub = ''
+  // ---------- the map: the opponents behind you and the one you face, nothing else ----------
+  function rung(kind, { mark, pres, title, sub, onClick, label }) {
     const li = h('li', 'cg-rung ' + kind, ladder)
     const b = button('', li, null, onClick)
     b.disabled = !onClick && kind !== 'now'
     if (ladder.children.length > 1) li.insertAdjacentHTML('afterbegin', desks.wayArrow(kind.startsWith('done')))
-    if (kind.startsWith('now')) b.insertAdjacentHTML('beforeend', desks.nowRing())
+    if (kind === 'now') b.insertAdjacentHTML('beforeend', desks.nowRing())
     h('span', 'cg-n', b, mark)
-    if (pres) face(b, pres); else h('div', 'cg-face cg-talkface', b, '>')
+    face(b, pres)
     const t = h('span', 'cg-rtext', b)
     h('b', '', t, title); h('small', '', t, sub)
     b.setAttribute('aria-label', label)
@@ -260,28 +260,15 @@ export function openCampaign({ slot = 'real', askNew = false, opening = false } 
     let fights = 0
     const canReplay = !test && !save.data.lives
     state.history.forEach((x, i) => {
-      if (x.type === 'scene') return rung(state, 'done scene', { mark: '\u2713', title: x.title || x.speaker || 'Scene', sub: x.choice, label: `${x.title || 'Scene'}, done` })
-      if (x.type === 'room') return rung(state, 'done scene room', { mark: '\u2713', title: x.title || 'Room', sub: x.choice, label: `${x.title || 'Room'}, done` })
-      if (x.type === 'puzzle') return rung(state, x.won ? 'done puzzle' : 'done puzzle lost', { mark: x.won ? '\u2713' : '\u2717', title: x.title || 'Puzzle', sub: x.won ? 'Solved' : 'Not solved', label: `${x.title || 'Puzzle'}, ${x.won ? 'solved' : 'not solved'}` })
+      if (x.type === 'scene' || x.type === 'room' || x.type === 'puzzle') return
       const pres = opponent(x), n = ++fights
-      rung(state, x.won ? 'done' : 'done lost', { mark: x.won ? '\u2713' : '\u2717', pres, title: pres.name, sub: words(x.lesson || ''),
+      rung(x.won ? 'done' : 'done lost', { mark: x.won ? '\u2713' : '\u2717', pres, title: pres.name, sub: words(x.lesson || ''),
         onClick: canReplay && x.snap ? () => ask(`Play round ${n} again?`, `You go back to the deck and money you had before ${pres.name}. Your progress after it is lost.`, 'Play again', () => { looking = false; replayFrom(slot, i); draw() }) : null,
         label: `Simulation ${n}, ${pres.name}, ${x.won ? 'won' : 'lost'}` })
     })
-    // nothing behind you yet: your pawn waits at the start of the way
-    if (!state.history.length) { const you = h('li', 'cgd-you', ladder); you.setAttribute('aria-hidden', 'true'); you.innerHTML = desks.pawn() }
-    const node = ['fight', 'scene', 'puzzle', 'room'].includes(view.type) ? view.node : null
-    if (!node) return
-    const step = (n, kind, mark) => {
-      if (n.type === 'fight') {
-        const pres = opponent(n), at = ++fights
-        rung(state, kind, { mark: mark || String(at), pres, title: pres.name, sub: words(n.lesson || ''), label: `Simulation ${at}, ${pres.name}, ${kind === 'now' ? 'next' : 'locked'}` })
-      } else {
-        const name = n.title || n.speaker || (n.type === 'puzzle' ? 'Puzzle' : n.type === 'room' ? 'Room' : 'Scene')
-        rung(state, `${kind} ${n.type}`, { mark: mark || '\u00b7', label: `${name}, ${kind === 'now' ? 'next' : 'later'}` })
-      }
-    }
-    step(node, 'now')
+    if (view.type !== 'fight') return
+    const pres = opponent(view.node), at = ++fights
+    rung('now', { mark: String(at), pres, title: pres.name, sub: words(view.node.lesson || ''), label: `Simulation ${at}, ${pres.name}, next` })
   }
   const scrollNow = () => ladder.querySelector('.now')?.scrollIntoView({ block: 'nearest' })
 
@@ -482,13 +469,14 @@ export function openCampaign({ slot = 'real', askNew = false, opening = false } 
   }
   function yours(parent, state, showMoney, { data, features } = {}) {
     const box = h('div', 'cg-yours', parent)
-    // with one deck it is just "Your deck"
-    pile(box, hasDecks(data) ? deckName(data, state.deckId || 'main') : 'Your deck', state.deck, 'deck', features)
+    // a name shows only when the story has more decks than one
+    const name = hasDecks(data) ? deckName(data, state.deckId || 'main') : 'Your deck'
+    pile(box, name, state.deck, 'deck', features, name !== 'Your deck')
     if (state.purged.length) pile(box, 'Purged', state.purged, 'purged', features)
     if (showMoney || state.money > 0) {
       const m = h('div', 'cg-money', box)
-      h('h4', '', m, 'Money')
-      const v = h('div', '', m); const i = h('img', '', v); i.src = 'icons/money.png'; i.alt = 'Money'; h('b', '', v, String(state.money))
+      m.setAttribute('role', 'group'); m.setAttribute('aria-label', `Money ${state.money}`)
+      const v = h('div', '', m); const i = h('img', '', v); i.src = 'icons/money.png'; i.alt = ''; h('b', '', v, String(state.money))
     }
   }
 
