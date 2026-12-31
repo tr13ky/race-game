@@ -409,7 +409,16 @@ PRIM.set={cat:'info',label:'Set a variable to a value (a number, an expression, 
   setVar(x,s.as||'value',v,s.scope);x.did=true}};
 PRIM.manual={cat:'info',label:'Do by hand (shows the text)',params:[['text','text','Text']],ai:{w:0,tags:['manual']},run:async(x,s)=>{await choose(`${cn(x)}: do this by hand`,[{label:'OK',value:1,primary:true}],{html:`<p>${fill(esc(s.text||''))}</p><p class="muted">The game doesn't run this part. Use the card tools and the Tools button.</p>`})}};
 /* flow */
-PRIM.chooseOne={cat:'flow',label:'Choose one of…',params:[['options','options','Options']],ai:{w:0,tags:['flow'],branch:'best'},run:async(x,s)=>{const o=s.options||[];if(!o.length)return;const can=G.campaign?campaignOptions(x.p,o):o.map((_,i)=>i);if(!can.length){x.did=false;return}const pe=preTake('m');const i=pe&&can.includes(pe.v)?pe.v:await choose(`${cn(x)}: choose one`,can.map(i=>({label:esc(o[i].label||'Option '+(i+1)),value:i})),{ai:{kind:'chooseOne'},auto:!!G.campaign});await runSteps(x,o[i].do||[])}};
+// s.n: how many different options are chosen (Space Laser: two). They are all chosen first, then carried out in the order chosen.
+const modeTitle=(x,n,k)=>n>1?`${cn(x)}: choose mode ${k+1} of ${n}`:`${cn(x)}: choose one`;
+const askMode=(x,o,can,n,k)=>choose(modeTitle(x,n,k),can.map(i=>({label:esc(o[i].label||'Option '+(i+1)),value:i})),{ai:{kind:'chooseOne'},auto:!!G.campaign});
+// A later mode chosen before the response window stays good when an earlier mode of the same ability only moved its card to another District.
+async function keepAimed(x,later,run){
+  const ok=[];for(const s of later){const r=x.pre&&x.pre.get(s);if(r&&findCard(r.c.uid)&&zoneKey(r.c)===r.z&&districtOf(r.c)===r.d)ok.push(r)}
+  await run();for(const r of ok)if(findCard(r.c.uid)&&zoneKey(r.c)===r.z)r.d=districtOf(r.c)}
+PRIM.chooseOne={cat:'flow',label:'Choose one of…',params:[['options','options','Options']],ai:{w:0,tags:['flow'],branch:'best'},run:async(x,s)=>{const o=s.options||[];if(!o.length)return;let can=G.campaign?campaignOptions(x.p,o):o.map((_,i)=>i);if(!can.length){x.did=false;return}const n=Math.min(s.n||1,can.length),picks=[];
+  for(let k=0;k<n;k++){const pe=preTake('m');const i=pe&&can.includes(pe.v)?pe.v:await askMode(x,o,can,n,k);if(G.over)return;if(i==null||!o[i])break;picks.push(i);can=can.filter(j=>j!==i)}
+  for(let k=0;k<picks.length&&!G.over;k++)await keepAimed(x,picks.slice(k+1).flatMap(i=>o[i].do||[]),()=>runSteps(x,o[picks[k]].do||[]))}};
 PRIM.forEach={cat:'flow',label:'For each District (or each player): do these steps there ("here" = that District; for players, "you" = that player)',params:[['over','forOver','For each'],['who','who','Which players'],['other','check','Skip this District (the other Districts only)']],ai:{w:0,tags:['flow']},
   text:s=>s.over==='players'?`for ${whoText(s.who||'each')}: ${(s.do||[]).map(stepText).join(', then ')||'nothing'}`:`for each ${s.other?'other ':''}District: ${(s.do||[]).map(stepText).join(', then ')||'nothing'}`,
   run:async(x,s)=>{
@@ -541,9 +550,10 @@ const corpDestOK=o=>i=>i!==o.di&&G.districts[i].corps.length<corpCap(i);
 // Choose, ahead of time, the non-card choices of one step. Returns false if the ability was cancelled.
 async function preOther(x,s,rs){
   if(!rs||s.if||s.may||rs.if||rs.may)return true;const a=rs.a;
-  if(a==='chooseOne'){const o=rs.options||[];if(!o.length)return true;const can=G.campaign?campaignOptions(x.p,o):o.map((_,i)=>i);if(!can.length)return true;
-    const i=await choose(`${cn(x)}: choose one`,can.map(i=>({label:esc(o[i].label||'Option '+(i+1)),value:i})),{ai:{kind:'chooseOne'},auto:!!G.campaign});if(G.over)return false;if(i==null||!o[i])return true;
-    prePush(x,s,'m',i);return await preSteps(x,o[i].do||[])}
+  if(a==='chooseOne'){const o=rs.options||[];if(!o.length)return true;let can=G.campaign?campaignOptions(x.p,o):o.map((_,i)=>i);if(!can.length)return true;
+    const n=Math.min(rs.n||1,can.length);
+    for(let k=0;k<n;k++){const i=await askMode(x,o,can,n,k);if(G.over)return false;if(i==null||!o[i])break;can=can.filter(j=>j!==i);prePush(x,s,'m',i);if(!(await preSteps(x,o[i].do||[])))return false}
+    return true}
   if(a==='destroyCorp'||a==='stealCorp'||a==='moveCorp'){
     const o=await pickCorp(x,a==='stealCorp'?{where:rs.where,owner:'opp'}:rs,a==='destroyCorp'?'destroy':a==='stealCorp'?'steal':'move');if(G.over)return false;
     prePush(x,s,'corp',o?{D:o.D,k:o.k}:null,o?corpKey(o):null);
@@ -937,6 +947,7 @@ const MODS={ // MODS.name = {hook, label, params, [scope:false], [hook function]
   // status: Entrench, types, can't, extra Activates
   entrench:{hook:'entrench',label:'Cards are Entrenched',params:[['faceUp','check','Only face-up cards']],text:(a,w)=>`Persistent: ${w} are Entrenched`,ai:{tags:['entrench']}},
   allTypes:{hook:'allTypes',label:'Has all card types',params:[],scope:false,text:()=>'Has all card types',ai:{tags:['faction']}},
+  typesAll:{hook:'typesAll',label:'Cards of a faction have all card types',params:[['faction','facP','Faction']],scope:false,text:a=>`${a.faction}s have all card types`,ai:{tags:['faction']}},
   purgeToDiscard:{hook:'purgeToDiscard',label:'When purged, it is put into its owner\'s discard pile (its purge trigger still fires)',params:[],scope:false,text:()=>'When purged, put this into your discard pile.',ai:{tags:['trigger']}},
   notKilled:{hook:'notKilled',label:'Being put into discard does not count as being killed (no kill triggers, replacements or Killed events)',params:[],scope:false,text:()=>'Being put into discard does not count as being killed.',ai:{tags:['trigger']}},
   gainFaction:{hook:'gainFaction',label:'Cards gain a faction type',params:[['gfac','gfacP','Faction']],text:(a,w)=>`Persistent: ${w} also count as ${a.gfac==='var:type'||a.gfac==='chosen'?'the chosen type':a.gfac||'Fascist'}`,ai:{tags:['faction']}},
@@ -976,7 +987,8 @@ const ALL_TYPES=['Progressive','Fascist','Foreigner','Corporate','Conspiracy','C
 function grantedActs(fac,c){if(!G||!G.districts)return [];return modList('grantAbility').filter(([s,a])=>(a.do||[]).length&&(!fac||fac.includes(a.gfac||'Progressive'))&&(a.scope!=='district'||(c&&!c.silenced&&c.faceUp&&pApplies(s,a,c)))).map(([s,a])=>[s,a])}
 async function useGranted(c,s,a,p){if(c.owner!==p.idx){log(`${p.name} can't use a granted Activate on ${def(c).name}: ${G.players[c.owner].name} controls it.`);return}const u=p.ai?null:undoPoint(p,c);c.activated=true;c.acts=(c.acts||0)+1;c.grantUsed=true;if(!a.quiet)c.grantRound=G.round;log(`${p.name} uses ${def(s).name}'s granted Activate on ${def(c).name}.`);if(!a.quiet)fireEvent('activated',{card:c,by:p.idx});await runAbility(c,{on:'activate',do:a.do,quiet:a.quiet,polD:s&&s.kind==='policy'?s.district:null},p,undefined,{undo:u})}
 const CANTS={targetOpp:"Can't be targeted by opponents",targetAny:"Can't be targeted",leavePlay:"Can't leave play",classify:"Can't be Classified"};
-function hasCant(c,k){if(k==='classify'&&G&&G.campaign&&!G.campaign.features.classified)return true;if(!c||c.silenced)return false;if(c.cants&&c.cants[k])return true;const r=def(c).rule;if(r&&(r.abilities||[]).some(a=>a.on==='persistent'&&MODS[a.mod]&&MODS[a.mod].hook==='cant'&&a.cant===k&&(a.scope||'self')==='self'&&(!a.if||(inPlay(c)&&cond(a.if,{p:G.players[c.owner],card:c,d:districtOf(c)})))))return true;
+function hasCant(c,k){if(k==='classify'&&G&&G.campaign&&!G.campaign.features.classified)return true;if(!c||c.silenced)return false;if(c.cants&&c.cants[k])return true;const r=(k==='targetOpp'||k==='targetAny')&&!(G&&G.districts&&inPlay(c))?null:def(c).rule; // a printed "can't be targeted" works while the card is in play
+  if(r&&(r.abilities||[]).some(a=>a.on==='persistent'&&MODS[a.mod]&&MODS[a.mod].hook==='cant'&&a.cant===k&&(a.scope||'self')==='self'&&(!a.if||(inPlay(c)&&cond(a.if,{p:G.players[c.owner],card:c,d:districtOf(c)})))))return true;
   if(!G||!G.districts||!inPlay(c))return false;return modList('cant').some(([s,a])=>a.cant===k&&s!==c&&pApplies(s,a,c))}
 // G.cleanDbl: [[uid,owner]] of the doubling sources in play when Clean up started. Everything a Clean up discards leaves at the same time, so they count until the hand is discarded.
 const liveDoublers=()=>modList('triggerTimes').map(([s])=>[s.uid,s.owner]);
@@ -1190,7 +1202,7 @@ function tgtText(t){if(t==='self')return 'this card';if(t==='source')return 'the
   if(t.costMax!=null&&t.costMin!=null)s+=` that costs $${t.costMin}-$${t.costMax}`;else if(t.costMax!=null)s+=` that costs $${t.costMax} or less`;else if(t.costMin!=null)s+=` that costs $${t.costMin} or more`;if(t.where==='here')s+=' here';if(t.where==='other')s+=' in another District';if(t.weaker)s+=' with less Attack';
   const zs=zonesOf(t);if(!(zs.length===1&&zs[0]==='play'))s+=' in '+zs.map(z=>TZONES[z].toLowerCase()).join(' / ');return s}
 function massText(t,dflt){if(!t||typeof t!=='object')return dflt;const zs=zonesOf(t);
-  return (t.faction?facL(t.faction)+' ':'')+(t.notSelf?'other ':'')+(t.kind==='unit'?'units':'cards')+({me:' you control',opp:' opponents control',president:' the President controls'}[t.owner]||'')+(t.where==='here'?' here':t.where==='other'?' in other Districts':'')+' in '+zs.map(z=>({play:'play',hand:'hand',top:'top of deck',deck:'deck',classified:'Classified',discard:'discard',purge:'purge pile',shop:'shop'})[z]).join(' / ')}
+  return (t.faction?facL(t.faction)+' ':'')+(t.notFaction?'non-'+facL(t.notFaction)+' ':'')+(t.notSelf?'other ':'')+(t.kind==='unit'?'units':'cards')+({me:' you control',opp:' opponents control',president:' the President controls'}[t.owner]||'')+(t.where==='here'?' here':t.where==='other'?' in other Districts':'')+' in '+zs.map(z=>({play:'play',hand:'hand',top:'top of deck',deck:'deck',classified:'Classified',discard:'discard',purge:'purge pile',shop:'shop'})[z]).join(' / ')}
 function nText(n){return typeof n==='number'?String(n):n&&typeof n==='object'?`X (${exprText(n)})`:typeof n==='string'&&n.startsWith('count:')?`X (${countAmtLabel(n)})`:NUM_SPECIAL[n]?`X (${NUM_SPECIAL[n]})`:String(n)}
 function whoText(w){return ({me:'you',choose:'a player you choose',choose1v1:'a player you choose (you, in 1v1)',each:'each player',opponents:'each opponent',lastOwner:"that card's controller",mostVP:'each player with the most VP',leastVP:'each player with the least VP',nonCtl:'each player who does not control this District'})[w||'me']}
 function stepText(s){
@@ -1213,7 +1225,7 @@ function stepText(s){
     case 'move':t=`move ${tgtText(s.tgt)} to another District`;break;
     case 'silence':t=`${tgtText(s.tgt)} loses all abilities until end of turn`;break;
     case 'removeVote':t=s.all?'remove all votes from every card here':`remove ${n} vote(s) from ${tgtText(s.tgt)}`;break;
-    case 'chooseOne':t='choose one: '+(s.options||[]).map(o=>`[${o.label}: ${(o.do||[]).map(stepText).join(', ')}]`).join(' or ');break;
+    case 'chooseOne':t=`choose ${s.n>1?s.n===2?'two':s.n:'one'}: `+(s.options||[]).map(o=>`[${o.label}: ${(o.do||[]).map(stepText).join(', ')}]`).join(' or ');break;
     case 'forEachDistrict':t=`for each District: ${(s.do||[]).map(stepText).join(', then ')||'nothing'}`;break;
     case 'inThatD':t=`in that District: ${(s.do||[]).map(stepText).join(', then ')||'nothing'}`;break;
     case 'pickDistrict':t='choose a District';break;
@@ -1338,7 +1350,7 @@ const STATUS_LBL={auto:'Runs automatically',partial:'Partly by hand',manual:'By 
 const STATUS_COL={auto:'#3fc46c',partial:'#e0b83a',manual:'#a59cb3'};
 function openEditor(name){if(name)ED.kind=isPolName(name)?'policies':'cards';ED.name=name||ED.name||Object.values(CARDS)[0].name;$('#editor').hidden=false;edRender()}
 function closeEditor(){$('#editor').hidden=true;if(G)render()}
-function edCards(){return Object.values(CARDS).filter(d=>d.name!=='Card Back').sort((a,b)=>a.name.localeCompare(b.name))}
+function edCards(){return Object.values(CARDS).filter(d=>d.name!=='Card Back'&&!d.retired).sort((a,b)=>a.name.localeCompare(b.name))}
 function edList(){
   const cnt=s=>edCards().filter(d=>d.status===s).length;
   const kind=`<select onchange="ED.kind=this.value;ED.name=this.value==='policies'?POLICY_DATA[0].name:edCards()[0].name;ED.filter='';edRender();$('#edList').innerHTML=edList();edRenderList()"><option value="cards" ${ED.kind==='cards'?'selected':''}>Cards</option><option value="policies" ${ED.kind==='policies'?'selected':''}>Policies (${POLICY_DATA.length})</option></select>`;

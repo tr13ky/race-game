@@ -108,7 +108,7 @@ S['Printed "may" and "any number" stay declinable (FOX, Wiki Leaks, policy "may 
   out.push(['nothing played, card used',[G.players[0].hand.length,!!w.activated],[1,true]]);
   H.reset();H.put('Voter');G.players[0].vp=0;G.players[1].vp=2;H.policy(25);run=H.start(()=>runDistrictTrigger(0,'phaseEnd'));p=await H.prompt(run);out.push(['policy may: None',p&&p.label,'None']);await H.answer(null);await H.prompt(run);return out};
 S['Hand choices offer None and Cancel: Moon plays a card, AI discards a card']=async()=>{
-  H.reset();const moon=H.put('Moon');H.zone('Voter',0,'hand');const out=[];
+  H.reset();const moon=H.put('Moon');H.zone('Voter',0,'hand');const out=[];moon.__actPick=1;
   let run=H.act(moon);let p=await H.prompt(run);out.push(['Moon first choice: Cancel',p&&p.label,'None+Cancel']);await H.answer('cancel');await H.prompt(run);out.push(['undone',[G.players[0].hand.length,!!moon.activated],[1,false]]);
   H.reset();const ai=H.put('AI'),a=H.zone('Voter',0,'hand');run=H.act(ai);p=await H.prompt(run);out.push(['AI: None and Cancel',p&&p.label,'None+Cancel']);await H.answer(a);await H.prompt(run);out.push(['$2',G.players[0].money,2]);return out};
 S['Each-player choices are required (Voter ID), a trigger offers None (Proletariat)']=async()=>{

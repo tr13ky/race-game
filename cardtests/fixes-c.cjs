@@ -45,8 +45,8 @@ C['Think Tank']=[
 C['Fentanyl']=t('C6 targeting a corporation neither triggers it nor uses it up',{corps:{d0:[['opp',1]]},d0:['Fentanyl','5G Tower','Alien',OV('o')]},
   [['act',0,'5G Tower'],['act',0,'Alien']],{loc:{o:'opp.purged'}},{picks:['Move target corporation',0,'d1','o','Yes']});
 C['Panther']=[
-  t('C7 moving it does not ask to pay again',{d0:['Panther']},[move('S',1)],{d:{'me.pop':0},check:[NP(/Panther:/,0)]}),
-  t('C7 playing it asks',{me:{hand:['Panther']}},[['play','S',0]],{d:{'me.pop':-4}},{picks:['Yes']})];
+  t('C7 moving it does not ask anything',{d0:['Panther']},[move('S',1)],{d:{'me.pop':0},check:[NP(/Panther:/,0)]}),
+  t('C7 playing it asks nothing',{me:{hand:['Panther']}},[['play','S',0]],{d:{'me.pop':0},check:[NP(/Panther:/,0)]})];
 C['Internet Forum Consultant']=[
   t('C8 only one other unit: nothing happens',{me:{deck:['Voter']},d0:['Internet Forum Consultant',V('m')]},[ACT],{card:{m:{votes:0}},d:{'me.hand':0},check:[LOG(/nothing happens/)]},{picks:['m']}),
   t('C8 two other units: works',{me:{deck:['Voter']},d0:['Internet Forum Consultant',V('m'),V('n')]},[ACT],{card:{m:{votes:1}},d:{'me.hand':1}},{picks:['m','n']})];

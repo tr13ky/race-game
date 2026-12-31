@@ -56,11 +56,12 @@ const S={}; // name -> async function (in the page) returning [[label, got, want
 const RESP=`const resp=(card,other,d=0)=>q=>{if(/respond to/.test(q.title)){if(q.buttons.some(b=>/^Yes, show/.test(b)))return card&&G.players[card.owner].classified.includes(card)&&q.title.startsWith(G.players[card.owner].name)?/^Yes, show/:null;return card&&G.players[card.owner].classified.includes(card)&&q.title.startsWith(G.players[card.owner].name)?card:null}if(/which district/i.test(q.title))return {D:d};return other?other(q):undefined};`;
 const F=body=>new Function(`return async()=>{${RESP}const out=[];${body};return out}`)();
 
-S['1 unmet, a Classified card turns it on (own card)']=F(`
+const oldProphecy=`DEFAULT_RULES.Prophecy={abilities:[{on:'activate',if:'units3Here',do:[{a:'gain',res:'vp',n:1,who:'me'}]}]};compileCard(slug('Prophecy'));`;
+S['1 unmet, a Classified card turns it on (own card)']=F(oldProphecy+`
   H.reset();const c=H.put('Prophecy',0);H.put('Voter',1);H.put('Voter',0);const k=H.zone('Voter',0,'classified');
   const r=await H.run(H.act(c),resp(k));
   out.push(['no error',r.err,null],['window opened',H.asked(r,/respond to/)>0,true],['VP',G.players[0].vp,1],['used',!!c.activated,true])`);
-S['1 unmet and nobody responds: nothing happens']=F(`
+S['1 unmet and nobody responds: nothing happens']=F(oldProphecy+`
   H.reset();const c=H.put('Prophecy',0);H.put('Voter',1);H.put('Voter',0);H.zone('Voter',1,'classified');
   const r=await H.run(H.act(c),resp(null));
   out.push(['no error',r.err,null],['window opened',H.asked(r,/respond to/)>0,true],['VP',G.players[0].vp,0],['logged',H.logged(/condition not met/),true],['stack',G.stack.length,0])`);
@@ -68,7 +69,7 @@ S['1 unmet and nobody can respond: no prompts, as before']=F(`
   H.reset();const c=H.put('DD',0);H.put('Voter',1);H.put('Voter',1);
   const r=await H.run(H.act(c),()=>undefined);
   out.push(['no error',r.err,null],['prompts',r.seen.length,0],['logged',H.logged(/condition not met/),true])`);
-S['1 met on activation, a response breaks it']=F(`
+S['1 met on activation, a response breaks it']=F(oldProphecy+`
   H.reset();const c=H.put('Prophecy',0);H.put('Voter',0);H.put('Voter',0);H.put('Voter',1);const k=H.zone('Voter',1,'classified');
   const r=await H.run(H.act(c),resp(k));
   out.push(['no error',r.err,null],['VP',G.players[0].vp,0],['logged',H.logged(/condition not met/),true])`);
@@ -195,8 +196,8 @@ S['4 search simulation: Book Worm pays if it can']=F(`
   H.reset();const c=H.put('Book Worm',0);H.zone('Voter',0,'discard');
   _simCleanupStep();const first=[inPlay(c),G.players[0].purged.length,!!c.keep];_simCleanupStep();
   out.push(['paid, then left',[first,inPlay(c)],[[true,1,false],false]])`);
-/* ---------- 5. Panther: "when played you may pay" from every zone ---------- */
-// Run one route with Panther's offer answered Yes; other prompts: District 1, first Yes-less choice. Returns [asked, protected, pop paid, error].
+/* ---------- 5. Panther: cannot be targeted by opponents however it arrives, and nothing is asked ---------- */
+// Run one route; prompts: District 1, first Yes-less choice. A prompt titled "Panther:" counts as asked.
 const PAN=`
 const pan=async(o,route,setup)=>{
   H.reset();if(setup)setup();const st={};let asked=0,who=[];const me=G.players[0];
@@ -210,7 +211,7 @@ const pan=async(o,route,setup)=>{
     return /./});
   const c=allInPlay().find(c=>c.id===slug('Panther'));
   return {err:r.err,asked,who,inPlay:!!c,cant:!!(c&&hasCant(c,'targetOpp')),owner:c?c.owner:null}};
-const got=(label,r,owner=0)=>out.push([label,[r.err,r.asked,r.who[0],r.inPlay,r.cant],[null,1,owner,true,true]]);
+const got=(label,r,owner=0)=>out.push([label,[r.err,r.asked,r.owner,r.inPlay,r.cant],[null,0,owner,true,true]]);
 const run=(c,steps,d=0)=>runAbility(c,{on:'activate',do:steps},G.players[c.owner]);
 const real=(name,d=0,o=0)=>{const c=H.put(name,o,d);G.ui={mode:'activate',p:o};G.viewer=o;return applyTool(c,'act')};
 const lay=(c,d)=>{G.ui={mode:'lay',p:c.owner,sel:c.uid,classifiedPlayed:false};layTo(d)};
@@ -242,12 +243,8 @@ S['5 swap, toZone play, moved after arriving, shop, createCard, sandbox move']=P
 S['5 the new controller is asked']=P(`
   got('played under another control (Transition)',await pan({},async()=>{H.zone('Panther',1,'discard');await real('Transition')}));
   got('played by an opponent from hand (bot seat order)',await pan({},async()=>{const c=H.zone('Panther',1,'classified');await playClassified(G.players[1],c,0)}),1)`);
-S['5 popularity: exactly enough asks, not enough does not, No leaves it targetable']=P(`
-  const at=async(pop,o={})=>pan(o,async()=>{const c=H.zone('Panther',0,'hand');G.players[0].pop=G.players[0].popStart=G.players[0].upop=pop;G.phase='Lay';lay(c,0);revealAll()});
-  const d=CARDS[slug('Panther')].pop;
-  let r=await at(-6-d);out.push(['exactly -10 after paying: asked',[r.err,r.asked,r.cant],[null,1,true]]);
-  r=await at(-7-d);out.push(['cannot pay: not asked, logged',[r.err,r.asked,r.cant,H.logged(/can't pay/)],[null,0,false,true]]);
-  r=await at(0,{no:true});out.push(['No',[r.err,r.asked,r.cant],[null,1,false]])`);
+S['5 playing under low popularity changes nothing, and it is protected']=P(`
+  const r=await pan({},async()=>{const c=H.zone('Panther',0,'hand');G.players[0].pop=G.players[0].popStart=G.players[0].upop=-10;G.phase='Lay';lay(c,0);revealAll()});got('at -10',r)`);
 S['5 no offer for a District move or a control change']=P(`
   let r=await pan({},async()=>{const c=H.put('Panther',0);await run(c,[{a:'moveZone',to:'district',tgt:'self'}])});
   out.push(['move',[r.err,r.asked],[null,0]]);

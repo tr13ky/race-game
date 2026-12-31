@@ -71,7 +71,7 @@ let _effC={};
 function stepsValue(st,p,depth=0){let v=0;if(!st||depth>4)return 0;
   for(const s2 of st){if(!s2||!s2.a)continue;const qs=stepAI(s2);
     const br=qs.length?aiOf(qs[0].r,'branch'):null;
-    if(br==='best'&&s2.options){v+=Math.max(0,...s2.options.map(o=>stepsValue(o.do,p,depth+1)));continue}
+    if(br==='best'&&s2.options){v+=s2.options.map(o=>Math.max(0,stepsValue(o.do,p,depth+1))).sort((a,b)=>b-a).slice(0,s2.n||1).reduce((a,b)=>a+b,0);continue}
     if(br==='avg'){const o=['A','B','C'].map(k=>stepsValue(s2[k],p,depth+1));v+=o.reduce((a,b)=>a+b,0)/3+Math.max(...o)*0.2;continue}
     if(s2.do){v+=stepsValue(s2.do,p,depth+1)}
     let sv=0;for(const q of qs){const r=q.r;let b=q.w;const n=typeof r.n==='number'?r.n:(r.n?1.5:1);
@@ -562,7 +562,7 @@ function simGame(ais,pool='auto',vp){
    don't pass on their genes. Winners breed (children mix genes from two winning parents,
    with small mutations), the best few survive unchanged, and some brand-new random
    strategies join each generation. */
-const shopIds=()=>Object.keys(CARDS).filter(k=>!STARTER_IDS.includes(k)&&k!=='card-back'&&!CARDS[k].token&&!CARDS[k].campaign);
+const shopIds=()=>Object.keys(CARDS).filter(k=>!STARTER_IDS.includes(k)&&k!=='card-back'&&!CARDS[k].token&&!CARDS[k].campaign&&!CARDS[k].retired);
 const clampK=(k,v)=>{const [lo,hi]=W_RANGE[k];return Math.min(hi,Math.max(lo,v))};
 const randIn=([lo,hi])=>lo+Math.random()*(hi-lo);
 function normG(w){const o={...W_DEFAULT,...w,cv:{...(w&&w.cv||{})},fs:{...(w&&w.fs||{})},pairs:((w&&w.pairs)||[]).map(q=>q.slice())};o.extraVars=!!(w&&w.extraVars);return o}

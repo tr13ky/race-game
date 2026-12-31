@@ -47,7 +47,7 @@ C['Synthetic Flock']=[
 C['Lizard']=[t('D3 Operative Paperclip (Conspiracy) entering is a Conspiracy activated',{me:{hand:['Operative Paperclip']},d0:['Lizard']},[['play','Operative Paperclip',0]],{card:{S:{votes:1}}})];
 C['Q']=[t('D3 an entry Activate of a Conspiracy here: target unit gains +2 Attack',{me:{hand:['Operative Paperclip']},d1:['Q',V('m')]},[['play','Operative Paperclip',1]],{card:{m:{atk:2}}},{picks:['m'],subject:'Q'})];
 C['Crisis Actor']=[t('D3 copies all its Activates: the entry Activate of Operative Paperclip, for its District',{d1:['Crisis Actor','Operative Paperclip']},[ACT],{d:{'me.pop':3}},{picks:['Operative Paperclip'],subject:'Crisis Actor'})];
-C['Deepfake']=[t('D3 copies the entry Activate of Popstar for its District (B: gain 10 popularity, the played AI costs 1)',{d1:['Deepfake','Popstar']},[ACT],{d:{'me.pop':9}},{picks:['d0','Popstar'],subject:'Deepfake'})];
+C['Deepfake']=[t('D3 copies the entry Activate of Popstar for its District (B: gain 10 popularity)',{d1:['Deepfake','Popstar']},[['grant','S','Deepfake']],{d:{'me.pop':10}},{picks:['Popstar'],subject:'Deepfake'})];
 C['Alcohol']=[
   t('D3 activates an entry-only card again (Popstar B), then purges it',{d1:['Alcohol','Popstar']},[ACT],{d:{'me.pop':10},loc:{Popstar:'me.purged'}},{picks:['Popstar'],subject:'Alcohol'}),
   t('D3 Synthetic Flock: choose between its entry Activate and Activate: Move',{d2:['Alcohol','Synthetic Flock']},[ACT],{d:{'me.pop':2},loc:{'Synthetic Flock':'me.purged'}},{picks:['Synthetic Flock','When this enters'],subject:'Alcohol'})];

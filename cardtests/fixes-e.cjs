@@ -52,7 +52,7 @@ function install(){
 // Choices that stay required (owner's rule): "card name|kind of ability" -> which of its target prompts have no None ('all' or a pattern on the prompt title).
 const REQUIRED={
   'Baby Rattler|activate':'all','Voter ID|activate':'all','Info Radio Host|activate':'all',
-  'Battle Droid|buyCost':'first','Book Worm|entCost':'all','Resentment|replace':'all',
+  'Battle Droid|buyCost':'first','Antifa|activate':'all','Book Worm|entCost':'all','Resentment|replace':'all',
   'policy 4|policy':'all','policy 8|grant':'all','policy 27|policy':'all'
 };
 // Cards that change although every target choice was None: only steps that don't depend on a chosen target (top of a deck, a District, costs) and the popularity bonus those cause.
@@ -61,7 +61,7 @@ const INDEPENDENT={
   'Private Island Manager|activate':['money p0 -1'],'Mafia for Hire|activate':['money p0 -1','corps'],'Music Cultists|activate':['pop p0 -5','atk'], // net popularity -5: +1 Attack
   'Adrenochrome|activate':['Filler deck>purge','atk'], // option 1 purges the top card (no choice), so "your units gain Attack" happens
   'Clockwork Elves|activate':['Filler deck>play','ctl','pop p0 +2'],'Rally|activate':['Filler deck>play','pop p0 -2'],'State-Assigned Body|activate':['Filler deck>play','pop p0 +1'],
-  'Ex CEO|zone':['atk','votes','corps'],'Deepfake|activate':['new','pop p0 -1'],'Houthi Pirates|zone':['Filler deck>hand'],'Ghosts|zoneAct':['self purge>deck'],
+  'Ex CEO|zone':['atk','votes','corps'],'Houthi Pirates|zone':['Filler deck>hand'],'Ghosts|zoneAct':['self purge>deck'],
   'Intern|zone':['money p0 +1'],'Operative Paperclip|zone':['pop p0 +3','votes'] // District B: gain 3 popularity, so the +3 bonus vote
 };
 function sweepInstall(){
@@ -142,13 +142,15 @@ function sweepInstall(){
       c=mk(slug(q.name),0);c.faceUp=true;const ab=q.kind==='entCost'?null:def(c).rule.abilities[q.i];
       const z=q.kind==='zoneAct'?(ab.zones||['discard'])[0]:q.kind==='zone'?((ab.to||[]).includes('play')?'play':(ab.to||[]).includes('discard')?'discard':'purge'):q.kind==='buyCost'||q.kind==='bought'?null:'play';
       if(z==='play')G.districts[d].cards.push(c);else if(z)p[z==='purge'?'purged':z].push(c);
+      if(q.name==='Antifa')G.districts[d].cards.forEach(k=>{if(k.owner===1)k.atkMod=99}); // it only discards in a District I don't control
       const one=ab&&{...ab,if:undefined,must:undefined,do:ab.do.map(s=>s.a==='chooseOne'?{...s,options:[s.options[q.o]]}:s)};
       // one branch of "choose one" at a time
       if(q.kind==='activate'){go=()=>runAbility(c,one,p,d,{undo:undoPoint(p,c)})}
       else if(q.kind==='zoneAct')go=()=>runAbility(c,{...one,on:'activate'},p,-1,{undo:undoPoint(p,c)});
       else if(q.kind==='entCost')go=()=>entrenchCosts();
       else if(q.kind==='buyCost'){p.discard[0]=Object.assign(dummy(0),{extraFac:['Parasite']});go=()=>payBuyCost(p,c)}
-      else if(q.kind==='grant'){const g=ab.gfac;const v=H.put('Pride Boys',0,d);v.extraFac=[g];go=()=>applyTool(v,'grant:0');c=v}
+      else if(q.kind==='grant'){const g=ab.gfac;const v=H.put('Pride Boys',0,d);v.extraFac=[g];if(q.name==='Deepfake')H.put('Fast Food',0,d); // a non-Parasite with an Activate to copy
+        go=()=>applyTool(v,'grant:0');c=v}
       else if(q.kind==='replace'){const mine=G.districts[d].cards.find(k=>k.__filler&&k.owner===0);go=()=>{G.actor=1;return killOrPurge({p:G.players[1],card:mine,d,did:true},mine,'discard')}}
       else{const last=G.districts[d].cards.find(k=>k.__filler&&k.owner===1);
         go=()=>runAbility(c,one,p,z==='play'?d:-1,q.kind==='whenever'?{last,ev:{by:1,card:last,d}}:undefined)}
@@ -200,7 +202,7 @@ S['"if you did": Internet Forum Consultant second target None: vote placed, no d
   const run=H.act(ifc);await H.prompt(run);await H.answer(a);let p=await H.prompt(run);out.push(['second: None only',p.label,'None']);await H.answer(null);await H.prompt(run);
   out.push(['vote only',[a.votes,G.players[1].hand.length,!!G.players[1].skipDiscard,!!G.players[0].skipDiscard],[1,0,false,false]]);return out};
 S['"if you did": AI and Brat: None on the discard gives nothing and asks nothing more']=async()=>{
-  const out=[];for(const n of ['AI','Brat','Rust Belt Worker']){H.reset();const c=H.put(n),o=H.put('Voter',1),h=H.zone('Voter',0,'hand');
+  const out=[];for(const n of ['AI','Russian Bot','Rust Belt Worker']){H.reset();const c=H.put(n),o=H.put('Voter',1),h=H.zone('Voter',0,'hand');
     const run=H.act(c);let p=await H.prompt(run);out.push([n+': buttons',p.label,'None+Cancel']);await H.answer(null);p=await H.prompt(run);
     out.push([n+': nothing',[p&&p.title,G.players[0].money,o.votes,G.players[0].hand.length,!!c.activated],[null,0,0,1,true]])}
   return out};

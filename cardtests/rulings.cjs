@@ -5,8 +5,6 @@ const R={};
 const NS={subject:false};
 // ---- R1 paying vs losing popularity ----
 R['R1 pay vs lose popularity']=[
-  t('Panther: cannot pay 4 at -8 (would go below -10): no payment, no protection',{me:{hand:['Panther'],pop:-8}},[['play','S',0],['probe','cant',"A.tags.S.cants&&A.tags.S.cants.targetOpp||null"]],{d:{'me.pop':0},probe:{cant:null}},{subject:'Panther'}),
-  t('Panther: paying down to exactly -10 is allowed',{me:{hand:['Panther'],pop:-6}},[['play','S',0],['probe','cant',"A.tags.S.cants&&A.tags.S.cants.targetOpp||null"]],{d:{'me.pop':-4},probe:{cant:'perm'}},{subject:'Panther'}),
   t('LOSING popularity is never blocked: -9 minus 3 clamps at -10',{opp:{pop:-9},d0:['Real Fake News']},[ACT()],{d:{'opp.pop':-1}},{subject:'Real Fake News'}),
 ];
 // ---- R2 unaffordable costs cannot activate; the card is not used up ----

@@ -32,7 +32,7 @@ for(const d of ['cards','icons','rl'])if(fs.existsSync(path.join(dir,d)))fs.syml
   },[name,where,coyote]);
   let pass=0,fail=0;const t=(label,r,want)=>{const ok=!r.err&&r.inDiscard&&r.n===want;ok?pass++:fail++;console.log((ok?'PASS ':'FAIL ')+label+`  triggers=${r.n} (want ${want})`+(ok?'':' '+JSON.stringify(r)))};
   // "from hand or a card effect" / "when put in discard" cards with a discard trigger on the card itself
-  for(const nm of ['Terrorist','Bat','Foreign Aid','Intern','Patriots','Proletariat','Houthi Pirates','Fish Ins','Ghostly Grifter','Education Camp','Trading Card Scalper']){
+  for(const nm of ['Terrorist','Bat','Intern','Patriots','Proletariat','Houthi Pirates','Fish Ins','Ghostly Grifter','Education Camp','Trading Card Scalper']){
     t(nm+': hand discard at clean up fires',await run(nm,'hand'),1);
     t(nm+': in play at clean up does not',await run(nm,'play'),0);
   }
@@ -43,6 +43,9 @@ for(const d of ['cards','icons','rl'])if(fs.existsSync(path.join(dir,d)))fs.syml
   t('Coyote + Proletariat from hand: doubled',await run('Proletariat','hand',true),2);
   t('Coyote + Proletariat in play at clean up: nothing',await run('Proletariat','play',true),0);
   // Chinese Businesswoman: printed "When put in discard" (any move), fires from hand and from play at clean up
+  // "When put in discard" (any move)
+  t('Foreign AIds: hand at clean up fires',await run('Foreign AIds','hand'),1);
+  t('Foreign AIds: in play at clean up fires',await run('Foreign AIds','play'),1);
   t('Chinese Businesswoman: hand at clean up fires',await run('Chinese Businesswoman','hand'),1);
   t('Chinese Businesswoman: in play at clean up fires (any move into discard, per earlier ruling)',await run('Chinese Businesswoman','play'),1);
   if(errs.length){console.log('PAGE ERRORS',errs.slice(0,3));fail++}

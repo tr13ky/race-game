@@ -138,7 +138,7 @@ function netHostRecv(conn,m){
 }
 function netReject(conn,reason){netSend(conn,{t:'reject',reason})}
 // Both sides must play by the same rules: a tab opened before a rules change would price its vote panel wrongly.
-const NET_RULES=4; // raise it when a rule the guest's screen works out for itself changes
+const NET_RULES=5; // raise it when a rule the guest's screen works out for itself changes
 function netHostHello(conn,m){
   const tok=typeof m.tok==='string'&&/^[\w-]{8,64}$/.test(m.tok)?m.tok:null;if(!tok)return;
   if(m.v!==NET_RULES)return netReject(conn,'version');
