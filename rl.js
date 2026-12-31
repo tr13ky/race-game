@@ -1852,7 +1852,7 @@ const _rlNetChoice=p=>{if(!isRL(p)||(typeof _ismInSearch!=='undefined'&&_ismInSe
     if(typeof aiActivateExtras==='function')await aiActivateExtras(p);
     else{
       for(const c of [...p.hand,...p.discard,...p.purged,...p.classified])if(canZoneAct(c,p)){const a=zoneActs(c).find(a=>zoneActOK(c,a,p));if(a){await useZoneAct(c,a,p);await flushPending();await pause();if(G.over)return}}
-      for(const D of G.districts)for(const k of D.corps.slice())if(k.owner===p.idx&&!k.used&&D.corps.includes(k)){await corpActivate(p,D,k);await pause();if(G.over)return}
+      for(const D of G.districts)for(const k of D.corps.slice())if(k.owner===p.idx&&!k.used&&D.corps.includes(k)){await aiCorpActivate(p,D,k);await pause();if(G.over)return}
     }
   };
 }

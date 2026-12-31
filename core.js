@@ -986,17 +986,19 @@ async function sellYield(p,D,val,income){if(!income)fireEvent('corpSold',{d:D.id
   if(y.res==='atk')await placeAtk(p,val*y.n,why);
   if(y.res==='votes')await placeVotes(p,val*y.n,why,true);
 }
-// Corporations: one click activates (no dialog). Right-click opens the menu with abilities granted by cards. No destroy option.
+// A corporation is the type of its District's current policy, so it has what cards grant that type. Using one is its Activate for the turn, like the resource.
+async function corpGrant(p,D,k,g){if(!g||k.used||k.owner!==p.idx)return;const u=p.ai?null:undoPoint(p,null,()=>{k.used=false});k.used=true;log(`${p.name} uses ${def(g[0]).name}'s granted Activate on a corporation in ${D.name}.`);await runAbility(g[0],{on:'activate',do:g[1].do},p,G.districts.indexOf(D),{undo:u});await flushPending();render()}
+// Corporations: nothing granted, one click activates (no dialog). With a granted ability the click asks which one. No destroy option.
 function corpReady(d,i){if(!G||G.busy||G.target||!G.ui||G.ui.mode!=='activate')return false;const p=curP();const k=G.districts[d]&&G.districts[d].corps[i];return !!(p&&!p.ai&&k&&k.owner===p.idx&&!k.used&&G.viewer===p.idx&&viewerMayAct(p))}
-function corpClick(d,i,menu){
+function corpClick(d,i){
   if(!G||!G.ui||G.ui.mode!=='activate'||G.busy||G.target)return;
   const p=curP();if(p.ai)return;const D=G.districts[d];const k=D&&D.corps[i];if(!k||k.owner!==p.idx||k.used)return;
   hideZoom();
   const gr=grantedActs([D.policy.f]);
-  if(!menu||!gr.length){busy(()=>corpActivate(p,D,k));return}   // nothing granted: no menu, so no extra prompt before the resource prompt
+  if(!gr.length){busy(()=>corpActivate(p,D,k));return}   // nothing granted: no menu, so no extra prompt before the resource prompt
   busy(async()=>{
     const v=await choose(`Corporation in ${D.name}`,[{label:`Activate: gain ${yieldText(D.policy)}`,value:'act',primary:true},...gr.map(([s,a],gi)=>({label:`${esc(def(s).name)} grants: ${esc((a.do||[]).map(stepText).join(', then '))}`,value:'grant:'+gi})),{label:'Close',value:null}]);
-    if(typeof v==='string'&&v.startsWith('grant:')){const g=gr[+v.slice(6)];if(g&&!k.used){const u=p.ai?null:undoPoint(p,null,()=>{k.used=false});k.used=true;log(`${p.name} uses ${def(g[0]).name}'s granted Activate on a corporation in ${D.name}.`);await runAbility(g[0],{on:'activate',do:g[1].do},p,d,{undo:u})}}
+    if(typeof v==='string'&&v.startsWith('grant:'))await corpGrant(p,D,k,gr[+v.slice(6)]);
     if(v==='act')await corpActivate(p,D,k);
   });
 }
@@ -1568,7 +1570,7 @@ function placeBox(box,r,side){
   top=Math.max(8,Math.min(innerHeight-h-8,top));
   box.style.left=left+'px';box.style.top=top+'px'}
 function corpTip(d,i){const D=G.districts[d],k=D&&D.corps[i];if(!k)return '';const o=G.players[k.owner];const gr=grantedActs([D.policy.f]);
-  return `<b style="color:${o.color}">${esc(o.name)}</b>'s corporation in ${esc(D.name)}<br>Activate: gain ${yieldText(D.policy)}<br>${k.used?'<b>Used this turn</b>':'<b style="color:var(--gold)">Ready</b>'}${corpReady(d,i)?'<br><span class="muted">Click to Activate it.</span>':''}${gr.length?'<br><span class="muted">Right-click for abilities granted by cards.</span>':''}`}
+  return `<b style="color:${o.color}">${esc(o.name)}</b>'s corporation in ${esc(D.name)}<br>Activate: gain ${yieldText(D.policy)}<br>${k.used?'<b>Used this turn</b>':'<b style="color:var(--gold)">Ready</b>'}${corpReady(d,i)?'<br><span class="muted">Click to Activate it.</span>':''}${gr.length?`<br><span class="muted">Or use instead: ${esc(gr.map(([s])=>def(s).name).join(', '))}</span>`:''}`}
 function oppTip(pi){const p=G.players[pi];
   return `<b style="color:${p.color}">${esc(p.name)}</b>${G.president===pi?' <span class="pres">★ President</span>':''}<br>Popularity <b>${p.pop}</b> · VP <b>${p.vp}</b> · $<b>${p.money}</b><br>Hand ${p.hand.length} · Deck ${p.deck.length} · Discard ${p.discard.length}<br>Purged ${p.purged.length} · Classified ${p.classified.length}`}
 function showHover(t){
