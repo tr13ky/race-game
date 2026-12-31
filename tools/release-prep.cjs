@@ -60,9 +60,9 @@ function onlyPlayers(dir) {
   const keys = new Set(lines.map(words).filter(Boolean).map(t => crypto.createHash('sha256').update(t, 'utf8').digest('hex').slice(0, 12)))
   const voice = path.join(dir, 'audio', 'campaign'), index = path.join(voice, 'index.json')
   if (fs.existsSync(index)) {
-    const had = JSON.parse(fs.readFileSync(index, 'utf8')).keys
+    const listed = JSON.parse(fs.readFileSync(index, 'utf8')), had = listed.keys
     for (const f of fs.readdirSync(voice)) if (/^[0-9a-f]{12}\.mp3$/.test(f) && !keys.has(f.slice(0, 12))) fs.rmSync(path.join(voice, f))
-    fs.writeFileSync(index, JSON.stringify({ v: 1, keys: had.filter(k => keys.has(k)) }) + '\n')
+    fs.writeFileSync(index, JSON.stringify({ ...listed, keys: had.filter(k => keys.has(k)) }) + '\n')
     const missing = [...keys].filter(k => !had.includes(k)).length
     if (missing) console.log(`note: ${missing} campaign lines have no recording (tools/campaign-voice.py); the browser's own voice reads them.`)
   }
