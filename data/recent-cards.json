@@ -2,6 +2,11 @@
   "_note": "Cards changed, added or fixed recently. Testing mode (ui/src/testmode.js) deals every card listed here into your opening hand. Add a new group at the top when you change more cards. Names must match the card names in data/rules.js exactly.",
   "groups": [
     {
+      "date": "2026-12-30",
+      "label": "22 balance changes",
+      "cards": ["Freedom Fighter", "GOD", "Semi-Auto Assault Rifle", "Q", "Luigi", "Chinese Businesswoman", "DD", "Battle Droid", "Satan", "Insurance CEO", "UFO", "Blonde", "State-Assigned Body", "Bull", "Unhoused", "Inside Trader", "Terrorist", "Exorcist", "Unalive Vest", "Chemtrails", "Mail in Voting", "Cartel"]
+    },
+    {
       "date": "2026-12-28",
       "label": "PEPE, two renamed cards, new popularity",
       "cards": ["PEPE", "Confederate Statue", "Chinese Businesswoman", "AI Polycule"]

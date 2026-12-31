@@ -21,27 +21,27 @@ Auto Gecko|-1|3|1|Fascist
 Baby Rattler|-4|2|2|Fascist
 Ban Shrooms|-3||1|Fascist Conspiracy
 Bat|-3|2|2|Foreigner Conspiracy
-Battle Droid|-2|3|2|Corporate Foreigner Parasite
+Battle Droid|-3|3|2|Corporate Foreigner Parasite
 Bear|-1|3|3|Corporate
 Black Bloc|0|0|1|Progressive
-Blonde|2|1|1|Fascist Conspiracy
+Blonde|2|0|1|Fascist Conspiracy
 Book Worm|1|*|3|Fascist
 Brat|1|1|1|Progressive Foreigner
 Bull|3|3|3|Corporate
 Bureaucrat|-4|1|3|Corporate
 Cancel|-1||1|Progressive
-Chinese Businesswoman|1|2|3|Corporate Foreigner
+Chinese Businesswoman|1|1|3|Corporate Foreigner
 Clockwork Elves|-2|2|5|Conspiracy
 Coyote|0|2|2|Foreigner
 Crisis Actor|1|1|1|Conspiracy Citizen
 Dark Money|-3||0|Corporate|starter=1,pos=2
-DD|2|2|2|Corporate Fascist
+DD|2|1|2|Corporate Fascist
 Deepfake|-1||1|Child
 Dove|2|1|2|Progressive
 Drain the Swamp|1||3|Fascist
 Education Camp|-2||1|Fascist Foreigner
 Ex CEO|-3|1|3|Corporate Fascist Foreigner
-Exorcist|-1|2|3|Fascist
+Exorcist|0|3|2|Fascist
 Fast Food|-1||1|Corporate
 Feminist|0|2|1|Progressive Citizen
 Fentanyl|-2||0|Foreigner Conspiracy
@@ -49,7 +49,7 @@ Fish Ins|-3|2|3|Foreigner Citizen
 Florida Man|2|1|1|Foreigner
 Foreign Aid|-2|*|3|Foreigner
 FOX|2|2|1|Fascist
-Freedom Fighter|3|4|3|Citizen
+Freedom Fighter|2|4|4|Citizen
 Gay Frogs|1|2|1|Conspiracy
 Ghostly Grifter|0|2|2|Child
 Ghosts|-4|6|4|Fascist
@@ -69,7 +69,7 @@ Lame Stream Media|-3||1|Corporate Progressive
 Lizard|-2|2|4|Conspiracy
 M.E.T.A|-3||3|Corporate
 Macro Plastics|-4||4|Corporate Conspiracy
-Mail in Voting|-15||2|Fascist Progressive
+Mail in Voting|-10||2|Fascist Progressive
 Masons|-3|5|4|Conspiracy
 Master Debater|2|2|2|Fascist
 Migrant Worker|0|2|2|Foreigner Citizen
@@ -91,7 +91,7 @@ Proletariat|1|2|1|Progressive Citizen
 Protestor|1|0|0|Citizen|starter=1,pos=4
 Proxy Pylon|0|2|2|Fascist
 Purity Tester|3|2|2|Child
-Q|-3|2|3|Conspiracy
+Q|-3|1|3|Conspiracy
 Rally|0|1|0|Progressive|starter=1,pos=1
 Real Fake News|-2||2|Corporate Conspiracy
 Red-40|-3||2|Corporate Conspiracy
@@ -103,26 +103,26 @@ Rust Belt Worker|2|2|2|Citizen
 Satan|6|6|6|Progressive Foreigner Conspiracy
 Seeing Stone|1||2|Corporate Conspiracy
 Self Insert|0|1|3|Child
-Semi-Auto Assault Rifle|-3||2|Fascist
+Semi-Auto Assault Rifle|-2||1|Fascist
 Shadow|2|1|0|Conspiracy|starter=1,pos=7
 Silence|-1||0|Cabal|starter=1,pos=6
 Space Laser|-2||2|Conspiracy
-State-Assigned Body|1|1|2|Child
+State-Assigned Body|1|1|3|Child
 Student Activist|0|2|1|Progressive
 Subversive Socialist|0|2|2|Progressive
 Confederate Statue|-3|4|3|Fascist
 Synthetic Flock|0|0|2|Corporate Fascist Progressive
 T.A.R.O.T. W.I.T.C.H.|0|2|2|Progressive Conspiracy
 Tech Bro|0|1|1|Corporate Citizen
-Terrorist|-3|4|3|Foreigner
+Terrorist|-2|4|3|Foreigner
 Think Tank|-1|1|3|Child
 To the Moon|3||1|Corporate
 Trading Card Scalper|0|2|4|Foreigner
 Transition|-1||2|Progressive Conspiracy
 TV Ad|3||2|Corporate
 UFC Announcer|2|2|2|Corporate
-Unalive Vest|-2||1|Fascist Foreigner
-Unhoused|-4|2|2|Foreigner Citizen
+Unalive Vest|-4||1|Fascist Foreigner
+Unhoused|-4|1|2|Foreigner Citizen
 Union Worker|2|2|1|Corporate Citizen
 Vaccination Station|-1||2|Corporate Progressive
 Vampiric Recycler|0|2|2|Corporate Fascist
@@ -141,16 +141,16 @@ Monkey Chimera|1|2|1|Corporate Conspiracy
 Lobbyist|-2|2|1|Corporate
 Cartel|-4|2|4|Foreigner
 Black Squares Matter|0||1|Progressive
-Chemtrails|0||2|Conspiracy
+Chemtrails|0||1|Conspiracy
 Deep State|-2||2|Conspiracy
-UFO|-2|3|4|Foreigner Conspiracy
-Inside Trader|-1|1|3|Corporate
+UFO|-3|3|4|Foreigner Conspiracy
+Inside Trader|-1|0|3|Corporate
 Pump and Dump|-2||1|Corporate
 Prophecy|3||3|Conspiracy
 Wall Street Wolf|-4|4|2|Corporate
 Luigi|2|3|2|Child
 Paranoia|1||3|Cabal Parasite
-Insurance CEO|-3|1|2|Corporate
+Insurance CEO|-3|0|2|Corporate
 Militia|-1|2|0|Citizen|campaign=1
 PEPE|4|2|2|Child`;
 
@@ -659,6 +659,7 @@ async function playRound(){
   G.phase='Clean up';render();
   await cleanUpPlay();
   for(const p of P){const list=(p.skipDiscard||skipDiscardMod(p))&&p.hand.length?await chooseKeep(p):p.hand.slice();const n=list.length;p.money+=n;if(n)log(`${p.name} discards ${n} card(s) from hand${G.campaign&&!G.campaign.features.money?'':` for $${n}`}.`);if(p.hand.length>n)log(`${p.name} keeps ${p.hand.length-n} card(s) in hand.`);for(const c of list)await discardFromHand(c)}
+  G.cleanDbl=null;
   P.forEach(p=>p.skipDiscard=false);
   await flushPending();if(G.over)return;
   P.forEach(p=>[...p.classified,...p.hand,...p.deck,...p.discard,...p.purged].forEach(c=>c.silenced=false));
@@ -673,6 +674,7 @@ async function playRound(){
 async function cleanUpPlay(){
   returnControl(); // "until the end of the turn" control ends before Clean up takes cards out of play
   applyEntrenchGrants();
+  G.cleanDbl=liveDoublers(); // (Coyote) counts for the whole Clean up, even after it has left play; cleared once the hand is discarded
   // R9: decide who stays first, send the cards that are certain to leave to the discard BEFORE the Entrenched pay-to-stay costs (e.g. Book Worm's
   // "purge a card from your discard"), so a card that was in play this turn can be paid with. Cards with a cost (and Entrenched cards) are still in play here.
   const stay=new Set(G.districts.flatMap(d=>d.cards).filter(c=>staysEntrenched(c)));
@@ -680,6 +682,7 @@ async function cleanUpPlay(){
   await entrenchCosts();
   await entrenchCheck();
   for(const d of G.districts)for(const c of [...d.cards]){if(!stay.has(c)&&!staysEntrenched(c))discardCard(c);else{c.activated=false;c.acts=0;c.usedAct=null;c.exclUsed=false;c.grantUsed=false;if(c.entX>0)c.entX--}}
+  for(const c of allInPlay())if(def(c).rule.entrenched==='cost')c.keep=false; // paying keeps it for this Clean up only: it pays again at the next one
   G.xUsed={};
 }
 // R14: who controls each District at the END of the play phase decides who may buy the shop cards it holds (not the Election, not the end of Phase end).
@@ -814,6 +817,7 @@ function layTo(target){if(G&&G.ui&&G.ui.mode==='lay'&&!curP().ai)setTimeout(()=>
   if(target==='classified'&&G.campaign&&!G.campaign.features.classified)return;
   if(target==='classified'&&hasCant(c,'classify')){log(`${def(c).name} can't be Classified.`);return}
   p.hand.splice(p.hand.indexOf(c),1);c.fresh=true;if(target!=='classified')c.played=G.round;
+  c.__from='hand';delete c.__sil; // it comes from the hand (a card taken back and laid again would still say 'play', and "when played" would not fire)
   if(target==='classified'){if(G.ui.classifiedPlayed||p.classified.length>=2){p.hand.push(c);c.fresh=false;return}p.classified.push(c);G.ui.classifiedPlayed=true}else G.districts[target].cards.push(c);
   G.ui.sel=null;render();
 }
@@ -908,7 +912,7 @@ function respPass(){const r=G&&G.resp;if(!r||G.netGuest)return false;G.resp=null
 async function playClassified(p,c,dPre){
   const d=dPre!=null?dPre:await chooseDistrict(`${esc(p.name)}: commit Classified ${esc(def(c).name)} to which district?`,i=>canPlayHere(p,i));if(d==null)return;
   const fx0=G.__fx;G.__fx=null; // playing a Classified card is not a card effect
-  p.classified.splice(p.classified.indexOf(c),1);c.faceUp=true;c.fresh=false;c.played=G.round;c.revR=G.round;/* each card can be revealed from Classified once per turn (responseWindow) */G.districts[d].cards.push(c);
+  p.classified.splice(p.classified.indexOf(c),1);c.__from='classified';delete c.__sil;c.faceUp=true;c.fresh=false;c.played=G.round;c.revR=G.round;/* each card can be revealed from Classified once per turn (responseWindow) */G.districts[d].cards.push(c);
   {const op=oppPat(p.idx);if(op){op.clsRev++;if(isUnit(c)&&(typeof def(c).atk==='number'?def(c).atk:0)>0)op.clsRevAtk++;if(typeof disrupts==='function'&&disrupts(c))op.clsRevDisrupt++;if(G.phase==='Phase end'||(typeof clsLate==='function'&&clsLate()))op.clsRevLate++}}
   if(popCostWaived(d)&&def(c).pop<0)log(`No popularity cost: Classified cards are free in ${G.districts[d].name}.`);else addPop(p,def(c).pop);onPlayed(c,d);
   G.__fx=fx0;

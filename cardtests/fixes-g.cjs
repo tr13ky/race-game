@@ -53,7 +53,10 @@ module.exports={
   ],
   'Chinese Businesswoman':[
     N('new name and popularity, old id',{},[probe('s',"(d=>[d.name,d.pop,d.atk,d.cost,d.factions.join(),d.img,slug('Chinese Businesswoman')])(CARDS['chinese-businessman'])")],
-      {probe:{s:['Chinese Businesswoman',1,2,3,'Corporate,Foreigner','cards/chinese-businessman.webp','chinese-businessman']}}),
+      {probe:{s:['Chinese Businesswoman',1,1,3,'Corporate,Foreigner','cards/chinese-businessman.webp','chinese-businessman']}}),
+  ],
+  'Cartel':[
+    t('a bot takes every unit in its discard (no None for it)',{me:{discard:['Voter','Protestor']},d0:['Cartel']},[probe('on',"(G.players[0].ai=makeAI('hard'),G.players[0].ai.eps=0,1)"),['act',0],probe('b',"(G.players[0].ai=null,G.players[0].discard.length)")],{probe:{b:0}}),
   ],
   'AI Polycule':[
     N('popularity 1, the rest unchanged',{},[probe('s',"(d=>[d.pop,d.atk,d.cost,d.factions.join()])(CARDS['ai-polycule'])")],{probe:{s:[1,1,1,'Corporate,Progressive']}}),

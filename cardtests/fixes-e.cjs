@@ -51,7 +51,7 @@ function install(){
 // ---- the generic sweep (runs in the page) ----
 // Choices that stay required (owner's rule): "card name|kind of ability" -> which of its target prompts have no None ('all' or a pattern on the prompt title).
 const REQUIRED={
-  'Baby Rattler|activate':'all','Voter ID|activate':'all','Info Radio Host|activate':'all','Cartel|activate':'all',
+  'Baby Rattler|activate':'all','Voter ID|activate':'all','Info Radio Host|activate':'all',
   'Battle Droid|buyCost':'first','Book Worm|entCost':'all','Resentment|replace':'all',
   'policy 4|policy':'all','policy 8|grant':'all','policy 27|policy':'all'
 };

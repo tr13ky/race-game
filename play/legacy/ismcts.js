@@ -792,9 +792,22 @@ function _simCleanupStep() {
   G.phase = 'Clean up';
   returnControl();
   if (typeof applyEntrenchGrants === 'function') applyEntrenchGrants();
+  G.cleanDbl = liveDoublers();
+  const cost = c => def(c).rule.entrenched === 'cost';
+  const stay = new Set(allInPlay().filter(c => staysEntrenched(c)));
+  for (const c of allInPlay()) if (!stay.has(c) && !(cost(c) && !c.silenced)) discardCard(c);
+  // pay-to-stay (Book Worm): purge the least valuable card of the discard pile, if there is one
+  for (const c of allInPlay()) {
+    if (!cost(c) || c.silenced || stay.has(c)) continue;
+    const p = G.players[c.owner];
+    if (!p.discard.length) continue;
+    const worth = k => (STARTER_IDS.includes(k.id) ? -100 : 0) + (+def(k).cost || 0);
+    purge(p.discard.slice().sort((a, b) => worth(a) - worth(b))[0]);
+    stay.add(c);
+  }
   for (const D of G.districts) {
     for (const c of D.cards.slice()) {
-      if (!staysEntrenched(c)) discardCard(c);
+      if (!stay.has(c) && !staysEntrenched(c)) discardCard(c);
       else {
         c.activated = false; c.acts = 0; c.usedAct = null; c.exclUsed = false; c.grantUsed = false;
         if (c.entX > 0) c.entX--;
@@ -812,6 +825,7 @@ function _simCleanupStep() {
       for (const c of z) c.silenced = false;
     }
   }
+  G.cleanDbl = null;
   for (const D of G.districts) {
     for (const c of D.cards) {
       c.silenced = false;
