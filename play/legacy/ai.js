@@ -519,8 +519,10 @@ async function aiActivate(p){
   // abilities usable from hand / discard / purge pile / Classified
   for(const c of [...p.hand,...p.discard,...p.purged,...p.classified])if(canZoneAct(c,p)){const a=zoneActs(c).find(a=>zoneActOK(c,a,p));if(a){await useZoneAct(c,a,p);await flushPending();await pause();if(G.over)return}}
   // corporations: Activate each for its District's resource
-  for(const D of G.districts)for(const k of D.corps.slice())if(k.owner===p.idx&&!k.used&&D.corps.includes(k)){await corpActivate(p,D,k);await pause();if(G.over)return}
+  for(const D of G.districts)for(const k of D.corps.slice())if(k.owner===p.idx&&!k.used&&D.corps.includes(k)){await aiCorpActivate(p,D,k);await pause();if(G.over)return}
 }
+// A corporation's one Activate: a granted plain card draw beats its District's resource; every other granted ability is left alone.
+async function aiCorpActivate(p,D,k){const g=grantedActs([D.policy.f]).find(([s,a])=>a.do.length===1&&a.do[0].a==='draw');if(g)await corpGrant(p,D,k,g);else await corpActivate(p,D,k)}
 function aiBuy(p){
   if(G.sandbox){const n=p._sbR===G.round?p._sbN:0;if(n>=Math.max(1,Math.round(sMods(p).buyMax)))return null;p._sbR=G.round;p._sbN=n+1}
   const w={...p.ai.w,...sMods(p)};let best=null,bs=-1e9;
