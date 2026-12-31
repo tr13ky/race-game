@@ -42,7 +42,7 @@ Drain the Swamp|1||3|Fascist
 Education Camp|-2||1|Fascist Foreigner
 Ex CEO|-3|1|3|Corporate Fascist Foreigner
 Exorcist|0|3|2|Fascist
-Fast Food|-1||1|Corporate
+Fast Food|-1||1|Corporate|retired=1
 Feminist|0|2|1|Progressive Citizen
 Fentanyl|-2||0|Foreigner Conspiracy
 Fish Ins|-3|2|3|Foreigner Citizen
@@ -96,7 +96,7 @@ Rally|0|1|0|Progressive|starter=1,pos=1
 Real Fake News|-2||2|Corporate Conspiracy
 Macro Plastics Holding Red-40|-3||3|Corporate Conspiracy
 Redact|-2||1|Corporate Conspiracy
-Resentment|1||2|Cabal Parasite
+Resentment|1||2|Cabal Parasite|retired=1
 Round Earth|-3||4|Corporate Conspiracy
 Russian Bot FARM|-2||2|Foreigner|retired=1
 Rust Belt Worker|2|2|2|Citizen
@@ -149,7 +149,7 @@ Pump and Dump|-2||1|Corporate
 Prophecy|3||3|Conspiracy
 Wall Street Wolf|-4|4|2|Corporate
 Luigi|2|3|2|Child
-Paranoia|1||3|Cabal Parasite
+Paranoia|1||3|Cabal Parasite|retired=1
 Insurance CEO|-3|0|2|Corporate
 Militia|-1|2|0|Citizen|campaign=1
 PEPE|4|2|2|Child`;

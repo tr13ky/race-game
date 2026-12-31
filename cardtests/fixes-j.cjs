@@ -118,9 +118,9 @@ S['Antifa: discard unless you control the District']=F(`
   H.reset();const b=H.put('Antifa',0);G.players[0].deck=[mk(id('Voter'),0)];r=await H.run(H.act(b),()=>undefined);
   out.push(['in control: just draws',[r.err,G.players[0].hand.length,G.players[0].discard.length],[null,1,0]])`);
 S['Retired cards: out of the game, still defined']=F(`
-  const gone=['Deep State','Weather','Think Tank','Russian Bot FARM','Trading Card Scalper','Macro Plastics','Vampiric Recycler'].map(n=>n==='Russian Bot FARM'?'russain-bot-farm':slug(n));
+  const gone=['Deep State','Weather','Think Tank','Russian Bot FARM','Trading Card Scalper','Macro Plastics','Vampiric Recycler','Fast Food','Paranoia','Resentment'].map(n=>n==='Russian Bot FARM'?'russain-bot-farm':slug(n));
   H.reset();out.push(['flagged',gone.filter(k=>!(CARDS[k]&&CARDS[k].retired)),[]],['not in SHOP_POOL',gone.filter(k=>SHOP_POOL.includes(k)),[]],['not in ALL_IDS',gone.filter(k=>ALL_IDS.includes(k)),[]],
-    ['mk works',gone.map(k=>def(mk(k,0)).name).length,7],['renamed cards keep their ids',[CARDS.brat.name,CARDS['foreign-aid'].name,CARDS['red-40'].name,slug('Russian Bot'),slug('Foreign AIds'),slug('Macro Plastics Holding Red-40')],['Russian Bot','Foreign AIds','Macro Plastics Holding Red-40','brat','foreign-aid','red-40']]);
+    ['mk works',gone.map(k=>def(mk(k,0)).name).length,10],['renamed cards keep their ids',[CARDS.brat.name,CARDS['foreign-aid'].name,CARDS['red-40'].name,slug('Russian Bot'),slug('Foreign AIds'),slug('Macro Plastics Holding Red-40')],['Russian Bot','Foreign AIds','Macro Plastics Holding Red-40','brat','foreign-aid','red-40']]);
   const w=H.put('Weather',0);G.players[0].deck=[mk(id('Voter'),0),mk(id('Voter'),0),mk(id('Voter'),0),mk(id('Voter'),0)];const r=await H.run(H.act(w),()=>/Keep|Done|Confirm|OK/i);out.push(['an old card still runs',[r.err,G.players[0].hand.length],[null,1]])`);
 (async()=>{
   const b=await chromium.launch({args:['--allow-file-access-from-files']});let pass=0,fail=0;
