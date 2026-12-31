@@ -1,5 +1,5 @@
 // The campaign's coach: one caption box that never blocks play, and the voice that reads it.
-// Voice: audio/campaign/<first 12 hex of sha256 of the exact line>.mp3, listed in audio/campaign/index.json, else the browser's own voice.
+// Voice: audio/campaign/<first 12 hex of sha256 of the exact line>.mp3, listed in audio/campaign/index.json (which also names the voice), else the browser's own voice.
 import './campaign.css'
 
 const MUTE = 'race.campaign.mute'
@@ -76,7 +76,7 @@ function write(p, full, { type = false, done } = {}) {
 let index = null, audio = null, speaking = false, token = 0, gesture = null
 // the cursor of a prompt box blinks while the voice speaks
 const talking = on => { speaking = on; document.documentElement.classList.toggle('cg-talking', on) }
-const listed = () => (index ||= fetch('audio/campaign/index.json').then(r => (r.ok ? r.json() : null)).then(j => new Set(j?.keys || [])).catch(() => new Set()))
+const listed = () => (index ||= fetch('audio/campaign/index.json', { cache: 'no-cache' }).then(r => (r.ok ? r.json() : null)).then(j => Object.assign(new Set(j?.keys || []), { voice: j?.voice })).catch(() => new Set()))
 const words = t => String(t).replace(/\{(\w+)\}/g, (_, k) => ({ money: 'money', vote: 'votes', pop: 'popularity', atk: 'Attack', corp: 'corporations' }[k] || k))
 
 function duck(on) {
@@ -114,7 +114,8 @@ async function say(text) {
   const have = await listed()
   if (mine !== token) return
   if (!have.has(key)) { duck(true); return synth(text, mine) }
-  const a = audio = new Audio(`audio/campaign/${key}.mp3`)
+  // a file is named after its line, not its voice: the voice on the address gets a re-recorded line past the browser's cache
+  const a = audio = new Audio(`audio/campaign/${key}.mp3${have.voice ? `?v=${have.voice}` : ''}`)
   let fell = false
   const fallback = () => { if (mine !== token || fell) return; fell = true; synth(text, mine) }
   a.onended = () => ended(mine); a.onerror = fallback
