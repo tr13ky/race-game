@@ -66,6 +66,6 @@ export function pickPicture(E, { title, value, faces = false, none = 'No picture
   group('Presidents', D.PRESIDENTS.filter(p => p.portrait).map(p => [p.portrait, p.name]).filter(([s], i, a) => a.findIndex(x => x[0] === s) === i), 'faces')
   group('Robot and opponents', [[ROBOT, 'You, the robot'], ...BOTS.map(s => [s, s.slice(10, -4)])], 'faces')
   if (!faces) group('Icons', Object.entries(ICON).map(([k, s]) => [s, { money: 'Money', vote: 'Vote', pop: 'Popularity', atk: 'Attack', corp: 'Corporation' }[k]]), 'icons')
-  group('Card art', Object.entries(E.CARDS).filter(([id, c]) => c.img && !/back/i.test(id)).map(([, c]) => [c.img, c.name]).sort((a, b) => a[1].localeCompare(b[1])), 'cards')
+  group('Card art', Object.entries(E.CARDS).filter(([id, c]) => c.img && !c.retired && !/back/i.test(id)).map(([, c]) => [c.img, c.name]).sort((a, b) => a[1].localeCompare(b[1])), 'cards')
   return m
 }

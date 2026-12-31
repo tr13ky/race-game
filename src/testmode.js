@@ -16,11 +16,11 @@ export const recentNames = () => [...new Set((recent.groups || []).flatMap(g => 
 const cardsById = () => gl('CARDS')
 const idOfName = n => Object.keys(cardsById()).find(k => cardsById()[k].name === n)
 const isAuto = id => cardsById()[id] && cardsById()[id].status === 'auto'
-const savedHand = () => { try { return JSON.parse(localStorage.getItem(HAND_KEY) || '[]').map(n => gl('newName')(n)).filter(n => idOfName(n)) } catch (e) { return [] } }
+const savedHand = () => { try { return JSON.parse(localStorage.getItem(HAND_KEY) || '[]').map(n => gl('newName')(n)).filter(n => idOfName(n) && !cardsById()[idOfName(n)].retired) } catch (e) { return [] } }
 const saveHand = a => { try { localStorage.setItem(HAND_KEY, JSON.stringify(a)) } catch (e) {} }
 
 // ids for the opening hand: names -> ids, only cards that run automatically unless nonAuto is on
-export function idsFor(names, nonAuto) { return names.map(idOfName).filter(id => id && (nonAuto || isAuto(id))) }
+export function idsFor(names, nonAuto) { return names.map(idOfName).filter(id => id && !cardsById()[id].retired && (nonAuto || isAuto(id))) }
 
 // ---------- the choices for the next game ----------
 // Shown in the Debug menu (debug.js), built once so they are kept while the page is open. setup.js reads them on Start game.
@@ -144,7 +144,7 @@ function drawPanel() {
 }
 function pool() {
   const na = panel.querySelector('#tm-na')?.checked, q = (panel.querySelector('#tm-q')?.value || '').trim().toLowerCase(), C = cardsById()
-  return Object.keys(C).filter(k => C[k].name !== 'Card Back' && !C[k].campaign && (na || isAuto(k)) && (!q || C[k].name.toLowerCase().includes(q) || String(C[k].auto || '').toLowerCase().includes(q)))
+  return Object.keys(C).filter(k => C[k].name !== 'Card Back' && !C[k].campaign && !C[k].retired && (na || isAuto(k)) && (!q || C[k].name.toLowerCase().includes(q) || String(C[k].auto || '').toLowerCase().includes(q)))
     .sort((a, b) => C[a].name.localeCompare(C[b].name)).slice(0, 60)
 }
 function listRefresh() {

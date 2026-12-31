@@ -96,7 +96,7 @@ export function effectRows(E, parent, holder, key, { without = [] } = {}) {
         const f = e.card.random
         const set = (k, v) => { if (v === '') delete f[k]; else f[k] = k === 'cost' ? +v : v; E.changed() }
         word(row, 'a random')
-        const costs = [...new Set(Object.values(E.CARDS).filter(c => c.cost != null && !c.token).map(c => c.cost))].sort((a, b) => a - b)
+        const costs = [...new Set(Object.values(E.CARDS).filter(c => c.cost != null && !c.token && !c.retired).map(c => c.cost))].sort((a, b) => a - b)
         select('', row, [['', 'any cost'], ...costs.map(c => [String(c), `cost ${c}`])], f.cost === undefined ? '' : String(f.cost), v => set('cost', v), 'Random card cost')
         select('', row, [['', 'any type'], ['\u0000path', "of the player's path"], ...D.FACTIONS.map(x => [x, x])], f.path ? '\u0000path' : f.faction || '', v => {
           if (v === '\u0000path') { f.path = true; delete f.faction; E.changed() } else { delete f.path; set('faction', v) }

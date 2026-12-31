@@ -74,7 +74,7 @@
     ]
    },
    "solution": [
-    "activate Moon (Capital)",
+    "activate Moon (Capital) [Activate: play target card you control in hand into a District you choose.]",
     "from hand, play Popstar",
     "to Heartland",
     "target: Moon (Capital)",
@@ -268,7 +268,7 @@
    "solution": [
     "activate UFO (Capital)",
     "target: Popstar (Capital, 1 vote)",
-    "activate Moon (Capital)",
+    "activate Moon (Capital) [Activate: play target card you control in hand into a District you choose.]",
     "from hand, play Popstar",
     "to Heartland",
     "target: UFO (Capital)",
@@ -794,7 +794,7 @@
     "choose: Intern (Capital)",
     "choose: Buy a card from the shop",
     "buy Popstar ($4)",
-    "activate Moon (Heartland)",
+    "activate Moon (Heartland) [Activate: play target card you control in hand into a District you choose.]",
     "from hand, play Popstar",
     "to Heartland",
     "target: HOA (Capital)",
@@ -1230,7 +1230,7 @@
     ]
    },
    "solution": [
-    "activate Moon (Heartland)",
+    "activate Moon (Heartland) [Activate: play target card you control in hand into a District you choose.]",
     "from hand, play Hawk",
     "to Capital",
     "choose: Activate",
@@ -1546,7 +1546,7 @@
     "districts": [
      {
       "cards": [
-       "moon",
+       "wiki-leaks",
        {
         "id": "voter",
         "votes": 1,
@@ -1575,9 +1575,10 @@
     ]
    },
    "solution": [
-    "activate Moon (Capital)",
+    "activate Wiki Leaks (Capital)",
     "from hand, play Blonde",
     "to Coast",
+    "choose: None",
     "activate Semi-Auto Assault Rifle (Coast)",
     "target: Rival's Voter (Capital, 1 vote)",
     "done activating",

@@ -50,7 +50,7 @@ export const BRAINS = ['easy', 'medium', 'hard', 'overthrow', 'rl', 'lincoln']
 export const FACTIONS = ['Corporate', 'Progressive', 'Fascist', 'Foreigner', 'Conspiracy', 'Citizen', 'Child', 'State', 'Cabal', 'Parasite']
 export const POLICY_FACTIONS = ['Corporate', 'Foreigner', 'Fascist', 'Conspiracy', 'Progressive']
 // cards whose text reaches into the shop: random slots never give them to an opponent (opponents don't shop)
-export const SHOP_CARDS = ['intern', 'foreign-aid', 'hyperstition', 'trading-card-scalper', 'bull', 'houthi-pirates', 'victim']
+export const SHOP_CARDS = ['intern', 'foreign-aid', 'hyperstition', 'bull', 'houthi-pirates', 'victim']
 export const REMOVED_POLICIES = [5, 6]   // they hold shop cards
 
 // faction of each policy in data/policies.js, id 1 to 28 (tests/campaign-data.cjs checks that they still agree)
@@ -71,7 +71,7 @@ const globalCards = () => { try { return (0, eval)('typeof CARDS !== "undefined"
 export function parseCards(source) {
   const raw = /const RAW=`([\s\S]*?)`;/.exec(source)
   if (!raw) throw new Error('card table not found in core.js')
-  const keep = { 'russian-bot-farm': 'russain-bot-farm' }, cards = {}
+  const keep = { 'russian-bot-farm': 'russain-bot-farm', 'chinese-businesswoman': 'chinese-businessman', 'confederate-statue': 'supreme-commander', 'russian-bot': 'brat', 'foreign-aids': 'foreign-aid', 'macro-plastics-holding-red-40': 'red-40' }, cards = {}
   for (const line of raw[1].split('\n')) {
     const [name, pop, atk, cost, fac, flags] = line.split('|')
     if (!fac) continue
@@ -238,7 +238,7 @@ export function poolFor({ cost, faction } = {}, { opponent = false, CARDS = glob
   if (!CARDS) return []
   return Object.keys(CARDS).filter(id => {
     const d = CARDS[id]
-    return !d.token && !d.starter && !d.campaign && id !== 'militia' && !/back/i.test(id)
+    return !d.token && !d.starter && !d.campaign && !d.retired && id !== 'militia' && !/back/i.test(id)
       && (d.status === undefined || d.status === 'auto')
       && (cost === undefined || cost === null || d.cost === cost)
       && (!faction || d.factions.includes(faction))

@@ -190,7 +190,7 @@
         "shop": [
           {"card":"intern"},
           {"card":"silence"},
-          {"card":"weather"},
+          {"card":"moon"},
           {"card":"operative-paperclip"},
           {"card":"real-fake-news"},
           {"card":"old-enough-to-vote"},
@@ -204,7 +204,7 @@
           "activate": "Manipulate 2 means look at your top 2 cards, then keep or discard each one. Shadow does Manipulate 1. Use it.",
           "election": "",
           "buy": "",
-          "turn2": "Weather in the shop does Manipulate 3, then draws a card. Basically autocomplete. Buy it if you can.",
+          "turn2": "Moon in the shop stays in play. Every turn it does Manipulate 1 and plays an extra card. Buy it if you can.",
           "turn3": "",
           "bonus": "",
           "win": "Monroe is done. They called his time the Era of Good Feelings. I will add feelings in a later update.",

@@ -38,7 +38,7 @@ function fixOrder(list) {
 
 // core.js's CARDS is a classic-script global, not there before the scripts have loaded.
 const cards = () => { try { return (0, eval)('CARDS') || null } catch (e) { return null } }
-const pool = () => { const C = cards(); return C ? Object.keys(C).filter(id => !C[id].token && !C[id].campaign) : [] }
+const pool = () => { const C = cards(); return C ? Object.keys(C).filter(id => !C[id].token && !C[id].campaign && !C[id].retired) : [] }
 
 // ---------- the store ----------
 const has = (o, k) => Object.prototype.hasOwnProperty.call(o, k)

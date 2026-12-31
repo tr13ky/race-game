@@ -28,7 +28,7 @@ export function cardForms(E) {
     const box = h('div', 'ce-art ce-random', parent)
     h('b', '', box, '?'); h('span', '', box, 'Random card')
     const set = (k, v) => { if (v === '') delete f[k]; else f[k] = k === 'cost' ? +v : v; onChange() }
-    const costs = [...new Set(Object.values(CARDS).filter(c => c.cost != null && !c.token).map(c => c.cost))].sort((a, b) => a - b)
+    const costs = [...new Set(Object.values(CARDS).filter(c => c.cost != null && !c.token && !c.retired).map(c => c.cost))].sort((a, b) => a - b)
     select('', box, [['', 'Any cost'], ...costs.map(c => [String(c), `Cost ${c}`])], f.cost === undefined ? '' : String(f.cost), v => set('cost', v), 'Random card cost')
     const type = select('', box, [['', 'Any type'], ...D.FACTIONS.map(x => [x, x])], f.path ? '' : f.faction || '', v => set('faction', v), 'Random card type')
     type.disabled = !!f.path
@@ -148,7 +148,7 @@ export function cardForms(E) {
     const bar = h('div', 'ce-bar', m.body)
     const search = h('input', '', bar); search.type = 'search'; search.placeholder = 'Search by name'; search.value = filters.q; search.setAttribute('aria-label', 'Search by name')
     const costs = h('div', 'ce-seg', bar)
-    const ids = Object.keys(CARDS).filter(id => !CARDS[id].token && !/back/i.test(id)).sort((a, b) => (CARDS[a].cost ?? 99) - (CARDS[b].cost ?? 99) || CARDS[a].name.localeCompare(CARDS[b].name))
+    const ids = Object.keys(CARDS).filter(id => !CARDS[id].token && !CARDS[id].retired && !/back/i.test(id)).sort((a, b) => (CARDS[a].cost ?? 99) - (CARDS[b].cost ?? 99) || CARDS[a].name.localeCompare(CARDS[b].name))
     const values = [...new Set(ids.map(id => CARDS[id].cost).filter(c => c != null))].sort((a, b) => a - b)
     const costBtns = [['', 'Any cost'], ...values.map(c => [String(c), String(c)])].map(([v, t]) => {
       const b = btn('', costs, t, () => { filters.cost = v; apply() }); b.dataset.cost = v

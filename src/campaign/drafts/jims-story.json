@@ -496,7 +496,7 @@
         "policyNote": "The Monroe Doctrine told Europe: hands off.",
         "pick": ["shadow","rally"],
         "shop": [
-          {"card":"weather"},
+          {"card":"moon"},
           {"card":"silence"},
           {"card":"intern"},
           {"card":{"random":{"cost":1,"path":true}}},
@@ -511,7 +511,7 @@
           "activate": "Manipulate 2 means look at your top 2 cards, then keep or discard each one. Shadow does Manipulate 1. Use it.",
           "election": "",
           "buy": "",
-          "turn2": "Weather in the shop does Manipulate 3, then draws a card. Basically autocomplete. Buy it if you can.",
+          "turn2": "Moon in the shop stays in play. Every turn it does Manipulate 1 and plays an extra card. Buy it if you can.",
           "turn3": "",
           "bonus": "",
           "win": "Monroe is done. They called his time the Era of Good Feelings. I will add feelings in a later update.",
