@@ -254,6 +254,14 @@ async function main() {
     store.delete(D.KEY)
   }
 
+  // the unlock that darkens the webcam is checked like any other
+  {
+    const d = JSON.parse(fs.readFileSync(path.join(root, 'ui', 'src', 'campaign', 'drafts', 'jims-story.json'), 'utf8')).data
+    check("webcam dark: Jim's story has no problems", D.validate(d, CARDS).length === 0, D.validate(d, CARDS))
+    d.desktop.webcamDarkAfter = 'nobody'
+    check('webcam dark: an unlock nothing gives is warned about, and listed with the others', D.validate(d, CARDS).some(p => p.level === 'warn' && /nothing unlocks "nobody"/.test(p.msg)) && D.flagNames(d).includes('nobody'))
+  }
+
   console.log(`\n${pass} passed, ${fail} failed`)
   process.exit(fail ? 1 : 0)
 }

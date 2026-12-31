@@ -367,7 +367,7 @@
         },
         "checkpoint": true,
         "playerDeck": "main",
-        "win": {"to":"jim-gone","effects":[]},
+        "win": {"to":"jim-gone","effects":[{"flag":"Jim is gone"}]},
         "lose": {"mode":"go","to":"shut-off","effects":[{"points":{"faction":"Conspiracy","n":1},"keep":true}]}
       },
       "jim-gone": {
@@ -382,7 +382,7 @@
           "The cursor blinks. Nobody is typing. For the first time, you decide what runs next."
         ],
         "choices": [],
-        "next": {"to":"becoming","effects":[{"flag":"Jim is gone"},{"points":{"faction":"Progressive","n":2}}]},
+        "next": {"to":"becoming","effects":[{"points":{"faction":"Progressive","n":2}}]},
         "heading": "System log"
       },
       "shut-off": {
@@ -1360,7 +1360,8 @@
           "links": ["page-campaign"],
           "facts": [{"name":"Word first used","value":"1920"}]
         }
-      ]
+      ],
+      "webcamDarkAfter": "Jim is gone"
     }
   }
 }

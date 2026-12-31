@@ -378,6 +378,12 @@ function keepInEntry(s, change) {
   s.entry = { ...snap(e), node: s.entry.node, at: s.entry.at, keptAt: s.entry.keptAt }
 }
 const mark = key => s => { if (!wasRead(s, key)) s.read = [...(s.read || []), key] }
+// has the webcam lost its picture?
+export function webcamDark(state) {
+  const name = deskOf(state)?.webcamDarkAfter
+  return !!name && !!state.flags?.includes(name)
+}
+
 export function desktop(state) {
   const d = deskOf(state)
   if (!d) return { apps: [], pages: [], chats: [] }

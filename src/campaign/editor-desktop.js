@@ -3,7 +3,7 @@
 import * as D from './data.js'
 import * as S from './story.js'
 import { h, btn, select, plural } from './editor-dom.js'
-import { effectRows, condEditor } from './editor-rows.js'
+import { effectRows, condEditor, flagSelect } from './editor-rows.js'
 import { internet } from './desk/internet.js'
 
 const ABOUT = {
@@ -64,6 +64,11 @@ function apps(E, body, desk) {
     }
     onlyIf(E, card, a, `desk:app:${a.id}`)
   }
+  // for the rooms too, so it is here whether or not the webcam is ticked
+  const row = h('div', 'ce-goto', body)
+  h('span', 'ce-word', row, 'Webcam goes dark after this unlock')
+  const s = flagSelect(E, row, desk.webcamDarkAfter, v => { if (v) desk.webcamDarkAfter = v; else delete desk.webcamDarkAfter; E.changed() }, 'Never')
+  s.dataset.a = 'webcam-dark'; s.setAttribute('aria-label', 'Webcam goes dark after this unlock')
 }
 
 const titleOf = p => p?.title.trim() || 'Untitled page'

@@ -33,7 +33,7 @@ export function createCam(body, where) {
   view.style.setProperty('--behind', `url("${Art.picture}")`)
   // the old tape over the live picture: rolling bands, scan noise, the recording light and corner brackets
   const tape = h('div', 'cgd-tape', body); tape.setAttribute('aria-hidden', 'true')
-  tape.innerHTML = '<i class="snow"></i><i class="roll"><i></i></i><i class="roll two"><i></i></i><i class="br tl"></i><i class="br tr"></i><i class="br bl"></i><i class="br br2"></i><span class="cgd-recdot"><i></i><b>REC</b></span>'
+  tape.innerHTML = '<i class="snow"></i><i class="roll"><i></i></i><i class="roll two"><i></i></i><i class="br tl"></i><i class="br tr"></i><i class="br bl"></i><i class="br br2"></i><span class="cgd-recdot"><i></i><b>REC</b></span><span class="cgd-nosignal">NO SIGNAL</span>'
   tape.style.setProperty('--snow', `url(${speckle(128, 128, 1)})`); tape.style.setProperty('--band', `url(${speckle(256, 24, 3)})`)
   // arrows for a narrow window, where the room is wider than what shows
   const pans = [['l', -1, 'Pan left', 'M18 5L6 20L18 35'], ['r', 1, 'Pan right', 'M6 5L18 20L6 35']].map(([side, d, label, path]) => {
@@ -123,6 +123,11 @@ export function createCam(body, where) {
     for (const [cls, on] of Object.entries({ online, talk, sleep: asleep, red: asleep, 'knows-cpap': knows, n1: true, n2: true, n3: true })) stage.classList.toggle(cls, on)
   }
   state()
+  // no picture any more: an empty feed in place of the room, whatever room it is
+  function dark(on) {
+    body.classList.toggle('cgd-dark', on)
+    if (on) tape.removeAttribute('aria-hidden'); else tape.setAttribute('aria-hidden', 'true')
+  }
 
   // ---------- a room of the story ----------
   // showRoom(view, { use(objectId), note, onClose, hall(roomId) }) -> { key(event) -> handled, stop() }
@@ -210,7 +215,7 @@ export function createCam(body, where) {
   }
 
   return {
-    fit, state, showRoom, stopRoom: stop,
+    fit, state, dark, showRoom, stopRoom: stop,
     onScreen: run => { onScreen = run },
     hots,
     step: (tick, typing) => {

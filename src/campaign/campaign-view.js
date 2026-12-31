@@ -137,7 +137,7 @@ export function openCampaign({ slot = 'real', askNew = false, opening = false } 
     if (before?.fresh) { move(slot, s => S.seeApp(s, id)); save = load(slot) }
     if (id === 'internet') { net.draw(); net.focus() }
     if (id === 'chat') drawChats(save)
-    if (id === 'webcam' && before?.to && before.to !== save.state.node) {
+    if (id === 'webcam' && before?.to && before.to !== save.state.node && !S.webcamDark(save.state)) {
       const picture = S.nodeOf({ ...save.state, chat: null, node: before.to })?.room?.picture
       if (picture) { peek = h('img', 'cgd-peek', desk.body('cam')); peek.alt = ''; peek.onerror = () => peek?.remove(); peek.src = picture }
     }
@@ -159,6 +159,7 @@ export function openCampaign({ slot = 'real', askNew = false, opening = false } 
     drawLadder(save, step.view)
     drawTally(save)
     drawDock(save)
+    desk.cam.dark(S.webcamDark(state))
     if (test) testStrip(state)
     if (at !== `${step.view.type}|${state.node}|${state.chat?.node || ''}`) { draw(); return }
     view = step.view
@@ -217,6 +218,7 @@ export function openCampaign({ slot = 'real', askNew = false, opening = false } 
     drawDock(load(slot))
     desk.show('idle')
     desk.cam.state({})
+    desk.cam.dark(false)
     mine.done.then(() => {
       if (ac.signal.aborted || film !== mine) return
       film = null
@@ -317,6 +319,7 @@ export function openCampaign({ slot = 'real', askNew = false, opening = false } 
     const online = !!state.flags?.includes('online')
     desk.cam.stopRoom()
     desk.cam.state({ online })
+    desk.cam.dark(S.webcamDark(state))
     desk.next(null)
 
     const note = [state.notice ? livesLine(state.notice, save.data) : '', state.notes.join(', ')].filter(Boolean).join('  ')

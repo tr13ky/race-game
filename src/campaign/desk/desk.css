@@ -697,6 +697,20 @@ i.cgd-cpap>svg{display:block;width:100%;height:100%}
 /* ---------- the webcam fills its window ---------- */
 .cgd-view{background:linear-gradient(rgba(8,5,16,.66),rgba(8,5,16,.66)),var(--behind,none) center/cover,#0b0814}
 
+/* ---------- the webcam without a picture: dark static, the light off ---------- */
+.cgd-nosignal{display:none}
+.cgd-dark .cgd-view{background:#080b0c}
+.cgd-dark .cgd-stage169{background:#080b0c}
+.cgd-dark #stage>:not(.cg-roomview,.cgd-hot),.cgd-dark .cg-roompic,.cgd-dark .cgd-push{visibility:hidden}
+.cgd-dark .cg-roomview .cg-thing:not(:disabled){border-width:3px;border-color:rgba(234,255,216,.55)}
+.cgd-dark .cg-roomview .cg-thing b{width:auto;height:auto;clip-path:none;left:50%;top:50%;translate:-50% -50%;font:700 24px 'Desk Mono',ui-monospace,monospace;color:#f4ecd8}
+.cgd-dark .cgd-tape .snow{opacity:.2;animation:cgd-snow .5s steps(1) infinite,cgd-flicker 3.6s steps(1) infinite}
+@keyframes cgd-flicker{30%{opacity:.14}46%{opacity:.23}72%{opacity:.16}}
+.cgd-dark .cgd-recdot{opacity:.7}
+.cgd-dark .cgd-recdot i{background:#4a3a3f;animation:none}
+.cgd-dark .cgd-nosignal{display:block;position:absolute;left:50%;top:50%;translate:-50% -50%;white-space:nowrap;padding:.35em .7em;background:rgba(8,11,12,.82);font:700 clamp(18px,2.6vw,30px)/1 'Desk Mono',ui-monospace,monospace;letter-spacing:.08em;color:#f4ecd8;text-shadow:1px 1px 0 #0b0714}
+.cgd:not(.phone)[data-layout=map] .cgd-dark .cgd-nosignal{font-size:15px}
+
 /* ---------- the prompt window's buttons sit at the bottom right ---------- */
 .cg-storyrow{justify-content:flex-end}
 .cg-choices .cg-next{justify-self:end}

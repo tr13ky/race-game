@@ -673,6 +673,16 @@ async function main() {
     check('internet: a locked choice can say why in its own words', got[0].reason === 'Own words.' && /key/.test(got[1].reason), got)
   }
 
+  // ---------- the webcam without a picture ----------
+  {
+    const data = JSON.parse(fs.readFileSync(path.join(root, 'ui', 'src', 'campaign', 'drafts', 'jims-story.json'), 'utf8')).data
+    const jim = D.migrate(data), s = S.begin(jim, 1, { CARDS })
+    check("webcam: Jim's story goes dark after \"Jim is gone\", set on the way into that scene", jim.desktop.webcamDarkAfter === 'Jim is gone' && jim.nodes.bots.win.effects.some(e => e.flag === 'Jim is gone'), jim.desktop.webcamDarkAfter)
+    check('webcam: lit until then, dark from then on', !S.webcamDark(s) && S.webcamDark(S.apply(s, [{ flag: 'Jim is gone' }])))
+    const plain = D.clone(data); delete plain.desktop.webcamDarkAfter
+    check('webcam: a campaign without the option keeps its picture and gets no option', !('webcamDarkAfter' in D.migrate(plain).desktop) && !S.webcamDark(S.apply(S.begin(D.migrate(plain), 1, { CARDS }), [{ flag: 'Jim is gone' }])))
+  }
+
   console.log(`\n${pass} passed, ${fail} failed`)
   process.exit(fail ? 1 : 0)
 }

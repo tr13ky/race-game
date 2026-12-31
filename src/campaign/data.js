@@ -22,6 +22,7 @@
 // Thing = { id, kind, label, box:[x,y,w,h] as fractions of the picture, if: Cond|null, hide, once, to, effects }
 // Any "to" = box id | 'room:<id>' | for things also 'screen:map|deck|purge|rules|chat|internet' (the story stays where it is).
 // desktop (optional; missing = no computer) = { apps:[App], pages:[Page] }   Jim's computer
+//          webcamDarkAfter (optional) = an unlock: once the player has it the webcam has no picture any more
 // App = { id: 'webcam'|'prompt'|'map'|'internet'|'chat', if: Cond|null, to?: 'room:<id>' (webcam), chats?: [Chat] (chat) }   order = dock order
 // Chat = { id, title, if, once, to: scene id }   Page = { id, title, image, body:[paragraph], if, effects (given once; no purge) }
 // Unlocks: effect {flag:'name'} or {flag:'name', off:true}; condition {what:'flag:name', op:'=', value:1|0}.
@@ -605,7 +606,9 @@ function normDesktop(d) {
     // only where there are any, so campaigns from before stay as they were
     ...(p.links !== undefined ? { links: strings(p.links) } : {}), ...(p.note !== undefined ? { note: str(p.note) } : {}), ...(p.caption !== undefined ? { caption: str(p.caption) } : {}),
     ...(p.facts !== undefined ? { facts: arr(p.facts).filter(isObj).map(f => ({ name: str(f.name), value: str(f.value) })) } : {}) }))
-  return { ...d, apps, pages,
+  const { webcamDarkAfter: dark, ...rest } = d
+  return { ...rest, apps, pages,
+    ...(str(dark) ? { webcamDarkAfter: str(dark) } : {}),
     ...(d.site !== undefined ? { site: { name: str(d.site?.name), tagline: str(d.site?.tagline) } } : {}),
     ...(d.searches !== undefined ? { searches: normList(d.searches, 'search', x => ({ words: strings(x.words), results: [...new Set(strings(x.results))], if: x.if || null })) } : {}) }
 }
@@ -620,6 +623,7 @@ export function flagNames(data) {
     Object.values(v).forEach(walk)
   }
   walk(data?.nodes); walk(data?.rooms); walk(data?.desktop)
+  if (data?.desktop?.webcamDarkAfter) out.add(data.desktop.webcamDarkAfter)
   return [...out].sort((a, b) => a.localeCompare(b))
 }
 
@@ -926,6 +930,8 @@ function validate2(data, CARDS) {
         if (a.to && !has(a.to)) flag(path, `${name} shows a room that is gone.`)
       }
     }
+    const dark = d.desktop.webcamDarkAfter
+    if (dark && !given.has(dark)) flag('apps.webcam', `The webcam is set to go dark after "${dark}", but nothing unlocks "${dark}".`)
     if (d.desktop.pages.length && !deskApp(d, 'internet')) flag('pages', 'There are internet pages, but the Internet app is not ticked, so nobody can read them.')
     const searches = searchesOf(d), found = findable(d), pageIds = new Set(d.desktop.pages.map(p => p.id))
     if (searches.length && !deskApp(d, 'internet')) flag('searches', 'There are searches, but the Internet app is not ticked, so nobody can use them.')

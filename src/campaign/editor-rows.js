@@ -30,9 +30,10 @@ function counterSelect(E, parent, value, onPick) {
 
 // ---------- unlocks ----------
 // a dropdown of the unlocks named anywhere in the campaign, with "New unlock..."
-function flagSelect(E, parent, value, onPick) {
+// none: the words for "no unlock", where leaving it empty is a choice
+export function flagSelect(E, parent, value, onPick, none) {
   const names = [...new Set([...D.flagNames(E.data), ...(value ? [value] : [])])]
-  const s = select('ce-flagpick', parent, [...(value ? [] : [['', 'Choose an unlock']]), ...names.map(n => [n, n]), ['\u0000new', 'New unlock\u2026']], value || '', v => {
+  const s = select('ce-flagpick', parent, [...(none ? [['', none]] : value ? [] : [['', 'Choose an unlock']]), ...names.map(n => [n, n]), ['\u0000new', 'New unlock\u2026']], value || '', v => {
     if (v !== '\u0000new') return onPick(v)
     s.value = value || ''
     askFlag(E, onPick)
