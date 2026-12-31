@@ -216,12 +216,18 @@ function pages(E, body, desk, { pictureRow }) {
       for (const q of desk.pages) if (q.links) q.links = q.links.filter(id => id !== p.id)
       E.changed(); E.say('Page removed, and the links to it.', false, { undo: true })
     }, `Remove page ${i + 1}`).dataset.a = 'remove-netpage'
+    h('span', 'ce-word', card, 'Title')
     input(E, card, `Title of page ${i + 1}`, p.title, `desk:title:${p.id}`, v => { p.title = v }, 'Title')
     const how = reach(E.data, p)
     h('p', how.lost ? 'ce-note ce-reach' : 'ce-hint ce-reach', card, how.text)
-    input(E, card, `Small note at the top of page ${i + 1}`, p.note || '', `desk:note:${p.id}`, v => { p.note = v }, 'Small note at the top')
+    h('span', 'ce-word', card, 'Small note at the top')
+    input(E, card, `Small note at the top of page ${i + 1}`, p.note || '', `desk:note:${p.id}`, v => { p.note = v }, 'Nothing')
     pictureRow(E, card, p.image, 'Picture', v => { p.image = v })
-    if (p.image) input(E, card, `Words under the picture of page ${i + 1}`, p.caption || '', `desk:caption:${p.id}`, v => { p.caption = v }, 'Words under the picture')
+    if (p.image) {
+      h('span', 'ce-word', card, 'Words under the picture')
+      input(E, card, `Words under the picture of page ${i + 1}`, p.caption || '', `desk:caption:${p.id}`, v => { p.caption = v }, 'Nothing')
+    }
+    h('span', 'ce-word', card, 'Text')
     const t = h('textarea', 'ce-wide', card); t.rows = 8; t.value = p.body.join('\n\n'); t.placeholder = 'What the page says. An empty line starts a new paragraph.'
     t.dataset.f = `desk:body:${p.id}`; t.setAttribute('aria-label', `Text of page ${i + 1}`)
     const split = () => { p.body = t.value.split(/\n\s*\n/).filter(x => x.trim()) }

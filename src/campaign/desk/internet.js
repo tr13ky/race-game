@@ -185,7 +185,8 @@ export function internet(body, { get, read }) {
       const list = h('ol', '', toc)
       heads.forEach((b, n) => {
         const a = h('a', '', h('li', '', list), b.head); a.href = '#'
-        a.onclick = e => { e.preventDefault(); made[n]?.scrollIntoView({ block: 'start' }) }
+        // only the article moves: scrollIntoView would push the desk around it too
+        a.onclick = e => { e.preventDefault(); if (made[n]) view.scrollTop += made[n].getBoundingClientRect().top - view.getBoundingClientRect().top }
       })
     }
     let boxed = false
