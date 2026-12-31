@@ -26,7 +26,11 @@ function copyGame() {
   fs.symlinkSync(path.join(UI, 'node_modules'), path.join(tmp, 'ui', 'node_modules'), 'junction')
   // the story these checks know is Jim's draft, whatever rounds.json holds today
   const src = path.join(tmp, 'ui', 'src', 'campaign')
-  fs.writeFileSync(path.join(src, 'rounds.json'), JSON.stringify(JSON.parse(fs.readFileSync(path.join(src, 'drafts', 'jims-story.json'), 'utf8')).data))
+  // without its second deck, so the deck checks start from one deck
+  const story = JSON.parse(fs.readFileSync(path.join(src, 'drafts', 'jims-story.json'), 'utf8')).data
+  story.decks = []
+  for (const n of Object.values(story.nodes)) if (n.playerDeck) n.playerDeck = 'main'
+  fs.writeFileSync(path.join(src, 'rounds.json'), JSON.stringify(story))
   return tmp
 }
 
@@ -442,7 +446,7 @@ const post = (body, headers, at = 'save', method = 'POST') => new Promise((done,
     check('a leftover copy from before becomes "Unsaved campaign" and is kept', await kept() === own && !(await $('.ce-versions').count()) && await current() === 'My campaign', await current())
     await openList()
     check('the list: the players\' one, the drafts, the unsaved one', await listed() === "My campaign|Jim's story (built by Claude)|Ten presidents|Unsaved campaign", await listed())
-    check('with its box count, last change and badge', /22 boxes/.test(await row('My campaign').innerText()) && /changed \d/.test(await row('My campaign').innerText()) && await $('.ce-badge').count() === 1 && await row('My campaign').locator('.ce-badge').innerText() === 'Players get this one')
+    check('with its box count, last change and badge', new RegExp(Object.keys(shipped.nodes).length + ' boxes').test(await row('My campaign').innerText()) && /changed \d/.test(await row('My campaign').innerText()) && await $('.ce-badge').count() === 1 && await row('My campaign').locator('.ce-badge').innerText() === 'Players get this one')
     check('the players\' one cannot be deleted or given again', !(await row('My campaign').locator('[data-a="camp-delete"], [data-a="camp-give"]').count()))
     await shoot('list-open')
     await row('Unsaved campaign').locator('[data-a="camp-open"]').click()
@@ -912,8 +916,9 @@ const post = (body, headers, at = 'save', method = 'POST') => new Promise((done,
       await $('.ce-modal [data-campaign="jims-story"]').click()
       d = await net()
       const jimNet = d.pages.filter(p => ['CPAC', 'CPAP machine', 'Sleep apnea'].includes(p.title))
-      check('pages are copied from another campaign, with searches, links and pictures, and nothing here changes', d.pages.length === mineNow.pages.length + 3 && d.searches.length === mineNow.searches.length + 2 && JSON.stringify(d.pages.slice(0, mineNow.pages.length)) === JSON.stringify(mineNow.pages) && jimNet.find(p => p.title === 'CPAP machine').image === 'icons/campaign/cpap-machine.svg'
-        && await titles(d.searches.at(-2).results) === 'CPAC|CPAP machine' && await titles(jimNet.find(p => p.title === 'CPAC').links) === 'CPAP machine', d.searches)
+      const cpac = d.searches.find(x => x.words.includes('cpac'))
+      check('pages are copied from another campaign, with searches, links and pictures, and nothing here changes', d.pages.length === mineNow.pages.length + 7 && d.searches.length === mineNow.searches.length + 6 && JSON.stringify(d.pages.slice(0, mineNow.pages.length)) === JSON.stringify(mineNow.pages) && jimNet.find(p => p.title === 'CPAP machine').image === 'icons/campaign/cpap-machine.svg'
+        && await titles(cpac.results) === 'CPAC|CPAP machine' && await titles(jimNet.find(p => p.title === 'CPAC').links) === 'CPAP machine', d.searches)
       await $('.ce-side [data-a="copy-pages"]').click(); await $('.ce-modal [data-campaign="jims-story"]').click()
       check('copying again adds nothing twice', (await net()).pages.length === d.pages.length && (await net()).searches.length === d.searches.length)
       const all = JSON.stringify(await net())

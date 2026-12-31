@@ -281,84 +281,204 @@ async function main() {
   // ---------- every path of Jim's story (a draft that comes with the game) ----------
   {
   const jim = D.migrate(JSON.parse(fs.readFileSync(path.join(__dirname, '..', 'src', 'campaign', 'drafts', 'jims-story.json'), 'utf8')).data)
-  check('jim: no problems, three lives, no opening pages', D.validate(jim, CARDS).length === 0 && jim.lives === 3 && jim.story.opening.length === 0, D.validate(jim, CARDS))
+  check('jim: no problems, three lives, two decks, no box left to fill in', D.validate(jim, CARDS).length === 0 && jim.lives === 3 && jim.story.opening.length === 0 && D.playerDecks(jim).map(d => d.name).join() === 'Main deck,Present deck' && !/to fill in/i.test(json(jim)), D.validate(jim, CARDS))
   const fights = Object.entries(jim.nodes).filter(([, x]) => x.type === 'fight')
-  check('jim: every fight but the bots costs a life on a loss; only Washington is a checkpoint', fights.length === 11 && fights.every(([id, x]) => x.lose.mode === (id === 'bots' ? 'go' : 'life'))
-    && fights.filter(([, x]) => x.checkpoint).map(([id]) => id).join() === 'washington')
+  const LOSE = 'You keep on fucking up. You need to be more efficient. RESTART THIS RUN.'
+  check('jim: every fight has the losing line and a lasting Conspiracy point; only "Run for election" leads elsewhere', fights.length === 14
+    && fights.every(([id, x]) => x.lines.lose === LOSE && x.lose.mode === (id === 'bots' ? 'go' : 'life') && x.lose.effects.some(e => e.points?.faction === 'Conspiracy' && e.points.n === 1 && e.keep)))
+  check('jim: checkpoints are Washington, the act 2 and act 3 fights and the finals', fights.filter(([, x]) => x.checkpoint).map(([id]) => id).sort().join() === 'bots,final-incumbent,final-jim,final-leader,jackson,jqa,madison,monroe,tyler,van-buren,washington')
+  check('jim: titles say Present or Simulation', Object.values(jim.nodes).every(x => x.type === 'branch' || x.type === 'end' || /^(Present|Simulation): /.test(x.title)))
+  check('jim: a narrated scene has its own name at the top of the window', Object.values(jim.nodes).every(x => x.type !== 'scene' || x.speaker || x.heading))
   check('jim: the pictures are in the game', Object.values(jim.nodes).every(x => ['image', 'portrait'].every(k => !x[k] || fs.existsSync(path.join(root, x[k])))))
-  // play on until a choice, a fight or the end; scenes without choices are clicked through
+
+  // play on until something is asked of the player; scenes without choices are clicked through
+  const seenAll = new Set()
   const upTo = (st, seen) => {
-    for (let guard = 0; guard < 50; guard++) {
+    for (let guard = 0; guard < 80; guard++) {
       const got = S.enter(st)
-      seen.push(got.view.id)
+      if (got.view.type === 'purge') { st = S.purge(got.state, [got.view.deck[0].tag]); continue }
+      seen?.push(got.view.id); seenAll.add(got.view.id)
       if (got.view.type !== 'scene' || got.view.node.choices.length) return got
       st = S.choose(got.state, -1)
     }
     throw new Error('never stops')
   }
-  const fight = (got, won, seen) => upTo(S.fightDone(got.state, res(got.state, won)), seen)
-  const pick = (got, i, seen) => upTo(S.choose(got.state, i), seen)
-  const toBug = seen => {
+  const PAGE = { 'knows about the CPAP machine': 'page-cpap', 'knows about foreign money': 'page-foreign', 'knows about fascism': 'page-fascism' }
+  // a choice, reading up on it first when it is locked
+  const pick = (got, i, seen) => {
+    let st = got.state
+    const flag = got.view.node.choices[i].if?.what?.slice(5)
+    if (flag && !st.flags.includes(flag)) st = S.readPage(st, PAGE[flag]).state
+    const next = S.choose(st, i)
+    if (next === st) throw new Error('cannot choose ' + i + ' at ' + got.view.id)
+    return upTo(next, seen)
+  }
+  const fight = (got, won, seen, turns) => upTo(S.fightDone(got.state, { ...res(got.state, won), turns: turns ?? 4 }), seen)
+  // one whole run by a plan; lose = { box: how often it is lost first }
+  const BUG = { bots: 0, botsLose: 0, working: 1, wire: 2 }
+  function run(p, seed = 5) {
+    const seen = [], lose = { ...(p.lose || {}) }, took = []
+    let got = upTo(S.begin(jim, seed, { CARDS }), seen)
+    for (let guard = 0; guard < 80 && got.view.type !== 'end'; guard++) {
+      const id = got.view.id, v = got.view
+      if (v.type === 'fight') {
+        let won = true
+        if (lose[id] > 0) { lose[id]--; won = false }
+        if (id === 'bots' && p.bug === 'botsLose') won = false
+        if (won || id === 'bots') took.push({ id, round: v.round, state: got.state })
+        got = fight(got, won, seen, p.turns)
+      } else if (v.type === 'scene') {
+        const i = id === 'should-run' ? p.help : id === 'bug' ? BUG[p.bug] : id === 'shut-off' ? p.shut : id.startsWith('becoming') ? p.becoming : id.startsWith('week') ? p.week : id.startsWith('overworked') ? p.tired : 0
+        got = pick(got, i, seen)
+      } else throw new Error('stuck at ' + id + ' ' + v.type)
+    }
+    return { got, seen, took, end: got.view.id }
+  }
+
+  // ---------- act 1 and the bug ----------
+  const toBug = help => {
+    const seen = []
     let got = upTo(S.begin(jim, 11, { CARDS }), seen)
-    check('jim: the story starts with Jim and his three prompts, then Washington', seen.join() === 'intro,attack,votes,washington' && got.state.visits.intro === 1 && got.state.lives === 3, seen)
-    got = fight(got, true, seen)
-    got = fight(got, true, seen)
-    return got
+    got = fight(fight(got, true, seen), true, seen)
+    check('jim: Jim asks after Adams', got.view.id === 'should-run' && got.view.node.speaker === 'Jim', seen)
+    got = pick(got, help, seen)
+    const want = help ? 'harrison' : 'jefferson'
+    check(`jim: ${help ? 'running yourself' : 'helping him'} leads to ${want}`, got.view.id === want && got.state.flags.includes(help ? 'you are the candidate' : 'helping Jim') && seen.at(-2) === (help ? 'says-you' : 'says-yes'), seen)
+    return { got: fight(got, true, seen), seen }
   }
+  const [a, b] = [jim.nodes.jefferson, jim.nodes.harrison]
+  check('jim: Jefferson and Harrison are the same fight in size and setting', a.vp === b.vp && a.turns === b.turns && a.brain === b.brain && json(a.features) === json(b.features) && a.deck.length === b.deck.length && json(a.shop) === json(b.shop) && json(a.pick) === json(b.pick))
+  const w = toBug(0).got
   const spread = st => D.PATHS.map(f => st.points[f]).join()   // Corporate, Foreigner, Fascist, Conspiracy, Progressive
-  const head = 'intro,attack,votes,washington,stat,john-adams,bug'
-  let seen = [], w = toBug(seen)
-  check('jim: the bug', w.view.id === 'bug' && seen.join() === head && w.view.choices.length === 2 && spread(w.state) === '0,0,0,0,0', seen)
-  // the hack is locked until the machine has been looked up
   {
-    const c = S.choicesOf(w.state)[0]
-    check('jim: the hack is locked, and says why', !c.ok && !c.hidden && c.reason === 'Look up his machine on the internet first.' && S.choose(w.state, 0) === w.state, c)
+    const c = S.choicesOf(w.state)
+    check('jim: the bug has three ways, two locked until read about, each saying why', w.view.id === 'bug' && c.length === 3 && !c[0].ok && c[1].ok && !c[2].ok && c[0].reason === 'Look up his machine on the internet first.' && c[2].reason === 'Find out how foreign money works first.', c)
     const d = S.desktop(w.state)
-    check('jim: beating Adams put him online, with the internet', w.state.flags.includes('online') && d.apps.map(a => a.id).join() === 'prompt,map,internet', d.apps)
+    check('jim: online, with every window', d.apps.map(x => x.id).join() === 'webcam,prompt,map,internet,chat' && d.chats.length === 1, d.apps)
     const found = t => S.search(w.state, t).map(r => r.title).join()
-    check('jim: "cpac" brings up CPAC, then the CPAP machine', found('cpac') === 'CPAC,CPAP machine' && found(' C.P.A.C. ') === 'CPAC,CPAP machine' && found('CPAC!') === 'CPAC,CPAP machine' && found('what is cpac?') === 'CPAC,CPAP machine', [found('cpac'), found('CPAC!')])
-    check('jim: "cpap" brings up the machine first', ['cpap', 'CPAP Machine', 'sleep apnea', 'breathing machine'].every(t => found(t) === 'CPAP machine,CPAC'), ['cpap', 'sleep apnea', 'breathing machine'].map(found))
-    check('jim: nothing for other words', !found('dog') && !found('') && !found('cp') && !found('machine gun'), ['dog', 'cp', 'machine gun'].map(found))
-    const cpac = S.readPage(w.state, 'page-cpac')
-    check('jim: reading CPAC unlocks nothing', cpac.changed && !S.choicesOf(cpac.state)[0].ok)
-    const read = S.readPage(cpac.state, 'page-cpap')
-    check('jim: reading the CPAP machine page opens the hack, the scene where it was', read.state.node === 'bug' && read.state.entered && S.choicesOf(read.state)[0].ok && S.choicesOf(read.state)[0].reason === '', read.state.flags)
-    w = { ...w, state: read.state }
+    check('jim: the searches', found('cpac') === 'CPAC,CPAP machine' && found('cpap').startsWith('CPAP machine') && found('foreign money') === 'Foreign contribution' && found('campaign finance').startsWith('Foreign contribution')
+      && ['campaign', 'strategy', 'how to win', 'president'].every(t => found(t).startsWith('Presidential campaign')) && ['fascism', 'fascist', 'hitler', 'mussolini', 'dictator'].every(t => found(t) === 'Fascism') && ['robot', 'ai', 'bot'].every(t => found(t) === 'Robot'),
+      ['cpac', 'campaign finance', 'president', 'ai'].map(found))
+    const paid = S.readPage(w.state, 'page-campaign')
+    check('jim: reading about campaigns pays 1, once', paid.state.money === w.state.money + 1 && S.readPage(paid.state, 'page-campaign').state === paid.state)
+    let st = S.readPage(w.state, 'page-foreign').state
+    check('jim: reading about foreign money opens that way only', S.choicesOf(st).map(x => x.ok).join() === 'false,true,true')
+    st = S.readPage(st, 'page-cpap').state
+    check('jim: and the machine opens the hack', S.choicesOf(st).every(x => x.ok))
+    const talk = S.openChat(w.state, 'chat-1')
+    const after = S.enter(S.choose(talk.state, 0))
+    const back = S.enter(S.choose(after.state, -1))
+    check('jim: the other bots talk and the story stays at the bug', talk.view.id === 'chat-bots' && talk.view.node.text.length === 7 && after.view.id === 'chat-vote' && back.view.id === 'bug' && !back.state.chat, [talk.view.id, after.view.id, back.view.id])
+    seenAll.add('chat-bots'); seenAll.add('chat-vote')
   }
-  // choice 1, win
-  let e1 = pick(w, 0, seen)
-  check('jim: choice 1 is the election against the other bots, +1 Progressive', e1.view.id === 'bots' && e1.view.round.name === 'The other bots' && spread(e1.state) === '0,0,0,0,1')
-  let fin = fight(e1, true, seen)
-  check('jim: winning it leads to the yes vote and To be continued', seen.join() === head + ',bots,bots-yes,end' && fin.view.type === 'end' && D.toBeContinued(fin.view.node) && spread(fin.state) === '0,0,0,0,1', seen)
-  // choice 1, lose, both ways on
-  for (const [i, id, points] of [[0, 'study-fascists', '0,0,1,0,1'], [1, 'liberal-again', '0,0,0,0,2']]) {
-    const log = [], lost = fight(e1, false, log)
-    check(`jim: losing it shuts you off, no life lost (${id})`, lost.view.id === 'shut-off' && lost.state.lives === 3 && lost.state.losses === 1)
-    const got = pick(lost, i, log)
-    check(`jim: ${id}, then To be continued`, log.join() === `shut-off,${id},end` && got.view.type === 'end' && spread(got.state) === points, [log, spread(got.state)])
+
+  // ---------- every branch: each way through, to an ending ----------
+  const ends = new Map(), runs = []
+  for (const help of [0, 1]) for (const bug of ['bots', 'botsLose', 'working', 'wire']) for (const shut of bug === 'botsLose' ? [0, 1] : [0])
+    for (let becoming = 0; becoming < 4; becoming++) for (let week = 0; week < 4; week++)
+      for (const [lose, tired] of [[{}, 0], [{ washington: 2, 'van-buren': 1, tyler: 1, jackson: 1, madison: 1 }, 0], [{ washington: 2, 'van-buren': 1, tyler: 1, jackson: 1, madison: 1 }, 1]])
+        for (const turns of [4, 6, 11]) {
+          const plan = { help, bug, shut, becoming, week, lose, tired, turns }
+          const r = run(plan)
+          runs.push([plan, r])
+          if (!ends.has(r.end)) ends.set(r.end, plan)
+        }
+  const endings = Object.keys(jim.nodes).filter(id => jim.nodes[id].type === 'end')
+  check(`jim: ${runs.length} runs all end at an ending`, runs.every(([, r]) => r.got.view.type === 'end'))
+  check('jim: every ending is reached', endings.length === 15 && endings.every(id => ends.has(id)), endings.filter(id => !ends.has(id)))
+  const unseen = Object.keys(jim.nodes).filter(id => jim.nodes[id].type !== 'branch' && !seenAll.has(id))
+  check('jim: every box is reached', !unseen.length, unseen)
+  check('jim: six fights in a run', runs.every(([p, r]) => r.took.length === 6), runs[0][1].took.map(t => t.id))
+  check('jim: the act 2 fight follows the bug', runs.every(([p, r]) => r.took[3].id === { bots: 'bots', botsLose: 'bots', working: 'jqa', wire: 'monroe' }[p.bug]))
+  check('jim: the act 3 president follows the top path, Conspiracy not counted', runs.every(([, r]) => {
+    const t = r.took.find(x => ['van-buren', 'tyler', 'jackson', 'madison'].includes(x.id))
+    const top = S.topPath(t.state, 'Conspiracy')
+    return t.id === ({ Corporate: 'van-buren', Foreigner: 'tyler', Fascist: 'jackson' }[top] || 'madison')
+  }))
+  check('jim: who you face at the end', runs.every(([, r]) => {
+    const t = r.took.at(-1), f = t.state.flags
+    return t.id === (f.includes('you are the candidate') && !f.includes('Jim is gone') ? 'final-jim' : f.includes('fascist state') ? 'final-leader' : 'final-incumbent')
+  }))
+  check('jim: the present situations fit what happened', runs.every(([p, r]) => {
+    const k = p.bug === 'bots' ? 'gone' : p.bug === 'botsLose' ? 'fascist' : 'jim'
+    return r.seen.includes('becoming-' + k) && r.seen.includes('week-' + k)
+  }))
+  check('jim: "Overworked" only after three losses, in the right voice', runs.every(([p, r]) => {
+    const got = r.seen.filter(id => id.startsWith('overworked'))
+    return p.lose.washington ? got.join() === (p.bug === 'bots' ? 'overworked-log' : 'overworked-jim') : p.bug === 'botsLose' || !got.length
+  }))
+  check('jim: time limits: over 70 turns too slow, 40 or fewer fast, else took your time', runs.every(([, r]) => {
+    const turns = r.got.state.turns
+    return turns > 70 ? r.end.startsWith('end-slow') : turns <= 40 ? r.seen.includes('fast') : r.seen.includes('slow')
+  }) && ['fast', 'slow', 'end-slow-jim', 'end-slow-gone'].every(id => seenAll.has(id)))
+  for (const [turns, box] of [[40, 'fast'], [41, 'slow'], [70, 'slow'], [71, 'end-slow-jim']]) {
+    const r = run({ help: 0, bug: 'working', becoming: 0, week: 0, turns: 1 })
+    const at = S.enter(S.begin(jim, 1, { CARDS, node: 'how-long', state: { turns } }))
+    check(`jim: ${turns} turns goes to ${box}`, at.view.id === box, [at.view.id, r.end])
   }
-  // choice 2 through every president
-  const log = [...seen.slice(0, 7)]
-  let at2 = pick(w, 1, log)
-  check('jim: choice 2 is working for Jim, +1 Corporate, then Jefferson', log.join() === head + ',working,jefferson' && spread(at2.state) === '1,0,0,0,0', log)
-  const order = ['jefferson', 'madison', 'monroe', 'john-quincy-adams', 'jackson', 'van-buren', 'william-henry-harrison', 'tyler']
-  for (let i = 0; i < order.length; i++) {
-    if (at2.view.id !== order[i]) break
-    at2 = fight(at2, true, log)
+  // the decks and the shops
+  const lastDeck = runs[0][1].took.at(-1).state
+  check('jim: the final is played with the Present deck of eleven', lastDeck.deckId === 'present' && lastDeck.deck.length >= 11 && ['intern', 'silence', 'rally', 'dark-money'].every(id => lastDeck.deck.some(c => c.id === id)) && !lastDeck.deck.some(c => c.id === 'militia'), lastDeck.deck.map(c => c.id))
+  {
+    let checked = 0, duals = 0
+    const bad = []
+    for (let seed = 1; seed <= 40; seed++) {
+      const r = run({ help: 0, bug: 'working', becoming: 2, week: 2, turns: 4 }, seed)
+      for (const t of r.took.filter(x => ['jackson', 'madison', 'van-buren', 'tyler', 'final-incumbent'].includes(x.id))) {
+        const fixed = jim.nodes[t.id].shop.filter(s => typeof s.card === 'string').length
+        for (const s of t.round.shop.slice(fixed)) {
+          checked++
+          const f = CARDS[s.id].factions
+          if (f.includes('Corporate') && f.includes('Fascist')) duals++
+          if (!f.includes('Corporate') && !f.includes('Fascist')) bad.push(s.id)
+        }
+      }
+    }
+    check('jim: after Corporate and Fascist the path slots offer only those, duals too', checked > 200 && duals > 0 && !bad.length, [checked, duals, bad])
   }
-  check('jim: the presidents in order to Tyler, then To be continued', log.join() === `${head},working,${order.join()},end` && at2.view.type === 'end' && at2.state.won === 10 && spread(at2.state) === '1,0,0,0,0', log)
-  // three losses: back to Washington, wherever they happened
-  for (const where of ['washington', 'john-adams', 'jefferson']) {
-    const l = []
-    let got = upTo(S.begin(jim, 12, { CARDS }), l)
-    if (where !== 'washington') got = fight(got, true, l)
-    if (where === 'jefferson') got = pick(fight(got, true, l), 1, l)
-    check(`jim: at ${where}`, got.view.id === where)
-    for (let i = 0; i < 2; i++) got = fight(got, false, l)
-    check(`jim: two losses at ${where} leave one life, same fight`, got.view.id === where && got.state.lives === 1)
-    got = fight(got, false, l)
-    check(`jim: the third at ${where} goes back to Washington with three lives and no points`, got.view.id === 'washington' && got.state.lives === 3 && got.state.losses === 3 && got.state.notice.type === 'checkpoint' && spread(got.state) === '0,0,0,0,0' && got.state.history.map(h => h.node).join() === 'intro,attack,votes', [got.view.id, got.state.lives, got.state.history.map(h => h.node)])
+  // losses: the Conspiracy points outlast the retry and the checkpoint
+  {
+    let got = upTo(S.begin(jim, 12, { CARDS }))
+    got = fight(got, false)
+    check('jim: a loss costs a life, gives a Conspiracy point and the next bot', got.view.id === 'washington' && got.state.lives === 2 && got.state.points.Conspiracy === 1 && got.state.losses === 1, spread(got.state))
+    got = fight(got, false)
+    check('jim: the point stays through the retry', got.state.points.Conspiracy === 2 && got.state.lives === 1)
+    got = fight(got, false)
+    check('jim: three losses go back to the checkpoint and keep all three', got.view.id === 'washington' && got.state.lives === 3 && got.state.notice.type === 'checkpoint' && spread(got.state) === '0,0,0,3,0', spread(got.state))
+    got = fight(fight(got, true), true)
+    got = pick(got, 0)
+    for (let i = 0; i < 3; i++) got = fight(got, false)
+    check('jim: from Jefferson the checkpoint is Washington, points kept, path points undone', got.view.id === 'washington' && spread(got.state) === '0,0,0,6,0' && got.state.losses === 6, [got.view.id, spread(got.state)])
+    let act3 = upTo(S.begin(jim, 12, { CARDS, node: 'jackson' }))
+    for (let i = 0; i < 3; i++) act3 = fight(act3, false)
+    check('jim: an act 3 fight is its own checkpoint', act3.view.id === 'jackson' && act3.state.lives === 3 && act3.state.points.Conspiracy === 3 && act3.state.notice.type === 'checkpoint')
+    check('jim: the lost life is said in the story\'s words', jim.lifeText === 'You were deleted. A new bot takes your place.' && jim.outText === 'Three bots deleted. Back to the checkpoint.')
+    const lostBots = upTo(S.fightDone(upTo(S.begin(jim, 3, { CARDS, node: 'bots' })).state, { ...res(upTo(S.begin(jim, 3, { CARDS, node: 'bots' })).state, false), turns: 3 }))
+    check('jim: losing the election shuts you off, no life lost', lostBots.view.id === 'shut-off' && lostBots.state.lives === 3 && lostBots.state.losses === 1 && lostBots.state.points.Conspiracy === 1)
   }
+  }
+
+  // ---------- changes that stay after a restart, and a top path leaving one out ----------
+  {
+    const pts = (f, keep) => ({ points: { faction: f, n: 1 }, ...(keep ? { keep: true } : {}) })
+    const d = { v: 2, start: { deck: ['protestor', 'voter', 'militia'], money: 0, node: 'f' }, story: { opening: [] }, lives: 2, counters: ['Trust'],
+      nodes: { f: { ...D.newNode('fight'), checkpoint: true, win: { to: 'e', effects: [] }, lose: { mode: 'life', to: null, effects: [pts('Fascist'), pts('Conspiracy', true), { money: 2, keep: true }, { flag: 'sad', keep: true }, { counter: { name: 'Trust', n: 1 }, keep: true }] } },
+        e: { ...D.newNode('end'), text: ['x'] } } }
+    let st = S.enter(S.begin(D.migrate(d), 1, { CARDS })).state
+    const lose = () => { st = S.enter(S.fightDone(st, { won: false, turns: 1, minutes: 0 })).state }
+    lose(); lose(); lose()
+    check('keep: what is marked adds up over retries and a checkpoint, the rest is taken back', st.points.Conspiracy === 3 && st.money === 6 && st.counters.Trust === 3 && st.flags.join() === 'sad' && st.points.Fascist === 1, [st.points, st.money, st.counters, st.flags])
+    const saved = S.attach(json(st) && JSON.parse(json(st)), st.data, CARDS)
+    check('keep: a saved game holds it', S.enter(saved).state.points.Conspiracy === 3)
+    d.lives = 0
+    for (const e of d.nodes.f.lose.effects) delete e.keep
+    d.nodes.f.lose.mode = 'retry'
+    st = S.enter(S.begin(D.migrate(d), 1, { CARDS })).state; lose(); lose()
+    check('keep: without it a retry takes the change back, as before', st.points.Conspiracy === 1 && st.money === 2, [st.points, st.money])
+    const s = S.begin(D.migrate(d), 1, { CARDS, state: { points: { Conspiracy: 5, Corporate: 2 } } })
+    check('top: may leave one faction out', !S.cond(s, { what: 'top', op: '=', value: 'Corporate' }) && S.cond(s, { what: 'top', op: '=', value: 'Corporate', except: 'Conspiracy' }) && /not counting Conspiracy/.test(D.describeCond({ what: 'top', op: '=', value: 'Corporate', except: 'Conspiracy' })))
+    const m = D.migrate(d)
+    check('a campaign without the new settings gets none', !('lifeText' in m) && !('outText' in m) && !Object.values(m.nodes).some(n => 'heading' in n || 'kicker' in n))
   }
 
   // ---------- rooms and unlocks ----------

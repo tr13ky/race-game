@@ -2,7 +2,9 @@
 // No DOM. Used by the editor, the campaign screens, story.js, node tests and the dev server's "Save to game files" (vite.config.js).
 //
 // campaign (v2) = { v:2, story:{opening:[page]}, start:{deck:[Entry],money,node}, lives:0|N, counters:[name], hidden?:[counter name],
-//                   nodes:{ id: Node }, decks:[{id,name,cards:[Entry]}], name?, id? }   Node = fight | scene | branch | end | puzzle (see newNode)
+//                   nodes:{ id: Node }, decks:[{id,name,cards:[Entry]}], name?, id?, lifeText?, outText? }
+// lifeText: said when a life is lost (the player then also sees which bot they are: losses + 1); outText: when all are gone.
+// A scene or ending may have heading (the name at the top of its window); a fight kicker (the words above the opponent's name).   Node = fight | scene | branch | end | puzzle (see newNode)
 // page = 'text' | { text, image }   image: a picture of this page's own; without one the box's picture stays.
 // fight.turns = win by the end of this turn or lose; 0 = no limit; missing (older data) = max(8, vp + 3).
 // Campaigns: rounds.json is the one players get. Others are drafts/<id>.json = {id, name, data}, which only the dev server
@@ -13,6 +15,7 @@
 //            canSkip, countLoss, win: Out, lose: Out + {mode:'go'|'life'} }
 // Out    = { to:'id'|null, effects:[Effect] }
 // Effect = {points:{faction,n}} | {counter:{name,n}} | {money:n} | {card:Entry} | {purge:{n}}
+//          points, counters, money and unlocks may carry keep:true: stays even after a retry or a return to a checkpoint
 // Cond   = {what:'points:Fascist'|'counter:NAME'|'losses'|'turns'|'minutes'|'money'|'deck'|'top', op:'>='|'<='|'=', value}
 //          | {all:[Cond]} | {any:[Cond]}
 // rooms (optional; absent in campaigns without any) = { id: {name, picture, x, y, objects:[Thing]} }
@@ -663,6 +666,8 @@ export function migrate(any) {
     d.counters = arr(d.counters).filter(c => typeof c === 'string')
     d.decks = arr(d.decks).map(x => ({ ...x, name: str(x.name) || x.id }))
     d.story = d.story || { opening: clone(base.story?.opening || []) }
+    // what is said when a life is lost; only where written, so other campaigns stay as they were
+    for (const k of ['lifeText', 'outText']) if (d[k] !== undefined && typeof d[k] !== 'string') delete d[k]
     for (const [id, n] of Object.entries(d.nodes)) d.nodes[id] = normNode(n)
     for (const [id, r] of Object.entries(d.rooms || {})) d.rooms[id] = normRoom(r)
     if (d.desktop) d.desktop = normDesktop(d.desktop)
@@ -713,7 +718,7 @@ export function describeCond(c, data) {
   if (!c) return ''
   if (c.all || c.any) return arr(c.all || c.any).map(x => describeCond(x, data)).filter(Boolean).join(c.all ? ' and ' : ' or ')
   const what = String(c.what || '')
-  if (what === 'top') return `${c.value} is the top path`
+  if (what === 'top') return `${c.value} is the top path${c.except ? `, not counting ${c.except}` : ''}`
   if (what.startsWith('flag:')) {
     const yes = c.op === '<=' ? Number(c.value) >= 1 : Number(c.value) === 1 || (c.op !== '=' && c.value > 0)
     return `${what.slice(5)} is ${yes ? '' : 'not '}unlocked`
@@ -919,7 +924,6 @@ function validate2(data, CARDS) {
       else only(a.if, path)
       if (a.id === 'webcam') {
         if (a.to && !has(a.to)) flag(path, `${name} shows a room that is gone.`)
-        else if (!a.to && !hasRooms(d)) flag(path, `${name} has no room to show. Add a room on the map.`)
       }
     }
     if (d.desktop.pages.length && !deskApp(d, 'internet')) flag('pages', 'There are internet pages, but the Internet app is not ticked, so nobody can read them.')

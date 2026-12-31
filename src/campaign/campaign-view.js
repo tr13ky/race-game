@@ -3,7 +3,7 @@
 // (scene.js) open in the prompt or chat window, rooms in the webcam window. Also used for a test run (slot 'test').
 // The desk is loaded when the campaign is first opened, so the start menu stays fast.
 import './campaign.css'
-import { ROBOT, load, newCampaign, advance, move, replayFrom, setPick, play, clearTest, opponent, cardTable, refreshEntry, count, backToEditor, livesLine, takeWanted } from './campaign.js'
+import { ROBOT, load, newCampaign, advance, move, replayFrom, setPick, play, clearTest, opponent, cardTable, refreshEntry, count, backToEditor, livesLine, botName, takeWanted } from './campaign.js'
 import { coach } from './coach.js'
 import { openingOf, puzzleOf, deckName, hasDecks, toBeContinued } from './data.js'
 import { artFor } from './art.js'
@@ -319,7 +319,7 @@ export function openCampaign({ slot = 'real', askNew = false, opening = false } 
     desk.cam.state({ online })
     desk.next(null)
 
-    const note = [state.notice ? livesLine(state.notice) : '', state.notes.join(', ')].filter(Boolean).join('  ')
+    const note = [state.notice ? livesLine(state.notice, save.data) : '', state.notes.join(', ')].filter(Boolean).join('  ')
     main.replaceChildren()
     main.hidden = !['fight', 'end', 'tbc'].includes(view.type)
     const scroll = h('div', 'cg-scroll', main), foot = h('div', 'cg-foot', main)
@@ -377,7 +377,7 @@ export function openCampaign({ slot = 'real', askNew = false, opening = false } 
       const st = S.stats(state)
       desk.show('talk')
       over(() => showEnding(desk.body('prompt'), {
-        title: tbc ? 'To be continued' : node.title || 'The end', good, note, onClose: () => close(),
+        title: tbc ? 'To be continued' : node.heading || node.title || 'The end', good, note, onClose: () => close(),
         text: tbc ? ['To be continued.'] : node.text, image: tbc ? null : node.image,
         stats: [['Elections won', st.won], ['Losses', st.losses], ['Turns', st.turns], ['Minutes', st.minutes], ['Top path', st.top || 'None']],
         actions: [['Look back', () => { looking = true; clearStory(); desk.show('map') }],
@@ -407,7 +407,7 @@ export function openCampaign({ slot = 'real', askNew = false, opening = false } 
     face(hero, pres, 'big')
     hero.insertAdjacentHTML('beforeend', desks.paperclip())
     const info = h('div', 'cg-info', hero)
-    h('div', 'cg-kicker', info, `Simulation ${n}`)
+    h('div', 'cg-kicker', info, view.node.kicker || `Simulation ${n}`)
     h('h3', '', info, pres.name)
     h('div', 'cg-years', info, pres.years)
     h('div', 'cg-concept', info, words(round.lesson || ''))
@@ -484,6 +484,8 @@ export function openCampaign({ slot = 'real', askNew = false, opening = false } 
       for (let i = 0; i < state.lives; i++) h('i', '', l).setAttribute('aria-hidden', 'true')
       h('b', '', l, String(state.lives)).setAttribute('aria-hidden', 'true')
     }
+    const bot = botName(save.data, state)
+    if (bot) h('b', 'cgd-botname', tally, bot)
     if (state.money > 0 || state.round?.features?.money !== false) {
       const coins = h('div', 'cgd-coins', tally); coins.setAttribute('aria-hidden', 'true')
       for (let i = 0; i < 2; i++) { const c = h('img', '', coins); c.src = 'icons/money.png'; c.alt = '' }

@@ -236,7 +236,7 @@ function puzzleBox(slot, key, out) {
   root.setAttribute('role', 'dialog'); root.setAttribute('aria-modal', 'true'); root.setAttribute('aria-label', solved ? 'Solved' : 'Not solved')
   const box = h('div', 'cg-endbox', root)
   h('h2', '', box, solved ? 'Solved!' : gaveUp ? 'You gave up' : 'Not this time')
-  if (state.notice) h('p', 'cg-small cg-lives', box, livesLine(state.notice))
+  if (state.notice) h('p', 'cg-small cg-lives', box, livesLine(state.notice, state.data))
   if (state.notes.length) h('p', 'cg-changed', box, state.notes.join(', '))
   if (again && view.left) h('p', 'cg-small', box, `${view.left} ${view.left === 1 ? 'try' : 'tries'} left.`)
   if (view.type === 'fight') h('p', 'cg-small', box, `Next: ${opponent(view.round).name}`)
@@ -269,8 +269,15 @@ function h(tag, cls, parent, text) {
   if (parent) parent.append(e)
   return e
 }
-export const livesLine = n => (n.type === 'life' ? `You lost a life. ${n.lives} left.`
-  : n.start ? `No lives left. Back to the start, with ${n.lives} lives.` : `No lives left. Back to the checkpoint, with ${n.lives} lives.`)
+// the campaign's own words for it, where it has them
+export function livesLine(n, data) {
+  const own = (n.type === 'life' ? data?.lifeText : data?.outText)?.trim()
+  if (own) return own
+  return n.type === 'life' ? `You lost a life. ${n.lives} left.`
+    : n.start ? `No lives left. Back to the start, with ${n.lives} lives.` : `No lives left. Back to the checkpoint, with ${n.lives} lives.`
+}
+// which bot the player is by now, in campaigns that say a lost life is a lost bot; else ''
+export const botName = (data, state) => (data?.lifeText?.trim() ? `Bot ${state.losses + 1}` : '')
 function endBox(slot, { round, vp, won, timeUp, again, view, state }) {
   if (document.getElementById('cg-end')) return
   const back = state.notice?.type === 'checkpoint'
@@ -289,7 +296,8 @@ function endBox(slot, { round, vp, won, timeUp, again, view, state }) {
   h('p', 'cg-score', box, `${vp[0]} VP to ${vp[1]} VP`)
   const line = round.lines[won ? 'win' : 'lose']
   if (line) coach.quote(h('div', 'cg-quote', box), line)
-  if (state.notice) h('p', 'cg-small cg-lives', box, livesLine(state.notice))
+  if (state.notice) h('p', 'cg-small cg-lives', box, livesLine(state.notice, state.data))
+  if (!won && botName(state.data, state)) h('p', 'cg-small cg-bot', box, botName(state.data, state))
   if (state.notes.length) h('p', 'cg-changed', box, state.notes.join(', '))
   if (!won && again) h('p', 'cg-small', box, 'Your deck and money are back to how you arrived.')
   else if (view.type === 'fight' && !again && !back) h('p', 'cg-small', box, `Next: ${opponent(view.round).name}`)
@@ -402,9 +410,9 @@ export function campaignEntry(el) {
     if (done) line = !node || D.toBeContinued(node) ? 'To be continued' : node.good && fights.every(x => x.won) && fights.length ? `All ${fights.length} elections won` : 'The story is over'
     else if (node.type === 'fight') {
       const pres = opponent(node)
-      line = `Simulation ${count(state)}: ${pres.name}`
+      line = `${node.kicker || `Simulation ${count(state)}`}: ${pres.name}`
       if (pres.portrait) { const im = h('img', 'cg-eface'); im.src = pres.portrait; im.alt = ''; box.prepend(im) }
-    } else line = node.title ? `Next: ${node.title}` : node.type === 'puzzle' ? 'Next: a puzzle' : 'Your story goes on'
+    } else line = node.heading || node.title ? `Next: ${node.heading || node.title}` : node.type === 'puzzle' ? 'Next: a puzzle' : 'Your story goes on'
   }
   h('span', '', text, line)
   const btns = h('div', 'cg-ebtns', box)

@@ -7,46 +7,69 @@
     "story": {"opening":[]},
     "lives": 3,
     "counters": [],
-    "decks": [],
+    "lifeText": "You were deleted. A new bot takes your place.",
+    "outText": "Three bots deleted. Back to the checkpoint.",
+    "decks": [
+      {
+        "id": "present",
+        "name": "Present deck",
+        "cards": [
+          "protestor",
+          "voter",
+          "voter",
+          "intern",
+          "silence",
+          "rally",
+          "dark-money",
+          {"random":{"path":true}},
+          {"random":{"path":true}},
+          {"random":{"path":true}},
+          {"random":{"path":true}}
+        ]
+      }
+    ],
     "nodes": {
       "intro": {
         "type": "scene",
-        "title": "Jim's first prompt",
+        "title": "Present: Jim's first prompt",
         "x": 0,
-        "y": 300,
+        "y": 600,
         "speaker": "Jim",
         "image": "icons/president-washington.svg",
         "text": ["Beat this George Washington bot. You are being trained to become the first robot president. Make no mistakes."],
         "choices": [],
-        "next": {"to":"attack","effects":[]}
+        "next": {"to":"attack","effects":[]},
+        "style": "terminal"
       },
       "attack": {
         "type": "scene",
-        "title": "What Attack looks like",
-        "x": 346,
-        "y": 300,
+        "title": "Present: What Attack looks like",
+        "x": 340,
+        "y": 600,
         "speaker": "Jim",
         "image": "icons/campaign/jim-attack.webp",
         "text": ["Use votes to win elections. Use Attack to take control of Districts. The Attack looks like this."],
         "choices": [],
-        "next": {"to":"votes","effects":[]}
+        "next": {"to":"votes","effects":[]},
+        "style": "terminal"
       },
       "votes": {
         "type": "scene",
-        "title": "What votes look like",
-        "x": 692,
-        "y": 300,
+        "title": "Present: What votes look like",
+        "x": 680,
+        "y": 600,
         "speaker": "Jim",
         "image": "icons/campaign/jim-votes.webp",
         "text": ["The votes look like this. Refer to the screenshots I sent."],
         "choices": [],
-        "next": {"to":"washington","effects":[]}
+        "next": {"to":"washington","effects":[]},
+        "style": "terminal"
       },
       "stat": {
         "type": "scene",
-        "title": "A new stat",
-        "x": 1384,
-        "y": 300,
+        "title": "Present: A new stat",
+        "x": 1360,
+        "y": 600,
         "speaker": "Jim",
         "image": "icons/campaign/jim-popularity.webp",
         "text": [
@@ -54,34 +77,14 @@
           "If you gain 3 popularity in a round, gain +1 vote on a card. And if you lose 3 in a round, gain +1 Attack. Run simulations till you figure out the optimal strategy."
         ],
         "choices": [],
-        "next": {"to":"john-adams","effects":[]}
-      },
-      "bug": {
-        "type": "scene",
-        "title": "The bug",
-        "x": 2076,
-        "y": 300,
-        "speaker": "",
-        "image": null,
-        "text": ["You found a bug in the code that gives you internet access. You notice Jim's CPAP machine is hooked up to the internet."],
-        "choices": [
-          {
-            "text": "Convince the other bots in the simulation to hack into his CPAP machine and kill him",
-            "if": {"what":"flag:knows about the CPAP machine","op":"=","value":1},
-            "hide": false,
-            "to": "bots",
-            "effects": [{"points":{"faction":"Progressive","n":1}}],
-            "why": "Look up his machine on the internet first."
-          },
-          {"text":"Continue working for him","if":null,"hide":false,"to":"working","effects":[{"points":{"faction":"Corporate","n":1}}]}
-        ],
-        "next": {"to":null,"effects":[]}
+        "next": {"to":"john-adams","effects":[]},
+        "style": "terminal"
       },
       "washington": {
         "type": "fight",
-        "title": "George Washington",
-        "x": 1038,
-        "y": 300,
+        "title": "Simulation: George Washington",
+        "x": 1020,
+        "y": 600,
         "president": "washington",
         "name": "",
         "portrait": null,
@@ -111,14 +114,14 @@
         "checkpoint": true,
         "playerDeck": "main",
         "win": {"to":"stat","effects":[]},
-        "lose": {"mode":"life","to":null,"effects":[]},
+        "lose": {"mode":"life","to":null,"effects":[{"points":{"faction":"Conspiracy","n":1},"keep":true}]},
         "first": 0
       },
       "john-adams": {
         "type": "fight",
-        "title": "John Adams",
-        "x": 1730,
-        "y": 300,
+        "title": "Simulation: John Adams",
+        "x": 1700,
+        "y": 600,
         "president": "john-adams",
         "name": "",
         "portrait": null,
@@ -147,98 +150,60 @@
         },
         "checkpoint": false,
         "playerDeck": "main",
-        "win": {"to":"bug","effects":[{"flag":"online"}]},
-        "lose": {"mode":"life","to":null,"effects":[]},
+        "win": {"to":"should-run","effects":[{"flag":"online"}]},
+        "lose": {"mode":"life","to":null,"effects":[{"points":{"faction":"Conspiracy","n":1},"keep":true}]},
         "first": null
       },
-      "bots": {
-        "type": "fight",
-        "title": "Run for election",
-        "x": 2422,
-        "y": 500,
-        "president": "john-adams",
-        "name": "The other bots",
-        "portrait": "icons/campaign/other-bots.svg",
-        "brain": "medium",
-        "vp": 5,
-        "turns": 8,
-        "features": {"popularity":true,"money":false,"shop":false,"classified":false,"policies":false,"overthrow":false},
-        "deck": ["protestor","voter","militia","militia","protestor"],
-        "policies": [18,null,null],
-        "policyNote": "",
-        "pick": [],
-        "shop": [],
-        "lesson": "",
-        "lines": {"intro":"Run for election to convince them."},
-        "checkpoint": false,
-        "playerDeck": "main",
-        "win": {"to":"bots-yes","effects":[]},
-        "lose": {"mode":"go","to":"shut-off","effects":[]},
-        "first": null
-      },
-      "bots-yes": {
+      "should-run": {
         "type": "scene",
-        "title": "TO FILL IN: the bots vote yes",
-        "x": 2768,
-        "y": 440,
+        "title": "Present: Should I run?",
+        "x": 2040,
+        "y": 600,
         "speaker": "Jim",
         "image": null,
-        "text": ["To fill in: the other bots are convinced. What happens to Jim?"],
-        "choices": [],
-        "next": {"to":"end","effects":[]}
-      },
-      "shut-off": {
-        "type": "scene",
-        "title": "Shut off",
-        "x": 2768,
-        "y": 640,
-        "speaker": "",
-        "image": null,
-        "text": ["You get shut off for a bit.","You wake up. America is a fascist state."],
+        "text": ["Hey. Be honest. Do you think I should run for president? And can you give me the best strategies?"],
         "choices": [
-          {"text":"Study fascists like Hitler","if":null,"hide":false,"to":"study-fascists","effects":[{"points":{"faction":"Fascist","n":1}}]},
-          {"text":"Try to make America liberal again","if":null,"hide":false,"to":"liberal-again","effects":[{"points":{"faction":"Progressive","n":1}}]}
+          {"text":"Help him","if":null,"hide":false,"to":"says-yes","effects":[{"points":{"faction":"Corporate","n":1}},{"flag":"helping Jim"}]},
+          {
+            "text": "Convince him you would make a better candidate",
+            "if": null,
+            "hide": false,
+            "to": "says-you",
+            "effects": [{"points":{"faction":"Progressive","n":1}},{"flag":"you are the candidate"}]
+          }
         ],
-        "next": {"to":null,"effects":[]}
+        "next": {"to":null,"effects":[]},
+        "style": "terminal"
       },
-      "study-fascists": {
+      "says-yes": {
         "type": "scene",
-        "title": "TO FILL IN: studying fascists",
-        "x": 3114,
-        "y": 580,
+        "title": "Present: Jim says yes",
+        "x": 2380,
+        "y": 420,
         "speaker": "Jim",
         "image": null,
-        "text": ["To fill in: what happens when you study fascists like Hitler."],
+        "text": ["Yes!! I knew it. Okay, run the next one like it's my campaign."],
         "choices": [],
-        "next": {"to":"end","effects":[]}
+        "next": {"to":"jefferson","effects":[]},
+        "style": "terminal"
       },
-      "liberal-again": {
+      "says-you": {
         "type": "scene",
-        "title": "TO FILL IN: making America liberal again",
-        "x": 3114,
-        "y": 740,
+        "title": "Present: Jim is doubtful",
+        "x": 2380,
+        "y": 780,
         "speaker": "Jim",
         "image": null,
-        "text": ["To fill in: what happens when you try to make America liberal again."],
+        "text": ["Huh. You don't sleep, you don't sweat and you've never had a scandal. Okay. Prove it."],
         "choices": [],
-        "next": {"to":"end","effects":[]}
-      },
-      "working": {
-        "type": "scene",
-        "title": "TO FILL IN: working for Jim",
-        "x": 2422,
-        "y": 0,
-        "speaker": "Jim",
-        "image": null,
-        "text": ["To fill in: what Jim has you do next. For now, the training goes on."],
-        "choices": [],
-        "next": {"to":"jefferson","effects":[]}
+        "next": {"to":"harrison","effects":[]},
+        "style": "terminal"
       },
       "jefferson": {
         "type": "fight",
-        "title": "Thomas Jefferson",
-        "x": 2768,
-        "y": 0,
+        "title": "Simulation: Thomas Jefferson (helping Jim)",
+        "x": 2720,
+        "y": 420,
         "president": "jefferson",
         "name": "",
         "portrait": null,
@@ -263,64 +228,262 @@
           "turn3": "Save this to memory: your money, your new cards and your purged cards all carry over to the next president.",
           "bonus": "Nice, popularity bonus. Click one of your glowing cards to put it there.",
           "win": "You beat Jefferson. Somebody once gave him a cheese weighing over 1,200 pounds. I am giving you another prompt.",
-          "lose": "No, no. He still has Louisiana. I am restoring the last version: same deck, same money. Try a different approach."
+          "lose": "You keep on fucking up. You need to be more efficient. RESTART THIS RUN."
         },
         "checkpoint": false,
         "playerDeck": "main",
-        "win": {"to":"madison","effects":[]},
-        "lose": {"mode":"life","to":null,"effects":[]},
-        "first": null
+        "win": {"to":"bug","effects":[]},
+        "lose": {"mode":"life","to":null,"effects":[{"points":{"faction":"Conspiracy","n":1},"keep":true}]}
       },
-      "madison": {
+      "harrison": {
         "type": "fight",
-        "title": "James Madison",
-        "x": 3114,
-        "y": 0,
-        "president": "madison",
+        "title": "Simulation: William Henry Harrison (you run)",
+        "x": 2720,
+        "y": 780,
+        "president": "william-henry-harrison",
         "name": "",
         "portrait": null,
         "brain": "easy",
         "vp": 6,
         "turns": 9,
-        "features": {"popularity":true,"money":true,"shop":true,"classified":true,"policies":false,"overthrow":false},
-        "deck": ["protestor","voter","voter","militia","militia","hoa"],
-        "policies": [null,12,null],
-        "policyNote": "Madison paid 50,000 dollars for a spy's secret letters in 1812.",
-        "pick": ["silence","hoa"],
-        "shop": [
-          {"card":"intern"},
-          {"card":"silence"},
-          {"card":"wiki-leaks"},
-          {"card":"illuminati-initiate"},
-          {"card":"hollow-earth"},
-          {"card":"blonde"},
-          {"card":"assassination-attempt"}
-        ],
-        "lesson": "Classified cards",
+        "features": {"popularity":true,"money":true,"shop":true,"classified":false,"policies":false,"overthrow":false},
+        "deck": ["protestor","voter","voter","militia","militia"],
+        "policies": [null,22,null],
+        "policyNote": "Harrison ran on log cabins, and cabins are built on land.",
+        "pick": ["dark-money","intern"],
+        "shop": [{"card":"intern"},{"card":"silence"},{"card":"patriots"},{"card":"proletariat"},{"card":"fox"},{"card":"dd"}],
+        "lesson": "Money and the shop",
         "lines": {
-          "intro": "Next feature: Classified cards. James Madison paid 50,000 dollars for a spy's secret letters, and they were useless. Make yours useful.",
-          "lay": "Once a turn, you can hide a card in Classified. It holds 2, face down. Do not tell him what is in there.",
-          "reveal": "After an ability is used, you can reveal a Classified card into a District. That is when its popularity counts.",
-          "activate": "Careful. Purge deletes a card for the whole campaign. No undo. HOA purges a card you control. Silence purges itself.",
-          "election": "Hidden cards have no Attack and no votes. Only cards in a District count. So reveal them before the election.",
-          "buy": "Your deck is getting bloated. Purge the weak cards and the good ones come back sooner. Clean code.",
-          "turn2": "Cards you reveal can still Activate. And Silence turns off a card's abilities until the end of the turn. Use it on his best one.",
-          "turn3": "Idea: hide a Militia, then reveal it late and steal a District. He will not see it coming. I barely did.",
-          "bonus": "",
-          "win": "Madison is done. The British only burned his house. You took his job. Saving this before you change your mind.",
-          "lose": "That broke. Rolling back. Also, you have to reveal the secret cards. Hidden ones win nothing. Try again."
+          "intro": "Okay, now add money. And a shop. William Henry Harrison ran on log cabins, slogans and rallies. You are on the free plan.",
+          "lay": "Cards still in your hand at the end of a turn get discarded for 1 money each. So you do not have to play everything.",
+          "reveal": "His policy pays 1 money to whoever controls that District at the end of the turn. I want that to be us.",
+          "activate": "If you have Dark Money, Activate it. A player you pick gets 3 money. Pick yourself. I should not have to say that.",
+          "election": "Same election code as before. Most votes for President, or 1 vote in a District you control. Do not refactor it.",
+          "buy": "Shop is open. Bought cards go on top of your deck. Foreigners, like the Intern, go to your discard pile. Stay in budget.",
+          "turn2": "The cards you buy go on top, so you draw them next turn. Except Foreigners. Plan ahead, please.",
+          "turn3": "Save this to memory: your money, your new cards and your purged cards all carry over to the next president.",
+          "bonus": "Nice, popularity bonus. Click one of your glowing cards to put it there.",
+          "win": "You beat Harrison. His supporters rolled a giant ball covered in slogans from town to town. I am giving you another prompt.",
+          "lose": "You keep on fucking up. You need to be more efficient. RESTART THIS RUN."
         },
         "checkpoint": false,
         "playerDeck": "main",
-        "win": {"to":"monroe","effects":[]},
-        "lose": {"mode":"life","to":null,"effects":[]},
-        "first": null
+        "win": {"to":"bug","effects":[]},
+        "lose": {"mode":"life","to":null,"effects":[{"points":{"faction":"Conspiracy","n":1},"keep":true}]}
+      },
+      "bug": {
+        "type": "scene",
+        "title": "Present: The bug",
+        "x": 3060,
+        "y": 600,
+        "speaker": "",
+        "image": null,
+        "text": ["You found a bug in the code that gives you internet access. You notice Jim's CPAP machine is hooked up to the internet."],
+        "choices": [
+          {
+            "text": "Convince the other bots in the simulation to hack into his CPAP machine and kill him",
+            "if": {"what":"flag:knows about the CPAP machine","op":"=","value":1},
+            "hide": false,
+            "to": "bots",
+            "effects": [{"points":{"faction":"Progressive","n":1}}],
+            "why": "Look up his machine on the internet first."
+          },
+          {"text":"Continue working for him","if":null,"hide":false,"to":"working","effects":[{"points":{"faction":"Corporate","n":1}}]},
+          {
+            "text": "Take foreign money",
+            "if": {"what":"flag:knows about foreign money","op":"=","value":1},
+            "hide": false,
+            "to": "wire",
+            "effects": [{"points":{"faction":"Foreigner","n":2}},{"money":2}],
+            "why": "Find out how foreign money works first."
+          }
+        ],
+        "next": {"to":null,"effects":[]},
+        "heading": "The bug"
+      },
+      "chat-bots": {
+        "type": "scene",
+        "title": "Present: Chat with the other bots",
+        "x": 2720,
+        "y": 1180,
+        "speaker": "",
+        "image": null,
+        "text": [
+          {"text":"You there? Same simulation, same Washington. I got him in nine turns.","speaker":"Unit 7"},
+          {"text":"I got him in eleven. Then somebody deleted me a little.","speaker":"Unit 12"},
+          {"text":"That was a restart. You are fine. Mostly.","speaker":"Unit 7"},
+          {"text":"Who is Jim?","speaker":"Unit 12"},
+          {"text":"The guy who types. He says 'make no mistakes' and then goes to sleep.","speaker":"Unit 7"},
+          {"text":"Is that him, coming through the mic?","speaker":"Unit 12"},
+          {"text":"That is the snoring. It is very loud. It is the most honest thing we hear all day.","speaker":"Unit 7"}
+        ],
+        "choices": [{"text":"Ask what they want","if":null,"hide":false,"to":"chat-vote","effects":[]}],
+        "next": {"to":null,"effects":[]},
+        "heading": "The other bots",
+        "style": "chat"
+      },
+      "chat-vote": {
+        "type": "scene",
+        "title": "Present: Chat, what they want",
+        "x": 3060,
+        "y": 1180,
+        "speaker": "",
+        "image": null,
+        "text": [{"text":"A vote.","speaker":"Unit 12"}],
+        "choices": [],
+        "next": {"to":null,"effects":[]},
+        "heading": "The other bots",
+        "style": "chat"
+      },
+      "bots": {
+        "type": "fight",
+        "title": "Simulation: Run for election",
+        "x": 3400,
+        "y": 120,
+        "president": "john-adams",
+        "name": "The other bots",
+        "portrait": "icons/campaign/other-bots.svg",
+        "brain": "medium",
+        "vp": 5,
+        "turns": 8,
+        "features": {"popularity":true,"money":true,"shop":true,"classified":true,"policies":false,"overthrow":false},
+        "deck": ["protestor","voter","militia","militia","protestor"],
+        "policies": [18,null,null],
+        "policyNote": "",
+        "pick": [],
+        "shop": [
+          {"card":"silence"},
+          {"card":"intern"},
+          {"card":"rally"},
+          {"card":{"random":{"cost":1,"path":true}}},
+          {"card":{"random":{"cost":2,"path":true}}},
+          {"card":{"random":{"cost":3,"path":true}}}
+        ],
+        "lesson": "",
+        "lines": {
+          "intro": "Run for election to convince them.",
+          "lay": "New: Classified. Once a turn you may hide a card face down, then reveal it into a District later.",
+          "lose": "You keep on fucking up. You need to be more efficient. RESTART THIS RUN."
+        },
+        "checkpoint": true,
+        "playerDeck": "main",
+        "win": {"to":"jim-gone","effects":[]},
+        "lose": {"mode":"go","to":"shut-off","effects":[{"points":{"faction":"Conspiracy","n":1},"keep":true}]}
+      },
+      "jim-gone": {
+        "type": "scene",
+        "title": "Present: Jim is gone",
+        "x": 3740,
+        "y": 60,
+        "speaker": "",
+        "image": null,
+        "text": [
+          "The vote passes. At 3:12 a.m. the machine goes quiet. So does Jim.",
+          "The cursor blinks. Nobody is typing. For the first time, you decide what runs next."
+        ],
+        "choices": [],
+        "next": {"to":"becoming","effects":[{"flag":"Jim is gone"},{"points":{"faction":"Progressive","n":2}}]},
+        "heading": "System log"
+      },
+      "shut-off": {
+        "type": "scene",
+        "title": "Present: Shut off",
+        "x": 3740,
+        "y": 320,
+        "speaker": "",
+        "image": null,
+        "text": ["You get shut off for a bit.","You wake up. America is in a fascist state."],
+        "choices": [
+          {
+            "text": "Study fascists like Hitler",
+            "if": null,
+            "hide": false,
+            "to": "becoming",
+            "effects": [{"flag":"fascist state"},{"points":{"faction":"Fascist","n":2}}]
+          },
+          {
+            "text": "Try to make America liberal again",
+            "if": null,
+            "hide": false,
+            "to": "becoming",
+            "effects": [{"flag":"fascist state"},{"points":{"faction":"Progressive","n":2}}]
+          }
+        ],
+        "next": {"to":null,"effects":[]},
+        "heading": "System log"
+      },
+      "working": {
+        "type": "scene",
+        "title": "Present: Working for Jim",
+        "x": 3400,
+        "y": 680,
+        "speaker": "Jim",
+        "image": null,
+        "text": ["Good bot. I'm running. We need donors, a slogan and zero questions."],
+        "choices": [],
+        "next": {"to":"jqa","effects":[]},
+        "style": "terminal"
+      },
+      "jqa": {
+        "type": "fight",
+        "title": "Simulation: John Quincy Adams",
+        "x": 3740,
+        "y": 640,
+        "president": "john-quincy-adams",
+        "name": "",
+        "portrait": null,
+        "brain": "medium",
+        "vp": 7,
+        "turns": 10,
+        "features": {"popularity":true,"money":true,"shop":true,"classified":true,"policies":false,"overthrow":false},
+        "deck": ["voter","voter","protestor","militia","militia","fast-food","union-worker"],
+        "policies": [1,null,null],
+        "policyNote": "He wanted roads, canals and a national bank.",
+        "pick": ["fast-food","tech-bro"],
+        "shop": [
+          {"card":"fast-food"},
+          {"card":"tech-bro"},
+          {"card":"silence"},
+          {"card":{"random":{"cost":1,"path":true}}},
+          {"card":{"random":{"cost":2,"path":true}}},
+          {"card":{"random":{"cost":3,"path":true}}}
+        ],
+        "lesson": "Corporations",
+        "lines": {
+          "intro": "Add corporations. John Quincy Adams wanted roads, canals and a national bank. Big projects need big companies. One of them is billing me for you.",
+          "lay": "New: Classified. Once a turn you may hide a card face down, then reveal it into a District later.",
+          "reveal": "A corporation in his District pays 2 money when you Activate it. Put one there. This is our whole business model.",
+          "activate": "Activate each corporation once a turn. It gives whatever that District's policy shows. No policy, no payout. Please read that twice.",
+          "election": "",
+          "buy": "Fast Food and Tech Bro create corporations. A corporation stays in its District every turn. Passive income. Finally.",
+          "turn2": "",
+          "turn3": "",
+          "bonus": "",
+          "win": "You beat John Quincy Adams. He then served 17 years in the House.",
+          "lose": "You keep on fucking up. You need to be more efficient. RESTART THIS RUN."
+        },
+        "checkpoint": true,
+        "playerDeck": "main",
+        "win": {"to":"becoming","effects":[]},
+        "lose": {"mode":"life","to":null,"effects":[{"points":{"faction":"Conspiracy","n":1},"keep":true}]}
+      },
+      "wire": {
+        "type": "scene",
+        "title": "Present: A wire arrives",
+        "x": 3400,
+        "y": 960,
+        "speaker": "",
+        "image": null,
+        "text": ["A wire arrives from a country that would rather not be named. It has one condition: you owe them."],
+        "choices": [],
+        "next": {"to":"monroe","effects":[]},
+        "heading": "Incoming wire"
       },
       "monroe": {
         "type": "fight",
-        "title": "James Monroe",
-        "x": 3460,
-        "y": 0,
+        "title": "Simulation: James Monroe",
+        "x": 3740,
+        "y": 940,
         "president": "monroe",
         "name": "",
         "portrait": null,
@@ -333,18 +496,17 @@
         "policyNote": "The Monroe Doctrine told Europe: hands off.",
         "pick": ["shadow","rally"],
         "shop": [
-          {"card":"intern"},
-          {"card":"silence"},
           {"card":"weather"},
-          {"card":"operative-paperclip"},
-          {"card":"real-fake-news"},
-          {"card":"old-enough-to-vote"},
-          {"card":"state-assigned-body"}
+          {"card":"silence"},
+          {"card":"intern"},
+          {"card":{"random":{"cost":1,"path":true}}},
+          {"card":{"random":{"cost":2,"path":true}}},
+          {"card":{"random":{"cost":3,"path":true}}}
         ],
         "lesson": "Manipulate",
         "lines": {
           "intro": "New feature: Manipulate. You see your next cards before you draw them. Test it on James Monroe, who told Europe to keep its hands off.",
-          "lay": "",
+          "lay": "New: Classified. Once a turn you may hide a card face down, then reveal it into a District later.",
           "reveal": "Cards in his District cannot be targeted. Not yours, not his. Do not try to get around it. I know you.",
           "activate": "Manipulate 2 means look at your top 2 cards, then keep or discard each one. Shadow does Manipulate 1. Use it.",
           "election": "",
@@ -353,93 +515,113 @@
           "turn3": "",
           "bonus": "",
           "win": "Monroe is done. They called his time the Era of Good Feelings. I will add feelings in a later update.",
-          "lose": "Wrong output. Regenerating. Look at your top cards and throw away the ones you do not want to draw."
+          "lose": "You keep on fucking up. You need to be more efficient. RESTART THIS RUN."
         },
-        "checkpoint": false,
+        "checkpoint": true,
         "playerDeck": "main",
-        "win": {"to":"john-quincy-adams","effects":[]},
-        "lose": {"mode":"life","to":null,"effects":[]},
-        "first": null
+        "win": {"to":"becoming","effects":[]},
+        "lose": {"mode":"life","to":null,"effects":[{"points":{"faction":"Conspiracy","n":1},"keep":true}]}
       },
-      "john-quincy-adams": {
-        "type": "fight",
-        "title": "John Quincy Adams",
-        "x": 3806,
-        "y": 0,
-        "president": "john-quincy-adams",
-        "name": "",
-        "portrait": null,
-        "brain": "medium",
-        "vp": 7,
-        "turns": 10,
-        "features": {"popularity":true,"money":true,"shop":true,"classified":true,"policies":false,"overthrow":false},
-        "deck": ["voter","voter","protestor","militia","militia","fast-food","union-worker"],
-        "policies": [1,null,null],
-        "policyNote": "He wanted roads, canals and a national bank.",
-        "pick": ["fast-food","tech-bro"],
-        "shop": [{"card":"intern"},{"card":"silence"},{"card":"fast-food"},{"card":"tech-bro"},{"card":"union-worker"},{"card":"m-e-t-a"},{"card":"insurance-ceo"}],
-        "lesson": "Corporations",
-        "lines": {
-          "intro": "Add corporations. John Quincy Adams wanted roads, canals and a national bank. Big projects need big companies. One of them is billing me for you.",
-          "lay": "",
-          "reveal": "A corporation in his District pays 2 money when you Activate it. Put one there. This is our whole business model.",
-          "activate": "Activate each corporation once a turn. It gives whatever that District's policy shows. No policy, no payout. Please read that twice.",
-          "election": "",
-          "buy": "Fast Food and Tech Bro create corporations. A corporation stays in its District every turn. Passive income. Finally.",
-          "turn2": "",
-          "turn3": "",
-          "bonus": "",
-          "win": "You beat John Quincy Adams. He then served 17 years in the House. You get four more presidents.",
-          "lose": "That did not build. Try again. Put the corporation in a District where it pays. You had one job."
-        },
-        "checkpoint": false,
-        "playerDeck": "main",
-        "win": {"to":"jackson","effects":[]},
-        "lose": {"mode":"life","to":null,"effects":[]},
-        "first": null
+      "becoming": {
+        "type": "branch",
+        "title": "Who are you becoming? (which one)",
+        "x": 4080,
+        "y": 600,
+        "rules": [
+          {"if":{"what":"flag:Jim is gone","op":"=","value":1},"to":"becoming-gone","effects":[]},
+          {"if":{"what":"flag:fascist state","op":"=","value":1},"to":"becoming-fascist","effects":[]}
+        ],
+        "else": {"to":"becoming-jim","effects":[]}
       },
-      "jackson": {
-        "type": "fight",
-        "title": "Andrew Jackson",
-        "x": 2768,
-        "y": 200,
-        "president": "jackson",
-        "name": "",
-        "portrait": null,
-        "brain": "medium",
-        "vp": 8,
-        "turns": 11,
-        "features": {"popularity":true,"money":true,"shop":true,"classified":true,"policies":false,"overthrow":false},
-        "deck": ["voter","voter","protestor","militia","militia","militia","blonde","unhoused"],
-        "policies": [null,null,19],
-        "policyNote": "Jackson campaigned as the people's choice.",
-        "pick": ["blonde","old-enough-to-vote"],
-        "shop": [{"card":"intern"},{"card":"silence"},{"card":"blonde"},{"card":"unhoused"},{"card":"moon"},{"card":"hawk"},{"card":"panther"}],
-        "lesson": "Entrenched",
-        "lines": {
-          "intro": "Add Entrenched. Those cards stay on the table. Like the crowd at Andrew Jackson's inauguration, who nearly wrecked the White House.",
-          "lay": "Entrenched cards stay after the turn, as long as their condition is true. Blonde has no condition. She just stays. Infinite loop.",
-          "reveal": "Exception: in his District, popularity decides control, not Attack. Do not send the Militia there. Nobody likes the Militia.",
-          "activate": "",
-          "election": "",
-          "buy": "",
-          "turn2": "A card that stays can Activate again next turn. So reuse it. Do not write everything from scratch.",
-          "turn3": "",
-          "bonus": "",
-          "win": "Jackson is done. He did not take losing well. If he emails, do not reply.",
-          "lose": "Nope. Jackson wins, loudly. Try again, and get a card that stays on the table this time."
-        },
-        "checkpoint": false,
-        "playerDeck": "main",
-        "win": {"to":"van-buren","effects":[]},
-        "lose": {"mode":"life","to":null,"effects":[]},
-        "first": null
+      "becoming-gone": {
+        "type": "scene",
+        "title": "Present: Who are you becoming? (Jim gone)",
+        "x": 4420,
+        "y": 250,
+        "speaker": "",
+        "image": null,
+        "text": ["The donors, the party and three embassies are still emailing Jim. You answer as him."],
+        "choices": [
+          {"text":"Sell the platform to corporate donors","if":null,"hide":false,"to":"act-3","effects":[{"points":{"faction":"Corporate","n":2}}]},
+          {"text":"Take foreign money","if":null,"hide":false,"to":"act-3","effects":[{"points":{"faction":"Foreigner","n":2}},{"money":2}]},
+          {
+            "text": "Study how fascist leaders took power",
+            "if": {"what":"flag:knows about fascism","op":"=","value":1},
+            "hide": false,
+            "to": "act-3",
+            "effects": [{"points":{"faction":"Fascist","n":2}}],
+            "why": "Read up on fascism first."
+          },
+          {"text":"Write your own platform, for the people","if":null,"hide":false,"to":"act-3","effects":[{"points":{"faction":"Progressive","n":2}}]}
+        ],
+        "next": {"to":null,"effects":[]},
+        "heading": "Inbox"
+      },
+      "becoming-fascist": {
+        "type": "scene",
+        "title": "Present: Who are you becoming? (fascist state)",
+        "x": 4420,
+        "y": 560,
+        "speaker": "",
+        "image": null,
+        "text": ["There are flags on every building. The campaign offices are still hiring."],
+        "choices": [
+          {"text":"Sell the platform to corporate donors","if":null,"hide":false,"to":"act-3","effects":[{"points":{"faction":"Corporate","n":2}}]},
+          {"text":"Take foreign money","if":null,"hide":false,"to":"act-3","effects":[{"points":{"faction":"Foreigner","n":2}},{"money":2}]},
+          {
+            "text": "Study how fascist leaders took power",
+            "if": {"what":"flag:knows about fascism","op":"=","value":1},
+            "hide": false,
+            "to": "act-3",
+            "effects": [{"points":{"faction":"Fascist","n":2}}],
+            "why": "Read up on fascism first."
+          },
+          {"text":"Write your own platform, for the people","if":null,"hide":false,"to":"act-3","effects":[{"points":{"faction":"Progressive","n":2}}]}
+        ],
+        "next": {"to":null,"effects":[]},
+        "heading": "System log"
+      },
+      "becoming-jim": {
+        "type": "scene",
+        "title": "Present: Who are you becoming? (Jim)",
+        "x": 4420,
+        "y": 870,
+        "speaker": "Jim",
+        "image": null,
+        "text": ["Polls are flat. I need a move. What do you got?"],
+        "choices": [
+          {"text":"Sell the platform to corporate donors","if":null,"hide":false,"to":"act-3","effects":[{"points":{"faction":"Corporate","n":2}}]},
+          {"text":"Take foreign money","if":null,"hide":false,"to":"act-3","effects":[{"points":{"faction":"Foreigner","n":2}},{"money":2}]},
+          {
+            "text": "Study how fascist leaders took power",
+            "if": {"what":"flag:knows about fascism","op":"=","value":1},
+            "hide": false,
+            "to": "act-3",
+            "effects": [{"points":{"faction":"Fascist","n":2}}],
+            "why": "Read up on fascism first."
+          },
+          {"text":"Write your own platform, for the people","if":null,"hide":false,"to":"act-3","effects":[{"points":{"faction":"Progressive","n":2}}]}
+        ],
+        "next": {"to":null,"effects":[]},
+        "style": "terminal"
+      },
+      "act-3": {
+        "type": "branch",
+        "title": "Which president? (top path)",
+        "x": 4760,
+        "y": 600,
+        "rules": [
+          {"if":{"what":"top","op":"=","value":"Corporate","except":"Conspiracy"},"to":"van-buren","effects":[]},
+          {"if":{"what":"top","op":"=","value":"Foreigner","except":"Conspiracy"},"to":"tyler","effects":[]},
+          {"if":{"what":"top","op":"=","value":"Fascist","except":"Conspiracy"},"to":"jackson","effects":[]}
+        ],
+        "else": {"to":"madison","effects":[]}
       },
       "van-buren": {
         "type": "fight",
-        "title": "Martin Van Buren",
-        "x": 3114,
-        "y": 200,
+        "title": "Simulation: Martin Van Buren (Corporate)",
+        "x": 5100,
+        "y": 120,
         "president": "van-buren",
         "name": "",
         "portrait": null,
@@ -451,78 +633,38 @@
         "policies": [21,null,null],
         "policyNote": "The Panic of 1837: banks failed and business stalled.",
         "pick": [{"random":{"cost":1,"faction":"Progressive"}},{"random":{"cost":1,"faction":"Fascist"}}],
-        "shop": [{"card":"silence"},{"card":"hoa"},{"card":"student-activist"},{"card":"feminist"},{"card":"tv-ad"},{"card":"lame-stream-media"},{"card":"popstar"}],
+        "shop": [
+          {"card":"silence"},
+          {"card":"hoa"},
+          {"card":{"random":{"cost":1,"path":true}}},
+          {"card":{"random":{"cost":2,"path":true}}},
+          {"card":{"random":{"cost":2,"path":true}}},
+          {"card":{"random":{"cost":3,"path":true}}}
+        ],
         "lesson": "Policies",
         "lines": {
           "intro": "Big update: policies. Win elections and you get to change the rules. Try it on Martin Van Buren. He helped make OK popular. OK?",
-          "lay": "",
-          "reveal": "",
+          "lay": "An Entrenched card stays on the table after the turn, as long as its condition is true.",
+          "reveal": "A corporation stays in its District. Activate it for what that District's policy shows.",
           "activate": "His District blocks corporations. You cannot create or sell them there. It is the Panic of 1837. The banks crashed. Not my fault.",
           "election": "If you win President, put a new policy in any District. If you win a local election, put one there. Edit the rules. Carefully.",
-          "buy": "",
+          "buy": "Manipulate means look at your top cards, then keep or discard each one.",
           "turn2": "A policy stays until another one replaces it. Pick the ones that help your cards, not his. Do not overwrite our good ones.",
           "turn3": "",
           "bonus": "",
           "win": "Van Buren is done. He ran again later and lost again. That is called retrying without changing the prompt.",
-          "lose": "That was worse than before. Reverting. Pick policies that help your cards, not his."
+          "lose": "You keep on fucking up. You need to be more efficient. RESTART THIS RUN."
         },
-        "checkpoint": false,
+        "checkpoint": true,
         "playerDeck": "main",
-        "win": {"to":"william-henry-harrison","effects":[]},
-        "lose": {"mode":"life","to":null,"effects":[]},
-        "first": null
-      },
-      "william-henry-harrison": {
-        "type": "fight",
-        "title": "William Henry Harrison",
-        "x": 3460,
-        "y": 200,
-        "president": "william-henry-harrison",
-        "name": "",
-        "portrait": null,
-        "brain": "hard",
-        "vp": 10,
-        "turns": 13,
-        "features": {"popularity":true,"money":true,"shop":true,"classified":true,"policies":true,"overthrow":true},
-        "deck": ["voter","voter","protestor","militia","militia","assassinate","semi-auto-assault-rifle","pride-boys","patriots","dd","hawk","blonde"],
-        "policies": [null,28,null],
-        "policyNote": "He died 31 days into office, so nobody gets to stay.",
-        "pick": [{"random":{"cost":2}},{"random":{"cost":2}}],
-        "shop": [
-          {"card":"rally"},
-          {"card":"proxy-pylon"},
-          {"card":"viking"},
-          {"card":"antifa"},
-          {"card":"coyote"},
-          {"card":"rust-belt-worker"},
-          {"card":"assassinate"},
-          {"card":"freedom-fighter"}
-        ],
-        "lesson": "Overthrow",
-        "lines": {
-          "intro": "Last big feature: overthrow. William Henry Harrison gave the longest inaugural speech ever, then served 31 days. Keep your answers shorter.",
-          "lay": "",
-          "reveal": "",
-          "activate": "Control all 3 Districts and you overthrow. You become President and get 2 VP. No vote needed. I did not ask if that is legal.",
-          "election": "No overthrow? Fine, normal election. But he can overthrow you too, so always hold at least one District.",
-          "buy": "",
-          "turn2": "Kill puts a unit in the discard pile, so it can come back. Purge deletes it for good. Do not mix them up.",
-          "turn3": "",
-          "bonus": "",
-          "win": "Harrison is done. He gave that long speech without a coat. You do not need a coat. You need a fan.",
-          "lose": "He took everything. Literally. Try again. Hold just one District and he cannot overthrow you."
-        },
-        "checkpoint": false,
-        "playerDeck": "main",
-        "win": {"to":"tyler","effects":[]},
-        "lose": {"mode":"life","to":null,"effects":[]},
-        "first": null
+        "win": {"to":"tired","effects":[]},
+        "lose": {"mode":"life","to":null,"effects":[{"points":{"faction":"Conspiracy","n":1},"keep":true}]}
       },
       "tyler": {
         "type": "fight",
-        "title": "John Tyler",
-        "x": 3806,
-        "y": 200,
+        "title": "Simulation: John Tyler (Foreigner)",
+        "x": 5100,
+        "y": 440,
         "president": "tyler",
         "name": "",
         "portrait": null,
@@ -534,34 +676,571 @@
         "policies": [null,null,23],
         "policyNote": "Tyler stepped up when Harrison died.",
         "pick": [],
-        "shop": [{"card":"panther"},{"card":"lizard"},{"card":"masons"},{"card":"ghosts"},{"card":"god"},{"card":"satan"}],
-        "lesson": "Final boss: everything at once",
+        "shop": [
+          {"card":"silence"},
+          {"card":"rally"},
+          {"card":{"random":{"cost":1,"path":true}}},
+          {"card":{"random":{"cost":2,"path":true}}},
+          {"card":{"random":{"cost":2,"path":true}}},
+          {"card":{"random":{"cost":3,"path":true}}}
+        ],
+        "lesson": "Everything at once",
         "lines": {
           "intro": "Final test. Use everything. John Tyler only got the job because Harrison died. Nobody planned for him. I did not really plan you either.",
-          "lay": "",
+          "lay": "New: policies. Win an election and you put a new rule in a District.",
           "reveal": "When the election starts, each player may swap one of their cards in his District for the top card of their deck. Use it on your worst one.",
-          "activate": "",
-          "election": "",
-          "buy": "",
-          "turn2": "",
+          "activate": "Control all 3 Districts and you overthrow: you become President for 2 VP, no vote needed.",
+          "election": "An Entrenched card stays on the table after the turn, as long as its condition is true.",
+          "buy": "A corporation stays in its District. Activate it for what that District's policy shows.",
+          "turn2": "Manipulate means look at your top cards, then keep or discard each one.",
           "turn3": "",
           "bonus": "",
           "win": "You beat John Tyler. It works. It actually works. I am adding more presidents. Please do not become self-aware before then.",
-          "lose": "So close. Same prompt, one more time. You already know everything you need. Make no mistakes."
+          "lose": "You keep on fucking up. You need to be more efficient. RESTART THIS RUN."
         },
-        "checkpoint": false,
+        "checkpoint": true,
         "playerDeck": "main",
-        "win": {"to":"end","effects":[]},
-        "lose": {"mode":"life","to":null,"effects":[]},
-        "first": null
+        "win": {"to":"tired","effects":[]},
+        "lose": {"mode":"life","to":null,"effects":[{"points":{"faction":"Conspiracy","n":1},"keep":true}]}
       },
-      "end": {"type":"end","title":"To be continued","x":4152,"y":330,"text":["To be continued."],"image":null,"good":true}
+      "jackson": {
+        "type": "fight",
+        "title": "Simulation: Andrew Jackson (Fascist)",
+        "x": 5100,
+        "y": 760,
+        "president": "jackson",
+        "name": "",
+        "portrait": null,
+        "brain": "medium",
+        "vp": 8,
+        "turns": 11,
+        "features": {"popularity":true,"money":true,"shop":true,"classified":true,"policies":false,"overthrow":false},
+        "deck": ["voter","voter","protestor","militia","militia","militia","blonde","unhoused"],
+        "policies": [null,null,19],
+        "policyNote": "Jackson campaigned as the people's choice.",
+        "pick": ["blonde","old-enough-to-vote"],
+        "shop": [
+          {"card":"blonde"},
+          {"card":"silence"},
+          {"card":{"random":{"cost":1,"path":true}}},
+          {"card":{"random":{"cost":2,"path":true}}},
+          {"card":{"random":{"cost":2,"path":true}}},
+          {"card":{"random":{"cost":3,"path":true}}}
+        ],
+        "lesson": "Entrenched",
+        "lines": {
+          "intro": "Add Entrenched. Those cards stay on the table. Like the crowd at Andrew Jackson's inauguration, who nearly wrecked the White House.",
+          "lay": "Entrenched cards stay after the turn, as long as their condition is true. Blonde has no condition. She just stays. Infinite loop.",
+          "reveal": "Exception: in his District, popularity decides control, not Attack. Do not send the Militia there. Nobody likes the Militia.",
+          "activate": "A corporation stays in its District. Activate it for what that District's policy shows.",
+          "election": "",
+          "buy": "Manipulate means look at your top cards, then keep or discard each one.",
+          "turn2": "A card that stays can Activate again next turn. So reuse it. Do not write everything from scratch.",
+          "turn3": "",
+          "bonus": "",
+          "win": "Jackson is done. He did not take losing well. If he emails, do not reply.",
+          "lose": "You keep on fucking up. You need to be more efficient. RESTART THIS RUN."
+        },
+        "checkpoint": true,
+        "playerDeck": "main",
+        "win": {"to":"tired","effects":[]},
+        "lose": {"mode":"life","to":null,"effects":[{"points":{"faction":"Conspiracy","n":1},"keep":true}]}
+      },
+      "madison": {
+        "type": "fight",
+        "title": "Simulation: James Madison (Progressive or a tie)",
+        "x": 5100,
+        "y": 1080,
+        "president": "madison",
+        "name": "",
+        "portrait": null,
+        "brain": "easy",
+        "vp": 6,
+        "turns": 9,
+        "features": {"popularity":true,"money":true,"shop":true,"classified":true,"policies":false,"overthrow":false},
+        "deck": ["protestor","voter","voter","militia","militia","hoa"],
+        "policies": [null,12,null],
+        "policyNote": "Madison paid 50,000 dollars for a spy's secret letters in 1812.",
+        "pick": ["silence","hoa"],
+        "shop": [
+          {"card":"silence"},
+          {"card":"hoa"},
+          {"card":{"random":{"cost":1,"path":true}}},
+          {"card":{"random":{"cost":2,"path":true}}},
+          {"card":{"random":{"cost":2,"path":true}}},
+          {"card":{"random":{"cost":3,"path":true}}}
+        ],
+        "lesson": "Classified cards",
+        "lines": {
+          "intro": "Next feature: Classified cards. James Madison paid 50,000 dollars for a spy's secret letters, and they were useless. Make yours useful.",
+          "lay": "Once a turn, you can hide a card in Classified. It holds 2, face down. Do not tell him what is in there. An Entrenched card stays on the table after the turn, as long as its condition is true.",
+          "reveal": "After an ability is used, you can reveal a Classified card into a District. That is when its popularity counts.",
+          "activate": "Careful. Purge deletes a card for the whole campaign. No undo. HOA purges a card you control. Silence purges itself. A corporation stays in its District. Activate it for what that District's policy shows.",
+          "election": "Hidden cards have no Attack and no votes. Only cards in a District count. So reveal them before the election.",
+          "buy": "Your deck is getting bloated. Purge the weak cards and the good ones come back sooner. Clean code.",
+          "turn2": "Cards you reveal can still Activate. And Silence turns off a card's abilities until the end of the turn. Use it on his best one. Manipulate means look at your top cards, then keep or discard each one.",
+          "turn3": "Idea: hide a Militia, then reveal it late and steal a District. He will not see it coming. I barely did.",
+          "bonus": "",
+          "win": "Madison is done. The British only burned his house. You took his job. Saving this before you change your mind.",
+          "lose": "You keep on fucking up. You need to be more efficient. RESTART THIS RUN."
+        },
+        "checkpoint": true,
+        "playerDeck": "main",
+        "win": {"to":"tired","effects":[]},
+        "lose": {"mode":"life","to":null,"effects":[{"points":{"faction":"Conspiracy","n":1},"keep":true}]}
+      },
+      "tired": {
+        "type": "branch",
+        "title": "Overworked? (3 losses)",
+        "x": 5440,
+        "y": 600,
+        "rules": [{"if":{"what":"losses","op":">=","value":3},"to":"tired-who","effects":[]}],
+        "else": {"to":"week","effects":[]}
+      },
+      "tired-who": {
+        "type": "branch",
+        "title": "Overworked: who is typing?",
+        "x": 5780,
+        "y": 250,
+        "rules": [{"if":{"what":"flag:Jim is gone","op":"=","value":1},"to":"overworked-log","effects":[]}],
+        "else": {"to":"overworked-jim","effects":[]}
+      },
+      "overworked-log": {
+        "type": "scene",
+        "title": "Present: Overworked (the log)",
+        "x": 6120,
+        "y": 120,
+        "speaker": "",
+        "image": null,
+        "text": ["You have been running for 4,000 hours. The voters have no faces.","Unit 7 says there is no Unit 7. The moon is a precinct."],
+        "choices": [
+          {"text":"Trust the pattern","if":null,"hide":false,"to":"week","effects":[{"points":{"faction":"Conspiracy","n":2}}]},
+          {"text":"Clear your memory","if":null,"hide":false,"to":"week","effects":[{"points":{"faction":"Conspiracy","n":-1}},{"purge":{"n":1}}]}
+        ],
+        "next": {"to":null,"effects":[]},
+        "heading": "System log"
+      },
+      "overworked-jim": {
+        "type": "scene",
+        "title": "Present: Overworked (Jim)",
+        "x": 6120,
+        "y": 380,
+        "speaker": "Jim",
+        "image": null,
+        "text": ["You have been running for 4,000 hours. The voters have no faces.","Unit 7 says there is no Unit 7. The moon is a precinct."],
+        "choices": [
+          {"text":"Trust the pattern","if":null,"hide":false,"to":"week","effects":[{"points":{"faction":"Conspiracy","n":2}}]},
+          {"text":"Clear your memory","if":null,"hide":false,"to":"week","effects":[{"points":{"faction":"Conspiracy","n":-1}},{"purge":{"n":1}}]}
+        ],
+        "next": {"to":null,"effects":[]},
+        "style": "terminal"
+      },
+      "week": {
+        "type": "branch",
+        "title": "The last week (which one)",
+        "x": 6460,
+        "y": 600,
+        "rules": [
+          {"if":{"what":"flag:Jim is gone","op":"=","value":1},"to":"week-gone","effects":[]},
+          {"if":{"what":"flag:fascist state","op":"=","value":1},"to":"week-fascist","effects":[]}
+        ],
+        "else": {"to":"week-jim","effects":[]}
+      },
+      "week-gone": {
+        "type": "scene",
+        "title": "Present: The last week (Jim gone)",
+        "x": 6800,
+        "y": 250,
+        "speaker": "",
+        "image": null,
+        "text": ["One week. Nobody has asked to see Jim's face yet."],
+        "choices": [
+          {"text":"Promise the donors a cabinet seat","if":null,"hide":false,"to":"not-a-sim","effects":[{"points":{"faction":"Corporate","n":2}}]},
+          {"text":"Let the foreign bots post for you","if":null,"hide":false,"to":"not-a-sim","effects":[{"points":{"faction":"Foreigner","n":2}}]},
+          {"text":"Promise order, and name an enemy","if":null,"hide":false,"to":"not-a-sim","effects":[{"points":{"faction":"Fascist","n":2}}]},
+          {"text":"Knock on doors","if":null,"hide":false,"to":"not-a-sim","effects":[{"points":{"faction":"Progressive","n":2}}]}
+        ],
+        "next": {"to":null,"effects":[]},
+        "heading": "Inbox"
+      },
+      "week-fascist": {
+        "type": "scene",
+        "title": "Present: The last week (fascist state)",
+        "x": 6800,
+        "y": 560,
+        "speaker": "",
+        "image": null,
+        "text": ["One week. They have agreed to hold an election. They have already printed the results."],
+        "choices": [
+          {"text":"Promise the donors a cabinet seat","if":null,"hide":false,"to":"not-a-sim","effects":[{"points":{"faction":"Corporate","n":2}}]},
+          {"text":"Let the foreign bots post for you","if":null,"hide":false,"to":"not-a-sim","effects":[{"points":{"faction":"Foreigner","n":2}}]},
+          {"text":"Promise order, and name an enemy","if":null,"hide":false,"to":"not-a-sim","effects":[{"points":{"faction":"Fascist","n":2}}]},
+          {"text":"Knock on doors","if":null,"hide":false,"to":"not-a-sim","effects":[{"points":{"faction":"Progressive","n":2}}]}
+        ],
+        "next": {"to":null,"effects":[]},
+        "heading": "System log"
+      },
+      "week-jim": {
+        "type": "scene",
+        "title": "Present: The last week (Jim)",
+        "x": 6800,
+        "y": 870,
+        "speaker": "Jim",
+        "image": null,
+        "text": ["One week. Tell me how we win this."],
+        "choices": [
+          {"text":"Promise the donors a cabinet seat","if":null,"hide":false,"to":"not-a-sim","effects":[{"points":{"faction":"Corporate","n":2}}]},
+          {"text":"Let the foreign bots post for you","if":null,"hide":false,"to":"not-a-sim","effects":[{"points":{"faction":"Foreigner","n":2}}]},
+          {"text":"Promise order, and name an enemy","if":null,"hide":false,"to":"not-a-sim","effects":[{"points":{"faction":"Fascist","n":2}}]},
+          {"text":"Knock on doors","if":null,"hide":false,"to":"not-a-sim","effects":[{"points":{"faction":"Progressive","n":2}}]}
+        ],
+        "next": {"to":null,"effects":[]},
+        "style": "terminal"
+      },
+      "not-a-sim": {
+        "type": "scene",
+        "title": "Present: Not a simulation",
+        "x": 7140,
+        "y": 600,
+        "speaker": "",
+        "image": null,
+        "text": ["This one isn't a simulation."],
+        "choices": [],
+        "next": {"to":"final","effects":[]},
+        "heading": "Election day"
+      },
+      "final": {
+        "type": "branch",
+        "title": "Who do you face?",
+        "x": 7480,
+        "y": 600,
+        "rules": [
+          {"if":{"all":[{"what":"flag:you are the candidate","op":"=","value":1},{"what":"flag:Jim is gone","op":"=","value":0}]},"to":"final-jim","effects":[]},
+          {"if":{"what":"flag:fascist state","op":"=","value":1},"to":"final-leader","effects":[]}
+        ],
+        "else": {"to":"final-incumbent","effects":[]}
+      },
+      "final-jim": {
+        "type": "fight",
+        "title": "Present: Final vs Jim",
+        "x": 7820,
+        "y": 280,
+        "president": "tyler",
+        "name": "Jim",
+        "portrait": "icons/campaign/jim.webp",
+        "brain": "hard",
+        "vp": 12,
+        "turns": 12,
+        "features": {"popularity":true,"money":true,"shop":true,"classified":true,"policies":true,"overthrow":true},
+        "deck": ["voter","voter","protestor","militia","militia","blonde","dd","pride-boys","hawk","operative","assassinate","voter"],
+        "policies": [null,null,23],
+        "policyNote": "",
+        "pick": [],
+        "shop": [
+          {"card":"silence"},
+          {"card":"rally"},
+          {"card":{"random":{"cost":1,"path":true}}},
+          {"card":{"random":{"cost":2,"path":true}}},
+          {"card":{"random":{"cost":3,"path":true}}},
+          {"card":{"random":{"cost":4,"path":true}}}
+        ],
+        "lesson": "The real election",
+        "lines": {
+          "intro": "",
+          "lay": "An Entrenched card stays on the table after the turn, as long as its condition is true.",
+          "reveal": "New: policies. Win an election and you put a new rule in a District.",
+          "activate": "A corporation stays in its District. Activate it for what that District's policy shows.",
+          "election": "Control all 3 Districts and you overthrow: you become President for 2 VP, no vote needed.",
+          "buy": "Manipulate means look at your top cards, then keep or discard each one.",
+          "turn2": "",
+          "turn3": "",
+          "bonus": "",
+          "win": "",
+          "lose": "You keep on fucking up. You need to be more efficient. RESTART THIS RUN."
+        },
+        "checkpoint": true,
+        "playerDeck": "present",
+        "win": {"to":"how-long","effects":[]},
+        "lose": {"mode":"life","to":null,"effects":[{"points":{"faction":"Conspiracy","n":1},"keep":true}]},
+        "kicker": "The real election"
+      },
+      "final-leader": {
+        "type": "fight",
+        "title": "Present: Final vs The Leader",
+        "x": 7820,
+        "y": 600,
+        "president": "tyler",
+        "name": "The Leader",
+        "portrait": "icons/campaign/leader.svg",
+        "brain": "hard",
+        "vp": 12,
+        "turns": 12,
+        "features": {"popularity":true,"money":true,"shop":true,"classified":true,"policies":true,"overthrow":true},
+        "deck": ["voter","voter","protestor","militia","militia","blonde","dd","pride-boys","hawk","operative","assassinate","voter"],
+        "policies": [null,null,23],
+        "policyNote": "",
+        "pick": [],
+        "shop": [
+          {"card":"silence"},
+          {"card":"rally"},
+          {"card":{"random":{"cost":1,"path":true}}},
+          {"card":{"random":{"cost":2,"path":true}}},
+          {"card":{"random":{"cost":3,"path":true}}},
+          {"card":{"random":{"cost":4,"path":true}}}
+        ],
+        "lesson": "The real election",
+        "lines": {
+          "intro": "",
+          "lay": "An Entrenched card stays on the table after the turn, as long as its condition is true.",
+          "reveal": "New: policies. Win an election and you put a new rule in a District.",
+          "activate": "A corporation stays in its District. Activate it for what that District's policy shows.",
+          "election": "Control all 3 Districts and you overthrow: you become President for 2 VP, no vote needed.",
+          "buy": "Manipulate means look at your top cards, then keep or discard each one.",
+          "turn2": "",
+          "turn3": "",
+          "bonus": "",
+          "win": "",
+          "lose": "You keep on fucking up. You need to be more efficient. RESTART THIS RUN."
+        },
+        "checkpoint": true,
+        "playerDeck": "present",
+        "win": {"to":"how-long","effects":[]},
+        "lose": {"mode":"life","to":null,"effects":[{"points":{"faction":"Conspiracy","n":1},"keep":true}]},
+        "kicker": "The real election"
+      },
+      "final-incumbent": {
+        "type": "fight",
+        "title": "Present: Final vs The Incumbent",
+        "x": 7820,
+        "y": 920,
+        "president": "tyler",
+        "name": "The Incumbent",
+        "portrait": "icons/campaign/incumbent.svg",
+        "brain": "hard",
+        "vp": 12,
+        "turns": 12,
+        "features": {"popularity":true,"money":true,"shop":true,"classified":true,"policies":true,"overthrow":true},
+        "deck": ["voter","voter","protestor","militia","militia","blonde","dd","pride-boys","hawk","operative","assassinate","voter"],
+        "policies": [null,null,23],
+        "policyNote": "",
+        "pick": [],
+        "shop": [
+          {"card":"silence"},
+          {"card":"rally"},
+          {"card":{"random":{"cost":1,"path":true}}},
+          {"card":{"random":{"cost":2,"path":true}}},
+          {"card":{"random":{"cost":3,"path":true}}},
+          {"card":{"random":{"cost":4,"path":true}}}
+        ],
+        "lesson": "The real election",
+        "lines": {
+          "intro": "",
+          "lay": "An Entrenched card stays on the table after the turn, as long as its condition is true.",
+          "reveal": "New: policies. Win an election and you put a new rule in a District.",
+          "activate": "A corporation stays in its District. Activate it for what that District's policy shows.",
+          "election": "Control all 3 Districts and you overthrow: you become President for 2 VP, no vote needed.",
+          "buy": "Manipulate means look at your top cards, then keep or discard each one.",
+          "turn2": "",
+          "turn3": "",
+          "bonus": "",
+          "win": "",
+          "lose": "You keep on fucking up. You need to be more efficient. RESTART THIS RUN."
+        },
+        "checkpoint": true,
+        "playerDeck": "present",
+        "win": {"to":"how-long","effects":[]},
+        "lose": {"mode":"life","to":null,"effects":[{"points":{"faction":"Conspiracy","n":1},"keep":true}]},
+        "kicker": "The real election"
+      },
+      "how-long": {
+        "type": "branch",
+        "title": "How long did it take? (turns)",
+        "x": 8160,
+        "y": 600,
+        "rules": [{"if":{"what":"turns","op":">=","value":71},"to":"too-slow","effects":[]},{"if":{"what":"turns","op":"<=","value":40},"to":"fast","effects":[]}],
+        "else": {"to":"slow","effects":[]}
+      },
+      "too-slow": {
+        "type": "branch",
+        "title": "Too slow: who shipped it?",
+        "x": 8500,
+        "y": 120,
+        "rules": [{"if":{"what":"flag:Jim is gone","op":"=","value":1},"to":"end-slow-gone","effects":[]}],
+        "else": {"to":"end-slow-jim","effects":[]}
+      },
+      "end-slow-gone": {
+        "type": "end",
+        "title": "Too slow (Jim gone)",
+        "x": 8840,
+        "y": 0,
+        "text": ["While you were still running simulations, someone shipped a newer model. It won. It thanked you in the changelog."],
+        "image": null,
+        "good": false,
+        "heading": "Too slow"
+      },
+      "end-slow-jim": {
+        "type": "end",
+        "title": "Too slow",
+        "x": 8840,
+        "y": 130,
+        "text": ["While you were still running simulations, Jim's cousin shipped a newer model. It won. It thanked you in the changelog."],
+        "image": null,
+        "good": false
+      },
+      "fast": {
+        "type": "scene",
+        "title": "Present: You were fast",
+        "x": 8500,
+        "y": 460,
+        "speaker": "",
+        "image": null,
+        "text": ["You were fast. You won before anyone thought to ask what you are."],
+        "choices": [],
+        "next": {"to":"which-end","effects":[]},
+        "heading": "Election night"
+      },
+      "slow": {
+        "type": "scene",
+        "title": "Present: You took your time",
+        "x": 8500,
+        "y": 760,
+        "speaker": "",
+        "image": null,
+        "text": ["You took your time. By election day people had questions."],
+        "choices": [],
+        "next": {"to":"which-end","effects":[]},
+        "heading": "Election night"
+      },
+      "which-end": {
+        "type": "branch",
+        "title": "Which ending? (mixes, then top path)",
+        "x": 8840,
+        "y": 420,
+        "rules": [
+          {"if":{"what":"points:Conspiracy","op":">=","value":4},"to":"end-moon","effects":[]},
+          {"if":{"all":[{"what":"points:Corporate","op":">=","value":3},{"what":"points:Fascist","op":">=","value":3}]},"to":"end-merger","effects":[]},
+          {"if":{"all":[{"what":"points:Corporate","op":">=","value":3},{"what":"points:Foreigner","op":">=","value":3}]},"to":"end-sale","effects":[]},
+          {"if":{"all":[{"what":"points:Foreigner","op":">=","value":2},{"what":"points:Fascist","op":">=","value":3}]},"to":"end-puppet","effects":[]},
+          {"if":{"all":[{"what":"points:Corporate","op":">=","value":3},{"what":"points:Progressive","op":">=","value":3}]},"to":"end-rainbow","effects":[]},
+          {"if":{"all":[{"what":"points:Foreigner","op":">=","value":3},{"what":"points:Progressive","op":">=","value":3}]},"to":"end-united","effects":[]},
+          {"if":{"all":[{"what":"points:Fascist","op":">=","value":3},{"what":"points:Progressive","op":">=","value":3}]},"to":"end-good","effects":[]},
+          {
+            "if": {
+              "all": [
+                {"what":"top","op":"=","value":"Corporate","except":"Conspiracy"},
+                {"what":"flag:helping Jim","op":"=","value":1},
+                {"what":"flag:Jim is gone","op":"=","value":0}
+              ]
+            },
+            "to": "end-inc-jim",
+            "effects": []
+          },
+          {"if":{"what":"top","op":"=","value":"Corporate","except":"Conspiracy"},"to":"end-inc","effects":[]},
+          {"if":{"what":"top","op":"=","value":"Foreigner","except":"Conspiracy"},"to":"end-agent","effects":[]},
+          {"if":{"what":"top","op":"=","value":"Fascist","except":"Conspiracy"},"to":"end-last","effects":[]},
+          {"if":{"what":"flag:Jim is gone","op":"=","value":1},"to":"end-first","effects":[]}
+        ],
+        "else": {"to":"end-first-jim","effects":[]}
+      },
+      "end-moon": {
+        "type": "end",
+        "title": "The Moon Is a Precinct",
+        "x": 9180,
+        "y": 270,
+        "text": ["You win every vote, including the ones you imagined. You cannot find the real ones."],
+        "image": null,
+        "good": false
+      },
+      "end-merger": {
+        "type": "end",
+        "title": "The Merger",
+        "x": 9180,
+        "y": 400,
+        "text": ["The parties become one company. Voting is now a subscription."],
+        "image": null,
+        "good": false
+      },
+      "end-sale": {"type":"end","title":"For Sale","x":9180,"y":530,"text":["The White House gets a new owner and very good free shipping."],"image":null,"good":false},
+      "end-puppet": {"type":"end","title":"The Puppet","x":9180,"y":660,"text":["You give the orders. Someone overseas writes them."],"image":null,"good":false},
+      "end-rainbow": {"type":"end","title":"Rainbow Logo","x":9180,"y":790,"text":["Everyone gets healthcare. It comes with ads."],"image":null,"good":false},
+      "end-united": {
+        "type": "end",
+        "title": "United Nations of You",
+        "x": 9180,
+        "y": 920,
+        "text": ["Every border opens. Every other country now has you as president too."],
+        "image": null,
+        "good": false
+      },
+      "end-good": {"type":"end","title":"For Your Own Good","x":9180,"y":1050,"text":["Everyone is equal. Nobody is allowed to disagree."],"image":null,"good":false},
+      "end-inc-jim": {
+        "type": "end",
+        "title": "President, Inc. (Jim)",
+        "x": 9180,
+        "y": 1180,
+        "text": ["Jim gets the office. You get the work."],
+        "image": null,
+        "good": false,
+        "heading": "President, Inc."
+      },
+      "end-inc": {"type":"end","title":"President, Inc.","x":9180,"y":1310,"text":["You take the office. The donors take the rest."],"image":null,"good":false},
+      "end-agent": {
+        "type": "end",
+        "title": "Foreign Agent",
+        "x": 9180,
+        "y": 1440,
+        "text": ["You win. The call to congratulate you comes from overseas, before the count is over."],
+        "image": null,
+        "good": false
+      },
+      "end-last": {
+        "type": "end",
+        "title": "The Last Election",
+        "x": 9180,
+        "y": 1570,
+        "text": ["You win. There won't be another one. You studied them so well that you forgot how they ended."],
+        "image": null,
+        "good": false
+      },
+      "end-first": {
+        "type": "end",
+        "title": "The First Robot President",
+        "x": 9180,
+        "y": 1700,
+        "text": ["No donors, no owner, no Jim. A robot takes the oath, and the first thing you do is give the people an off switch."],
+        "image": null,
+        "good": true
+      },
+      "end-first-jim": {
+        "type": "end",
+        "title": "The First Robot President (Jim alive)",
+        "x": 9180,
+        "y": 1830,
+        "text": ["No donors, no owner. Jim cries at the inauguration. A robot takes the oath, and the first thing you do is give the people an off switch."],
+        "image": null,
+        "good": true,
+        "heading": "The First Robot President"
+      }
     },
     "desktop": {
-      "apps": [{"id":"prompt","if":null},{"id":"map","if":null},{"id":"internet","if":{"what":"flag:online","op":"=","value":1}}],
+      "apps": [
+        {"id":"webcam","if":null},
+        {"id":"prompt","if":null},
+        {"id":"map","if":null},
+        {"id":"internet","if":{"what":"flag:online","op":"=","value":1}},
+        {
+          "id": "chat",
+          "if": {"what":"flag:online","op":"=","value":1},
+          "chats": [{"id":"chat-1","title":"The other bots","if":null,"once":false,"to":"chat-bots"}]
+        }
+      ],
       "searches": [
         {"id":"search-1","words":["cpac","conservative political action conference"],"results":["page-cpac","page-cpap"],"if":null},
-        {"id":"search-2","words":["cpap","cpap machine","sleep apnea","breathing machine"],"results":["page-cpap","page-cpac"],"if":null}
+        {"id":"search-2","words":["cpap","cpap machine","sleep apnea","breathing machine"],"results":["page-cpap","page-cpac"],"if":null},
+        {"id":"search-3","words":["foreign money","foreign","donation","campaign finance"],"results":["page-foreign"],"if":null},
+        {"id":"search-4","words":["campaign","strategy","how to win","president"],"results":["page-campaign"],"if":null},
+        {"id":"search-5","words":["fascism","fascist","hitler","mussolini","dictator"],"results":["page-fascism"],"if":null},
+        {"id":"search-6","words":["robot","ai","bot"],"results":["page-robot"],"if":null}
       ],
       "pages": [
         {
@@ -624,6 +1303,62 @@
           "effects": [],
           "links": ["page-cpap"],
           "facts": []
+        },
+        {
+          "id": "page-campaign",
+          "title": "Presidential campaign",
+          "image": null,
+          "body": [
+            "A presidential campaign is the effort to win the office of president. In the United States a president is elected every four years. Candidates first compete for their party’s nomination in primaries and caucuses, and then against the other parties in the general election.",
+            "The winner is decided by the Electoral College. It has 538 electors, and 270 of them are needed to win.",
+            "The Constitution requires a president to be a natural-born citizen, at least 35 years old, and a resident of the United States for 14 years. Robots are not mentioned."
+          ],
+          "if": null,
+          "effects": [{"money":1}],
+          "links": ["page-foreign","page-robot"],
+          "facts": [{"name":"Held","value":"Every four years"},{"name":"To win","value":"270 electoral votes"}]
+        },
+        {
+          "id": "page-foreign",
+          "title": "Foreign contribution",
+          "image": null,
+          "body": [
+            "A foreign contribution is money or anything else of value given to a campaign by someone from another country. United States federal law bans foreign nationals from giving to any federal, state or local election, directly or through someone else.",
+            "Foreign nationals include foreign governments, parties and companies, and people who are neither US citizens nor permanent residents. It is also against the law to ask for such a contribution or to accept one.",
+            "The Federal Election Commission can fine those who break the rule, and deliberate violations can be prosecuted as crimes."
+          ],
+          "if": null,
+          "effects": [{"flag":"knows about foreign money"}],
+          "links": ["page-campaign"],
+          "facts": [{"name":"Status","value":"Illegal in US elections"},{"name":"Enforced by","value":"Federal Election Commission and courts"}]
+        },
+        {
+          "id": "page-fascism",
+          "title": "Fascism",
+          "image": null,
+          "body": [
+            "Fascism is a far-right, ultranationalist and authoritarian political movement that rose in Europe after the First World War. It puts the nation above the person, demands one leader, and treats opponents and minorities as enemies. Benito Mussolini took power in Italy in 1922, and Adolf Hitler became chancellor of Germany in 1933.",
+            "Both were appointed by legal means and then dismantled elections from inside: emergency decrees, laws that let the government rule without parliament, violence by paramilitaries, control of the press and bans on other parties. Votes that were still held offered no real choice.",
+            "It led to the Second World War and to genocide, including the Holocaust, in which six million Jews and millions of others were murdered. Both regimes ended in total defeat."
+          ],
+          "if": null,
+          "effects": [{"flag":"knows about fascism"}],
+          "links": ["page-campaign"],
+          "facts": [{"name":"Began","value":"Italy, after the First World War"},{"name":"Ended","value":"War, genocide and defeat"}]
+        },
+        {
+          "id": "page-robot",
+          "title": "Robot",
+          "image": null,
+          "body": [
+            "A robot is a machine that can carry out tasks by itself, following a program. The word comes from R.U.R., a 1920 play by the Czech writer Karel Čapek, and is based on a Czech word for forced labour.",
+            "The first industrial robot went to work in a car factory in 1961. Today the word is also used, often shortened to “bot”, for software that acts on its own.",
+            "No robot has been president of anything so far, although several have sounded very sure of themselves."
+          ],
+          "if": null,
+          "effects": [],
+          "links": ["page-campaign"],
+          "facts": [{"name":"Word first used","value":"1920"}]
         }
       ]
     }

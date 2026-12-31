@@ -115,11 +115,12 @@ function pages(f, list, last, image, chat, { onSpeaker, ink } = {}) {
 export function showScene(parent, { view, note, onChoose, onClose, onSpeaker, ink }) {
   let choices = view.choices
   const node = view.node
-  const f = frame(parent, 'cg-scene' + (node.style === 'chat' ? ' cgd-chat' : ''), node.speaker || node.title || 'New chat', { onClose, note })
+  const f = frame(parent, 'cg-scene' + (node.style === 'chat' ? ' cgd-chat' : ''), node.speaker || node.heading || node.title || 'New chat', { onClose, note })
   let picks = []
   const flow = pages(f, node.text, row => {
     row.classList.add('cg-choices')
     row.classList.toggle('many', view.choices.length > 2)
+    row.classList.toggle('long', view.choices.some(c => (c.text || '').length > 60))
     picks = []
     choices.forEach((c, n) => {
       const b = button(row, 'cg-choice', null, () => onChoose(c.i))

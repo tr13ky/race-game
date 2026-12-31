@@ -512,26 +512,60 @@ async function computer(size) {
   check(`${tag}: and the webcam shows the room`, await pg.locator('.cg-roomview').isVisible())
 }
 
-// Jim's story (the draft): beat Adams, look up CPAC, find the machine, and the locked choice opens where it stands
-async function lookUp(size) {
+// Jim's story (the draft), one whole route with forced results: a lost life, helping Jim, the internet unlocks, the
+// election against the bots lost, the fascist state, the present deck in the final, and an ending
+const passPages = async () => {
+  for (let i = 0; i < 40; i++) {
+    if (await pg.locator('.cg-choice').count() || await pg.locator('.cgd-tomap').isVisible() || await pg.locator('.cg-start').first().isVisible()) return
+    if (await pg.locator('.cg-story .cg-next').count()) await pg.click('.cg-story .cg-next')
+    else await pg.waitForTimeout(100)
+  }
+}
+const intoFight = async () => {
+  await passPages()
+  if (await pg.locator('.cgd-tomap').isVisible()) await pg.click('.cgd-tomap')
+  await pg.waitForSelector('.cg-start')
+  if (await pg.locator('.cg-pick').count()) await pg.click('.cg-pick >> nth=0')
+}
+const jimFight = async won => {
+  if (!(await pg.evaluate(() => !!window.RACE?.G?.campaign && !document.getElementById('cg-end')))) {
+    await intoFight()
+    await Promise.all([pg.waitForEvent('load').catch(() => {}), pg.click('.cg-start')])
+    await ready()
+  }
+  await force(won ? 0 : 1)
+}
+const onward = async () => { await Promise.all([pg.waitForEvent('load'), pg.click('#cg-end .cg-go')]); await ready() }
+async function jimRoute(size) {
   await open(size)
   const jim = JSON.parse(fs.readFileSync(path.join(UI, 'src', 'campaign', 'drafts', 'jims-story.json'), 'utf8')).data
-  await from('john-adams', {}, jim)
-  await pg.waitForSelector('.cg-start'); await Promise.all([pg.waitForEvent('load').catch(() => {}), pg.click('.cg-start')])
-  await force(0); await press('Continue')
+  await from('washington', {}, jim)
+  const testState = async () => (await save('race.campaign.test')).state
   const apps = () => pg.$$eval('.cgd .kicon', l => l.filter(b => !b.hidden).map(b => b.dataset.app + (b.classList.contains('fresh') ? '*' : '')).join())
-  await pg.waitForSelector('.cg-story'); await toChoices()
+  const node = async () => (await testState()).node
+  const choose = async i => { await passPages(); await pg.click(`.cg-choice >> nth=${i}`) }
+  await jimFight(false)
+  check(`${tag}: a lost simulation says so in the story's words, with the next bot`, /You were deleted\. A new bot takes your place\./.test(await endText()) && /Bot 2/.test(await endText()) && /RESTART THIS RUN/.test(await endText()) && /\+1 Conspiracy/.test(await endText()), await endText())
+  await onward()
+  await jimFight(true)
+  check(`${tag}: the point stayed through the retry`, (await testState()).points.Conspiracy === 1)
+  await onward()
+  await passPages(); await jimFight(true); await onward()
+  await passPages()
+  check(`${tag}: Jim asks after Adams`, await node() === 'should-run' && await title() === 'Jim' && (await choices()).length === 2)
+  await choose(0)
+  await jimFight(true)
+  await onward(); await passPages()
   let c = await choices()
-  check(`${tag}: after Adams the hack is locked, and says why`, c[0].off && c[0].why === 'Look up his machine on the internet first.' && !c[1].off, c)
-  check(`${tag}: and the internet is on the dock, marked new`, await apps() === 'prompt,map,internet*', await apps())
+  check(`${tag}: the bug: the hack and foreign money are locked, and say why`, c.length === 3 && c[0].off && c[0].why === 'Look up his machine on the internet first.' && !c[1].off && c[2].off && c[2].why === 'Find out how foreign money works first.' && await title() === 'The bug', c)
+  check(`${tag}: the internet and the chat are on the dock, marked new`, await apps() === 'webcam,prompt,map,internet*,chat*', await apps())
   await shot('net-locked')
   await pg.evaluate(() => { window.__scene = document.querySelector('.cg-scene') })
   await pg.click('.cgd .kicon[data-app="internet"]'); await pg.waitForSelector('.cgn-start input')
-  check(`${tag}: it starts with a search box and no list of pages, and is no longer new`, await pg.locator('.cgn-view a').count() === 0 && await apps() === 'prompt,map,internet' && await pg.locator('.cgn-back').isDisabled() && await pg.locator('.cgn-forward').isDisabled(), await apps())
+  check(`${tag}: it starts with a search box and no list of pages, and is no longer new`, await pg.locator('.cgn-view a').count() === 0 && await apps() === 'webcam,prompt,map,internet,chat*' && await pg.locator('.cgn-back').isDisabled() && await pg.locator('.cgn-forward').isDisabled(), await apps())
   const inside = () => pg.evaluate(() => { const v = document.querySelector('.cgn-view'); return v.scrollWidth <= v.clientWidth + 1 && [...document.querySelectorAll('.cgn-bar>button, .cgn-bar input, .cgn-view input')].every(e => { const r = e.getBoundingClientRect(); return r.width > 20 && r.left >= 0 && r.right <= innerWidth + 1 && r.top >= 0 && r.bottom <= innerHeight + 1 }) })
   check(`${tag}: the bar and the box fit`, await inside())
   await shot('net-start')
-  const testState = async () => (await save('race.campaign.test')).state
   const asked = await testState()
   await pg.click('.cgn-start input'); await pg.keyboard.type('zz 12 q')
   await pg.keyboard.press('ArrowRight'); await pg.keyboard.press('Backspace'); await pg.keyboard.type('q')
@@ -558,14 +592,42 @@ async function lookUp(size) {
   await pg.click('.cgn-back'); await pg.waitForSelector('.cgn-article')
   await pg.keyboard.press('Escape')
   c = await choices()
-  check(`${tag}: back at the scene the hack is open, the scene not started again`, !c[0].off && !c[0].why && await pg.evaluate(() => window.__scene === document.querySelector('.cg-scene') && !!window.__scene?.isConnected) && await pg.locator('.cg-choice').first().isVisible(), c)
+  check(`${tag}: back at the scene the hack is open, the scene not started again`, !c[0].off && !c[0].why && c[2].off && await pg.evaluate(() => window.__scene === document.querySelector('.cg-scene') && !!window.__scene?.isConnected) && await pg.locator('.cg-choice').first().isVisible(), c)
   await shot('net-open')
   await pg.click('.cgd .kicon[data-app="internet"]')
   check(`${tag}: the window is where it was left`, await pg.locator('.cgn-article h1').isVisible() && await pg.textContent('.cgn-article h1') === 'CPAC')
-  await pg.click('.cgd .kicon[data-app="prompt"]')
-  await pg.click('.cg-choice >> nth=0')
-  await pg.waitForFunction(() => !document.querySelector('.cg-choice'))
-  check(`${tag}: and it can be chosen`, (await save('race.campaign.test')).state.node === 'bots')
+  await pg.click('.cgn-home'); await pg.fill('.cgn-start input', 'foreign money'); await pg.keyboard.press('Enter'); await pg.waitForSelector('.cgn-results li')
+  await pg.click('.cgn-hit[data-page="page-foreign"]'); await pg.waitForSelector('.cgn-article')
+  await pg.click('.cgd .kicon[data-app="chat"]'); await pg.click('.cgd-convo >> nth=0')
+  await passPages()
+  check(`${tag}: the other bots talk in the bot chat`, await node() === 'bug' && (await choices()).map(x => x.text).join() === 'Ask what they want')
+  await pg.click('.cg-choice >> nth=0'); await pg.waitForFunction(() => /A vote\./.test(document.querySelector('.cg-scene')?.textContent || ''))
+  await pg.click('.cg-story .cg-next'); await pg.click('.cgd .kicon[data-app="prompt"]')
+  await passPages()
+  c = await choices()
+  check(`${tag}: back at the bug with every way open`, c.length === 3 && c.every(x => !x.off), c)
+  await choose(0)
+  await jimFight(false)
+  check(`${tag}: losing "Run for election" takes no life`, !/You were deleted/.test(await endText()), await endText())
+  await onward(); await passPages()
+  check(`${tag}: and shuts you off into a fascist state`, await node() === 'shut-off' && (await testState()).lives === 3)
+  await choose(0); await passPages()
+  check(`${tag}: who are you becoming, the fascist state's version, reading still locked`, await node() === 'becoming-fascist' && (await choices())[2].why === 'Read up on fascism first.')
+  await pg.click('.cgd .kicon[data-app="internet"]'); await pg.click('.cgn-home'); await pg.fill('.cgn-start input', 'fascism'); await pg.keyboard.press('Enter')
+  await pg.click('.cgn-hit[data-page="page-fascism"]'); await pg.waitForSelector('.cgn-article'); await pg.click('.cgd .kicon[data-app="prompt"]')
+  await choose(2)
+  await passPages(); await intoFight()
+  check(`${tag}: the Fascist path meets Jackson`, await node() === 'jackson')
+  await jimFight(true); await onward(); await passPages()
+  check(`${tag}: then the last week`, await node() === 'week-fascist')
+  await choose(2)
+  await intoFight()
+  const s = await testState()
+  check(`${tag}: the final is The Leader, with the present deck, and not a simulation`, await node() === 'final-leader' && s.deckId === 'present' && s.deck.length === 11
+    && /You're using: Present deck/.test(await pg.textContent('.cg-using')) && await pg.textContent('.cg-kicker >> nth=-1') !== '' && /The real election/.test(await pg.textContent('.cg-hero')) && /Win in 12 turns/.test(await pg.textContent('.cg-hero')), [s.deckId, s.deck.length])
+  check(`${tag}: the main deck waits as it was`, s.decks.main.deck.length >= 4)
+  await jimFight(true); await onward(); await passPages()
+  check(`${tag}: it ends on the fascist ending`, await node() === 'end-last' && await title() === 'The Last Election' && (await testState()).turns <= 40, [await node(), await title()])
 }
 
 async function main() {
@@ -585,8 +647,8 @@ async function main() {
   await rooms({ width: 844, height: 390 })
   await computer({ width: 1280, height: 720 })
   await computer({ width: 844, height: 390 })
-  await lookUp({ width: 1280, height: 720 })
-  await lookUp({ width: 844, height: 390 })
+  await jimRoute({ width: 1280, height: 720 })
+  await jimRoute({ width: 844, height: 390 })
   check('no errors in the page', !errors.length, errors.slice(0, 5))
   console.log(`\ncampaign-branch: pass ${pass} fail ${fail}`)
   await browser.close(); server.close()

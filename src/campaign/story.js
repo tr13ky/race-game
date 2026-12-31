@@ -36,11 +36,20 @@ const nextTag = s => [s, ...Object.values(s.decks || {})].flatMap(p => [...p.dec
 const KEEP = ['deck', 'purged', 'money', 'points', 'counters', 'deckId', 'decks', 'flags', 'used', 'read']
 // what a snapshot from before there was such a thing is read as
 const BLANK = { deckId: MAIN, flags: [], used: [], read: [] }
-const snap = s => ({ node: s.node, at: s.history.length, ...clone(Object.fromEntries(KEEP.map(k => [k, s[k]]))) })
+const snap = s => ({ node: s.node, at: s.history.length, keptAt: s.kept?.length || 0, ...clone(Object.fromEntries(KEEP.map(k => [k, s[k]]))) })
 function restore(s, from) {
   // a snapshot from before there were decks only ever had the main one
   for (const k of KEEP) s[k] = clone(from[k] === undefined ? BLANK[k] ?? {} : from[k])
+  // changes marked "stays even after a restart" that happened since then are made again
+  const again = (s.kept || []).slice(from.keptAt ?? Infinity)
+  if (again.length) {
+    const said = [...(s.notes || [])]
+    applyIn(s, again.map(({ keep, ...e }) => e), 'kept')
+    s.notes = said
+  }
 }
+// the kinds of change that can stay after a restart
+const lasting = e => e.points !== undefined || e.counter !== undefined || e.money !== undefined || e.flag !== undefined
 
 // ---------- the player's decks ----------
 // s.deck and s.purged are the deck in use (s.deckId: the one of the last fight); the others wait in s.decks[id].
@@ -71,7 +80,7 @@ export function begin(data, seed, { node, CARDS, state: over = {} } = {}) {
   const s = attach({
     seed, node: node || data.start.node, entered: false, money: data.start.money || 0, deck: [], purged: [], deckId: MAIN, decks: {}, switched: false,
     points: Object.fromEntries(PATHS.map(f => [f, 0])), counters: Object.fromEntries((data.counters || []).map(c => [c, 0])),
-    losses: 0, lives: data.lives || 0, tries: 0, turns: 0, minutes: 0, won: 0, visits: {}, history: [], pending: null, round: null,
+    losses: 0, kept: [], lives: data.lives || 0, tries: 0, turns: 0, minutes: 0, won: 0, visits: {}, history: [], pending: null, round: null,
     pick: null, entry: null, checkpoint: null, notes: [], notice: null, done: null, flags: [...(over.flags || [])], used: [], read: [], chat: null,
   }, data, CARDS)
   Object.assign(s.points, over.points || {}); Object.assign(s.counters, over.counters || {})
@@ -90,8 +99,8 @@ export function begin(data, seed, { node, CARDS, state: over = {} } = {}) {
 
 // ---------- conditions and effects ----------
 // the faction with strictly the most points; null when nobody leads
-export function topPath(state) {
-  const list = PATHS.map(f => [f, state.points[f] || 0]).sort((a, b) => b[1] - a[1])
+export function topPath(state, except) {
+  const list = PATHS.filter(f => f !== except).map(f => [f, state.points[f] || 0]).sort((a, b) => b[1] - a[1])
   return list[0][1] > 0 && list[0][1] > list[1][1] ? list[0][0] : null
 }
 export function cond(state, c) {
@@ -99,7 +108,7 @@ export function cond(state, c) {
   if (c.all) return c.all.every(x => cond(state, x))
   if (c.any) return c.any.some(x => cond(state, x))
   const what = String(c.what || '')
-  if (what === 'top') return topPath(state) === c.value
+  if (what === 'top') return topPath(state, c.except) === c.value
   if (what.startsWith('flag:')) {
     const have = state.flags?.includes(what.slice(5)) ? 1 : 0, want = Number(c.value)
     return c.op === '<=' ? have <= want : c.op === '=' ? have === want : have >= want
@@ -122,6 +131,11 @@ function applyIn(s, effects, key) {
   const notes = []
   ;(effects || []).forEach((e, i) => {
     let note = e
+    if (e.keep && lasting(e)) {
+      // the way back to a fight (see keepInEntry) leaves these out: restore makes them again
+      if (s.skipKept) return
+      s.kept = [...(s.kept || []), clone(e)]
+    }
     if (e.flag !== undefined) {
       // silent: the player finds out by what opens
       if (!e.flag) return
@@ -359,8 +373,9 @@ function keepInEntry(s, change) {
   if (!s.entry) { change(s); return }
   const e = attach(clone({ ...s, ...s.entry, notes: [], pending: null, history: [] }), s.data, s.CARDS)
   change(s)
+  e.skipKept = true
   change(e)
-  s.entry = { ...snap(e), node: s.entry.node, at: s.entry.at }
+  s.entry = { ...snap(e), node: s.entry.node, at: s.entry.at, keptAt: s.entry.keptAt }
 }
 const mark = key => s => { if (!wasRead(s, key)) s.read = [...(s.read || []), key] }
 export function desktop(state) {
@@ -520,7 +535,7 @@ export function purge(state, tags) {
     const e = attach(clone({ ...s, ...s.entry }), s.data, s.CARDS), there = pile(e, realDeck(e, s.pending.deck))
     there.purged.push(...there.deck.filter(c => want.has(c.tag)))
     there.deck = there.deck.filter(c => !want.has(c.tag))
-    s.entry = { ...snap(e), node: s.entry.node, at: s.entry.at }
+    s.entry = { ...snap(e), node: s.entry.node, at: s.entry.at, keptAt: s.entry.keptAt }
   }
   const [next, ...more] = s.pending.more || []
   s.pending = next ? { ...next, ...(more.length ? { more } : {}) } : null

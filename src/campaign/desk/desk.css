@@ -734,3 +734,10 @@ i.cgd-cpap>svg{display:block;width:100%;height:100%}
 }
 /* a low phone: two opponents still stand side by side, the arrow between them */
 .cgd.phone.low .cg-ladder{padding-inline:20px}
+
+/* three or more choices never squash into each other; where one of them is a long sentence, the cards are set smaller */
+.cg-storyrow.cg-choices.many{grid-auto-rows:max-content;align-content:start}
+@container (min-width:600px) and (min-height:401px){
+  .cg-storyrow.cg-choices.many.long{gap:14px 24px;padding:10px 20px 16px}
+  .cgd .cg-storyrow.long button.cg-choice{min-height:84px;padding:20px 14px 8px;font-size:19px}
+}

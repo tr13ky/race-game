@@ -116,6 +116,12 @@ export function effectRows(E, parent, holder, key, { without = [] } = {}) {
       word(row, 'card(s) of their choice')
       deckChoice(E, row, e, 'from')
     } else word(row, 'Unknown change')
+    // points, counters, money and unlocks can outlast a restart. Offered where there are lives, or on a fight's loss
+    if (['points', 'counter', 'money', 'flag'].includes(kind) && (E.data.lives || e.keep || key.endsWith(':l'))) {
+      const l = h('label', 'ce-check ce-keep', row), k = h('input', '', l); k.type = 'checkbox'; k.checked = !!e.keep; k.dataset.a = 'keep'
+      h('span', '', l, 'stays even after a restart')
+      k.onchange = () => { if (k.checked) e.keep = true; else delete e.keep; E.changed() }
+    }
     btn('ce-del', row, '\u00d7', () => { list.splice(i, 1); E.changed() }, 'Remove this change')
   })
   const kinds = KINDS.filter(([k]) => !without.includes(k) && (k !== 'resetDeck' || D.hasDecks(E.data)))
@@ -157,6 +163,9 @@ function leafRow(E, parent, c, key, remove) {
   } else if (c.what === 'top') {
     word(row, 'is')
     select('', row, PATHS.map(f => [f, f]), c.value, v => { c.value = v; E.changed() }, 'Path')
+    const l = h('label', 'ce-check', row), k = h('input', '', l); k.type = 'checkbox'; k.checked = c.except === 'Conspiracy'; k.dataset.a = 'except'
+    h('span', '', l, 'not counting Conspiracy')
+    k.onchange = () => { if (k.checked) c.except = 'Conspiracy'; else delete c.except; E.changed() }
   } else {
     select('', row, OPS, c.op, v => { c.op = v; E.changed() }, 'How to compare')
     number(row, c.value, 'Number', v => { c.value = v; E.changed({ redraw: false, coalesce: key }) })

@@ -194,6 +194,7 @@ function scene(E, body, id, n) {
   const who = section(E, body, 'scene', 'What the player sees', plural(n.text.length, 'page'), { open: true })
   if (who) {
     text(E, who, 'Who is speaking', n.speaker, `speaker|${id}`, v => { n.speaker = v }, { placeholder: 'For example: Jim, your new boss', cls: 'full' })
+    headingRow(E, who, id, n, 'who is speaking, else the box title')
     pictureRow(E, who, n.image, 'Picture', v => { n.image = v })
     const seg = h('div', 'ce-row', who)
     h('span', 'ce-word', seg, 'Shown as')
@@ -271,6 +272,11 @@ function branch(E, body, id, n) {
   effectRows(E, card, n.else, `eff:${id}:e`)
 }
 
+// the name at the top of the player's window, when the box title is only for the map
+function headingRow(E, parent, id, n, usual) {
+  text(E, parent, `Name at the top of the window (empty: ${usual})`, n.heading || '', `heading|${id}`, v => { if (v) n.heading = v; else delete n.heading }, { cls: 'full' })
+}
+
 // ---------- ending ----------
 function ending(E, body, id, n) {
   const chips = h('div', 'ce-seg', body)
@@ -279,6 +285,7 @@ function ending(E, body, id, n) {
   }
   const s = section(E, body, 'ending', 'What the player sees', plural(n.text.length, 'page'), { open: true, hint: 'After this the player sees their numbers (fights won, losses, turns, minutes, top path) and "New campaign".' })
   if (!s) return
+  headingRow(E, s, id, n, 'the box title')
   pictureRow(E, s, n.image, 'Picture', v => { n.image = v })
   pages(E, s, n.text, `text:${id}`)
 }
@@ -392,6 +399,7 @@ function fight(E, body, id, r) {
     const free = h('label', 'ce-check', row2), none = h('input', '', free); none.type = 'checkbox'; none.checked = !r.turns; none.dataset.a = 'no-limit'
     h('span', '', free, 'No limit')
     none.onchange = () => { r.turns = none.checked ? 0 : D.defaultTurns(r.vp); E.changed() }
+    text(E, who, "Words above the opponent's name (empty: Simulation and its number)", r.kicker || '', `kicker|${id}`, v => { if (v) r.kicker = v; else delete r.kicker }, { cls: 'full' })
     pictureRow(E, who, r.portrait, 'Face', v => { r.portrait = v }, { faces: true, none: "The president's own face", fallback: p.portrait })
     text(E, who, 'Lesson name (short line under the name)', r.lesson, `lesson|${id}`, v => { r.lesson = v }, { placeholder: 'What this fight teaches', cls: 'full' })
     const l = h('label', 'ce-check', who)
@@ -474,6 +482,11 @@ export function drawSettings(E, parent) {
     const row = h('div', 'ce-row', lv)
     stepper(row, data.lives || 0, { min: 0, max: 20, label: 'lives', onChange: v => { data.lives = v; E.changed() } })
     h('span', 'ce-word', row, data.lives ? 'lives' : 'Off')
+    if (data.lives) {
+      const said = (key, label, hint) => text(E, lv, label, data[key] || '', key, v => { if (v) data[key] = v; else delete data[key] }, { placeholder: hint, cls: 'full' })
+      said('lifeText', 'Said when a life is lost. If filled in, the player also sees which bot they are (Bot 1, Bot 2...)', 'Empty: "You lost a life."')
+      said('outText', 'Said when all lives are gone', 'Empty: "No lives left."')
+    }
   }
   data.counters ||= []
   const co = section(E, body, 'counters', 'Your own counters', data.counters.length ? String(data.counters.length) : 'none', { open: true, hint: 'Numbers you make up and track, for example "Bribes taken". Change them on any way out and check them in conditions.' })
