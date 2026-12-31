@@ -37,6 +37,7 @@ const COND_ALIASES={
   youGainedVP:{label:'You gained VP this turn',e:cm(V('me.vpGained'),'>',0)},
   moneyLt3:{label:'You have less than $3',e:cm(V('me.money'),'<',3)},
   moneyGt3:{label:'You have more than $3',e:cm(V('me.money'),'>',3)},
+  moneyGt4:{label:'You have more than $4',e:cm(V('me.money'),'>',4)},
   controlHereNow:{label:"You control this card's District",e:CTRL_HERE},
   money3:{label:'You have $3 or more',e:cm(V('me.money'),'>=',3)},
   handEmpty:{label:'Your hand is empty',e:cm(V('me.handN'),'=',0)},

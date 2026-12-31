@@ -263,6 +263,8 @@ function aiChoose(p,title,options,desc){
     if(kind==='handCard'){const low=cards.slice().sort((a,b)=>cardValue(a.id,p)-cardValue(b.id,p))[0];return cardValue(low.id,p)<w.layMin+1.5?low:(vals.includes(null)?null:low)}
     return aiPickCard(p,title,cards,vals.includes(null),desc);
   }
+  // Pay to stay Entrenched (Book Worm: purge a card from the discard): yes when the cheapest discard card is a starter or worth less than the card kept.
+  if(kind==='entCost'){const junk=p.discard.filter(c=>c!==desc.card);return junk.some(c=>STARTER_IDS.includes(c.id)||cardValue(c.id,p)<cardValue(desc.card.id,p))}
   if(vals.every(v=>typeof v==='boolean'))return Math.random()<w.yes;
   const prim=ok.find(o=>o.primary),some=ok.filter(o=>o.value!=null);return (prim||rand(some.length?some:ok)).value;
 }

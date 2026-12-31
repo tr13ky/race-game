@@ -100,8 +100,8 @@ C['Brat']=t('discard a card from hand: another unit here gains +2 votes',{me:{ha
 C['Bull']=[
   t('once per turn when you would buy: may refresh shop slots (available while in play)',{d0:['Bull']},[['probe','can','A.canBull(me)']],{probe:{can:true}}),
   t('(control) not available without Bull',{d0:['Voter']},[['probe','can','A.canBull(me)']],{probe:{can:false}},{subject:false}),
-  t('Entrenched if more than $3',{me:{money:4},d0:['Bull']},[],{card:{S:{ent:true}}}),
-  t('not Entrenched with $3 or less',{me:{money:3},d0:['Bull']},[],{card:{S:{ent:false}}})];
+  t('Entrenched if more than $4',{me:{money:5},d0:['Bull']},[],{card:{S:{ent:true}}}),
+  t('not Entrenched with $4 or less',{me:{money:4},d0:['Bull']},[],{card:{S:{ent:false}}})];
 C['Bureaucrat']=[
   t('Activate: create a corporation',{d0:['Bureaucrat']},[ACT(0)],{d:{'d0.corps':1}}),
   t('Activate: move cards equal to corporations here',{corps:{d0:[['me',1],['me',1]]},d0:['Bureaucrat',V('v1'),V('v2'),V('v3')]},[ACT(1)],{check:[['two cards moved to another District',a=>[a.cards.v1,a.cards.v2,a.cards.v3].filter(c=>c.loc!=='d0').length===2]]},{picks:['Voter','Voter','d1','d1']})];
@@ -128,7 +128,7 @@ C['Crisis Actor']=[
   t('the copied Activate does not use the card up (it can still be activated)',{opp:{deck:['Voter']},d0:['Crisis Actor',{c:'Weather',o:'opp'}]},[ACT()],{card:{Weather:{act:false}}},{picks:['Weather']})];
 C['Dark Money']=t('target player gains $3 (choose myself; designer edit: was $2)',{d0:['Dark Money']},[ACT()],{d:{'me.money':3,'opp.money':0}},{picks:['me'],note:'audit: in 1v1 it auto-picks you without counting as targeting a player'});
 C['DD']=[
-  t('control: remove 1 vote from target card here, gain +2 votes',{d0:['DD',OV('o',{votes:1})]},[ACT()],{card:{o:{votes:-1},S:{votes:2}}},{picks:['o']}),
+  t('control: remove 1 vote from target card here, gain +2 votes',{d0:[{c:'DD',atkMod:1},OV('o',{votes:1})]},[ACT()],{card:{o:{votes:-1},S:{votes:2}}},{picks:['o']}),
   t('not controlling: nothing',{d0:['DD',OV('o',{votes:1,atkMod:5})]},[ACT()],{card:{o:{votes:0},S:{votes:0}}},{picks:['o']})];
 C['Deepfake']=[
   t('Has all card types',{d0:['Deepfake']},[],{card:{S:{fac:'Fascist'}},check:[['has Progressive too',a=>a.cards.Deepfake.fac.includes('Progressive')&&a.cards.Deepfake.fac.includes('Child')]]}),
@@ -191,8 +191,8 @@ C['Ghosts']=[
 C['GOD']=[
   ENT_ALWAYS('GOD'),
   t('Activate: play target card from any purge pile',{me:{purged:['Voter']},opp:{purged:['Protestor']},d0:['GOD']},[ACT()],{loc:{Protestor:['d0','d1','d2']},card:{Protestor:{ctl:'me'}}},{picks:['Protestor']}),
-  t('Can\'t be Classified (targeted by Redact)',{d0:['GOD'],d1:['Redact']},[['act',0,'Redact']],{loc:{GOD:'d0'}},{picks:['GOD']}),
-  t('Can\'t be Classified (top of deck classified by Round Earth)',{me:{deck:['GOD']},d0:['Round Earth']},[['act',0,'Round Earth']],{loc:{GOD:'me.deck'}},{note:'audit: only checked for targeted moves'})];
+  t('can be Classified (targeted by Redact)',{d0:['GOD'],d1:['Redact']},[['act',0,'Redact']],{loc:{GOD:'me.classified'}},{picks:['GOD']}),
+  t('can be Classified (top of deck classified by Round Earth)',{me:{deck:['GOD']},d0:['Round Earth']},[['act',0,'Round Earth']],{loc:{GOD:'me.classified'}})];
 C['Hawk']=[
   t('Activate: remove 1 vote from a card here',{d0:['Hawk',OV('o',{votes:2})]},[ACT(0)],{card:{o:{votes:-1}}},{picks:['o']}),
   t('Activate: Move',{d0:['Hawk']},[ACT(1)],{loc:{S:'d1'}},{picks:['d1']}),
@@ -343,7 +343,7 @@ C['Rust Belt Worker']=[
   t('purge a card from hand to gain $2',{me:{hand:['Voter']},d0:['Rust Belt Worker']},[ACT()],{d:{'me.money':2,'me.purged':1,'me.hand':-1}},{picks:['Voter']}),
   t('or purge a card I control in play to gain $2',{d0:['Rust Belt Worker',V('m')]},[ACT()],{d:{'me.money':2,'me.purged':1},loc:{m:'me.purged'}},{picks:['m']}),
   t('an opponent card is not a legal choice: the only card I control is itself, and the purge is required',{d0:['Rust Belt Worker',OV('o')]},[ACT()],{d:{'me.money':2,'me.purged':1},loc:{o:'d0',S:'me.purged'}},{picks:['S']})];
-C['Satan']=[ENT_ALWAYS('Satan'),t('whenever a card is activated here its controller draws',{me:{deck:['Voter']},opp:{deck:['Voter']},d0:['Satan',{c:'Fast Food',o:'opp'}]},[['act',0,'Fast Food',{by:'opp'}]],{d:{'opp.hand':1,'me.hand':0}})];
+C['Satan']=[ENT('Satan'),t('stays one extra turn, then leaves',{me:{hand:['Satan']}},[['play','S',0],['cleanup']],{loc:{S:'d0'}}),t('gone at the second Clean up',{me:{hand:['Satan']}},[['play','S',0],['cleanup'],['cleanup']],{loc:{S:'me.discard'}}),t('whenever a card is activated here its controller draws',{me:{deck:['Voter']},opp:{deck:['Voter']},d0:['Satan',{c:'Fast Food',o:'opp'}]},[['act',0,'Fast Food',{by:'opp'}]],{d:{'opp.hand':1,'me.hand':0}})];
 C['Seeing Stone']=[
   t('Activate: create a corporation',{d0:['Seeing Stone']},[ACT()],{d:{'d0.corps':1}}),
   t('may look at Classified cards and top of decks (seeHidden)',{d0:['Seeing Stone']},[['probe','see','A.sees(me.idx)']],{probe:{see:true}})];
@@ -414,7 +414,13 @@ C['UFC Announcer']=[
   t('Activate: control a Conspiracy here: create a corporation',{d0:['UFC Announcer','Shadow']},[ACT()],{d:{'d0.corps':1}}),
   t('Activate: no Conspiracy here: nothing',{d0:['UFC Announcer']},[ACT()],{d:{'d0.corps':0}}),
   t('whenever a Classified card is played here: gain 1 atk',{me:{classified:['Voter']},d0:['UFC Announcer']},[['playClassified','Voter']],{card:{S:{atk:1}}},{picks:['d0']})];
+C['Q']=[
+  ENT('Q'),
+  t('stays one extra turn',{me:{hand:['Q']}},[['play','S',0],['cleanup']],{loc:{S:'d0'}}),
+  t('gone at the second Clean up',{me:{hand:['Q']}},[['play','S',0],['cleanup'],['cleanup']],{loc:{S:'me.discard'}})];
 C['Unalive Vest']=[
+  t('purge my unit, then kill 2 other units here',{d0:['Unalive Vest',V('m'),OV('o'),OV('p')]},[ACT()],{loc:{m:'me.purged',o:'opp.discard',p:'opp.discard'}},{picks:['Purge','m','o','p']}),
+  t('kill my unit, then kill 2 other units here, never the same one twice and never a third',{d0:['Unalive Vest',V('m'),OV('o'),OV('p'),OV('q')]},[ACT()],{loc:{m:'me.discard',o:'opp.discard',p:'opp.discard',q:'d0'}},{picks:['Kill','m','o','p','q']}),
   t('purge my unit here, then kill 1 other unit here',{d0:['Unalive Vest',V('m'),OV('o')]},[ACT()],{loc:{m:'me.purged',o:'opp.discard'}},{picks:['Purge','m','o']}),
   t('kill my unit here, then kill 1 other unit here',{d0:['Unalive Vest',V('m'),OV('o')]},[ACT()],{loc:{m:'me.discard',o:'opp.discard'}},{picks:['Kill','m','o']})];
 C['Unhoused']=[ENT_ALWAYS('Unhoused'),t('while Entrenched can\'t leave play',{d0:['Unhoused']},[['kill','S']],{loc:{S:'d0'}})];
@@ -454,7 +460,9 @@ C['Private Island Manager']=t('Activate $1, may activate multiple times: targets
 C['Monkey Chimera']=t('Activate $1 (multiple times): gain +2 atk each',{me:{money:2},d0:['Monkey Chimera']},[ACT(),ACT()],{d:{'me.money':-2},card:{S:{atk:4}}});
 C['Lobbyist']=t('Activate $1 (multiple times): gain +1 vote each',{me:{money:2},d0:['Lobbyist']},[ACT(),ACT()],{d:{'me.money':-2},card:{S:{votes:2}}});
 C['Cartel']=[
-  t('Activate: play all units in my discard',{me:{discard:['Voter','Protestor','Black Bloc','Redact']},d0:['Cartel']},[ACT()],{loc:{Voter:['d0','d1','d2'],Protestor:['d0','d1','d2'],'Black Bloc':['d0','d1','d2'],Redact:'me.discard'}})];
+  t('Activate: play all units in my discard',{me:{discard:['Voter','Protestor','Black Bloc','Redact']},d0:['Cartel']},[ACT()],{loc:{Voter:['d0','d1','d2'],Protestor:['d0','d1','d2'],'Black Bloc':['d0','d1','d2'],Redact:'me.discard'}}),
+  t('any number: play one, then None keeps the rest in my discard',{me:{discard:['Voter','Protestor']},d0:['Cartel']},[ACT()],{loc:{Voter:['d0','d1','d2'],Protestor:'me.discard'}},{picks:['Voter','d1','None']}),
+  t('any number: None plays nothing',{me:{discard:['Voter','Protestor']},d0:['Cartel']},[ACT()],{loc:{Voter:'me.discard',Protestor:'me.discard'}},{picks:['None']})];
 C['Black Squares Matter']=[
   t('Activate: Entrench',{d0:['Black Squares Matter']},[ACT()],{card:{S:{ent:true}}}),
   t('while Entrenched: card targeting my card loses abilities; purge this card',{president:'opp',d0:[{c:'Black Squares Matter',entX:2},V('m')],d1:[{c:'Assassinate',o:'opp'}]},[['act',0,'Assassinate',{by:'opp'}]],{card:{Assassinate:{sil:true}},loc:{S:'me.purged',m:'d0'}},{picks:['m']}),

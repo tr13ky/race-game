@@ -28,7 +28,7 @@ return [
   {f:'Conspiracy',text:'Classified cards played here do not cost {pop}.',abilities:[M('freeClassified')]},
   {f:'Conspiracy',text:'Cards here have the Conspiracy type in addition to their other types.',abilities:[M('gainFaction',{gfac:'Conspiracy'})]},
   {f:'Conspiracy',text:'Control: Classify the top card of deck.',abilities:[ctl({a:'moveZone',from:'top',to:'classified',n:1,cap:2})]},
-  {f:'Conspiracy',text:'The player with the least VP may activate a card here twice.',abilities:[M('extraAct',{n:1,who:'leastVP'})]},
+  {f:'Conspiracy',text:'Each player with the least VP may activate a card here twice.',abilities:[M('extraAct',{n:1,who:'leastVP'})]},
   {f:'Conspiracy',text:'Control: Gain +1 {vote}.',abilities:[ctl(gain('votes',1))]},
   {f:'Progressive',text:'Progressive units played here gain +1 {atk}.',abilities:[M('enterAtk',{n:1,faction:'Progressive'})]},
   {f:'Progressive',text:'Control: Gain 2 {pop}.',abilities:[ctl(gain('pop',2))]},
@@ -38,7 +38,7 @@ return [
   {f:'Corporate',text:'Control: Gain 1 {money}.',abilities:[ctl(gain('money',1))]},
   {f:'Corporate',text:'Start of Election: each player may swap 1 of their cards here for the top card of their deck.',abilities:[{on:'electionStart',do:[{a:'forEach',over:'players',who:'each',do:[{a:'swap',with:'deckTop',may:true,if:{and:[{cmp:[{count:{where:'hereOnly',owner:'me'}},'>',0]},{v:'me.hasTop'}]},tgt:T('card','here','me')}]}]}]},
   {f:'Foreigner',text:'Each player who does not control this District gains 1 {money}.',abilities:[{on:'phaseEnd',do:[{a:'gain',res:'money',n:1,who:'nonCtl'}]}]},
-  {f:'Foreigner',text:'Phase end: The player with the least VP may choose a card here to gain Entrench 1.',abilities:[{on:'phaseEnd',do:[{a:'forEach',over:'players',who:'leastVP',if:{cmp:[{count:{where:'hereOnly'}},'>',0]},do:[{a:'modify',stat:'entX',n:1,tgt:T('card','here','any',{optional:true})}]}]}]},
+  {f:'Foreigner',text:'Phase end: Each player with the least VP may choose a card here to gain Entrench 1.',abilities:[{on:'phaseEnd',do:[{a:'forEach',over:'players',who:'leastVP',if:{cmp:[{count:{where:'hereOnly'}},'>',0]},do:[{a:'modify',stat:'entX',n:1,tgt:T('card','here','any',{optional:true})}]}]}]},
   {f:'Fascist',text:'Cards can not be played here.',abilities:[M('playLimit',{n:0})]},
   {f:'Fascist',text:'Control: Other Districts +1 {atk}.',abilities:[ctl({a:'forEach',over:'districts',other:true,do:[{a:'modify',stat:'atk',n:1,on:'target',tgt:T('unit','here','me')}]})]},
   {f:'Fascist',text:'Cards here lose Entrench.',abilities:[M('stripEntrench')]}
