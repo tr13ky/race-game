@@ -6,7 +6,7 @@
 // G.campaign = {round, turns, timeUp, features, moneyIn, slots:[{id,price,sold}], cards:[{id,tag}], nextTag, done, result}. G.shop = ids of the unsold slots, in slot order.
 
 const CAMPAIGN_BANNED_POLICIES=[5,6]; // "Holds shop cards": the campaign shop is fixed, so these are never in play
-const CAMPAIGN_SHOP_TOUCH=['intern','foreign-aid','hyperstition','trading-card-scalper','bull','houthi-pirates','victim']; // never rolled into an opponent's deck
+const CAMPAIGN_SHOP_TOUCH=['intern','foreign-aid','hyperstition','bull','houthi-pirates','victim']; // never rolled into an opponent's deck
 const CAMPAIGN_FEATURES={popularity:true,money:true,shop:true,classified:true,policies:true,overthrow:true};
 
 // A round's turn limit. Data from before there was one (no "turns") gets max(8, VP to win + 3); 0 = no limit.

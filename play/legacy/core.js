@@ -26,7 +26,7 @@ Bear|-1|3|3|Corporate
 Black Bloc|0|0|1|Progressive
 Blonde|2|0|1|Fascist Conspiracy
 Book Worm|1|*|3|Fascist
-Brat|1|1|1|Progressive Foreigner
+Russian Bot|2|1|1|Progressive Foreigner Parasite
 Bull|3|3|3|Corporate
 Bureaucrat|-4|1|3|Corporate
 Cancel|-1||1|Progressive
@@ -36,7 +36,7 @@ Coyote|0|2|2|Foreigner
 Crisis Actor|1|1|1|Conspiracy Citizen
 Dark Money|-3||0|Corporate|starter=1,pos=2
 DD|2|1|2|Corporate Fascist
-Deepfake|-1||1|Child
+Deepfake|-2||1|Child
 Dove|2|1|2|Progressive
 Drain the Swamp|1||3|Fascist
 Education Camp|-2||1|Fascist Foreigner
@@ -47,7 +47,7 @@ Feminist|0|2|1|Progressive Citizen
 Fentanyl|-2||0|Foreigner Conspiracy
 Fish Ins|-3|2|3|Foreigner Citizen
 Florida Man|2|1|1|Foreigner
-Foreign Aid|-2|*|3|Foreigner
+Foreign AIds|-2|*|3|Foreigner
 FOX|2|2|1|Fascist
 Freedom Fighter|2|4|4|Citizen
 Gay Frogs|1|2|1|Conspiracy
@@ -64,11 +64,11 @@ Illuminati Initiate|-1|2|2|Conspiracy
 Info Radio Host|-3|2|2|Corporate Fascist
 Intern|2|1|0|Foreigner|starter=1,pos=5
 Internet Forum Consultant|-1|2|3|Progressive
-Israel|-3||3|Foreigner Conspiracy
+Israel|-3||2|Foreigner Conspiracy
 Lame Stream Media|-3||1|Corporate Progressive
 Lizard|-2|2|4|Conspiracy
 M.E.T.A|-3||3|Corporate
-Macro Plastics|-4||4|Corporate Conspiracy
+Macro Plastics|-4||4|Corporate Conspiracy|retired=1
 Mail in Voting|-10||2|Fascist Progressive
 Masons|-3|5|4|Conspiracy
 Master Debater|2|2|2|Fascist
@@ -80,7 +80,7 @@ Music Cultists|0|2|2|Progressive
 Old Enough to Vote|2|1|1|Child
 Operative|-2|3|2|State
 Operative Paperclip|-1|3|2|Conspiracy
-Panther|-3|3|4|Progressive
+Panther|-4|1|4|Progressive
 Patriots|0|2|1|Fascist
 Phase End Police|-1|6|2|State
 Plane 2-4|2|1|2|Foreigner Conspiracy
@@ -94,11 +94,11 @@ Purity Tester|3|2|2|Child
 Q|-3|1|3|Conspiracy
 Rally|0|1|0|Progressive|starter=1,pos=1
 Real Fake News|-2||2|Corporate Conspiracy
-Red-40|-3||2|Corporate Conspiracy
+Macro Plastics Holding Red-40|-3||3|Corporate Conspiracy
 Redact|-2||1|Corporate Conspiracy
 Resentment|1||2|Cabal Parasite
-Round Earth|-4||4|Corporate Conspiracy
-Russian Bot FARM|-2||2|Foreigner
+Round Earth|-3||4|Corporate Conspiracy
+Russian Bot FARM|-2||2|Foreigner|retired=1
 Rust Belt Worker|2|2|2|Citizen
 Satan|6|6|6|Progressive Foreigner Conspiracy
 Seeing Stone|1||2|Corporate Conspiracy
@@ -115,9 +115,9 @@ Synthetic Flock|0|0|2|Corporate Fascist Progressive
 T.A.R.O.T. W.I.T.C.H.|0|2|2|Progressive Conspiracy
 Tech Bro|0|1|1|Corporate Citizen
 Terrorist|-2|4|3|Foreigner
-Think Tank|-1|1|3|Child
+Think Tank|-1|1|3|Child|retired=1
 To the Moon|3||1|Corporate
-Trading Card Scalper|0|2|4|Foreigner
+Trading Card Scalper|0|2|4|Foreigner|retired=1
 Transition|-1||2|Progressive Conspiracy
 TV Ad|3||2|Corporate
 UFC Announcer|2|2|2|Corporate
@@ -125,14 +125,14 @@ Unalive Vest|-4||1|Fascist Foreigner
 Unhoused|-4|1|2|Foreigner Citizen
 Union Worker|2|2|1|Corporate Citizen
 Vaccination Station|-1||2|Corporate Progressive
-Vampiric Recycler|0|2|2|Corporate Fascist
+Vampiric Recycler|0|2|2|Corporate Fascist|retired=1
 Victim|-3|3|2|Progressive
 Victim Blamer|0|2|1|Child
 Viking|-3|3|3|Fascist
 Voter|1|1|0|Citizen|starter=2,pos=3
 Voter Fraud|-1||1|Fascist Conspiracy
 Voter ID|-2||2|Fascist
-Weather|3||1|Conspiracy
+Weather|3||1|Conspiracy|retired=1
 Weed|1||0|Progressive Conspiracy
 Wiki Leaks|2|2|1|Conspiracy
 Mafia for Hire|0|3|2|Corporate
@@ -142,7 +142,7 @@ Lobbyist|-2|2|1|Corporate
 Cartel|-4|2|4|Foreigner
 Black Squares Matter|0||1|Progressive
 Chemtrails|0||1|Conspiracy
-Deep State|-2||2|Conspiracy
+Deep State|-2||2|Conspiracy|retired=1
 UFO|-3|3|4|Foreigner Conspiracy
 Inside Trader|-1|0|3|Corporate
 Pump and Dump|-2||1|Corporate
@@ -157,9 +157,9 @@ PEPE|4|2|2|Child`;
 const PCOLORS=['#e5533d','#3d8fe5','#3fc46c','#e5c33d'];
 const DISTRICT_NAMES=['Capital','Heartland','Coast']; // GUESS
 // A card whose printed name was corrected keeps its old id (art file, learned AI rows, saved games).
-const ID_KEEP={'russian-bot-farm':'russain-bot-farm','chinese-businesswoman':'chinese-businessman','confederate-statue':'supreme-commander'};
+const ID_KEEP={'russian-bot-farm':'russain-bot-farm','chinese-businesswoman':'chinese-businessman','confederate-statue':'supreme-commander','russian-bot':'brat','foreign-aids':'foreign-aid','macro-plastics-holding-red-40':'red-40'};
 // Data a player saved under a card's old printed name (card editor edits, notes, images, test hand) is moved to the new name.
-const OLD_NAMES={'Chinese Businessman':'Chinese Businesswoman','Supreme Commander':'Confederate Statue'};
+const OLD_NAMES={'Chinese Businessman':'Chinese Businesswoman','Supreme Commander':'Confederate Statue','Brat':'Russian Bot','Foreign Aid':'Foreign AIds','Red-40':'Macro Plastics Holding Red-40'};
 const newName=n=>OLD_NAMES[n]||n;
 function renameKeys(o){for(const [a,b] of Object.entries(OLD_NAMES))if(o&&Object.prototype.hasOwnProperty.call(o,a)){if(!Object.prototype.hasOwnProperty.call(o,b))o[b]=o[a];delete o[a]}return o}
 const slug=n=>{const s=n.toLowerCase().replace(/[^a-z0-9]+/g,'-').replace(/^-|-$/g,'');return ID_KEEP[s]||s};
@@ -168,7 +168,7 @@ const CARDS={};
 RAW.split('\n').forEach(line=>{
   const [name,pop,atk,cost,fac,flags]=line.split('|');
   CARDS[slug(name)]={name,pop:+pop,atk:atk===''?null:atk==='*'?'*':+atk,cost:cost===''?null:+cost,factions:fac.split(' '),img:`cards/${slug(name)}.webp`};
-  // Optional 6th column: card flags. starter=N (copies in every starting deck), pos=deck order, token=1 (never in the shop; created by effects).
+  // Optional 6th column: card flags. starter=N (copies in every starting deck), pos=deck order, token=1 (never in the shop; created by effects), retired=1 (removed from the game: kept only so old puzzles and saves still load).
   (flags||'').split(',').filter(Boolean).forEach(f=>{const [k,v]=f.split('=');CARDS[slug(name)][k==='pos'?'starterPos':k]=+v});
 });
 const C=id=>CARDS[id];
@@ -177,9 +177,9 @@ const C=id=>CARDS[id];
 const STARTER_IDS=Object.keys(CARDS).filter(k=>CARDS[k].starter).sort((a,b)=>CARDS[a].starterPos-CARDS[b].starterPos);
 const STARTER=STARTER_IDS.flatMap(k=>Array(CARDS[k].starter).fill(k)); // from Colin
 const TOKEN_IDS=Object.keys(CARDS).filter(k=>CARDS[k].token);const TOKEN_ID=TOKEN_IDS[0]; // default token created by createCard
-const ALL_IDS=Object.keys(CARDS).filter(k=>!/back/i.test(k)&&!CARDS[k].campaign); // campaign: cards only the campaign uses (Militia)
+const ALL_IDS=Object.keys(CARDS).filter(k=>!/back/i.test(k)&&!CARDS[k].campaign&&!CARDS[k].retired); // campaign: cards only the campaign uses (Militia)
 const shopCost=(id,i)=>G&&G.sandbox?0:G&&G.campaign?campaignPrice(id,i):C(id).cost; // i = index in G.shop (campaign: each slot has its own price)
-const SHOP_POOL=Object.keys(CARDS).filter(k=>!CARDS[k].starter&&!CARDS[k].token&&!CARDS[k].campaign);
+const SHOP_POOL=Object.keys(CARDS).filter(k=>!CARDS[k].starter&&!CARDS[k].token&&!CARDS[k].campaign&&!CARDS[k].retired);
 
 // The 28 real policies (from Colin's Canva). Colour = faction; colour sets what a sold corporation yields.
 const ICON={money:'icons/money.png',vote:'icons/vote.png',pop:'icons/pop.png',atk:'icons/atk.png',corp:'icons/corp.png'};
@@ -208,7 +208,9 @@ function policyText(p){return p.text.replace(/\{(\w+)\}/g,(_,k)=>({money:'$',vot
 function rewardText(r){return Object.entries(r).map(([k,v])=>k==='money'?`$${v}`:`${v} ${k==='pop'?'popularity':k}`).join(', ')}
 const RES_NAME={money:'$',votes:'vote',pop:'popularity',draw:'card'};
 let _facBusy=false;
-function factionsOf(c){if(hasAllTypes(c))return ALL_TYPES.slice();const f=[...def(c).factions];if(!c.silenced)[...(c.extraFac||[]),...(c.extraFacTurn||[])].forEach(x=>{if(!f.includes(x))f.push(x)});if(!_facBusy&&typeof modList==='function'&&inPlay(c)){_facBusy=true;try{for(const [s,a] of modList('gainFaction'))if(pApplies(s,a,c)){const g=modFaction(s,a);if(g&&!f.includes(g))f.push(g)}}finally{_facBusy=false}}return f}
+function factionsOf(c){if(hasAllTypes(c))return ALL_TYPES.slice();const f=[...def(c).factions];if(!c.silenced)[...(c.extraFac||[]),...(c.extraFacTurn||[])].forEach(x=>{if(!f.includes(x))f.push(x)});if(!_facBusy&&typeof modList==='function'&&inPlay(c)){_facBusy=true;try{for(const [s,a] of modList('gainFaction'))if(pApplies(s,a,c)){const g=modFaction(s,a);if(g&&!f.includes(g))f.push(g)}}finally{_facBusy=false}}
+  // Deepfake: every card of a faction has all types. Decided from the types found above, without this grant, so it cannot loop.
+  if(typeof modList==='function'&&inPlay(c)&&c.faceUp&&modList('typesAll').some(([s,a])=>s!==c&&f.includes(a.faction)))return ALL_TYPES.slice();return f}
 
 
 /* ============================================================
