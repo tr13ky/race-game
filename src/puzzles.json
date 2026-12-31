@@ -122,9 +122,18 @@
         "votes": 1,
         "entX": 1
        },
-       "blonde",
-       "blonde",
-       "blonde"
+       {
+        "id": "blonde",
+        "atkMod": 1
+       },
+       {
+        "id": "blonde",
+        "atkMod": 1
+       },
+       {
+        "id": "blonde",
+        "atkMod": 1
+       }
       ]
      },
      {
@@ -172,7 +181,7 @@
     "pass",
     "to Heartland",
     "activate HOA (Heartland)",
-    "choose: Blonde (Capital)",
+    "choose: Blonde (Capital, +1 attack)",
     "play Classified Prophecy to Capital",
     "done activating",
     "vote: 0 for President, local election in Capital"
@@ -423,7 +432,10 @@
      {
       "cards": [
        "wiki-leaks",
-       "inside-trader",
+       {
+        "id": "inside-trader",
+        "atkMod": 1
+       },
        {
         "id": "fox",
         "owner": 1
@@ -470,7 +482,7 @@
      {
       "vp": 10,
       "pop": -1,
-      "money": 0,
+      "money": 1,
       "net": -1
      },
      {
@@ -523,7 +535,7 @@
     "activate HOA (Capital)",
     "choose: Intern (Capital)",
     "choose: Buy a card from the shop",
-    "buy Freedom Fighter ($3)",
+    "buy Freedom Fighter ($4)",
     "activate State-Assigned Body (Heartland)",
     "to Coast",
     "choose: Not now",
@@ -567,11 +579,21 @@
       "cards": [
        {
         "id": "blonde",
-        "votes": 1
+        "votes": 1,
+        "atkMod": 1
        },
-       "blonde",
-       "blonde",
-       "blonde"
+       {
+        "id": "blonde",
+        "atkMod": 1
+       },
+       {
+        "id": "blonde",
+        "atkMod": 1
+       },
+       {
+        "id": "blonde",
+        "atkMod": 1
+       }
       ]
      },
      {
@@ -610,7 +632,7 @@
    "solution": [
     "activate Rust Belt Worker (Heartland)",
     "play Classified Prophecy to Capital",
-    "choose: Blonde (Capital)",
+    "choose: Blonde (Capital, +1 attack)",
     "activate Alcohol (Heartland)",
     "target: Prophecy (Capital)",
     "done activating",
@@ -801,7 +823,7 @@
      {
       "vp": 10,
       "pop": 6,
-      "money": 0,
+      "money": 1,
       "net": 6,
       "upHit": true
      },
@@ -876,7 +898,7 @@
     "activate HOA (Heartland)",
     "choose: Intern (Heartland)",
     "choose: Buy a card from the shop",
-    "buy Freedom Fighter ($3)",
+    "buy Freedom Fighter ($4)",
     "activate State-Assigned Body (Heartland)",
     "to Capital",
     "choose: Not now",
@@ -1003,11 +1025,21 @@
       "cards": [
        {
         "id": "blonde",
-        "votes": 1
+        "votes": 1,
+        "atkMod": 1
        },
-       "blonde",
-       "blonde",
-       "blonde"
+       {
+        "id": "blonde",
+        "atkMod": 1
+       },
+       {
+        "id": "blonde",
+        "atkMod": 1
+       },
+       {
+        "id": "blonde",
+        "atkMod": 1
+       }
       ]
      },
      {
@@ -1042,7 +1074,7 @@
    "solution": [
     "activate Rust Belt Worker (Heartland)",
     "pass",
-    "choose: Blonde (Capital)",
+    "choose: Blonde (Capital, +1 attack)",
     "activate Dark Money (Heartland)",
     "play Classified Prophecy to Capital",
     "done activating",
@@ -1426,7 +1458,10 @@
     "districts": [
      {
       "cards": [
-       "dd",
+       {
+        "id": "dd",
+        "atkMod": 1
+       },
        {
         "id": "hawk",
         "entX": 1
@@ -1466,10 +1501,10 @@
     ]
    },
    "solution": [
-    "activate Hawk (Capital) [Activate: remove 1 vote(s) from target card here.]",
+    "activate DD (Capital, +1 attack)",
     "target: Rival's Voter (Capital, 1 vote)",
     "play Classified Chinese Businesswoman to Capital",
-    "activate DD (Capital)",
+    "activate Hawk (Capital) [Activate: remove 1 vote(s) from target card here.]",
     "target: Rival's Voter (Capital)",
     "done activating",
     "vote: 3 for President"
@@ -1773,7 +1808,10 @@
      },
      {
       "cards": [
-       "blonde",
+       {
+        "id": "blonde",
+        "atkMod": 1
+       },
        "voter",
        {
         "id": "voter",
@@ -1792,7 +1830,7 @@
     "pass",
     "activate FOX (Capital)",
     "choose: Yes",
-    "target: Blonde (Coast)",
+    "target: Blonde (Coast, +1 attack)",
     "choose: No",
     "play Classified Lobbyist to Heartland",
     "done activating",
@@ -1957,7 +1995,7 @@
       "cards": [
        {
         "id": "clockwork-elves",
-        "atkMod": 1
+        "atkMod": 3
        },
        {
         "id": "fox",
@@ -1977,13 +2015,12 @@
    },
    "solution": [
     "activate Dark Money (Capital)",
-    "activate Clockwork Elves (Coast, +1 attack)",
+    "activate Clockwork Elves (Coast, +3 attack)",
     "from hand, play Lobbyist",
-    "to Coast",
-    "choose: Activate",
-    "from hand, play Blonde",
     "to Heartland",
-    "activate Lobbyist (Coast, 1 vote)",
+    "choose: Activate",
+    "choose: None",
+    "activate Lobbyist (Heartland, 1 vote)",
     "done activating",
     "vote: 0 for President, local election in Heartland and Coast"
    ]
