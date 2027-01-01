@@ -935,8 +935,7 @@ async function playClassified(p,c,dPre){
   G.__fx=fx0;
   log(`${p.name} reveals Classified ${def(c).name} into ${G.districts[d].name}.`);fireEvent('classifiedPlayed',{card:c,by:p.idx});
   await flushPending();
-  if(!c.silenced&&def(c).act&&(await askActivateOnPlay(c,p,dPre!=null))){c.activated=true;c.acts=(c.acts||0)+1;await def(c).act({p,card:c,d})}
-  else await responseWindow(def(c).name);
+  if(!(await activateNow(c,p,dPre!=null)))await responseWindow(def(c).name); // activating as it is revealed is an activation like any other ('activated' fires)
 }
 async function applyTool(c,v){
   const p=curP();const owner=G.players[c.owner];
@@ -991,7 +990,10 @@ async function playerTools(){
   }
 }
 // Corporations (Colin): no selling. Each has "Activate: gain 1 of its District's resource" (once per turn, in your Activate step).
-async function corpActivate(p,D,k){if(k.used)return;if(k.owner!==p.idx){log(`${p.name} can't activate a corporation in ${D.name}: ${G.players[k.owner].name} controls it.`);return}k.used=true;log(`${p.name} activates a corporation in ${D.name}.`);await sellYield(p,D,1,true);await flushPending();render()}
+// A corporation's Activate (either kind) is an activation of its District's type, so Q, Lizard and Israel see it: the event first, then the ability, as for a unit.
+// It is not a card: abilities whose text says "card" (cardsOnly) ignore it.
+function corpActivated(p,D,k){const f=D.policy&&!D.policy.none&&D.policy.f!=='None'?D.policy.f:null;fireEvent('activated',{corp:k,d:D.idx,owner:p.idx,by:p.idx,faction:f})}
+async function corpActivate(p,D,k){if(k.used)return;if(k.owner!==p.idx){log(`${p.name} can't activate a corporation in ${D.name}: ${G.players[k.owner].name} controls it.`);return}k.used=true;log(`${p.name} activates a corporation in ${D.name}.`);corpActivated(p,D,k);await sellYield(p,D,1,true);await flushPending();render()}
 async function sellYield(p,D,val,income){if(!income)fireEvent('corpSold',{d:D.idx,owner:p.idx,by:p.idx});
   let y=polYield(D.policy);
   // Union Worker: until end of turn the player chooses what resource their corporations give (the standard yields, or the District's own).
@@ -1004,7 +1006,7 @@ async function sellYield(p,D,val,income){if(!income)fireEvent('corpSold',{d:D.id
   if(y.res==='votes')await placeVotes(p,val*y.n,why,true);
 }
 // A corporation is the type of its District's current policy, so it has what cards grant that type. Using one is its Activate for the turn, like the resource.
-async function corpGrant(p,D,k,g){if(!g||k.used||k.owner!==p.idx)return;const u=p.ai?null:undoPoint(p,null,()=>{k.used=false});k.used=true;log(`${p.name} uses ${def(g[0]).name}'s granted Activate on a corporation in ${D.name}.`);await runAbility(g[0],{on:'activate',do:g[1].do},p,G.districts.indexOf(D),{undo:u});await flushPending();render()}
+async function corpGrant(p,D,k,g){if(!g||k.used||k.owner!==p.idx)return;const u=p.ai?null:undoPoint(p,null,()=>{k.used=false});k.used=true;log(`${p.name} uses ${def(g[0]).name}'s granted Activate on a corporation in ${D.name}.`);corpActivated(p,D,k);await runAbility(g[0],{on:'activate',do:g[1].do},p,G.districts.indexOf(D),{undo:u});await flushPending();render()}
 // Corporations: nothing granted, one click activates (no dialog). With a granted ability the click asks which one. No destroy option.
 function corpReady(d,i){if(!G||G.busy||G.target||!G.ui||G.ui.mode!=='activate')return false;const p=curP();const k=G.districts[d]&&G.districts[d].corps[i];return !!(p&&!p.ai&&k&&k.owner===p.idx&&!k.used&&G.viewer===p.idx&&viewerMayAct(p))}
 function corpClick(d,i){

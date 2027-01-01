@@ -861,7 +861,7 @@ function silenceable(c){if(c.silenced)return false;const r=def(c).rule||{};retur
 async function askActivateOnPlay(c,p,auto){if(!def(c).act)return true;if(!actPayable(c,p)){log(`${p.name} can't pay for ${def(c).name}'s Activate.`);return false}if(auto)return true;if(typeof isAI==='function'&&isAI(p))return typeof aiWantsActivate==='function'?aiWantsActivate(c,p):true;if(G.sim)return true;const a0=G.actor;G.actor=p.idx;try{const v=await choose(`${esc(p.name)}: ${esc(def(c).name)} was played. Activate it now?`,[{label:'Activate',value:1,primary:true},{label:'Not now',value:2}]);if(v!==1){log(`${p.name} plays ${def(c).name} without activating it.`);return false}return true}finally{G.actor=a0}}
 // Choices made as a card enters play (ability flag first: Think Tank's card type) resolve before that card can activate. A card with no Activate of its own is left unused (not marked activated), so it can still use a granted one (Dove etc.) this turn.
 async function enterFirst(c){for(;;){const i=(G.pending||[]).findIndex(q=>q.c===c&&q.first);if(i<0)return;const q=G.pending.splice(i,1)[0];await q.fn(q.c)}}
-async function activateNow(c,p){if(!inPlay(c)||c.silenced)return;await enterFirst(c);if(!inPlay(c)||!def(c).act)return;if(!(await askActivateOnPlay(c,p)))return;c.activated=true;c.acts=(c.acts||0)+1;log(`${p.name}'s ${def(c).name} activates as it is played.`);fireEvent('activated',{card:c,by:p.idx});await def(c).act({p,card:c,d:districtOf(c)})}
+async function activateNow(c,p,auto){if(!inPlay(c)||c.silenced)return;await enterFirst(c);if(!inPlay(c)||!def(c).act)return;if(!(await askActivateOnPlay(c,p,auto)))return;c.activated=true;c.acts=(c.acts||0)+1;log(`${p.name}'s ${def(c).name} activates as it is played.`);fireEvent('activated',{card:c,by:p.idx});await def(c).act({p,card:c,d:districtOf(c)});return true}
 async function toDiscardByEffect(c,killed){if(inPlay(c)&&hasCant(c,'leavePlay')){log(`${def(c).name} can't leave play.`);return}const wasIn=inPlay(c);const d0=districtOf(c);if(killed&&selfHook(c,'notKilled'))killed=false;/* e.g. Ghostly Grifter: put into discard, not killed */discardCard(c);if(killed&&wasIn)fireEvent('killed',{card:c,d:d0,by:G.actor!=null?G.actor:c.owner});if(def(c).onDiscard&&!c.silenced)await def(c).onDiscard(c)}
 // A yes/no asked by a policy: answered with Yes / No buttons on that District's policy bar (a table prompt like picking a target; guests answer it through G.target).
 function polYesno(x,s){const q=s.a==='swap'?'Swap 1 of your cards here for the top card of your deck':stepText({...s,may:false,if:undefined}).replace(/<[^>]*>/g,'').replace(/^\s*\S/,m=>m.toUpperCase());return choose(`${cn(x)}: ${esc(stepText(s))}?`,[{label:'Yes',value:true,primary:true},{label:'No',value:false}],{pick:{yesno:true,pol:x.polD,hint:q+'?'}})}
@@ -993,7 +993,7 @@ function hasCant(c,k){if(k==='classify'&&G&&G.campaign&&!G.campaign.features.cla
 // G.cleanDbl: [[uid,owner]] of the doubling sources in play when Clean up started. Everything a Clean up discards leaves at the same time, so they count until the hand is discarded.
 const liveDoublers=()=>modList('triggerTimes').map(([s])=>[s.uid,s.owner]);
 function discardDoublers(pi){if(!G||!G.districts||pi==null)return 0;return new Set([...liveDoublers(),...(G.cleanDbl||[])].filter(([,o])=>o===pi).map(([u])=>u)).size}
-// One event payload for every event: ev = {card|null, corp?, d, owner, by, src?, from?, to?, amount?}. (Old form fireEvent(name,card,by) is still accepted: tests/coverage.cjs uses it.)
+// One event payload for every event: ev = {card|null, corp?, faction? (a corporation's type), d, owner, by, src?, from?, to?, amount?}. (Old form fireEvent(name,card,by) is still accepted: tests/coverage.cjs uses it.)
 function fireEvent(name,ev,by){
   if(!G||!G.districts)return;if(ev&&ev.uid!=null)ev={card:ev,by};else{ev=ev||{};if(by!==undefined&&ev.by==null)ev.by=by}
   if(!G.sim&&typeof sfxEvent==='function')sfxEvent(name);if(!G.sim&&typeof botTalk==='function')botTalk(name,ev);
@@ -1006,7 +1006,7 @@ function fireEvent(name,ev,by){
     const ld=districtOf(L),cd=ev.d;const mine=ev.by===L.owner;
     const sc=ab.scope||'any';if(sc==='self'&&card!==L)continue;
     if(sc==='here'&&cd!==ld)continue;if(sc==='mine'&&!mine)continue;if(sc==='mineHere'&&!(mine&&cd===ld))continue;if(sc==='mineOther'&&!(mine&&cd!==ld))continue;if(sc==='opp'&&mine)continue;if(sc==='oppMine'&&(mine||ev.owner!==L.owner))continue;
-    if(ab.faction&&(!card||!factionsOf(card).includes(resF(ab.faction,L))))continue;
+    if(ab.faction&&!(card?factionsOf(card):[ev.faction]).includes(resF(ab.faction,L)))continue; // ev.faction: a corporation's type (core.js corpActivated)
     if(L===card&&sc!=='self'&&(name==='activated'?ab.notSelf===true:(ab.notSelf!==false&&name!=='purged')))continue;
     if(ab.cardsOnly&&!card)continue; // corporations are not cards: they neither trigger nor use up the once per turn
     if(ab.once&&(ab.onYes?onceSpent(L,ab):onceUsed(L,ab)))continue; // onYes (Fentanyl): used up only by saying yes

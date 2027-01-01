@@ -129,7 +129,7 @@ const R={
 'Round Earth':{entrenched:'always',abilities:[act(st('classifyTop',{n:1}))]},
 'Russian Bot FARM':{entrenched:'always',abilities:[buyAb(),act(st('playAI',{who:'choose'}))]},
 'Rust Belt Worker':{abilities:[act(st('purge',{tgt:T('card','any','me',{zones:['hand','play']})}),st('money',{n:2,who:'me',if:'did'}))]},
-'Satan':{entX:1,abilities:[buyAb(),when('activated','here',[st('draw',{n:1,who:'lastOwner'})],{notSelf:false})]},
+'Satan':{entX:1,abilities:[buyAb(),when('activated','here',[st('draw',{n:1,who:'lastOwner'})],{notSelf:false,cardsOnly:true})]},
 'Seeing Stone':{abilities:[pers('seeHidden','self'),act(corp())]},
 'Self Insert':{abilities:[ALLT,act(st('massZone',{tgt:T('card','any','any',{notSelf:true}),zone:'hand',to:'controller'})),pe(st('pop',{n:-3,who:'me'}))]},
 'Semi-Auto Assault Rifle':{abilities:[actIf('controlHere',st('kill',{tgt:T('unit')})),pers('enterAtk','district',{n:1,faction:'Fascist'})]},

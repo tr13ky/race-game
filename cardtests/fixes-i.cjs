@@ -1,5 +1,6 @@
 #!/usr/bin/env node
 // A corporation counts as the type of its District's policy, so it gets what cards grant to that type (Dove, Student Activist, Post Birth Abortion).
+// Also: its Activate is an activation of that type (Q, Lizard, Israel), and Q with cards played by other cards.
 // Usage: node cardtests/fixes-i.cjs <codeDir>   (real prompts, like fixes-e.cjs; FIXI=text runs only the cases whose name contains it)
 const fs=require('fs'),path=require('path'),os=require('os');
 const {chromium}=require('./pw.cjs');
@@ -99,6 +100,89 @@ S['online: the guest messages drive it, and the guest is asked which Activate']=
   NET.role='host';NET.seat=0;NET.seatTok={1:'t'};
   try{netHostActRun(guest,{t:'act',fn:'corpClick',args:[0,0,false]});for(let n=0;n<300&&G.busy;n++){if(G.target)netHostActRun(guest,{t:'act',fn:'tgtPlayer',args:[1]});await H.sleep(10)}}finally{netAsk=ask;NET.role=null;NET.seatTok={}}
   out.push(['asked the guest',asked,[[1,true]]],['used',k.used,true],['the guest drew',G.players[1].hand.length,1])`);
+
+// ---- Q and cards played by other cards' effects ----
+const QH=`const qn=()=>G.log.filter(l=>/^Q triggers/.test(l)).length;
+  const Q=(o=0,d=1)=>H.put('Q',o,d);const deckTop=(name,o=0)=>H.zone(name,o,'deck');
+  // answers: want = the card to pick, d = the District, win = the seat that wins the auction, now = the button for "Activate it now?"
+  const A=o=>q=>{if(/wager/.test(q.title))return G.actor===(o.win||0)?/^\\s*1\\s*$/:/^\\s*0\\s*$/;
+    if(/Activate it now/.test(q.title))return o.now||/Activate/;
+    if(q.t==='target'){if(q.kind==='district'||/District/i.test(q.title)&&!/card|unit/i.test(q.title))return {D:o.d};const ok=[...G.target.ok];if(o.want&&ok.includes(o.want.uid)){const w=o.want;o.want=null;return w}return ok.length?findCard(ok[0]):null}
+    if(/District/.test(q.title))return new RegExp(G.districts[o.d].name);
+    if(/type/i.test(q.title))return /Conspiracy/;if(/which card from the shop/.test(q.title))return /Paperclip/;if(q.t==='modal'&&/which card/.test(q.title)&&o.want){const w=o.want;o.want=null;return w}
+    return o.other?o.other(q):null};
+  const hyper=async(card,o,seat=0,hd=0)=>{const h=H.put('Hyperstition',seat,hd);return H.run(H.act(h),A({...o,want:card}))};`;
+const QF=body=>new Function(`return async()=>{${QH}const out=[];${body};return out}`)();
+const lay=async(name,d,o=0)=>0;
+S['Q: a Conspiracy without an entry Activate, played by Hyperstition (plain, declined, activated)']=QF(`
+  const go=async(name,now)=>{H.reset();Q();const c=H.zone(name,0,'discard');const r=await hyper(c,{d:1,now});return [r.err,districtOf(c),qn()]};
+  out.push(['Lizard: no Activate',await go('Lizard'),[null,1,0]]);
+  out.push(['Anunnaki: Not now',await go('Anunnaki',/Not now/),[null,1,0]]);
+  out.push(['Anunnaki: activated as played',await go('Anunnaki',/^Activate/),[null,1,1]])`);
+S['Q: Operative Paperclip played by Hyperstition, into Q\'s District and another']=QF(`
+  const go=async d=>{H.reset();Q();const c=H.zone('Operative Paperclip',0,'discard');const r=await hyper(c,{d});return [r.err,districtOf(c),c.acts,qn()]};
+  out.push(['Q District',await go(1),[null,1,1,1]]);out.push(['another District',await go(2),[null,2,1,0]])`);
+S['Q: the same two played from hand']=QF(`
+  const go=async(name,d)=>{H.reset();Q();const c=mk(slug(name),0);c.faceUp=false;c.__from='hand';G.districts[d].cards.push(c);const r=await H.run(async()=>revealAll(),A({d}));return [r.err,qn()]};
+  out.push(['Lizard into Q',await go('Lizard',1),[null,0]],['Paperclip into Q',await go('Operative Paperclip',1),[null,1]],['Paperclip elsewhere',await go('Operative Paperclip',2),[null,0]])`);
+S['Q: Hyperstition activated in Q\'s District']=QF(`
+  H.reset();Q();const c=H.zone('Voter',0,'discard');const r=await hyper(c,{d:2},0,1);out.push(['once',[r.err,qn()],[null,1]])`);
+S['Q: Hyperstition won by the opponent, each player holding a Q']=QF(`
+  H.reset();const q0=Q(0,1),q1=Q(1,1);const c=H.zone('Operative Paperclip',0,'discard');const r=await hyper(c,{d:1,win:1});
+  out.push(['in Q District',[r.err,c.owner,districtOf(c),qn()],[null,1,1,2]]);
+  H.reset();Q(0,1);Q(1,2);const c2=H.zone('Operative Paperclip',0,'discard');const r2=await hyper(c2,{d:2,win:1});out.push(['only the Q in that District',[r2.err,c2.owner,qn()],[null,1,1]])`);
+const EFF=[ // name, how the Paperclip gets played
+  ['Transition',"const c=H.zone('Operative Paperclip',1,'discard');const s=H.put('Transition',0,0);","H.act(s)"],
+  ['Clockwork Elves (top of deck)',"const c=deckTop('Operative Paperclip');const s=H.put('Clockwork Elves',0,0);","H.act(s)"],
+  ['Clockwork Elves (from hand)',"const c=H.zone('Operative Paperclip',0,'hand');const s=H.put('Clockwork Elves',0,0);","H.act(s)"],
+  ['Rally',"const c=deckTop('Operative Paperclip');const s=H.put('Rally',0,0);G.players[0].pop=5;","H.act(s)"],
+  ['State-Assigned Body',"const c=deckTop('Operative Paperclip');const s=H.put('State-Assigned Body',0,0);","H.act(s)"],
+  ['Cartel',"const c=H.zone('Operative Paperclip',0,'discard');const s=H.put('Cartel',0,0);","H.act(s)"],
+  ['GOD',"const c=H.zone('Operative Paperclip',0,'purged');const s=H.put('GOD',0,0);","H.act(s)"],
+  ['Moon',"const c=H.zone('Operative Paperclip',0,'hand');const s=H.put('Moon',0,0);","async()=>{c.__x=1;s.__actPick=1;await H.act(s)()}"],
+  ['Wiki Leaks',"const c=H.zone('Operative Paperclip',0,'hand');const s=H.put('Wiki Leaks',0,0);","H.act(s)"],
+  ['T.A.R.O.T. W.I.T.C.H.',"const c=deckTop('Operative Paperclip');const s=H.put('T.A.R.O.T. W.I.T.C.H.',0,0);","H.act(s)"],
+  ['Exorcist (Phase End, here = Q)',"const c=H.zone('Operative Paperclip',0,'purged');const s=H.put('Exorcist',0,1);","async()=>{await runTrigger(s,'phaseEnd')}"],
+  ['Trading Card Scalper (shop top)',"G.shop=[slug('Operative Paperclip')];G.shopDeck=[slug('Operative Paperclip')];const s=H.put('Trading Card Scalper',0,0);let c=null;","async()=>{discardCard(s)}"],
+];
+for(const [n,setup,fn] of EFF)S['Q: Operative Paperclip played by '+n]=QF(`
+  H.reset();Q();${setup}const r=await H.run(${fn},A({want:typeof c==='object'?c:null,d:1,other:q=>{const i=document.querySelector('#modal input[data-ans]');if(i){i.value='Operative Paperclip';return /Guess/}return /may|again|Activate/i.test(q.title)?null:undefined}}));
+  const p=G.districts[1].cards.find(k=>def(k).name==='Operative Paperclip');
+  out.push([${JSON.stringify(n)},[r.err,!!p,p&&p.acts,qn()],[null,true,1,1]])`);
+
+// ---- a corporation's Activate is an activation of its District's type (not a card) ----
+const AT=`const qn=()=>G.log.filter(l=>/^Q triggers/.test(l)).length,nT=n=>G.log.filter(l=>l.startsWith(n+' triggers')).length;
+  const purple=(d=0)=>H.policy(/Classified cards played here/,d);
+  const act=(extra)=>{const seen=[];return q=>{if(menu(q))return extra||/^Activate: gain/;if(q.t==='target')return findCard([...G.target.ok][0]);if(/which player/.test(q.title))return G.players[0];return /Done/.test((q.buttons||[]).join(' '))?/Done/:null}};`;
+const A2=body=>new Function(`return async()=>{${CLICK}${AT}const out=[];${body};return out}`)();
+S['a purple corporation: its resource Activate triggers Q, Lizard and Israel']=A2(`
+  H.reset();purple();const q=H.put('Q',0,0),l=H.put('Lizard',0,1),i=H.put('Israel',0,2);const k=corp();const s=H.put('Satan',1,0);G.players[0].deck=[mk(slug('Voter'),0)];G.players[1].deck=[mk(slug('Voter'),1)];
+  const r=await click(act());out.push(['no error',r.err,null],['used',k.used,true],['Q',qn(),1],['Lizard',nT('Lizard'),1],['Israel',nT('Israel'),1],['Satan stays quiet: not a card',[nT('Satan'),G.players[0].hand.length+G.players[1].hand.length],[0,0]]);
+  const r2=await click(act());out.push(['once a turn',[qn(),nT('Lizard')],[1,1]])`);
+S['a purple corporation: a granted Activate triggers them too']=A2(`
+  H.reset();purple();H.put('Q',0,0);H.put('Lizard',0,1);const dove=H.put('Dove',0,1);def(dove);const k=corp();G.players[0].deck=[mk(slug('Voter'),0),mk(slug('Voter'),0)];
+  const g=grantedActs;grantedActs=(f,c)=>f&&f.includes('Conspiracy')&&!c?[[dove,{do:[{a:'draw',n:1,who:'me'}]}]]:g(f,c);
+  const r=await click(act(/Dove grants/));out.push(['no error',r.err,null],['granted',[k.used,H.logged(/granted Activate on a corporation/)],[true,true]],['once each',[qn(),nT('Lizard')],[1,1]])`);
+S['a corporation and Q: only Q in that District, only the controller\'s Lizard, only a purple policy']=A2(`
+  H.reset();purple();H.put('Q',0,1);H.put('Lizard',1,0);corp();let r=await click(act());
+  out.push(['Q elsewhere and the opponent\\'s Lizard',[r.err,qn(),nT('Lizard')],[null,0,0]]);
+  H.reset();blue();H.put('Q',0,0);H.put('Lizard',0,0);corp();r=await click(act());out.push(['blue District',[r.err,qn(),nT('Lizard'),G.players[0].pop],[null,0,0,2]]);
+  H.reset();H.put('Q',0,0);H.put('Lizard',0,0);corp();r=await click(act());out.push(['no policy',[r.err,qn(),nT('Lizard')],[null,0,0]])`);
+S['the corporation type follows a change of policy']=A2(`
+  H.reset();blue();H.put('Q',0,0);const k=corp();await click(act());out.push(['blue',qn(),0]);k.used=false;purple();await click(act());out.push(['now purple',qn(),1]);k.used=false;blue();await click(act());out.push(['blue again',qn(),1])`);
+S['a bot activating a purple corporation triggers its Lizard and Q']=A2(`
+  H.reset();G.players[1].ai=makeAI('hard');purple();H.put('Lizard',1,0);H.put('Q',1,0);const k=corp(1);G.ui={mode:'activate',p:1};
+  const r=await H.run(()=>aiActivate(G.players[1]),act());out.push(['no error',r.err,null],['once each',[k.used,qn(),nT('Lizard')],[true,1,1]])`);
+S['cancelling a corporation\'s granted Activate takes the trigger back']=A2(`
+  H.reset();purple();H.put('Lizard',0,1);const dove=H.put('Dove',0,1);const k=corp();
+  const g=grantedActs;grantedActs=(f,c)=>f&&f.includes('Conspiracy')&&!c?[[dove,{do:[{a:'moveZone',to:'discard',tgt:{kind:'unit',where:'any',owner:'any'}}]}]]:g(f,c);
+  let cancelled=false;const r=await H.run(async()=>{corpClick(0,0);for(let n=0;n<300&&(G.busy||G.target||!document.getElementById('modal').hidden);n++)await H.sleep(10)},q=>{if(menu(q))return /Dove grants/;if(q.t==='target'&&G.target.back){cancelled=true;return BACK}return undefined});
+  out.push(['no error',r.err,null],['cancel offered',cancelled,true],['taken back',[k.used,nT('Lizard'),G.pending.length],[false,0,0]])`);
+S['Q: a Classified card activated as it is revealed is an activation (Lizard sees it), declined is not']=QF(`
+  const go=async name=>{H.reset();Q();H.put('Lizard',0,0);const c=H.zone(name,0,'classified');const r=await H.run(async()=>{await playClassified(G.players[0],c,1)},A({d:1}));return [r.err,qn(),G.log.filter(l=>/^Lizard triggers/.test(l)).length]};
+  out.push(['Anunnaki activated: classified play and activation',await go('Anunnaki'),[null,2,1]]);out.push(['Lizard: classified play only',await go('Lizard'),[null,1,0]])`);
+S['Q: a Classified Operative Paperclip revealed there is both a Classified play and an activation']=QF(`
+  H.reset();Q();const c=H.zone('Operative Paperclip',0,'classified');const r=await H.run(async()=>{await playClassified(G.players[0],c,1)},A({d:1}));out.push(['two conditions',[typeof playClassified,r.err,qn()],['function',null,2]])`);
 
 (async()=>{
   const b=await chromium.launch({args:['--allow-file-access-from-files']});let pass=0,fail=0;
