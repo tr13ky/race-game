@@ -277,6 +277,28 @@ S['Deepfake: a card\'s granted Activate is not something it can pick']=C4(`
   const u=deep(),s=H.put('Satan',1,1);H.put('Student Activist',1,2);const r=await use(u,{pick:s});
   out.push(['Satan (granted only) gives nothing',[r.err,pop()[0]],[null,0]])`);
 
+// ---- a copied Activate leaves no "used" mark, and does not clear one ----
+const use2=async m=>{const r=await H.run(H.act(m),q=>{if(q.t==='modal'&&/which Activate/.test(q.title))return /Manipulate/;if(q.t==='target')return findCard([...G.target.ok][0]);return (q.buttons||[]).includes('Done')?/Done/:null});return r.err};
+S['Deepfake copies Moon: its owner can still use both Activates']=C4(`
+  const u=deep(),m=H.put('Moon',0,1);G.players[0].deck=[mk(slug('Voter'),0),mk(slug('Voter'),0),mk(slug('Voter'),0)];
+  const r=await use(u,{pick:m,which:/Manipulate/});out.push(['copy left no mark',[r.err,!!m.activated,m.usedAct||null,!!m.exclUsed],[null,false,null,false]]);
+  H.zone('Voter',0,'hand');const h=G.players[0].hand.length;const e1=await H.run(()=>applyTool(m,'act:1'),q=>q.t==='target'?(q.kind==='district'?{D:0}:G.players[0].hand[0]):{D:0});
+  out.push(['first own use',[e1.err,!!m.activated,m.usedAct&&m.usedAct[1]],[null,true,true]])`);
+S['Deepfake copies Moon: the one the owner can still pick includes the copied one']=C4(`
+  const u=deep(),m=H.put('Moon',0,1);G.players[0].deck=[mk(slug('Voter'),0),mk(slug('Voter'),0)];
+  await use(u,{pick:m,which:/Manipulate/});G.ui={mode:'activate',p:0};const e=await H.run(()=>applyTool(m,'act:0'),A());out.push(['copied one still usable by its owner',[e.err,m.usedAct],[null,{0:true}]])`);
+S['Deepfake copying keeps a used mark the card already had']=C4(`
+  const u=deep(),m=H.put('Moon',0,1);G.players[0].deck=[mk(slug('Voter'),0),mk(slug('Voter'),0)];m.activated=true;m.usedAct={0:true};
+  const r=await use(u,{pick:m});out.push(['kept',[r.err,m.activated,m.usedAct],[null,true,{0:true}]])`);
+S['Deepfake cancelled at the target leaves both cards as they were']=C4(`
+  const u=deep(),m=H.put('Moon',0,1);m.activated=true;m.usedAct={0:true};const gi=grantedActs(factionsOf(u),u).findIndex(([s])=>def(s).name==='Deepfake');
+  let back=false;const r=await H.run(()=>applyTool(u,'grant:'+gi),q=>{const b=(q.buttons||[]).find(t=>t==='Cancel');if(q.t==='target'&&G.target.back){back=true;return BACK}return b?/^Cancel$/:undefined});
+  out.push(['cancelled',[r.err,back,!!u.activated,m.activated,m.usedAct],[null,true,false,true,{0:true}]])`);
+S['copying a card that can activate again does not un-use it (Monkey Chimera, Crisis Actor and Deepfake)']=C4(`
+  let u=crisis(),m=H.put('Monkey Chimera',0,0);G.players[0].money=5;m.activated=true;let r=await H.run(H.act(u),A({pick:m}));out.push(['Crisis Actor',[r.err,m.activated,H.logged(/can be activated again/)],[null,true,false]]);
+  u=deep();m=H.put('Monkey Chimera',0,1);G.players[0].money=5;m.activated=true;r=await use(u,{pick:m});out.push(['Deepfake',[r.err,m.activated,G.players[0].money<5],[null,true,true]]);
+  H.reset();m=H.put('Monkey Chimera',0,1);G.players[0].money=5;await H.run(H.act(m),A());out.push(['its own Activate still repeats',m.activated,false])`);
+
 (async()=>{
   const b=await chromium.launch({args:['--allow-file-access-from-files']});let pass=0,fail=0;
   for(const [name,fn] of Object.entries(S)){
