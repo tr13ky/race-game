@@ -1,6 +1,7 @@
 #!/usr/bin/env node
 // A corporation counts as the type of its District's policy, so it gets what cards grant to that type (Dove, Student Activist, Post Birth Abortion).
 // Also: its Activate is an activation of that type (Q, Lizard, Israel), and Q with cards played by other cards.
+// And: text naming only a faction includes corporations (UFC Announcer, Crisis Actor, Deepfake's copy).
 // Usage: node cardtests/fixes-i.cjs <codeDir>   (real prompts, like fixes-e.cjs; FIXI=text runs only the cases whose name contains it)
 const fs=require('fs'),path=require('path'),os=require('os');
 const {chromium}=require('./pw.cjs');
@@ -184,6 +185,53 @@ S['Q: a Classified card activated as it is revealed is an activation (Lizard see
   out.push(['Anunnaki activated: classified play and activation',await go('Anunnaki'),[null,2,1]]);out.push(['Lizard: classified play only',await go('Lizard'),[null,1,0]])`);
 S['Q: a Classified Operative Paperclip revealed there is both a Classified play and an activation']=QF(`
   H.reset();Q();const c=H.zone('Operative Paperclip',0,'classified');const r=await H.run(async()=>{await playClassified(G.players[0],c,1)},A({d:1}));out.push(['two conditions',[typeof playClassified,r.err,qn()],['function',null,2]])`);
+
+// ---- a faction named without "card" or "unit" includes corporations of that type: Crisis Actor and Deepfake's copy ----
+const CA=`const purple=(d=0)=>H.policy(/Classified cards played here/,d);
+  const votes=o=>G.districts.flatMap(d=>d.cards).filter(c=>c.owner===o).reduce((s,c)=>s+c.votes,0);
+  // pick: [district,slot] = click that corporation, a card, or null (None). offered: what the first prompt made clickable.
+  let offered=null;const A=pick=>q=>{if(q.t==='target'){if(/choose a target/.test(q.title)){offered=[G.target.ok.size,Object.keys(G.target.okC||{}).length];if(Array.isArray(pick)){tgtCorp(...pick);return {D:0}}return pick}const ok=[...G.target.ok];return ok.length?findCard(ok[0]):null}
+    return /Done/.test((q.buttons||[]).join(' '))?/Done/:null};
+  const setup=(owner=0)=>{H.reset();purple();const u=H.put('Crisis Actor',0,0);H.put('Voter',1,0);const k=corp(owner);return [u,k]};`;
+const C2=body=>new Function(`return async()=>{${CLICK}${CA}const out=[];${body};return out}`)();
+S['Crisis Actor: a corporation is the only legal target, its own Activate stays unused']=C2(`
+  const [u,k]=setup();H.put('Lizard',0,1);const r=await H.run(H.act(u),A([0,0]));
+  out.push(['no error',r.err,null],['offered',offered,[0,1]],['my vote from the copy',[votes(0)-G.districts[1].cards[0].votes,votes(1)],[1,0]],['still unused',k.used,false],['not an activation: only Crisis Actor itself',G.log.filter(l=>/^Lizard triggers/.test(l)).length,1]);
+  const r2=await click(()=>G.target?findCard([...G.target.ok][0]):undefined);out.push(['own Activate works after',[r2.err,k.used],[null,true]])`);
+S['Crisis Actor: a used corporation can still be copied']=C2(`
+  const [u,k]=setup();k.used=true;const r=await H.run(H.act(u),A([0,0]));out.push(['copied',[r.err,votes(0),k.used],[null,1,true]])`);
+S['Crisis Actor: a Conspiracy card and a corporation are both offered, either works']=C2(`
+  let [u,k]=setup();let s=H.put('Shadow',0,0);let r=await H.run(H.act(u),A([0,0]));out.push(['corporation',[r.err,offered,votes(0)],[null,[1,1],1]]);
+  [u,k]=setup();s=H.put('Shadow',0,0);G.players[0].deck=[mk(slug('Voter'),0)];r=await H.run(H.act(u),A(s));out.push(['card',[r.err,offered,H.logged(/copies all the Activates of Shadow|copies all the Activates of/),votes(0),k.used],[null,[1,1],true,0,false]])`);
+S['Crisis Actor: the opponent\'s corporation is copied by its controller; None does nothing']=C2(`
+  let [u,k]=setup(1);let r=await H.run(H.act(u),A([0,0]));out.push(['their vote',[r.err,votes(0),votes(1),k.used],[null,0,1,false]]);
+  [u,k]=setup();r=await H.run(H.act(u),A(null));out.push(['None',[r.err,offered,votes(0),votes(1),k.used],[null,[0,1],0,0,false]])`);
+S['Crisis Actor: a blue District corporation is not legal']=C2(`
+  H.reset();blue();const u=H.put('Crisis Actor',0,0);const k=corp();const r=await H.run(H.act(u),A([0,0]));out.push(['nothing to target',[r.err,offered,G.players[0].pop,k.used],[null,null,0,false]])`);
+S['Crisis Actor: a granted Activate is copied with the resource']=C2(`
+  const [u,k]=setup(1);const dove=H.put('Dove',0,1);G.players[1].deck=[mk(slug('Voter'),1)];
+  const g=grantedActs;grantedActs=(f,c)=>f&&f.includes('Conspiracy')&&!c?[[dove,{do:[{a:'draw',n:1,who:'me'}]}]]:g(f,c);
+  const r=await H.run(H.act(u),A([0,0]));out.push(['resource and grant, both to the controller',[r.err,votes(1),G.players[1].hand.length,G.players[0].hand.length],[null,1,1,0]])`);
+S['Crisis Actor: chosen before a Classified response window']=C2(`
+  const [u,k]=setup();H.zone('Voter',1,'classified');const r=await H.run(H.act(u),A([0,0]));
+  out.push(['no error',r.err,null],['a response was offered',r.seen.some(t=>/respond to|Classified/.test(t)),true],['copied once',[offered,votes(0),k.used],[[0,1],1,false]])`);
+S['Crisis Actor: a bot takes its own corporation, and never hands the opponent theirs']=C2(`
+  H.reset();G.players[1].ai=makeAI('hard');purple();let u=H.put('Crisis Actor',1,0);H.put('Voter',0,0);const mine=corp(1);G.ui={mode:'activate',p:1};
+  let r=await H.run(()=>applyTool(u,'act'),()=>undefined);out.push(['own',[r.err,votes(1),mine.used],[null,1,false]]);
+  H.reset();G.players[1].ai=makeAI('hard');purple();u=H.put('Crisis Actor',1,0);H.put('Voter',0,0);corp(0);G.ui={mode:'activate',p:1};
+  r=await H.run(()=>applyTool(u,'act'),()=>undefined);out.push(['only theirs: none',[r.err,votes(0),votes(1)],[null,0,0]])`);
+S['Crisis Actor: an online guest clicks the corporation']=C2(`
+  H.reset();purple();const u=H.put('Crisis Actor',1,0);const k=corp(1);G.ui={mode:'activate',p:1};NET.role='host';NET.seat=0;NET.seatTok={1:'t'};const guest={seat:1,tok:'t'};let clicked=0,state=null;
+  try{netHostActRun(guest,{t:'act',fn:'applyTool',args:[u.uid,'act']});for(let n=0;n<300&&(G.busy||n<20);n++){const t=G.target;if(t&&/choose a target/.test(t.title)&&!clicked){clicked=1;netHostActRun(guest,{t:'act',fn:'tgtCorp',args:[0,0]})}else if(t){netHostActRun(guest,{t:'act',fn:'tgtCard',args:[u.uid]})}await H.sleep(10)}}finally{NET.role=null;NET.seatTok={}}
+  out.push(['guest clicked it',[clicked,u.votes,k.used],[1,1,false]])`);
+S['Deepfake copies a corporation too, and the copier gets the resource']=C2(`
+  H.reset();purple(1);const u=H.put('Deepfake',0,0);const k=corp(1,1);H.put('Voter',1,1);G.ui={mode:'activate',p:0};const gi=grantedActs(factionsOf(u),u).findIndex(([s])=>def(s).name==='Deepfake');
+  const r=await H.run(()=>applyTool(u,'grant:'+gi),A([1,0]));out.push(['no error',r.err,null],['I place it',[votes(0),votes(1),k.used],[1,0,false]])`);
+S['a corporation never takes Attack, votes or Entrench, and is never Classified or killed']=C2(`
+  H.reset();purple();blue(1);const k=corp(0,0),k2=corp(0,1),before=JSON.stringify([k,k2]);
+  let r=await H.run(async()=>{await placeVotes(G.players[0],1,'t');await placeAtk(G.players[0],1,'t')},()=>undefined);out.push(['no vote or Attack target',[r.err,r.seen.length],[null,0]]);
+  H.put('Black Bloc',1,2);H.put('Weed',1,2);H.put('Molotov Cocktail',1,1);r=await H.run(async()=>{await runTrigger(G.districts[2].cards[0],'phaseEnd');await H.act(G.districts[1].cards[0])()},()=>null);
+  out.push(['untouched',[r.err,JSON.stringify([k,k2])===before,G.districts[0].corps.length,G.districts[1].corps.length,G.players[0].classified.length],[null,true,1,1,0]])`);
 
 (async()=>{
   const b=await chromium.launch({args:['--allow-file-access-from-files']});let pass=0,fail=0;

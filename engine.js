@@ -182,8 +182,36 @@ const CATS={target:'Targeting',zone:'Zones (move cards)',resource:'Resources',st
 const PRIM={};
 const an=n=>/^[aeiou]/i.test(n)?'an':'a';
 // target: choose a card (any zone), result in x.last. Everything that chooses game objects goes through pickT (arrows, target costs, "targeted" events).
+// A faction named without "card" or "unit" also means corporations of that type (tgt.corps, Colin's rule): Crisis Actor, Deepfake's copy.
+const typedCorps=(x,t)=>t&&t.corps?corpList(x,t).filter(o=>{const f=o.D.policy.f;return !!polYield(o.D.policy)&&(!t.faction||f===resF(t.faction,x.card,x))&&!(t.notFaction&&f===resF(t.notFaction,x.card,x))}):[];
+// pickT that also offers those corporations: returns a card or {D,k,di}. With none of them it is pickT. byOwner: its controller gets the effect, so a bot only takes its own.
+async function pickCardOrCorp(x,t,what,extra,byOwner){
+  const pe=preTake('tc');
+  if(pe){const o=pe.v;if(!typedCorps(x,t).some(q=>q.k===o.k)){log(`${corpLbl(o)} is no longer a legal target, so the effect on it is canceled.`);return null}return {D:o.D,k:o.k,di:G.districts.indexOf(o.D)}}
+  const corps=typedCorps(x,t);
+  if(!corps.length||(x.pre&&x.curStep&&x.pre.has(x.curStep)))return pickT(x,t,what,extra);
+  const f=tgtFilter(x,t,extra),hid=noChoose(),cards=allInPlay().filter(c=>f(c)&&!hid(c));
+  if(replacers('chooseTarget',{by:x.p.idx}).some(([c,a])=>a.restrict==='self'&&cards.includes(c)))return pickT(x,t,what,extra); // "all targets must target this card"
+  const take=async o=>{await corpTargeted(x,o);if(!o.D.corps.includes(o.k))return null;showTarget(x,corpKey(o));return o};
+  if(G.sim||(typeof isAI==='function'&&isAI(x.p))){
+    const mine=o=>!byOwner||o===x.p.idx,good=corps.filter(o=>mine(o.k.owner));
+    if(cards.some(c=>mine(c.owner)&&(def(c).act||entryActs(c).length||def(c).rule.abilities.some(a=>a.on==='phaseEnd')))||(!good.length&&cards.length))return pickT(x,t,what,extra);
+    const o=good[0]||(noneOK(x)?null:corps[0]);commit(x);return o?take(o):null}
+  const back=canBack(x);const v=chose(x,await choose(`${cn(x)}: choose a target that ${what}.`,[...cards.map(c=>({label:`${esc(def(c).name)} <span class="muted">(${esc(G.districts[districtOf(c)].name)})</span>`,value:c})),...corps.map(o=>({label:esc(corpLbl(o)),value:o})),...declineOpts(x,back)],{auto:false,pick:{undo:back,cards,corps:corps.map(o=>[o.di,o.D.corps.indexOf(o.k)]),corpVals:corps,...(x.card&&x.card.kind!=='policy'&&x.card.uid!=null?{src:x.card.uid}:{})}}));
+  if(!v)return null;
+  if(v.D)return take(v);
+  const z0=zoneKey(v),d0=districtOf(v);await onTargeted(x,v);return zoneKey(v)===z0&&districtOf(v)===d0?v:null}
+// Copying a corporation: its District's resource and the Activates granted to its type (all of them, or the one chosen), for cp.
+// Its own Activate stays unused and, like a copied card Activate, nothing counts as "activated".
+async function copyCorp(x,o,cp,all){
+  const d=G.districts.indexOf(o.D),gr=grantedActs([o.D.policy.f]),res=()=>sellYield(cp,o.D,1,true),grant=([s,a])=>runAbility(s,{on:'activate',do:a.do},cp,d,cp!==x.p?{req:true}:{});
+  log(`${cn(x)}: ${cp.name} copies ${all?'all the Activates':'the Activate'} of ${corpLbl(o)}.`);
+  await whileResolving([x.card],async()=>{const a0=G.actor;G.actor=cp.idx;try{
+    let i=0;if(!all&&gr.length)i=await choose(`${cn(x)}: which Activate?`,[{label:`Gain ${yieldText(o.D.policy)}`,value:0,primary:true},...gr.map(([s,a],k)=>({label:`${esc(def(s).name)} grants: ${esc((a.do||[]).map(stepText).join(', then '))}`,value:k+1}))]);
+    if(all){await res();for(const g of gr)await grant(g)}else if(i)await grant(gr[i-1]);else await res()
+  }finally{G.actor=a0}})}
 PRIM.target={cat:'target',label:'Target a card (later steps can use "That card")',params:[P_TGT],ai:{w:0,tags:['target']},pre:s=>!s.quiet,
-  run:async(x,s)=>{if(s.tgt&&typeof s.tgt==='object'&&s.tgt.owner==='me'&&zonesOf(s.tgt).includes('top'))topCard(x.p);const t=await pickT(x,s.tgt,s.what||'is targeted',null,s.quiet?{search:true}:{});x.did=!!t;if(t){x.last=t;if(!s.silent)log(`${cn(x)} targets ${cardLabel(t)}.`)}}};
+  run:async(x,s)=>{if(s.tgt&&typeof s.tgt==='object'&&s.tgt.owner==='me'&&zonesOf(s.tgt).includes('top'))topCard(x.p);x.lastCorp=null;const t=s.tgt&&s.tgt.corps?await pickCardOrCorp(x,s.tgt,s.what||'is targeted',null,true):await pickT(x,s.tgt,s.what||'is targeted',null,s.quiet?{search:true}:{});x.did=!!t;if(t&&t.D){x.last=null;x.lastCorp=t;return}if(t){x.last=t;if(!s.silent)log(`${cn(x)} targets ${cardLabel(t)}.`)}}};
 /* zone: ONE primitive moves cards between zones. kill = from play to discard, purge = to purge, draw = from top to hand ... */
 const PILE={ // moves of whole piles / the top of a deck / cards of a hand (from>to)
   'top>hand':{who:(x,s)=>'draws '+num(x,s.n),run:async(x,s,q)=>{const g=drawCards(q,num(x,s.n));log(`${q.name} draws ${g} card(s) (${cn(x)}).`)}},
@@ -437,7 +465,8 @@ PRIM.activate={cat:'flow',label:"Activate target card's Activate (or Phase End) 
     if(s.copy){const cp=s.byOwner?G.players[t.owner]:x.p;log(`${cn(x)}: ${cp.name} copies the Phase End of ${cardLabel(t)}.`);const d=s.byOwner?districtOf(t):x.d>=0?x.d:districtOf(t);await whileResolving([x.card,t],async()=>{for(const ab of def(t).rule.abilities.filter(a=>a.on==='phaseEnd'))await runAbility(t,ab,cp,d,compel(cp))});return}
     log(`${cn(x)} triggers the Phase End of ${cardLabel(t)}${s.reuse?' (even if already triggered)':''}.`);if(s.reuse)await whileResolving([x.card,t],()=>runTrigger(t,'phaseEnd'));else await runTrigger(t,'phaseEnd');return}
   const cpOf=c=>s.copy&&!s.byOwner?x.p:G.players[c.owner];
-  const t=await pickT(x,s.tgt,'is activated',c=>inPlay(c)&&!((s.reuse||s.copy)&&isResolving(c))&&!!(def(c).act||entryActs(c).length)&&(s.reuse||s.all||!c.activated)&&(s.all||actPayable(c,cpOf(c))));x.did=!!t;if(!t){x.last=null;return}x.last=t;if(!inPlay(t)||!(def(t).act||entryActs(t).length)||(!s.reuse&&!s.all&&t.activated)||((s.reuse||s.copy)&&isResolving(t))){x.did=false;return}
+  if(s.tgt==='last'&&x.lastCorp){const o=x.lastCorp;x.did=o.D.corps.includes(o.k);if(x.did)await copyCorp(x,o,s.byOwner?G.players[o.k.owner]:x.p,s.all);return}
+  const t=await pickCardOrCorp(x,s.tgt,'is activated',c=>inPlay(c)&&!((s.reuse||s.copy)&&isResolving(c))&&!!(def(c).act||entryActs(c).length)&&(s.reuse||s.all||!c.activated)&&(s.all||actPayable(c,cpOf(c))),s.byOwner);x.did=!!t;if(t&&t.D){x.last=null;await copyCorp(x,t,s.byOwner?G.players[t.k.owner]:x.p,s.all);return}if(!t){x.last=null;return}x.last=t;if(!inPlay(t)||!(def(t).act||entryActs(t).length)||(!s.reuse&&!s.all&&t.activated)||((s.reuse||s.copy)&&isResolving(t))){x.did=false;return}
   if(s.copy&&s.all){const cp=cpOf(t);log(`${cn(x)}: ${cp.name} copies all the Activates of ${cardLabel(t)}.`);await whileResolving([x.card,t],async()=>{for(const ab of [...entryActs(t),...def(t).acts])await runAbility(t,ab,cp,districtOf(t),compel(cp))});return}
   // One Activate: the card's entry Activate is one of them (for the District it is in now); using it leaves the card's other Activates unused.
   const E=entryActs(t),acts=def(t).acts||[];let entry=null;
@@ -554,6 +583,9 @@ async function preOther(x,s,rs){
     const n=Math.min(rs.n||1,can.length);
     for(let k=0;k<n;k++){const i=await askMode(x,o,can,n,k);if(G.over)return false;if(i==null||!o[i])break;can=can.filter(j=>j!==i);prePush(x,s,'m',i);if(!(await preSteps(x,o[i].do||[])))return false}
     return true}
+  if((a==='target'||a==='trigAct')&&typedCorps(x,rs.tgt).length){const v=await pickCardOrCorp(x,rs.tgt,'is targeted',null,a==='target');if(G.over)return false;
+    if(v&&v.D)prePush(x,s,'tc',{D:v.D,k:v.k},corpKey(v));else{x.pre.set(s,v?{c:v,z:zoneKey(v),d:districtOf(v)}:null);if(v){x.stk.tg.push(arrowKey(v));render()}}
+    return true}
   if(a==='destroyCorp'||a==='stealCorp'||a==='moveCorp'){
     const o=await pickCorp(x,a==='stealCorp'?{where:rs.where,owner:'opp'}:rs,a==='destroyCorp'?'destroy':a==='stealCorp'?'steal':'move');if(G.over)return false;
     prePush(x,s,'corp',o?{D:o.D,k:o.k}:null,o?corpKey(o):null);
@@ -580,7 +612,7 @@ async function preSteps(x,steps){
       if(s.may){const pc=stepPayCost(x,s);if(pc&&!canPay(x.p,pc))continue;
         const yes=await (x.polD!=null?polYesno(x,s):yesno(`${cn(x)}: ${esc(stepText(s))}?`));if(G.over)return false;(x.preMay=x.preMay||new Map()).set(s,!!yes);if(!yes)continue}}
     if(rs&&rs.a==='moveZone'&&rs.eachOwner&&!s.if&&!s.may){const L=[];const sa=G.actor,pm=x.must;commit(x);x.opt=false;x.must=true;for(const q of order(x.p.idx)){const t=await pickT(x,rs.tgt,eachWhat(rs,q),c=>c.owner===q.idx);if(t){L.push({c:t,z:zoneKey(t),d:districtOf(t)});x.stk.tg.push(t.uid);render()}if(G.over)return false}G.actor=sa;x.must=pm;x.preEach.set(rs,L)}
-    else if(preTargetable(s)){x.opt=stepOpt(s,rs);x.must=mustStep(x,s,rs);const t=await pickT(x,rs.tgt,'is targeted',rs.a==='setStatus'&&rs.status==='silenced'&&x.p.ai?silenceable:(rs.a==='modify'&&rs.stat==='votes'&&rs.remove?c=>votesOn(c)>0:null));if(t||!x.late||allInPlay().some(tgtFilter(x,rs.tgt)))x.pre.set(s,t?{c:t,z:zoneKey(t),d:districtOf(t)}:null); // (late: nothing to choose yet, so ask when it resolves)
+    else if(preTargetable(s)&&!typedCorps(x,rs.tgt).length){x.opt=stepOpt(s,rs);x.must=mustStep(x,s,rs);const t=await pickT(x,rs.tgt,'is targeted',rs.a==='setStatus'&&rs.status==='silenced'&&x.p.ai?silenceable:(rs.a==='modify'&&rs.stat==='votes'&&rs.remove?c=>votesOn(c)>0:null));if(t||!x.late||allInPlay().some(tgtFilter(x,rs.tgt)))x.pre.set(s,t?{c:t,z:zoneKey(t),d:districtOf(t)}:null); // (late: nothing to choose yet, so ask when it resolves)
       x.opt=false;x.must=false;if(t){x.stk.tg.push(arrowKey(t));render()}if(G.over)return false;
       if(t&&rs.a==='moveZone'&&rs.to==='district'&&!rs.multi){const from=districtOf(t);const d=await chooseDistrict(`${cn(x)}: move ${esc(def(t).name)} to which District?`,i=>i!==from);if(d!=null)prePush(x,s,'d',d,'d'+d);if(G.over)return false}}
     else{x.opt=stepOpt(s,rs);x.must=mustStep(x,s,rs);const go=await preOther(x,s,rs);x.opt=false;x.must=false;if(!go)return false}}
