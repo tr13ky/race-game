@@ -107,9 +107,9 @@ S['2 Coyote leaving play at Clean up still doubles the hand discard']=F(`
 S['2 the whole Clean up through playRound']=F(`
   H.reset();const k=H.put('Coyote',0);k.entX=0;H.zone('Ghostly Grifter',0,'hand');
   G.phase='Clean up';
-  const src=playRound.toString();
+  const src=cleanUpHands.toString();
   await H.run(async()=>{await cleanUpPlay();for(const p of G.players)for(const c of p.hand.slice())await discardFromHand(c);G.cleanDbl=null},()=>null);
-  out.push(['playRound clears the snapshot after the hand discard',/discardFromHand\\(c\\)\\}\\s*(\\/\\/[^\\n]*)?\\n?\\s*G\\.cleanDbl=null/.test(src),true],['popularity',G.players[0].pop,4],['no doubling afterwards',discardDoublers(0),0])`);
+  out.push(['the hand discard clears the snapshot',/discardFromHand\\(c\\)\\}\\s*(\\/\\/[^\\n]*)?\\n?\\s*G\\.cleanDbl=null/.test(src),true],['popularity',G.players[0].pop,4],['no doubling afterwards',discardDoublers(0),0])`);
 S['2 a live Coyote is not counted twice; an opponent is not doubled; a Coyote in hand does not double']=F(`
   H.reset();const k=H.put('Coyote',0);k.entX=1;G.phase='Clean up';await H.run(()=>cleanUpPlay(),()=>null);
   out.push(['stays and counts once',discardDoublers(0),1],['opponent',discardDoublers(1),0]);
@@ -121,6 +121,27 @@ S['2 search simulation Clean up']=F(`
   H.reset();const k=H.put('Coyote',0);k.entX=0;H.zone('Ghostly Grifter',0,'hand');G.pending=[];
   _simCleanupStep();const n=G.pending.filter(q=>q.c&&q.c.id===slug('Ghostly Grifter')).length;
   out.push(['two copies queued',n,2],['cleared',discardDoublers(0),0])`);
+
+/* ---------- 2b. Post Birth Abortion: "may skip discarding" at Clean up ---------- */
+// The turn's own Clean up (cleanUpPlay, then cleanUpHands). Its controller is asked which cards to keep; chooseKeep is stubbed to keep all.
+const PBA=`const asked=[],ck=chooseKeep;chooseKeep=async p=>{asked.push(p.idx);return []};
+  const setup=()=>{H.reset();G.phase='Clean up';asked.length=0;const s=H.put('Post Birth Abortion',0,0);H.zone('Voter',0,'hand');H.zone('Voter',0,'hand');H.zone('Voter',1,'hand');return s};
+  const clean=()=>H.run(async()=>{await cleanUpPlay();await cleanUpHands()},()=>null);
+  const hands=()=>G.players.map(p=>p.hand.length);`;
+const P2=body=>new Function(`return async()=>{${PBA}const out=[];try{${body}}finally{chooseKeep=ck}return out}`)();
+S['2b Post Birth Abortion: its controller keeps the hand although the card itself leaves at Clean up']=P2(`
+  const s=setup();const r=await clean();
+  out.push(['no error',r.err,null],['keep prompt',asked.slice(),[0]],['the card left',G.players[0].discard.includes(s),true],['hand kept, the opponent discards',hands(),[2,0]],['money',[G.players[0].money,G.players[1].money],[0,1]],['flag cleared',G.players.map(p=>!!p.skipDiscard),[false,false]]);
+  asked.length=0;G.phase='Clean up';const r2=await clean();
+  out.push(['next Clean up without it',[r2.err,asked,hands(),G.players[0].money],[null,[],[0,0],2]])`);
+S['2b a silenced Post Birth Abortion gives nothing']=P2(`
+  const s=setup();s.silenced=true;const r=await clean();
+  out.push(['no error',r.err,null],['no prompt',asked,[]],['both discard',hands(),[0,0]])`);
+S['2b search simulation Clean up with Post Birth Abortion']=P2(`
+  const s=setup();G.pending=[];_simCleanupStep();
+  out.push(['the card left',G.players[0].discard.includes(s),true],['hand kept, the opponent discards',hands(),[2,0]]);
+  G.phase='Clean up';_simCleanupStep();out.push(['next one discards',hands(),[0,0]]);
+  const t=setup();t.silenced=true;_simCleanupStep();out.push(['silenced',hands(),[0,0]])`);
 
 /* ---------- 3. "least VP" policies ---------- */
 const VPS={2:[[0,0],[1,1]],3:[[0,0,0],[2,2,5]],4:[[0,0,0,0],[1,1,1,4]]};

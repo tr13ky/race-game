@@ -663,9 +663,7 @@ async function playRound(){
   if(!G||G.over)return;
   G.phase='Clean up';render();
   await cleanUpPlay();
-  for(const p of P){const list=(p.skipDiscard||skipDiscardMod(p))&&p.hand.length?await chooseKeep(p):p.hand.slice();const n=list.length;p.money+=n;if(n)log(`${p.name} discards ${n} card(s) from hand${G.campaign&&!G.campaign.features.money?'':` for $${n}`}.`);if(p.hand.length>n)log(`${p.name} keeps ${p.hand.length-n} card(s) in hand.`);for(const c of list)await discardFromHand(c)}
-  G.cleanDbl=null;
-  P.forEach(p=>p.skipDiscard=false);
+  await cleanUpHands();
   await flushPending();if(G.over)return;
   P.forEach(p=>[...p.classified,...p.hand,...p.deck,...p.discard,...p.purged].forEach(c=>c.silenced=false));
   G.noTgtUnits=false;P.forEach(p=>p.corpChoice=false);
@@ -675,11 +673,20 @@ async function playRound(){
   await buyPhase();
   if(!G.sandbox)refillShop();render();
 }
+// Clean up, the hands: run right after cleanUpPlay().
+async function cleanUpHands(){
+  const P=G.players;
+  for(const p of P){const list=(p.skipDiscard||skipDiscardMod(p))&&p.hand.length?await chooseKeep(p):p.hand.slice();const n=list.length;p.money+=n;if(n)log(`${p.name} discards ${n} card(s) from hand${G.campaign&&!G.campaign.features.money?'':` for $${n}`}.`);if(p.hand.length>n)log(`${p.name} keeps ${p.hand.length-n} card(s) in hand.`);for(const c of list)await discardFromHand(c)}
+  G.cleanDbl=null;
+  P.forEach(p=>p.skipDiscard=false);
+}
 // Clean up, the cards in play: R9 order (leavers go to the discard before pay-to-stay costs).
 async function cleanUpPlay(){
   returnControl(); // "until the end of the turn" control ends before Clean up takes cards out of play
   applyEntrenchGrants();
   G.cleanDbl=liveDoublers(); // (Coyote) counts for the whole Clean up, even after it has left play; cleared once the hand is discarded
+  // (Post Birth Abortion) "may skip discarding" too: read now, while its source is still in play (a card that isn't Entrenched leaves below, before the hand discard)
+  for(const p of G.players)if(skipDiscardMod(p))p.skipDiscard=true;
   // R9: decide who stays first, send the cards that are certain to leave to the discard BEFORE the Entrenched pay-to-stay costs (e.g. Book Worm's
   // "purge a card from your discard"), so a card that was in play this turn can be paid with. Cards with a cost (and Entrenched cards) are still in play here.
   const stay=new Set(G.districts.flatMap(d=>d.cards).filter(c=>staysEntrenched(c)));
