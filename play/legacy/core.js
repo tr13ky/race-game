@@ -663,9 +663,7 @@ async function playRound(){
   if(!G||G.over)return;
   G.phase='Clean up';render();
   await cleanUpPlay();
-  for(const p of P){const list=(p.skipDiscard||skipDiscardMod(p))&&p.hand.length?await chooseKeep(p):p.hand.slice();const n=list.length;p.money+=n;if(n)log(`${p.name} discards ${n} card(s) from hand${G.campaign&&!G.campaign.features.money?'':` for $${n}`}.`);if(p.hand.length>n)log(`${p.name} keeps ${p.hand.length-n} card(s) in hand.`);for(const c of list)await discardFromHand(c)}
-  G.cleanDbl=null;
-  P.forEach(p=>p.skipDiscard=false);
+  await cleanUpHands();
   await flushPending();if(G.over)return;
   P.forEach(p=>[...p.classified,...p.hand,...p.deck,...p.discard,...p.purged].forEach(c=>c.silenced=false));
   G.noTgtUnits=false;P.forEach(p=>p.corpChoice=false);
@@ -675,11 +673,20 @@ async function playRound(){
   await buyPhase();
   if(!G.sandbox)refillShop();render();
 }
+// Clean up, the hands: run right after cleanUpPlay().
+async function cleanUpHands(){
+  const P=G.players;
+  for(const p of P){const list=(p.skipDiscard||skipDiscardMod(p))&&p.hand.length?await chooseKeep(p):p.hand.slice();const n=list.length;p.money+=n;if(n)log(`${p.name} discards ${n} card(s) from hand${G.campaign&&!G.campaign.features.money?'':` for $${n}`}.`);if(p.hand.length>n)log(`${p.name} keeps ${p.hand.length-n} card(s) in hand.`);for(const c of list)await discardFromHand(c)}
+  G.cleanDbl=null;
+  P.forEach(p=>p.skipDiscard=false);
+}
 // Clean up, the cards in play: R9 order (leavers go to the discard before pay-to-stay costs).
 async function cleanUpPlay(){
   returnControl(); // "until the end of the turn" control ends before Clean up takes cards out of play
   applyEntrenchGrants();
   G.cleanDbl=liveDoublers(); // (Coyote) counts for the whole Clean up, even after it has left play; cleared once the hand is discarded
+  // (Post Birth Abortion) "may skip discarding" too: read now, while its source is still in play (a card that isn't Entrenched leaves below, before the hand discard)
+  for(const p of G.players)if(skipDiscardMod(p))p.skipDiscard=true;
   // R9: decide who stays first, send the cards that are certain to leave to the discard BEFORE the Entrenched pay-to-stay costs (e.g. Book Worm's
   // "purge a card from your discard"), so a card that was in play this turn can be paid with. Cards with a cost (and Entrenched cards) are still in play here.
   const stay=new Set(G.districts.flatMap(d=>d.cards).filter(c=>staysEntrenched(c)));
@@ -744,33 +751,45 @@ async function election(){
     if(top.length>1){const bp=Math.max(...top.map(p=>p.pop));top=top.filter(p=>p.pop===bp);if(top.length===1)log('Tie broken by popularity.')}
     if(top.length===1)winner=top[0];else log('Nobody wins the presidency. The current President stays for turn order.');
   }
-  if(winner){G.president=winner.idx;fireEvent('becamePresident',{d:-1,owner:winner.idx,by:winner.idx});winner.vp+=2;log(`${winner.name} becomes President and gains 2 VP.`);if(typeof triggerAvatarElectionWin==='function')triggerAvatarElectionWin(winner,'pres');speak(winner.idx,'vp');render();await offerPolicy(winner,null)}
+  if(winner){G.president=winner.idx;fireEvent('becamePresident',{d:-1,owner:winner.idx,by:winner.idx});winner.vp+=2;log(`${winner.name} becomes President and gains 2 VP.`);if(typeof triggerAvatarElectionWin==='function')triggerAvatarElectionWin(winner,'pres');speak(winner.idx,'vp');render()}
+  // All election VP is scored before any policy is drawn or leftover vote placed, so a player who reaches the VP target ends the game at once.
   // Held votes: each player spends them in any order on local elections (localCost(n) votes each, once per District they control) or puts them on their cards in play.
+  const won=P.map(()=>[]); // the Districts each player won: their policies are offered after the VP check
   for(const p of order(G.president)){
     const held=new Set();const pl=commits[p.idx];
     if(pl&&pl.locs){// the human's combined plan: local elections first, then votes stored on cards, the rest are dropped
       G.actor=p.idx;
-      for(const i of pl.locs){if(G.over)break;if(ctl[i]!==p.idx||held.has(i)||fist[p.idx]<localCost(held.size))continue;fist[p.idx]-=localCost(held.size);held.add(i);p.vp+=1;log(`${p.name} wins a local election in ${G.districts[i].name}: +1 VP.`);if(typeof triggerAvatarElectionWin==='function')triggerAvatarElectionWin(p,'local');speak(p.idx,'election');render();await offerPolicy(p,i)}
-      await placeLeftoverVotes(p);
-      fist[p.idx]=0;continue}
-    while(fist[p.idx]>0&&!G.over){
+      for(const i of pl.locs){if(G.over)break;if(ctl[i]!==p.idx||held.has(i)||fist[p.idx]<localCost(held.size))continue;fist[p.idx]-=localCost(held.size);held.add(i);p.vp+=1;log(`${p.name} wins a local election in ${G.districts[i].name}: +1 VP.`);if(typeof triggerAvatarElectionWin==='function')triggerAvatarElectionWin(p,'local');speak(p.idx,'election');render();won[p.idx].push(i)}
+      continue}
+    while(fist[p.idx]>0&&!G.over&&!(over&&over.vp>=vpWin())){ // an overthrow leaves nobody else able to score: stop asking once it has won
       const mine=G.districts.flatMap(d=>d.cards).filter(c=>c.owner===p.idx&&c.faceUp&&staysEntrenched(c));
       const locs=G.districts.map((_,i)=>i).filter(i=>ctl[i]===p.idx&&!held.has(i)&&fist[p.idx]>=localCost(held.size));
-      if(!locs.length){await placeLeftoverVotes(p);break}// nothing but cards left: every vote must be stored (no dropping)
+      if(!locs.length)break;// nothing but cards left: every vote must be stored (no dropping), after the policies below
       const opts=locs.map(i=>({label:`Local election in ${G.districts[i].name} (${votesText(localCost(held.size))}: +1 VP, draw a policy)`,value:{loc:i},loc:i,primary:true}))
         .concat(mine.map(c=>({label:`Put 1 vote on ${esc(def(c).name)} in ${G.districts[districtOf(c)].name} (Entrenched)`,value:c})));
       G.actor=p.idx;const t=await choose(`${esc(p.name)}: you have ${fist[p.idx]} held vote(s). Spend them on local elections or put them on your Entrenched cards in play (you cannot drop them).`,opts,{ai:{kind:'voteSpend'}});
-      if(!t){await placeLeftoverVotes(p);break}
-      if(t.loc!=null){const i=t.loc;fist[p.idx]-=localCost(held.size);held.add(i);p.vp+=1;log(`${p.name} wins a local election in ${G.districts[i].name}: +1 VP.`);if(typeof triggerAvatarElectionWin==='function')triggerAvatarElectionWin(p,'local');speak(p.idx,'election');render();await offerPolicy(p,i);continue}
+      if(!t)break;
+      if(t.loc!=null){const i=t.loc;fist[p.idx]-=localCost(held.size);held.add(i);p.vp+=1;log(`${p.name} wins a local election in ${G.districts[i].name}: +1 VP.`);if(typeof triggerAvatarElectionWin==='function')triggerAvatarElectionWin(p,'local');speak(p.idx,'election');render();won[p.idx].push(i);continue}
       t.votes++;fist[p.idx]--;log(`${p.name} stores a vote on ${def(t).name}.`);render();
     }
   }
-  G.actor=null;G.fist=null;render();
-  const top=P.filter(p=>p.vp>=vpWin());
-  if(top.length){
+  G.actor=null;
+  const checkWin=async()=>{
+    const top=P.filter(p=>p.vp>=vpWin());if(!top.length)return false;
     const best=[...top].sort((a,b)=>b.vp-a.vp||b.pop-a.pop)[0];
-    await gameWon(best);
+    G.actor=null;G.fist=null;render();await gameWon(best);return true};
+  if(!G.over&&await checkWin())return;
+  // Nobody has won: the President's policy, then each player's local policies and leftover votes.
+  if(winner&&!G.over)await offerPolicy(winner,null);
+  for(const p of order(G.president)){
+    const planned=!!(commits[p.idx]&&commits[p.idx].locs);
+    if(planned||won[p.idx].length)G.actor=p.idx;
+    for(const i of won[p.idx]){if(G.over)break;await offerPolicy(p,i)}
+    await placeLeftoverVotes(p);
+    if(planned)fist[p.idx]=0;
   }
+  if(!G.over&&await checkWin())return;
+  G.actor=null;G.fist=null;render();
 }
 // The game is won (VP target reached): at the Election, or at once when a card's VP reaches it.
 async function gameWon(best){
@@ -923,8 +942,7 @@ async function playClassified(p,c,dPre){
   G.__fx=fx0;
   log(`${p.name} reveals Classified ${def(c).name} into ${G.districts[d].name}.`);fireEvent('classifiedPlayed',{card:c,by:p.idx});
   await flushPending();
-  if(!c.silenced&&def(c).act&&(await askActivateOnPlay(c,p,dPre!=null))){c.activated=true;c.acts=(c.acts||0)+1;await def(c).act({p,card:c,d})}
-  else await responseWindow(def(c).name);
+  if(!(await activateNow(c,p,dPre!=null)))await responseWindow(def(c).name); // activating as it is revealed is an activation like any other ('activated' fires)
 }
 async function applyTool(c,v){
   const p=curP();const owner=G.players[c.owner];
@@ -979,7 +997,10 @@ async function playerTools(){
   }
 }
 // Corporations (Colin): no selling. Each has "Activate: gain 1 of its District's resource" (once per turn, in your Activate step).
-async function corpActivate(p,D,k){if(k.used)return;if(k.owner!==p.idx){log(`${p.name} can't activate a corporation in ${D.name}: ${G.players[k.owner].name} controls it.`);return}k.used=true;log(`${p.name} activates a corporation in ${D.name}.`);await sellYield(p,D,1,true);await flushPending();render()}
+// A corporation's Activate (either kind) is an activation of its District's type, so Q, Lizard and Israel see it: the event first, then the ability, as for a unit.
+// It is not a card: abilities whose text says "card" (cardsOnly) ignore it.
+function corpActivated(p,D,k){const f=D.policy&&!D.policy.none&&D.policy.f!=='None'?D.policy.f:null;fireEvent('activated',{corp:k,d:D.idx,owner:p.idx,by:p.idx,faction:f})}
+async function corpActivate(p,D,k){if(k.used)return;if(k.owner!==p.idx){log(`${p.name} can't activate a corporation in ${D.name}: ${G.players[k.owner].name} controls it.`);return}k.used=true;log(`${p.name} activates a corporation in ${D.name}.`);corpActivated(p,D,k);await sellYield(p,D,1,true);await flushPending();render()}
 async function sellYield(p,D,val,income){if(!income)fireEvent('corpSold',{d:D.idx,owner:p.idx,by:p.idx});
   let y=polYield(D.policy);
   // Union Worker: until end of turn the player chooses what resource their corporations give (the standard yields, or the District's own).
@@ -992,7 +1013,7 @@ async function sellYield(p,D,val,income){if(!income)fireEvent('corpSold',{d:D.id
   if(y.res==='votes')await placeVotes(p,val*y.n,why,true);
 }
 // A corporation is the type of its District's current policy, so it has what cards grant that type. Using one is its Activate for the turn, like the resource.
-async function corpGrant(p,D,k,g){if(!g||k.used||k.owner!==p.idx)return;const u=p.ai?null:undoPoint(p,null,()=>{k.used=false});k.used=true;log(`${p.name} uses ${def(g[0]).name}'s granted Activate on a corporation in ${D.name}.`);await runAbility(g[0],{on:'activate',do:g[1].do},p,G.districts.indexOf(D),{undo:u});await flushPending();render()}
+async function corpGrant(p,D,k,g){if(!g||k.used||k.owner!==p.idx)return;const u=p.ai?null:undoPoint(p,null,()=>{k.used=false});k.used=true;log(`${p.name} uses ${def(g[0]).name}'s granted Activate on a corporation in ${D.name}.`);corpActivated(p,D,k);await runAbility(g[0],{on:'activate',do:g[1].do},p,G.districts.indexOf(D),{undo:u});await flushPending();render()}
 // Corporations: nothing granted, one click activates (no dialog). With a granted ability the click asks which one. No destroy option.
 function corpReady(d,i){if(!G||G.busy||G.target||!G.ui||G.ui.mode!=='activate')return false;const p=curP();const k=G.districts[d]&&G.districts[d].corps[i];return !!(p&&!p.ai&&k&&k.owner===p.idx&&!k.used&&G.viewer===p.idx&&viewerMayAct(p))}
 function corpClick(d,i){
@@ -1355,6 +1376,7 @@ const RULES_HTML=`<h2 class="rl-title">Rules</h2>
 <ul>
 <li>Players may enact 1 local policy at each district they control by spending 1 vote.</li>
 <li>Each local election scores 1 VP. Draw 1 policy and you may enact it in that district.</li>
+<li>All election VP is scored before any policies are drawn. If someone reaches the VP target, the game ends right away.</li>
 </ul>
 </div>
 <div class="rl-step"><h4><span class="rl-num">4</span>Clean up</h4>

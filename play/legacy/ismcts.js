@@ -796,6 +796,8 @@ function _simCleanupStep() {
   returnControl();
   if (typeof applyEntrenchGrants === 'function') applyEntrenchGrants();
   G.cleanDbl = liveDoublers();
+  // (Post Birth Abortion) read while its source is still in play, as cleanUpPlay() does
+  if (typeof skipDiscardMod === 'function') for (const p of G.players) if (skipDiscardMod(p)) p.skipDiscard = true;
   const cost = c => def(c).rule.entrenched === 'cost';
   const stay = new Set(allInPlay().filter(c => staysEntrenched(c)));
   for (const c of allInPlay()) if (!stay.has(c) && !(cost(c) && !c.silenced)) discardCard(c);

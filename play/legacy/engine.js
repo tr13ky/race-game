@@ -182,8 +182,39 @@ const CATS={target:'Targeting',zone:'Zones (move cards)',resource:'Resources',st
 const PRIM={};
 const an=n=>/^[aeiou]/i.test(n)?'an':'a';
 // target: choose a card (any zone), result in x.last. Everything that chooses game objects goes through pickT (arrows, target costs, "targeted" events).
+// A faction named without "card" or "unit" also means corporations of that type (tgt.corps, Colin's rule): Crisis Actor, Deepfake's copy.
+const typedCorps=(x,t)=>t&&t.corps?corpList(x,t).filter(o=>{const f=o.D.policy.f;return !!polYield(o.D.policy)&&(!t.faction||f===resF(t.faction,x.card,x))&&!(t.notFaction&&f===resF(t.notFaction,x.card,x))}):[];
+// pickT that also offers those corporations: returns a card or {D,k,di}. With none of them it is pickT. byOwner: its controller gets the effect, so a bot only takes its own.
+async function pickCardOrCorp(x,t,what,extra,byOwner){
+  const pe=preTake('tc');
+  if(pe){const o=pe.v;if(!typedCorps(x,t).some(q=>q.k===o.k)){log(`${corpLbl(o)} is no longer a legal target, so the effect on it is canceled.`);return null}return {D:o.D,k:o.k,di:G.districts.indexOf(o.D)}}
+  const corps=typedCorps(x,t);
+  if(!corps.length||(x.pre&&x.curStep&&x.pre.has(x.curStep)))return pickT(x,t,what,extra);
+  const f=tgtFilter(x,t,extra),hid=noChoose(),cards=allInPlay().filter(c=>f(c)&&!hid(c));
+  if(replacers('chooseTarget',{by:x.p.idx}).some(([c,a])=>a.restrict==='self'&&cards.includes(c)))return pickT(x,t,what,extra); // "all targets must target this card"
+  const take=async o=>{await corpTargeted(x,o);if(!o.D.corps.includes(o.k))return null;showTarget(x,corpKey(o));return o};
+  if(G.sim||(typeof isAI==='function'&&isAI(x.p))){
+    const mine=o=>!byOwner||o===x.p.idx,good=corps.filter(o=>mine(o.k.owner));
+    if(cards.some(c=>mine(c.owner)&&(def(c).act||entryActs(c).length||(byOwner&&cardGrants(c).length)||def(c).rule.abilities.some(a=>a.on==='phaseEnd')))||(!good.length&&cards.length))return pickT(x,t,what,extra);
+    const o=good[0]||(noneOK(x)?null:corps[0]);commit(x);return o?take(o):null}
+  const back=canBack(x);const v=chose(x,await choose(`${cn(x)}: choose a target that ${what}.`,[...cards.map(c=>({label:`${esc(def(c).name)} <span class="muted">(${esc(G.districts[districtOf(c)].name)})</span>`,value:c})),...corps.map(o=>({label:esc(corpLbl(o)),value:o})),...declineOpts(x,back)],{auto:false,pick:{undo:back,cards,corps:corps.map(o=>[o.di,o.D.corps.indexOf(o.k)]),corpVals:corps,...(x.card&&x.card.kind!=='policy'&&x.card.uid!=null?{src:x.card.uid}:{})}}));
+  if(!v)return null;
+  if(v.D)return take(v);
+  const z0=zoneKey(v),d0=districtOf(v);await onTargeted(x,v);return zoneKey(v)===z0&&districtOf(v)===d0?v:null}
+// The Activates granted to a card (Dove, Student Activist, Post Birth Abortion, a policy), and running one granted Activate for a copy.
+const cardGrants=c=>c.silenced?[]:grantedActs(factionsOf(c),c);
+const copyGrant=(c,[s,a],p,d,opt)=>runAbility(c,{on:'activate',do:a.do,quiet:a.quiet,polD:s.kind==='policy'?s.district:null},p,d,{...opt,copy:true});
+// Copying a corporation: its District's resource and the Activates granted to its type (all of them, or the one chosen), for cp.
+// Its own Activate stays unused and, like a copied card Activate, nothing counts as "activated".
+async function copyCorp(x,o,cp,all){
+  const d=G.districts.indexOf(o.D),gr=grantedActs([o.D.policy.f]),res=()=>sellYield(cp,o.D,1,true),grant=g=>copyGrant(g[0],g,cp,d,cp!==x.p?{req:true}:{});
+  log(`${cn(x)}: ${cp.name} copies ${all?'all the Activates':'the Activate'} of ${corpLbl(o)}.`);
+  await whileResolving([x.card],async()=>{const a0=G.actor;G.actor=cp.idx;try{
+    let i=0;if(!all&&gr.length)i=await choose(`${cn(x)}: which Activate?`,[{label:`Gain ${yieldText(o.D.policy)}`,value:0,primary:true},...gr.map(([s,a],k)=>({label:`${esc(def(s).name)} grants: ${esc((a.do||[]).map(stepText).join(', then '))}`,value:k+1}))]);
+    if(all){await res();for(const g of gr)await grant(g)}else if(i)await grant(gr[i-1]);else await res()
+  }finally{G.actor=a0}})}
 PRIM.target={cat:'target',label:'Target a card (later steps can use "That card")',params:[P_TGT],ai:{w:0,tags:['target']},pre:s=>!s.quiet,
-  run:async(x,s)=>{if(s.tgt&&typeof s.tgt==='object'&&s.tgt.owner==='me'&&zonesOf(s.tgt).includes('top'))topCard(x.p);const t=await pickT(x,s.tgt,s.what||'is targeted',null,s.quiet?{search:true}:{});x.did=!!t;if(t){x.last=t;if(!s.silent)log(`${cn(x)} targets ${cardLabel(t)}.`)}}};
+  run:async(x,s)=>{if(s.tgt&&typeof s.tgt==='object'&&s.tgt.owner==='me'&&zonesOf(s.tgt).includes('top'))topCard(x.p);x.lastCorp=null;const t=s.tgt&&s.tgt.corps?await pickCardOrCorp(x,s.tgt,s.what||'is targeted',null,true):await pickT(x,s.tgt,s.what||'is targeted',null,s.quiet?{search:true}:{});x.did=!!t;if(t&&t.D){x.last=null;x.lastCorp=t;return}if(t){x.last=t;if(!s.silent)log(`${cn(x)} targets ${cardLabel(t)}.`)}}};
 /* zone: ONE primitive moves cards between zones. kill = from play to discard, purge = to purge, draw = from top to hand ... */
 const PILE={ // moves of whole piles / the top of a deck / cards of a hand (from>to)
   'top>hand':{who:(x,s)=>'draws '+num(x,s.n),run:async(x,s,q)=>{const g=drawCards(q,num(x,s.n));log(`${q.name} draws ${g} card(s) (${cn(x)}).`)}},
@@ -437,13 +468,15 @@ PRIM.activate={cat:'flow',label:"Activate target card's Activate (or Phase End) 
     if(s.copy){const cp=s.byOwner?G.players[t.owner]:x.p;log(`${cn(x)}: ${cp.name} copies the Phase End of ${cardLabel(t)}.`);const d=s.byOwner?districtOf(t):x.d>=0?x.d:districtOf(t);await whileResolving([x.card,t],async()=>{for(const ab of def(t).rule.abilities.filter(a=>a.on==='phaseEnd'))await runAbility(t,ab,cp,d,compel(cp))});return}
     log(`${cn(x)} triggers the Phase End of ${cardLabel(t)}${s.reuse?' (even if already triggered)':''}.`);if(s.reuse)await whileResolving([x.card,t],()=>runTrigger(t,'phaseEnd'));else await runTrigger(t,'phaseEnd');return}
   const cpOf=c=>s.copy&&!s.byOwner?x.p:G.players[c.owner];
-  const t=await pickT(x,s.tgt,'is activated',c=>inPlay(c)&&!((s.reuse||s.copy)&&isResolving(c))&&!!(def(c).act||entryActs(c).length)&&(s.reuse||s.all||!c.activated)&&(s.all||actPayable(c,cpOf(c))));x.did=!!t;if(!t){x.last=null;return}x.last=t;if(!inPlay(t)||!(def(t).act||entryActs(t).length)||(!s.reuse&&!s.all&&t.activated)||((s.reuse||s.copy)&&isResolving(t))){x.did=false;return}
-  if(s.copy&&s.all){const cp=cpOf(t);log(`${cn(x)}: ${cp.name} copies all the Activates of ${cardLabel(t)}.`);await whileResolving([x.card,t],async()=>{for(const ab of [...entryActs(t),...def(t).acts])await runAbility(t,ab,cp,districtOf(t),compel(cp))});return}
+  if(s.tgt==='last'&&x.lastCorp){const o=x.lastCorp;x.did=o.D.corps.includes(o.k);if(x.did)await copyCorp(x,o,s.byOwner?G.players[o.k.owner]:x.p,s.all);return}
+  const has=c=>!!(def(c).act||entryActs(c).length||(s.copy&&s.all&&cardGrants(c).length)); // "copies all its Activates" includes granted ones
+  const t=await pickCardOrCorp(x,s.tgt,'is activated',c=>inPlay(c)&&!((s.reuse||s.copy)&&isResolving(c))&&has(c)&&(s.reuse||s.all||!c.activated)&&(s.all||actPayable(c,cpOf(c))),s.byOwner);x.did=!!t;if(t&&t.D){x.last=null;await copyCorp(x,t,s.byOwner?G.players[t.k.owner]:x.p,s.all);return}if(!t){x.last=null;return}x.last=t;if(!inPlay(t)||!has(t)||(!s.reuse&&!s.all&&t.activated)||((s.reuse||s.copy)&&isResolving(t))){x.did=false;return}
+  if(s.copy&&s.all){const cp=cpOf(t);log(`${cn(x)}: ${cp.name} copies all the Activates of ${cardLabel(t)}.`);const gr=cardGrants(t);await whileResolving([x.card,t],async()=>{for(const ab of [...entryActs(t),...def(t).acts||[]])await runAbility(t,ab,cp,districtOf(t),{...compel(cp),copy:true});for(const g of gr)await copyGrant(t,g,cp,districtOf(t),compel(cp))});return}
   // One Activate: the card's entry Activate is one of them (for the District it is in now); using it leaves the card's other Activates unused.
   const E=entryActs(t),acts=def(t).acts||[];let entry=null;
   if(E.length){const all=[...E,...acts];let i=0;if(all.length>1){const a0=G.actor;G.actor=cpOf(t).idx;i=await choose(`${esc(def(t).name)}: which Activate?`,all.map((ab,k)=>({label:esc(abilityText(ab)),value:k})),{ai:{kind:'activateWhich',card:t,acts:all}});G.actor=a0}
     if(i<E.length)entry=E[i];else t.__actPick=i-E.length}
-  const use=p=>entry?runAbility(t,entry,p,districtOf(t),compel(p)):def(t).act({p,card:t,d:districtOf(t),...compel(p)});
+  const opt=p=>({...compel(p),...(s.copy?{copy:true}:{})});const use=p=>entry?runAbility(t,entry,p,districtOf(t),opt(p)):def(t).act({p,card:t,d:districtOf(t),...opt(p)});
   if(s.copy){const cp=cpOf(t);log(`${cn(x)}: ${cp.name} copies the Activate of ${cardLabel(t)}.`);await whileResolving([x.card,t],()=>use(cp));return}
   await enterFirst(t);const o=G.players[t.owner];if(!entry)t.activated=true;t.acts=(t.acts||0)+1;log(`${cn(x)} activates ${cardLabel(t)}${s.reuse?' (even if used)':''}.`);fireEvent('activated',{card:t,by:x.p.idx});
   if(s.reuse)await whileResolving([x.card,t],()=>use(o));else await use(o)}};
@@ -554,6 +587,9 @@ async function preOther(x,s,rs){
     const n=Math.min(rs.n||1,can.length);
     for(let k=0;k<n;k++){const i=await askMode(x,o,can,n,k);if(G.over)return false;if(i==null||!o[i])break;can=can.filter(j=>j!==i);prePush(x,s,'m',i);if(!(await preSteps(x,o[i].do||[])))return false}
     return true}
+  if((a==='target'||a==='trigAct')&&typedCorps(x,rs.tgt).length){const v=await pickCardOrCorp(x,rs.tgt,'is targeted',null,a==='target');if(G.over)return false;
+    if(v&&v.D)prePush(x,s,'tc',{D:v.D,k:v.k},corpKey(v));else{x.pre.set(s,v?{c:v,z:zoneKey(v),d:districtOf(v)}:null);if(v){x.stk.tg.push(arrowKey(v));render()}}
+    return true}
   if(a==='destroyCorp'||a==='stealCorp'||a==='moveCorp'){
     const o=await pickCorp(x,a==='stealCorp'?{where:rs.where,owner:'opp'}:rs,a==='destroyCorp'?'destroy':a==='stealCorp'?'steal':'move');if(G.over)return false;
     prePush(x,s,'corp',o?{D:o.D,k:o.k}:null,o?corpKey(o):null);
@@ -580,7 +616,7 @@ async function preSteps(x,steps){
       if(s.may){const pc=stepPayCost(x,s);if(pc&&!canPay(x.p,pc))continue;
         const yes=await (x.polD!=null?polYesno(x,s):yesno(`${cn(x)}: ${esc(stepText(s))}?`));if(G.over)return false;(x.preMay=x.preMay||new Map()).set(s,!!yes);if(!yes)continue}}
     if(rs&&rs.a==='moveZone'&&rs.eachOwner&&!s.if&&!s.may){const L=[];const sa=G.actor,pm=x.must;commit(x);x.opt=false;x.must=true;for(const q of order(x.p.idx)){const t=await pickT(x,rs.tgt,eachWhat(rs,q),c=>c.owner===q.idx);if(t){L.push({c:t,z:zoneKey(t),d:districtOf(t)});x.stk.tg.push(t.uid);render()}if(G.over)return false}G.actor=sa;x.must=pm;x.preEach.set(rs,L)}
-    else if(preTargetable(s)){x.opt=stepOpt(s,rs);x.must=mustStep(x,s,rs);const t=await pickT(x,rs.tgt,'is targeted',rs.a==='setStatus'&&rs.status==='silenced'&&x.p.ai?silenceable:(rs.a==='modify'&&rs.stat==='votes'&&rs.remove?c=>votesOn(c)>0:null));if(t||!x.late||allInPlay().some(tgtFilter(x,rs.tgt)))x.pre.set(s,t?{c:t,z:zoneKey(t),d:districtOf(t)}:null); // (late: nothing to choose yet, so ask when it resolves)
+    else if(preTargetable(s)&&!typedCorps(x,rs.tgt).length){x.opt=stepOpt(s,rs);x.must=mustStep(x,s,rs);const t=await pickT(x,rs.tgt,'is targeted',rs.a==='setStatus'&&rs.status==='silenced'&&x.p.ai?silenceable:(rs.a==='modify'&&rs.stat==='votes'&&rs.remove?c=>votesOn(c)>0:null));if(t||!x.late||allInPlay().some(tgtFilter(x,rs.tgt)))x.pre.set(s,t?{c:t,z:zoneKey(t),d:districtOf(t)}:null); // (late: nothing to choose yet, so ask when it resolves)
       x.opt=false;x.must=false;if(t){x.stk.tg.push(arrowKey(t));render()}if(G.over)return false;
       if(t&&rs.a==='moveZone'&&rs.to==='district'&&!rs.multi){const from=districtOf(t);const d=await chooseDistrict(`${cn(x)}: move ${esc(def(t).name)} to which District?`,i=>i!==from);if(d!=null)prePush(x,s,'d',d,'d'+d);if(G.over)return false}}
     else{x.opt=stepOpt(s,rs);x.must=mustStep(x,s,rs);const go=await preOther(x,s,rs);x.opt=false;x.must=false;if(!go)return false}}
@@ -861,7 +897,7 @@ function silenceable(c){if(c.silenced)return false;const r=def(c).rule||{};retur
 async function askActivateOnPlay(c,p,auto){if(!def(c).act)return true;if(!actPayable(c,p)){log(`${p.name} can't pay for ${def(c).name}'s Activate.`);return false}if(auto)return true;if(typeof isAI==='function'&&isAI(p))return typeof aiWantsActivate==='function'?aiWantsActivate(c,p):true;if(G.sim)return true;const a0=G.actor;G.actor=p.idx;try{const v=await choose(`${esc(p.name)}: ${esc(def(c).name)} was played. Activate it now?`,[{label:'Activate',value:1,primary:true},{label:'Not now',value:2}]);if(v!==1){log(`${p.name} plays ${def(c).name} without activating it.`);return false}return true}finally{G.actor=a0}}
 // Choices made as a card enters play (ability flag first: Think Tank's card type) resolve before that card can activate. A card with no Activate of its own is left unused (not marked activated), so it can still use a granted one (Dove etc.) this turn.
 async function enterFirst(c){for(;;){const i=(G.pending||[]).findIndex(q=>q.c===c&&q.first);if(i<0)return;const q=G.pending.splice(i,1)[0];await q.fn(q.c)}}
-async function activateNow(c,p){if(!inPlay(c)||c.silenced)return;await enterFirst(c);if(!inPlay(c)||!def(c).act)return;if(!(await askActivateOnPlay(c,p)))return;c.activated=true;c.acts=(c.acts||0)+1;log(`${p.name}'s ${def(c).name} activates as it is played.`);fireEvent('activated',{card:c,by:p.idx});await def(c).act({p,card:c,d:districtOf(c)})}
+async function activateNow(c,p,auto){if(!inPlay(c)||c.silenced)return;await enterFirst(c);if(!inPlay(c)||!def(c).act)return;if(!(await askActivateOnPlay(c,p,auto)))return;c.activated=true;c.acts=(c.acts||0)+1;log(`${p.name}'s ${def(c).name} activates as it is played.`);fireEvent('activated',{card:c,by:p.idx});await def(c).act({p,card:c,d:districtOf(c)});return true}
 async function toDiscardByEffect(c,killed){if(inPlay(c)&&hasCant(c,'leavePlay')){log(`${def(c).name} can't leave play.`);return}const wasIn=inPlay(c);const d0=districtOf(c);if(killed&&selfHook(c,'notKilled'))killed=false;/* e.g. Ghostly Grifter: put into discard, not killed */discardCard(c);if(killed&&wasIn)fireEvent('killed',{card:c,d:d0,by:G.actor!=null?G.actor:c.owner});if(def(c).onDiscard&&!c.silenced)await def(c).onDiscard(c)}
 // A yes/no asked by a policy: answered with Yes / No buttons on that District's policy bar (a table prompt like picking a target; guests answer it through G.target).
 function polYesno(x,s){const q=s.a==='swap'?'Swap 1 of your cards here for the top card of your deck':stepText({...s,may:false,if:undefined}).replace(/<[^>]*>/g,'').replace(/^\s*\S/,m=>m.toUpperCase());return choose(`${cn(x)}: ${esc(stepText(s))}?`,[{label:'Yes',value:true,primary:true},{label:'No',value:false}],{pick:{yesno:true,pol:x.polD,hint:q+'?'}})}
@@ -872,6 +908,7 @@ async function runSteps(x,steps){
     if(s.asPlayed&&i&&steps[i-1].a==='play')continue;
     x.gainNext=s.a==='play'&&steps[i+1]&&steps[i+1].asPlayed?steps[i+1]:null;
     if(s.if&&!cond(s.if,x)){continue}
+    if(x.copy&&s.tgt==='self'&&(s.a==='untap'||(s.a==='setStatus'&&s.status==='activated')))continue; // "activate again" on a copied card would clear the card's own used mark
     if(s.may){const pc=stepPayCost(x,s);if(pc&&!canPay(x.p,pc)){log(`${x.p.name} can't pay ${payText(pc)} (${cn(x)}).`);x.did=false;continue}}
     const onYes=s.may&&x.ab&&x.ab.onYes;
     if(s.may&&!(x.preMay&&x.preMay.has(s)?x.preMay.get(s):onYes&&x.p.ai?botPurges(x.p,x.last):await (x.polD!=null?polYesno(x,s):yesno(`${cn(x)}: ${stepPayCost(x,s)?`pay ${stepPayCost(x,s).pop} popularity`:esc(onYes&&x.last?'purge '+def(x.last).name:stepText(s))}?`)))){x.did=false;continue}
@@ -993,7 +1030,7 @@ function hasCant(c,k){if(k==='classify'&&G&&G.campaign&&!G.campaign.features.cla
 // G.cleanDbl: [[uid,owner]] of the doubling sources in play when Clean up started. Everything a Clean up discards leaves at the same time, so they count until the hand is discarded.
 const liveDoublers=()=>modList('triggerTimes').map(([s])=>[s.uid,s.owner]);
 function discardDoublers(pi){if(!G||!G.districts||pi==null)return 0;return new Set([...liveDoublers(),...(G.cleanDbl||[])].filter(([,o])=>o===pi).map(([u])=>u)).size}
-// One event payload for every event: ev = {card|null, corp?, d, owner, by, src?, from?, to?, amount?}. (Old form fireEvent(name,card,by) is still accepted: tests/coverage.cjs uses it.)
+// One event payload for every event: ev = {card|null, corp?, faction? (a corporation's type), d, owner, by, src?, from?, to?, amount?}. (Old form fireEvent(name,card,by) is still accepted: tests/coverage.cjs uses it.)
 function fireEvent(name,ev,by){
   if(!G||!G.districts)return;if(ev&&ev.uid!=null)ev={card:ev,by};else{ev=ev||{};if(by!==undefined&&ev.by==null)ev.by=by}
   if(!G.sim&&typeof sfxEvent==='function')sfxEvent(name);if(!G.sim&&typeof botTalk==='function')botTalk(name,ev);
@@ -1006,7 +1043,7 @@ function fireEvent(name,ev,by){
     const ld=districtOf(L),cd=ev.d;const mine=ev.by===L.owner;
     const sc=ab.scope||'any';if(sc==='self'&&card!==L)continue;
     if(sc==='here'&&cd!==ld)continue;if(sc==='mine'&&!mine)continue;if(sc==='mineHere'&&!(mine&&cd===ld))continue;if(sc==='mineOther'&&!(mine&&cd!==ld))continue;if(sc==='opp'&&mine)continue;if(sc==='oppMine'&&(mine||ev.owner!==L.owner))continue;
-    if(ab.faction&&(!card||!factionsOf(card).includes(resF(ab.faction,L))))continue;
+    if(ab.faction&&!(card?factionsOf(card):[ev.faction]).includes(resF(ab.faction,L)))continue; // ev.faction: a corporation's type (core.js corpActivated)
     if(L===card&&sc!=='self'&&(name==='activated'?ab.notSelf===true:(ab.notSelf!==false&&name!=='purged')))continue;
     if(ab.cardsOnly&&!card)continue; // corporations are not cards: they neither trigger nor use up the once per turn
     if(ab.once&&(ab.onYes?onceSpent(L,ab):onceUsed(L,ab)))continue; // onYes (Fentanyl): used up only by saying yes
@@ -1179,8 +1216,8 @@ function compileCard(id){
     // R10: several Activates and the card was not activated through one of its own buttons (played from discard/purge/deck/Classified, copied, ...): the player CHOOSES which one (no default). Only one legal Activate: no question.
     const legal=cand.filter(i=>!acts[i].if||cond(acts[i].if,{p:x.p,card:c,d:x.d}));const L=legal.length?legal:cand;
     if(acts.length>1&&pk!=null&&acts[pk])ix=pk;else if(L.length>1){const o=L.map(i=>({label:esc(abilityText(acts[i])),value:i}));ix=await choose(`${esc(d.name)}: which Activate?`,o,{ai:{kind:'activateWhich',card:c,acts:L.map(i=>acts[i])}})}else ix=L[0];
-    ab=acts[ix];if(c){c.usedAct=c.usedAct||{};c.usedAct[ix]=true;if(ab.exclusive)c.exclUsed=true}
-    await runAbility(c,ab,x.p,x.d,{...(x.undo&&!(ab.must&&(ab.must==='always'||cond(ab.must,{p:x.p,card:c,d:x.d})))?{undo:x.undo}:{}),...(x.req?{req:true}:{})})}:null;
+    ab=acts[ix];if(c&&!x.copy){c.usedAct=c.usedAct||{};c.usedAct[ix]=true;if(ab.exclusive)c.exclUsed=true}
+    await runAbility(c,ab,x.p,x.d,{...(x.undo&&!(ab.must&&(ab.must==='always'||cond(ab.must,{p:x.p,card:c,d:x.d})))?{undo:x.undo}:{}),...(x.req?{req:true}:{}),...(x.copy?{copy:true}:{})})}:null;
   d.onDiscard=null;d.onPurge=null;d.onEnter=false;
   d.status=ruleStatus(r);
   d.auto=describeRule(r);
