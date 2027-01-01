@@ -744,33 +744,45 @@ async function election(){
     if(top.length>1){const bp=Math.max(...top.map(p=>p.pop));top=top.filter(p=>p.pop===bp);if(top.length===1)log('Tie broken by popularity.')}
     if(top.length===1)winner=top[0];else log('Nobody wins the presidency. The current President stays for turn order.');
   }
-  if(winner){G.president=winner.idx;fireEvent('becamePresident',{d:-1,owner:winner.idx,by:winner.idx});winner.vp+=2;log(`${winner.name} becomes President and gains 2 VP.`);if(typeof triggerAvatarElectionWin==='function')triggerAvatarElectionWin(winner,'pres');speak(winner.idx,'vp');render();await offerPolicy(winner,null)}
+  if(winner){G.president=winner.idx;fireEvent('becamePresident',{d:-1,owner:winner.idx,by:winner.idx});winner.vp+=2;log(`${winner.name} becomes President and gains 2 VP.`);if(typeof triggerAvatarElectionWin==='function')triggerAvatarElectionWin(winner,'pres');speak(winner.idx,'vp');render()}
+  // All election VP is scored before any policy is drawn or leftover vote placed, so a player who reaches the VP target ends the game at once.
   // Held votes: each player spends them in any order on local elections (localCost(n) votes each, once per District they control) or puts them on their cards in play.
+  const won=P.map(()=>[]); // the Districts each player won: their policies are offered after the VP check
   for(const p of order(G.president)){
     const held=new Set();const pl=commits[p.idx];
     if(pl&&pl.locs){// the human's combined plan: local elections first, then votes stored on cards, the rest are dropped
       G.actor=p.idx;
-      for(const i of pl.locs){if(G.over)break;if(ctl[i]!==p.idx||held.has(i)||fist[p.idx]<localCost(held.size))continue;fist[p.idx]-=localCost(held.size);held.add(i);p.vp+=1;log(`${p.name} wins a local election in ${G.districts[i].name}: +1 VP.`);if(typeof triggerAvatarElectionWin==='function')triggerAvatarElectionWin(p,'local');speak(p.idx,'election');render();await offerPolicy(p,i)}
-      await placeLeftoverVotes(p);
-      fist[p.idx]=0;continue}
-    while(fist[p.idx]>0&&!G.over){
+      for(const i of pl.locs){if(G.over)break;if(ctl[i]!==p.idx||held.has(i)||fist[p.idx]<localCost(held.size))continue;fist[p.idx]-=localCost(held.size);held.add(i);p.vp+=1;log(`${p.name} wins a local election in ${G.districts[i].name}: +1 VP.`);if(typeof triggerAvatarElectionWin==='function')triggerAvatarElectionWin(p,'local');speak(p.idx,'election');render();won[p.idx].push(i)}
+      continue}
+    while(fist[p.idx]>0&&!G.over&&!(over&&over.vp>=vpWin())){ // an overthrow leaves nobody else able to score: stop asking once it has won
       const mine=G.districts.flatMap(d=>d.cards).filter(c=>c.owner===p.idx&&c.faceUp&&staysEntrenched(c));
       const locs=G.districts.map((_,i)=>i).filter(i=>ctl[i]===p.idx&&!held.has(i)&&fist[p.idx]>=localCost(held.size));
-      if(!locs.length){await placeLeftoverVotes(p);break}// nothing but cards left: every vote must be stored (no dropping)
+      if(!locs.length)break;// nothing but cards left: every vote must be stored (no dropping), after the policies below
       const opts=locs.map(i=>({label:`Local election in ${G.districts[i].name} (${votesText(localCost(held.size))}: +1 VP, draw a policy)`,value:{loc:i},loc:i,primary:true}))
         .concat(mine.map(c=>({label:`Put 1 vote on ${esc(def(c).name)} in ${G.districts[districtOf(c)].name} (Entrenched)`,value:c})));
       G.actor=p.idx;const t=await choose(`${esc(p.name)}: you have ${fist[p.idx]} held vote(s). Spend them on local elections or put them on your Entrenched cards in play (you cannot drop them).`,opts,{ai:{kind:'voteSpend'}});
-      if(!t){await placeLeftoverVotes(p);break}
-      if(t.loc!=null){const i=t.loc;fist[p.idx]-=localCost(held.size);held.add(i);p.vp+=1;log(`${p.name} wins a local election in ${G.districts[i].name}: +1 VP.`);if(typeof triggerAvatarElectionWin==='function')triggerAvatarElectionWin(p,'local');speak(p.idx,'election');render();await offerPolicy(p,i);continue}
+      if(!t)break;
+      if(t.loc!=null){const i=t.loc;fist[p.idx]-=localCost(held.size);held.add(i);p.vp+=1;log(`${p.name} wins a local election in ${G.districts[i].name}: +1 VP.`);if(typeof triggerAvatarElectionWin==='function')triggerAvatarElectionWin(p,'local');speak(p.idx,'election');render();won[p.idx].push(i);continue}
       t.votes++;fist[p.idx]--;log(`${p.name} stores a vote on ${def(t).name}.`);render();
     }
   }
-  G.actor=null;G.fist=null;render();
-  const top=P.filter(p=>p.vp>=vpWin());
-  if(top.length){
+  G.actor=null;
+  const checkWin=async()=>{
+    const top=P.filter(p=>p.vp>=vpWin());if(!top.length)return false;
     const best=[...top].sort((a,b)=>b.vp-a.vp||b.pop-a.pop)[0];
-    await gameWon(best);
+    G.actor=null;G.fist=null;render();await gameWon(best);return true};
+  if(!G.over&&await checkWin())return;
+  // Nobody has won: the President's policy, then each player's local policies and leftover votes.
+  if(winner&&!G.over)await offerPolicy(winner,null);
+  for(const p of order(G.president)){
+    const planned=!!(commits[p.idx]&&commits[p.idx].locs);
+    if(planned||won[p.idx].length)G.actor=p.idx;
+    for(const i of won[p.idx]){if(G.over)break;await offerPolicy(p,i)}
+    await placeLeftoverVotes(p);
+    if(planned)fist[p.idx]=0;
   }
+  if(!G.over&&await checkWin())return;
+  G.actor=null;G.fist=null;render();
 }
 // The game is won (VP target reached): at the Election, or at once when a card's VP reaches it.
 async function gameWon(best){
@@ -1355,6 +1367,7 @@ const RULES_HTML=`<h2 class="rl-title">Rules</h2>
 <ul>
 <li>Players may enact 1 local policy at each district they control by spending 1 vote.</li>
 <li>Each local election scores 1 VP. Draw 1 policy and you may enact it in that district.</li>
+<li>All election VP is scored before any policies are drawn. If someone reaches the VP target, the game ends right away.</li>
 </ul>
 </div>
 <div class="rl-step"><h4><span class="rl-num">4</span>Clean up</h4>

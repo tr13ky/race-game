@@ -9,6 +9,7 @@ fs.writeFileSync(path.join(tmp,'p.html'),require(path.join(__dirname,'../pagebui
 
 async function tests(){
   const out=[];const T=(name,ok,extra)=>out.push({name,ok:!!ok,extra:ok?'':JSON.stringify(extra===undefined?null:extra)});
+  const realOffer=offerPolicy;
   window.loop=async()=>{};window.offerPolicy=async()=>{};window.handoff=async()=>{};
   // np seats, all human (their commit is scripted); ctl[d] = the seat that controls District d (null: empty)
   const board=(np,ctl)=>{newGame(['A','B','C','D'].slice(0,np),false,{ai:[]});G.president=0;
@@ -111,6 +112,49 @@ async function tests(){
   T('old rules: 1 vote is not enough',G.players[0].vp===0);
   board(2,[null,null,null]);
   T('a new game is back on the current rules',!G.oldRules&&!G.localRising&&!G.localBase&&localCost(2)===1);
+  // ---- VP is scored before policies and leftover votes ----
+  // Real policy prompts, every card Entrenched (so 2 Districts held = a leftover vote has a choice). The log of prompts says who was asked what, in order.
+  const play=async(np,ctl,vp,held,plans=[],pres=[],pop=[],setup)=>{board(np,ctl);if(setup)setup();const V=vpWin();G.players.forEach((p,i)=>{p.vp=vp[i]==null?0:V+vp[i];p.pop=pop[i]||0});
+    const saved={choose,staysEntrenched,offerPolicy,gameWon};const asks=[];const wins=[];const labels=[];let first=null;
+    window.staysEntrenched=c=>true;window.offerPolicy=realOffer;
+    window.gameWon=async best=>{G.over=true;wins.push(best.idx)};
+    window.choose=async(t,o,x)=>{const kind=x&&x.ai&&x.ai.kind,left=/leftover vote on which/.test(t);
+      if(kind==='voteSpend'&&!left)labels.push(o[0].label);if(kind==='policy'&&!first)first={vp:G.players[0].vp,locals:locals(0)};
+      asks.push(left?'leftover '+G.actor:kind==='policy'?'policy '+t.split(' ')[0]+' '+x.pick.districts.join(''):kind+' '+G.actor);return kind==='policy'?-1:o[0].value};
+    try{await elect(held,plans,pres)}finally{Object.assign(window,saved)}
+    return {asks,wins,labels,first,vp:G.players.map(p=>p.vp-V),policies:asks.filter(a=>a.startsWith('policy')),over:G.over}};
+  let r=await play(2,[0,0,1],[-2,null],[5,1],[[0],[2]],[1]);
+  T('the President reaching the target ends the game: no policy prompt, no leftover vote prompt',r.over&&String(r.wins)==='0'&&!r.asks.length&&G.fist===null&&G.actor===null,r);
+  T('every local election is still scored before the game ends',r.vp[0]===1&&G.players[1].vp===1,[r.vp,G.players[1].vp]);
+  r=await play(2,[0,0,1],[null,-1],[5,1],[[0],[2]],[1]);
+  T('a local election reaching the target ends the game: no policy prompt, no leftover vote prompt',r.over&&String(r.wins)==='1'&&!r.asks.length,r);
+  r=await play(2,[0,0,1],[-5,-5],[5,3],[[0,1],[2]],[0,2]);
+  T('nobody reaches it: the President\'s policy first, then each player\'s local policies and leftover votes',!r.over&&!r.wins.length&&
+    String(r.asks)==='policy B 012,policy B 2,policy A 0,policy A 1,leftover 0,leftover 0,leftover 0',r);
+  T('nobody reaches it: VP is the same as before',r.vp[0]===-3&&r.vp[1]===-2,r.vp);
+  r=await play(2,[0,null,null],[-1,-1],[1,2],[[0]],[0,2]);
+  T('two players reach it: the higher VP wins',String(r.wins)==='1'&&r.vp[0]===0&&r.vp[1]===1&&!r.asks.length,r);
+  for(const w of [0,1]){
+    r=await play(2,[0,null,null],[-1,-2],[1,2],[[0]],[0,2],w?[0,3]:[3,0]);
+    T('two players level on VP: popularity breaks the tie (seat '+w+')',String(r.wins)===String(w)&&r.vp[0]===0&&r.vp[1]===0,r);
+  }
+  r=await play(2,[0,0,0],[-2,null],[3,2]);
+  T('an overthrow that reaches the target with the President\'s 2 VP: no prompts at all',r.over&&G.overthrew&&String(r.wins)==='0'&&!r.asks.length&&r.vp[0]===0,r);
+  r=await play(2,[0,0,0],[-3,null],[3,2]);
+  T('an overthrow stops asking at the local election that reaches the target',r.over&&String(r.wins)==='0'&&String(r.asks)==='voteSpend 0'&&r.vp[0]===0,r);
+  r=await play(2,[0,0,0],[-9,null],[3,0]);
+  T('an overthrow short of the target: all local elections first, then their policies',!r.over&&r.asks.map(a=>a.split(' ')[0]).join()==='voteSpend,voteSpend,voteSpend,policy,policy,policy,policy'&&r.vp[0]===-4,r);
+  // ---- the rising price with the new order: 3 local elections at 1, 2, 3 votes, all scored before the first policy ----
+  const rising=()=>{G.localRising=true};const pols='policy A 012,policy A 0,policy A 1,policy A 2';
+  const noOver=()=>{rising();window.wouldOverthrow=()=>false};const realOver=wouldOverthrow;
+  try{r=await play(2,[0,0,0],[],[9,0],[[0,1,2]],[1],[],noOver)}finally{window.wouldOverthrow=realOver}
+  const stored=()=>G.districts.reduce((a,d)=>a+d.cards.reduce((b,c)=>b+(c.votes||0),0),0);
+  T('rising, planned: 3 local elections for 1 + 2 + 3 votes, then the policies, then the 2 leftover votes',!G.overthrew&&locals(0)===3&&G.players[0].vp===5&&
+    r.first&&r.first.locals===3&&r.first.vp===5&&String(r.asks)===pols+',leftover 0,leftover 0'&&stored()===2,[r,stored()]);
+  r=await play(2,[0,0,0],[],[8,0],[],[],[],rising);
+  T('rising, overthrow: prompts at 1, 2, 3 votes, then the policies, then the 2 leftover votes',G.overthrew&&locals(0)===3&&
+    r.labels.map(l=>(l.match(/\((\d+) vote/)||[])[1]).join()==='1,2,3'&&r.first&&r.first.locals===3&&r.first.vp===5&&
+    String(r.asks)==='voteSpend 0,voteSpend 0,voteSpend 0,'+pols+',leftover 0,leftover 0'&&stored()===2,[r,stored()]);
   return out;
 }
 
