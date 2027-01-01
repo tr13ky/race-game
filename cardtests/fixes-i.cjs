@@ -233,6 +233,50 @@ S['a corporation never takes Attack, votes or Entrench, and is never Classified 
   H.put('Black Bloc',1,2);H.put('Weed',1,2);H.put('Molotov Cocktail',1,1);r=await H.run(async()=>{await runTrigger(G.districts[2].cards[0],'phaseEnd');await H.act(G.districts[1].cards[0])()},()=>null);
   out.push(['untouched',[r.err,JSON.stringify([k,k2])===before,G.districts[0].corps.length,G.districts[1].corps.length,G.players[0].classified.length],[null,true,1,1,0]])`);
 
+// ---- Crisis Actor also copies the Activates granted to the target card; Deepfake copies exactly one Activate ----
+const CG=`const purple=(d=0)=>H.policy(/Classified cards played here/,d);const p0=()=>G.players[0],pop=()=>G.players.map(p=>p.pop);
+  const free=c=>[!!c.activated,!!c.grantUsed,Object.keys(c.usedAct||{}).length];const prompts=[];
+  const A=(o={})=>q=>{prompts.push(q.title.replace(/<[^>]*>/g,''));if(q.t==='target'){if(/choose a target/.test(q.title)&&o.corp!=null){tgtCorp(o.corp,0);return {D:0}}if(/choose a target/.test(q.title))return o.pick===null?null:o.pick;if(G.target.kind==='player')return o.player||G.players[0];const ok=[...G.target.ok];return o.card&&ok.includes(o.card.uid)?o.card:ok.length?findCard(ok[0]):null}
+    if(/which Activate/.test(q.title))return o.which||null;if(/which player/.test(q.title))return o.player||G.players[0];if(/which card/.test(q.title))return o.card;return (q.buttons||[]).includes('Done')?/Done/:null};
+  const crisis=(o=0)=>{H.reset();purple();return H.put('Crisis Actor',o,0)};`;
+const C3=body=>new Function(`return async()=>{${CLICK}${CG}const out=[];${body};return out}`)();
+S['Crisis Actor: a card with only a granted Activate is copied (Student Activist), and stays unused']=C3(`
+  const u=crisis(),s=H.put('Satan',0,0);H.put('Student Activist',0,1);const r=await H.run(H.act(u),A({pick:s}));
+  out.push(['copied',[r.err,pop()],[null,[2,0]]],['unused',free(s),[false,false,0]])`);
+S['Crisis Actor: own Activates, then granted ones; already used ones are still copied']=C3(`
+  const u=crisis(),a=H.put('Antifa',0,0);H.put('Student Activist',0,1);p0().deck=[mk(slug('Voter'),0),mk(slug('Voter'),0)];a.activated=true;a.grantUsed=true;
+  const r=await H.run(H.act(u),A({pick:a}));const i=G.log.findIndex(l=>/gains 2 popularity|\\+2 popularity/.test(l)),j=G.log.findIndex(l=>/draws/.test(l));
+  out.push(['both (Antifa: draw, no discard while I control here)',[r.err,pop()[0],p0().hand.length],[null,2,1]],['own first (log is newest first)',i<j,true],['state kept',free(a),[true,true,0]])`);
+S['Crisis Actor: the opponent\'s card, its controller gets the granted copy']=C3(`
+  const u=crisis(),s=H.put('Satan',1,0);H.put('Student Activist',0,1);const r=await H.run(H.act(u),A({pick:s}));out.push(['theirs',[r.err,pop()],[null,[0,2]]])`);
+S['Crisis Actor: Dove and Post Birth Abortion grants are copied with their choices']=C3(`
+  let u=crisis(),s=H.put('Satan',0,0);H.put('Dove',0,1);p0().deck=[mk(slug('Voter'),0),mk(slug('Voter'),0)];G.players[1].deck=[mk(slug('Voter'),1)];
+  let r=await H.run(H.act(u),A({pick:s,player:G.players[1]}));out.push(['Dove: the chosen player draws',[r.err,G.players[1].hand.length,free(s)],[null,1,[false,false,0]]]);
+  u=crisis();s=H.put('Satan',0,0);H.put('Post Birth Abortion',0,1);const v=H.zone('Voter',0,'discard');p0().deck=[mk(slug('Voter'),0),mk(slug('Voter'),0)];
+  r=await H.run(H.act(u),A({pick:s,card:v}));out.push(['PBA: purge then draw',[r.err,p0().purged.includes(v),p0().hand.length>0],[null,true,true]])`);
+S['Crisis Actor: the Fascist policy\'s Activate is copied']=C3(`
+  H.reset();H.policy(/Fascist cards here have Activate/,0);const u=H.put('Crisis Actor',0,0),b=H.put('Blonde',0,0),v=H.put('Voter',0,0);
+  const r=await H.run(H.act(u),A({pick:b,card:v}));out.push(['purged one of mine here',[r.err,p0().purged.length,free(b)],[null,1,[false,false,0]]])`);
+S['Crisis Actor: grants to a silenced card do not apply']=C3(`
+  const u=crisis(),s=H.put('Satan',0,0);s.silenced=true;H.put('Student Activist',0,1);const r=await H.run(H.act(u),A({pick:s}));out.push(['nothing',[r.err,pop()],[null,[0,0]]])`);
+S['Crisis Actor: a bot copies a granted Activate on its own card']=C3(`
+  H.reset();G.players[1].ai=makeAI('hard');purple();const u=H.put('Crisis Actor',1,0),s=H.put('Satan',1,0);H.put('Student Activist',0,1);const k=corp(1);G.ui={mode:'activate',p:1};
+  const r=await H.run(()=>applyTool(u,'act'),()=>undefined);out.push(['bot',[r.err,pop()[1],free(s),k.used],[null,2,[false,false,0],false]])`);
+const DF=`const deep=()=>{H.reset();const u=H.put('Deepfake',0,0);G.ui={mode:'activate',p:0};return u};
+  const use=(u,o)=>{const gi=grantedActs(factionsOf(u),u).findIndex(([s])=>def(s).name==='Deepfake');return H.run(()=>applyTool(u,'grant:'+gi),A(o))};`;
+const C4=body=>new Function(`return async()=>{${CLICK}${CG}${DF}const out=[];${body};return out}`)();
+S['Deepfake: a card with two Activates, exactly one is copied, chosen by the player']=C4(`
+  const u=deep(),m=H.put('Moon',1,1);p0().deck=[mk(slug('Voter'),0),mk(slug('Voter'),0)];const h=H.zone('Voter',0,'hand');
+  const r=await use(u,{pick:m,which:/Manipulate/});out.push(['asked once, and only the chosen one ran',[r.err,prompts.filter(t=>/which Activate/.test(t)).length,p0().hand.includes(h),H.logged(/manipulates|Manipulate/)],[null,1,true,true]])`);
+S['Deepfake: a corporation with a granted Activate, exactly one of the two']=C4(`
+  for(const which of [/^Gain/,/grants/]){const u=deep();purple(1);corp(1,1);H.put('Voter',0,1);const d=H.put('Dove',1,2);p0().deck=[mk(slug('Voter'),0)];
+    const g=grantedActs;grantedActs=(f,c)=>f&&f[0]==='Conspiracy'&&!c?[[d,{do:[{a:'draw',n:1,who:'me'}]}]]:g(f,c);
+    const r=await use(u,{pick:undefined,which,corp:1});grantedActs=g;const votes=G.districts.flatMap(x=>x.cards).reduce((n,c)=>n+(c.owner===0?c.votes:0),0);
+    out.push([String(which),[r.err,votes,p0().hand.length],[null,which.source==='^Gain'?1:0,which.source==='^Gain'?0:1]])}`);
+S['Deepfake: a card\'s granted Activate is not something it can pick']=C4(`
+  const u=deep(),s=H.put('Satan',1,1);H.put('Student Activist',1,2);const r=await use(u,{pick:s});
+  out.push(['Satan (granted only) gives nothing',[r.err,pop()[0]],[null,0]])`);
+
 (async()=>{
   const b=await chromium.launch({args:['--allow-file-access-from-files']});let pass=0,fail=0;
   for(const [name,fn] of Object.entries(S)){

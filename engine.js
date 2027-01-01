@@ -195,16 +195,19 @@ async function pickCardOrCorp(x,t,what,extra,byOwner){
   const take=async o=>{await corpTargeted(x,o);if(!o.D.corps.includes(o.k))return null;showTarget(x,corpKey(o));return o};
   if(G.sim||(typeof isAI==='function'&&isAI(x.p))){
     const mine=o=>!byOwner||o===x.p.idx,good=corps.filter(o=>mine(o.k.owner));
-    if(cards.some(c=>mine(c.owner)&&(def(c).act||entryActs(c).length||def(c).rule.abilities.some(a=>a.on==='phaseEnd')))||(!good.length&&cards.length))return pickT(x,t,what,extra);
+    if(cards.some(c=>mine(c.owner)&&(def(c).act||entryActs(c).length||(byOwner&&cardGrants(c).length)||def(c).rule.abilities.some(a=>a.on==='phaseEnd')))||(!good.length&&cards.length))return pickT(x,t,what,extra);
     const o=good[0]||(noneOK(x)?null:corps[0]);commit(x);return o?take(o):null}
   const back=canBack(x);const v=chose(x,await choose(`${cn(x)}: choose a target that ${what}.`,[...cards.map(c=>({label:`${esc(def(c).name)} <span class="muted">(${esc(G.districts[districtOf(c)].name)})</span>`,value:c})),...corps.map(o=>({label:esc(corpLbl(o)),value:o})),...declineOpts(x,back)],{auto:false,pick:{undo:back,cards,corps:corps.map(o=>[o.di,o.D.corps.indexOf(o.k)]),corpVals:corps,...(x.card&&x.card.kind!=='policy'&&x.card.uid!=null?{src:x.card.uid}:{})}}));
   if(!v)return null;
   if(v.D)return take(v);
   const z0=zoneKey(v),d0=districtOf(v);await onTargeted(x,v);return zoneKey(v)===z0&&districtOf(v)===d0?v:null}
+// The Activates granted to a card (Dove, Student Activist, Post Birth Abortion, a policy), and running one granted Activate for a copy.
+const cardGrants=c=>c.silenced?[]:grantedActs(factionsOf(c),c);
+const copyGrant=(c,[s,a],p,d,opt)=>runAbility(c,{on:'activate',do:a.do,quiet:a.quiet,polD:s.kind==='policy'?s.district:null},p,d,opt);
 // Copying a corporation: its District's resource and the Activates granted to its type (all of them, or the one chosen), for cp.
 // Its own Activate stays unused and, like a copied card Activate, nothing counts as "activated".
 async function copyCorp(x,o,cp,all){
-  const d=G.districts.indexOf(o.D),gr=grantedActs([o.D.policy.f]),res=()=>sellYield(cp,o.D,1,true),grant=([s,a])=>runAbility(s,{on:'activate',do:a.do},cp,d,cp!==x.p?{req:true}:{});
+  const d=G.districts.indexOf(o.D),gr=grantedActs([o.D.policy.f]),res=()=>sellYield(cp,o.D,1,true),grant=g=>copyGrant(g[0],g,cp,d,cp!==x.p?{req:true}:{});
   log(`${cn(x)}: ${cp.name} copies ${all?'all the Activates':'the Activate'} of ${corpLbl(o)}.`);
   await whileResolving([x.card],async()=>{const a0=G.actor;G.actor=cp.idx;try{
     let i=0;if(!all&&gr.length)i=await choose(`${cn(x)}: which Activate?`,[{label:`Gain ${yieldText(o.D.policy)}`,value:0,primary:true},...gr.map(([s,a],k)=>({label:`${esc(def(s).name)} grants: ${esc((a.do||[]).map(stepText).join(', then '))}`,value:k+1}))]);
@@ -466,8 +469,9 @@ PRIM.activate={cat:'flow',label:"Activate target card's Activate (or Phase End) 
     log(`${cn(x)} triggers the Phase End of ${cardLabel(t)}${s.reuse?' (even if already triggered)':''}.`);if(s.reuse)await whileResolving([x.card,t],()=>runTrigger(t,'phaseEnd'));else await runTrigger(t,'phaseEnd');return}
   const cpOf=c=>s.copy&&!s.byOwner?x.p:G.players[c.owner];
   if(s.tgt==='last'&&x.lastCorp){const o=x.lastCorp;x.did=o.D.corps.includes(o.k);if(x.did)await copyCorp(x,o,s.byOwner?G.players[o.k.owner]:x.p,s.all);return}
-  const t=await pickCardOrCorp(x,s.tgt,'is activated',c=>inPlay(c)&&!((s.reuse||s.copy)&&isResolving(c))&&!!(def(c).act||entryActs(c).length)&&(s.reuse||s.all||!c.activated)&&(s.all||actPayable(c,cpOf(c))),s.byOwner);x.did=!!t;if(t&&t.D){x.last=null;await copyCorp(x,t,s.byOwner?G.players[t.k.owner]:x.p,s.all);return}if(!t){x.last=null;return}x.last=t;if(!inPlay(t)||!(def(t).act||entryActs(t).length)||(!s.reuse&&!s.all&&t.activated)||((s.reuse||s.copy)&&isResolving(t))){x.did=false;return}
-  if(s.copy&&s.all){const cp=cpOf(t);log(`${cn(x)}: ${cp.name} copies all the Activates of ${cardLabel(t)}.`);await whileResolving([x.card,t],async()=>{for(const ab of [...entryActs(t),...def(t).acts])await runAbility(t,ab,cp,districtOf(t),compel(cp))});return}
+  const has=c=>!!(def(c).act||entryActs(c).length||(s.copy&&s.all&&cardGrants(c).length)); // "copies all its Activates" includes granted ones
+  const t=await pickCardOrCorp(x,s.tgt,'is activated',c=>inPlay(c)&&!((s.reuse||s.copy)&&isResolving(c))&&has(c)&&(s.reuse||s.all||!c.activated)&&(s.all||actPayable(c,cpOf(c))),s.byOwner);x.did=!!t;if(t&&t.D){x.last=null;await copyCorp(x,t,s.byOwner?G.players[t.k.owner]:x.p,s.all);return}if(!t){x.last=null;return}x.last=t;if(!inPlay(t)||!has(t)||(!s.reuse&&!s.all&&t.activated)||((s.reuse||s.copy)&&isResolving(t))){x.did=false;return}
+  if(s.copy&&s.all){const cp=cpOf(t);log(`${cn(x)}: ${cp.name} copies all the Activates of ${cardLabel(t)}.`);const gr=cardGrants(t);await whileResolving([x.card,t],async()=>{for(const ab of [...entryActs(t),...def(t).acts||[]])await runAbility(t,ab,cp,districtOf(t),compel(cp));for(const g of gr)await copyGrant(t,g,cp,districtOf(t),compel(cp))});return}
   // One Activate: the card's entry Activate is one of them (for the District it is in now); using it leaves the card's other Activates unused.
   const E=entryActs(t),acts=def(t).acts||[];let entry=null;
   if(E.length){const all=[...E,...acts];let i=0;if(all.length>1){const a0=G.actor;G.actor=cpOf(t).idx;i=await choose(`${esc(def(t).name)}: which Activate?`,all.map((ab,k)=>({label:esc(abilityText(ab)),value:k})),{ai:{kind:'activateWhich',card:t,acts:all}});G.actor=a0}
