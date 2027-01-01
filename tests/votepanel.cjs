@@ -1,5 +1,6 @@
 #!/usr/bin/env node
-// The vote panel at the current price of a local election: defaults, counter, disabling, the overthrown election.
+// The vote panel at the price of a local election (1 vote): defaults, counter, disabling, the overthrown election.
+// Also the choice of 1, then 2, then 3 votes (off by default): Debug menu, and for the next game.
 // Usage: node tests/votepanel.cjs [vite build folder] [screenshot folder]
 const http = require('http'), fs = require('fs'), path = require('path')
 const { chromium } = require('../../cardtests/pw.cjs')
@@ -39,13 +40,22 @@ server.listen(0, '127.0.0.1', async () => {
       await pg.goto(`http://127.0.0.1:${server.address().port}/`); await pg.waitForFunction('window.__ready')
       await pg.selectOption('#ui-np', String(np))
       for (let i = 1; i < np; i++) await pg.selectOption('#ui-lv' + i, 'easy')
+      check('next-game choice is off by default', await pg.evaluate(() => !document.querySelector('#ui-rise').checked))
+      // the 3-player game is started with the next-game choice on
+      if (np === 3) {
+        await pg.evaluate(() => document.querySelector('#ui-rise').click())
+        check('start screen says each further local policy costs 1 more', /Each further local policy in a turn costs 1 more/.test(await pg.textContent('#ui-note')))
+      }
       await pg.click('#ui-start')
       // any step is enough to stand on: the test writes its own vote step (the deal is random, and so is who is asked first)
       await pg.waitForFunction(() => window.RACE?.G?.round >= 1 && RACE.G.ui.mode !== 'idle' && RACE.G.ui.p === 0 && !RACE.G.busy, null, { timeout: 90000 })
         .catch(async e => { throw new Error(np + ' players never reached a step: ' + await pg.evaluate(() => JSON.stringify([RACE.G?.phase, RACE.G?.ui.mode, RACE.G?.ui.p, RACE.G?.busy, document.querySelector('#modal')?.textContent.slice(0, 120), RACE.G?.target?.title]))) })
+      const tag = np + ' players: '
+      const flags = await pg.evaluate(() => [!!RACE.G.localRising, !!RACE.G.debugChanged])
+      check(tag + 'the next-game choice reaches the game', String(flags) === (np === 3 ? 'true,true' : 'false,false'), flags)
+      await pg.evaluate(() => { RACE.G.localRising = false })
       await openVote(pg, 2); await pg.waitForTimeout(400)
       let s = await panel(pg)
-      const tag = np + ' players: '
       check(tag + 'nothing pre-selected, 2 votes left', s.shown && s.pres === '0' && s.left === '2' && s.tiles.every(t => !t.on), s)
       check(tag + 'controlled Districts can be picked, the third cannot', s.tiles.map(t => t.off).join() === 'false,false,true', s.tiles)
       check(tag + 'a tile costs 1 vote', s.tiles.every(t => t.cost === '1' && /: 1 vote, \+1 VP/.test(t.title)), s.tiles)
@@ -56,10 +66,55 @@ server.listen(0, '127.0.0.1', async () => {
       await pg.click('#vote-panel [data-adj="-1"]'); await pg.click('#vote-panel [data-loc="1"]'); await pg.waitForTimeout(300)
       s = await panel(pg)
       check(tag + '2 votes buy two local elections', s.left === '0' && s.tiles[0].on && s.tiles[1].on, s)
-      if (shots) await pg.screenshot({ path: path.join(shots, `vote-panel-${np}p.png`) })
       await pg.evaluate(() => window.__commit()); await pg.waitForTimeout(200)
-      const v = await pg.evaluate(() => window.__done)
+      const v = await pg.evaluate(() => { const v = window.__done; window.__done = null; return v })
       check(tag + 'commit sends both', !!v && v.amt === 0 && String(v.locs) === '0,1', v)
+      // the Debug menu's choice switched on: 1, then 2, then 3 votes
+      const costs = s => s.tiles.map(t => t.cost).join(), click = async sel => { await pg.click('#vote-panel ' + sel); await pg.waitForTimeout(250) }
+      const debugBox = async () => { await pg.evaluate(() => RACE.debug.open()); await pg.click('#dbg-rise'); await pg.waitForTimeout(250) }
+      await openVote(pg, 3); await pg.waitForTimeout(400)
+      await pg.evaluate(() => RACE.debug.open())
+      check(tag + 'debug: the box is off by default', !(await pg.isChecked('#dbg-rise')))
+      await debugBox(); await pg.evaluate(() => RACE.debug.close())
+      const g = await pg.evaluate(() => [RACE.G.localRising, RACE.G.debugChanged, RACE.G.log.some(l => /^Debug: local elections cost 1, then 2, then 3 votes/.test(l))])
+      check(tag + 'debug on reaches the game and is logged', String(g) === 'true,true,true', g)
+      await openVote(pg, 3); await pg.waitForTimeout(400)
+      s = await panel(pg)
+      check(tag + 'rising: the first local election costs 1 vote', costs(s) === '1,1,1' && s.left === '3' && s.tiles.every(t => !t.on), s)
+      await click('[data-loc="1"]'); s = await panel(pg)
+      check(tag + 'one chosen: the others show the price of the next one', s.left === '2' && costs(s) === '2,1,2' && /: 2 votes, /.test(s.tiles[0].title), s)
+      await click('[data-adj="1"]'); s = await panel(pg)
+      check(tag + '1 vote left cannot pay for a second one', s.left === '1' && s.pres === '1' && s.tiles[0].off && !s.tiles[1].off, s)
+      await click('[data-adj="-1"]'); await click('[data-loc="0"]'); s = await panel(pg)
+      check(tag + '3 votes buy two, priced 1 then 2 in District order', s.left === '0' && s.tiles[0].on && s.tiles[1].on && costs(s) === '1,2,3', s)
+      if (shots) { await pg.mouse.move(5, 5); await pg.waitForTimeout(200); await pg.screenshot({ path: path.join(shots, `vote-panel-${np}p.png`) }) }
+      await click('[data-loc="0"]'); s = await panel(pg)
+      check(tag + 'taking one off prices the other again', s.left === '2' && !s.tiles[0].on && s.tiles[1].on && costs(s) === '2,1,2', s)
+      await click('[data-loc="0"]')
+      await pg.evaluate(() => window.__commit()); await pg.waitForTimeout(200)
+      const w = await pg.evaluate(() => window.__done)
+      check(tag + 'rising: commit sends both', !!w && w.amt === 0 && String(w.locs) === '0,1', w)
+      // the base price, set in the Debug menu during a vote step
+      const setBase = async v => { await pg.evaluate(() => RACE.debug.open()); await pg.selectOption('#dbg-base', v); await pg.waitForTimeout(250) }
+      await pg.evaluate(() => { RACE.G.localRising = false })
+      await openVote(pg, 3); await pg.waitForTimeout(400)
+      await setBase('2'); s = await panel(pg)
+      check(tag + 'base 2: the tiles show 2', costs(s) === '2,2,2' && await pg.evaluate(() => RACE.G.localBase === 2), s)
+      await setBase('1'); s = await panel(pg)
+      check(tag + 'base back to 1: the tiles show 1', costs(s) === '1,1,1' && await pg.evaluate(() => RACE.G.localBase === 1), s)
+      await pg.evaluate(() => { RACE.debug.close(); RACE.G.localRising = true })
+      // switched during the vote step
+      await openVote(pg, 3); await pg.waitForTimeout(400)
+      await click('[data-loc="0"]'); await click('[data-loc="1"]')
+      await debugBox(); s = await panel(pg)
+      check(tag + 'debug off: 1 vote each at once', await pg.evaluate(() => RACE.G.localRising === false) && costs(s) === '1,1,1' && s.left === '1' && s.tiles[0].on && s.tiles[1].on, s)
+      await pg.evaluate(() => RACE.debug.close())
+      await openVote(pg, 2); await pg.waitForTimeout(300)
+      await click('[data-loc="0"]'); await click('[data-loc="1"]')
+      await debugBox(); s = await panel(pg)
+      check(tag + 'debug on again: the plan is cut to what the votes pay for', s.left === '1' && s.tiles[0].on && !s.tiles[1].on && s.tiles[1].off && costs(s) === '1,2,2', s)
+      if (shots && np === 2) { await pg.locator('#dbg-rise').scrollIntoViewIfNeeded(); await pg.screenshot({ path: path.join(shots, 'debug-menu.png') }) }
+      await pg.evaluate(() => RACE.debug.close())
       // the overthrown election: the panel mirrors the engine's prompt
       await pg.evaluate(() => {
         const G = RACE.G
@@ -73,6 +128,17 @@ server.listen(0, '127.0.0.1', async () => {
       if (shots && np === 2) await pg.screenshot({ path: path.join(shots, 'vote-panel-overthrown.png') })
       await pg.click('#vote-panel [data-loc="1"]'); await pg.waitForTimeout(200)
       check(tag + 'overthrown: a tile answers the prompt', await pg.evaluate(() => window.__pick?.loc === 1))
+      // one already won: the prompt asks 2 votes, and so does every tile
+      await pg.evaluate(() => {
+        const G = RACE.G
+        window.__pick = null; G.fist = [2, 0, 0, 0]
+        choose('You: you have 2 held vote(s).', [{ label: `Local election in ${G.districts[0].name} (2 votes: +1 VP, draw a policy)`, value: { loc: 0 }, loc: 0 }]).then(x => { window.__pick = x })
+        window.render()
+      })
+      await pg.waitForTimeout(500)
+      s = await panel(pg)
+      check(tag + 'overthrown: the tiles show the next price', s.tiles.map(t => t.cost).join() === '2,2,2' && /: 2 votes, /.test(s.tiles[0].title) && s.tiles.map(t => t.off).join() === 'false,true,true', s)
+      await pg.click('#vote-panel [data-loc="0"]'); await pg.waitForTimeout(200)
       await pg.close()
     }
     check('no page errors', !errors.length, errors.slice(0, 3))

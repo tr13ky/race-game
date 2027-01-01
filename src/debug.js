@@ -8,6 +8,7 @@ import { LOOKS, look, setLook } from './look.js'
 import { asTester } from './seatguard.js'
 import { nextGame } from './testmode.js'
 import { openEditor } from './campaign/editor.js'
+import { syncVotePanel } from './votepanel.js'
 
 const W = window
 const esc = s => String(s).replace(/[&<>"]/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]))
@@ -97,8 +98,32 @@ function draw() {
     </div>
     <label class="dbg-ck"><input type="checkbox" id="dbg-see" ${g.dbgSee ? 'checked' : ''}> Show opponents' hands, Classified, face-down cards and decks</label>
     ${deckList}
+    <label class="dbg-ck">Votes for a local policy <select id="dbg-base">${[1, 2, 3, 4, 5].map(n => `<option value="${n}" ${n === (g.localBase || 1) ? 'selected' : ''}>${n}</option>`).join('')}</select></label>
+    <label class="dbg-ck"><input type="checkbox" id="dbg-rise" ${g.localRising ? 'checked' : ''}> Each further one in a turn costs 1 more (1, 2, 3)</label>
     <div id="dbg-msg" class="tm-msg"></div>`
   panel.querySelector('#dbg-card').value = keepSel
+}
+
+// the base price of a local election, chosen in the menu
+function setBase(el) {
+  const g = G(); if (!g) return
+  if (g.target || g.busy) { el.value = g.localBase || 1; return msg('Finish the current prompt first.') }
+  const b = g.localBase = +el.value; g.debugChanged = true
+  dlog(`a local election costs ${b} vote${b === 1 ? '' : 's'}${g.localRising ? ', each further one in a turn 1 more' : ''}.`)
+  reprice(g)
+}
+
+// the price of a local election changed: drop planned ones the votes no longer pay for (last District first), then redraw
+function reprice(g) {
+  const u = g.ui
+  if (u.mode === 'vote') {
+    const total = (0, eval)('localTotal'), plan = [...(u.plan || [])].sort((a, b) => a - b)
+    while (plan.length && total(plan.length) > u.fist - (u.amt || 0) - (u.store || 0)) plan.pop()
+    u.plan = plan
+  }
+  W.render()
+  if (u.mode === 'vote') W.voteUpd()   // now, so the vote panel sees which District can still be added
+  syncVotePanel(); draw()
 }
 
 async function onClick(e) {
@@ -108,6 +133,13 @@ async function onClick(e) {
   if (a && a.startsWith('look:')) { const k = a.slice(5); setLook(k, !look(k)); return draw() }
   if (!g) return
   if (t.id === 'dbg-see') { g.dbgSee = t.checked; if (t.checked) g.debugChanged = true; dlog(`opponents' hidden cards are ${t.checked ? 'shown' : 'hidden'}.`); W.render(); draw(); return }
+  if (t.id === 'dbg-rise') {
+    if (g.target || g.busy) { t.checked = !!g.localRising; return msg('Finish the current prompt first.') }
+    g.localRising = t.checked; g.debugChanged = true
+    const b = g.localBase || 1
+    dlog(`local elections cost ${t.checked ? `${b}, then ${b + 1}, then ${b + 2} votes` : `${b} vote${b === 1 ? '' : 's'} each`}.`)
+    return reprice(g)
+  }
   if (!a) return
   const p = P(), c = pick()
   if (a === 'ap') { R.toggleAutoPass(seat); dlog(`auto-pass toggled for ${p.name}.`); return draw() }
@@ -158,7 +190,7 @@ export function installDebug() {
   // it closes when the start screen goes away or shows another page (a game, a puzzle, the online screens)
   new MutationObserver(() => { if (!panel.hidden) toggleDebug(false) }).observe(document.getElementById('ui-setup'), { attributes: true, attributeFilter: ['hidden'], childList: true })
   panel.addEventListener('click', onClick)
-  panel.addEventListener('change', e => { if (e.target.id === 'dbg-seat') { seat = +e.target.value; draw() } })
+  panel.addEventListener('change', e => { if (e.target.id === 'dbg-seat') { seat = +e.target.value; draw() } else if (e.target.id === 'dbg-base') setBase(e.target) })
   panel.addEventListener('keydown', e => { if (e.key === 'Escape') { toggleDebug(false); return } e.stopPropagation() })
   window.addEventListener('keydown', e => {
     if (e.ctrlKey && e.shiftKey && (e.key === 'D' || e.key === 'd')) { e.preventDefault(); e.stopImmediatePropagation(); toggleDebug() }

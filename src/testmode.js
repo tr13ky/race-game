@@ -30,6 +30,8 @@ function buildNextGame() {
   sec.innerHTML = `
     <h4>New game</h4>
     <div class="row"><label for="ui-pool">Cards</label><select id="ui-pool"><option value="auto" selected>Automatic cards only</option><option value="all">Include non-automatic cards</option></select></div>
+    <label class="dbg-ck">Votes for a local policy <select id="ui-base">${[1, 2, 3, 4, 5].map(n => `<option value="${n}">${n}</option>`).join('')}</select></label>
+    <label class="dbg-ck"><input type="checkbox" id="ui-rise"> Each further one in a turn costs 1 more (1, 2, 3)</label>
     <div class="row"><label class="tm-ck"><input type="checkbox" id="ui-tm"> Testing mode</label><span class="tm-hint">for trying out cards; off for normal games</span></div>
     <div id="ui-tmopts" class="tm-opts" hidden>
       <div class="row"><label for="ui-tmhand">Opening hand</label><select id="ui-tmhand"></select></div>
@@ -48,7 +50,7 @@ function buildNextGame() {
   }
   const note = () => {   // the start screen says so when the next game is not a normal one
     const n = document.getElementById('ui-note'); if (!n) return
-    const t = [q('#ui-tm').checked && 'Testing mode is on', q('#ui-pool').value === 'all' && 'Non-automatic cards are included'].filter(Boolean)
+    const t = [q('#ui-tm').checked && 'Testing mode is on', q('#ui-pool').value === 'all' && 'Non-automatic cards are included', q('#ui-base').value !== '1' && `Local policies cost ${q('#ui-base').value} votes`, q('#ui-rise').checked && 'Each further local policy in a turn costs 1 more'].filter(Boolean)
     n.textContent = t.join('. '); n.hidden = !t.length
   }
   q('#ui-tmhand').onchange = () => { hand = q('#ui-tmhand').value }
@@ -60,7 +62,10 @@ function buildNextGame() {
     sec, refresh, note,
     pool: () => q('#ui-pool').value,
     after(G) {                                          // called right after RACE.newGame, before the first Lay step
-      if (!q('#ui-tm').checked || !G) return
+      if (!G) return
+      if (q('#ui-rise').checked) { G.localRising = true; G.debugChanged = true }   // a debug choice: no coins for this game
+      if (q('#ui-base').value !== '1') { G.localBase = +q('#ui-base').value; G.debugChanged = true }
+      if (!q('#ui-tm').checked) return
       const nonAuto = q('#ui-tmna').checked, mode = q('#ui-tmhand').value
       G.testMode = { nonAuto }
       if (mode !== 'normal') dealHand(G, idsFor(mode === 'saved' ? savedHand() : recentNames(), nonAuto))

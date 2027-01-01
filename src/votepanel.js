@@ -4,7 +4,8 @@ for (const k of ['raceCardStyle', 'raceCardStyle2', 'raceLayout']) { try { local
 
 let R = null, el = null
 // The price of a local election comes from the rules (core.js), so the panel cannot disagree with them.
-const cost = () => (0, eval)('localCost')()
+const cost = n => (0, eval)('localCost')(n)          // n = local elections already won or planned before this one
+const total = k => (0, eval)('localTotal')(k)
 const esc = s => String(s).replace(/[&<>"]/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]))
 const LET = 'ABC'
 
@@ -18,7 +19,7 @@ function state() {
       const a = document.getElementById('amt'); if (a) a.value = 0
       document.querySelectorAll('.vloc').forEach(x => { x.checked = false }); try { R.voteUpd() } catch (e) { /* ignore */ }
     }
-    const plan = u.plan || [], rem = u.fist - u.amt - cost() * plan.length
+    const plan = u.plan || [], rem = u.fist - u.amt - total(plan.length)
     return { kind: 'vote', total: u.fist, amt: u.amt, cand: u.cand, two: G.players.length === 2, locs: u.locs || [], plan, rem, canStore: !!u.canStore }
   }
   // Overthrown election: the original has no commit step; the held votes are spent through prompts (local elections first). Mirror those prompts.
@@ -26,8 +27,10 @@ function state() {
   if (G.overthrew && G.overthrew.round === G.round && m && !m.hidden && G.actor === G.seat && G.fist) {
     const locs = [...m.querySelectorAll('.opts button[data-loc]')].map(b => ({ i: +b.dataset.loc, btn: b }))   // choose() marks them
     if (locs.length) {
-      const total = G.fist[G.seat]
-      return { kind: 'over', total, locs: locs.map(x => x.i), btnFor: Object.fromEntries(locs.map(x => [x.i, x.btn])), plan: [], rem: total, canStore: true, overBy: G.players[G.overthrew.p].name }
+      const votes = G.fist[G.seat]
+      // the price of the next one depends on how many this player already won: the prompt button says it
+      const m1 = /\((\d+) votes?:/.exec(locs[0].btn.textContent), price = m1 ? +m1[1] : cost(0)
+      return { kind: 'over', total: votes, price, locs: locs.map(x => x.i), btnFor: Object.fromEntries(locs.map(x => [x.i, x.btn])), plan: [], rem: votes, canStore: true, overBy: G.players[G.overthrew.p].name }
     }
   }
   return null
@@ -37,9 +40,11 @@ function html(s) {
   const G = R.G
   const tile = i => {
     const elig = s.locs.includes(i), on = s.plan.includes(i), cb = s.kind === 'vote' ? document.querySelector(`.vloc[value="${i}"]`) : null
-    const dis = s.kind === 'vote' ? (!elig || (!on && (!cb || cb.disabled))) : !elig || s.total < cost()
+    // the engine spends in District order, so a chosen tile's price goes by its place in the sorted plan; an open one shows the next price
+    const price = s.kind === 'over' ? s.price : cost(on ? [...s.plan].sort((a, b) => a - b).indexOf(i) : s.plan.length)
+    const dis = s.kind === 'vote' ? (!elig || (!on && (!cb || cb.disabled))) : !elig || s.total < price
     const nm = esc(G.districts[i].name)
-    return `<button class="vp-tile${on ? ' on' : ''}${dis ? ' dis' : ''}" data-loc="${i}" ${dis ? 'disabled' : ''} title="Local election in ${nm}: ${cost()} vote${cost() === 1 ? '' : 's'}, +1 VP and a policy"><b>${LET[i] || i + 1}</b><small class="nm">${nm}</small><small class="cost">${cost()}</small></button>`
+    return `<button class="vp-tile${on ? ' on' : ''}${dis ? ' dis' : ''}" data-loc="${i}" ${dis ? 'disabled' : ''} title="Local election in ${nm}: ${price} vote${price === 1 ? '' : 's'}, +1 VP and a policy"><b>${LET[i] || i + 1}</b><small class="nm">${nm}</small><small class="cost">${price}</small></button>`
   }
   const tiles = G.districts.map((_, i) => tile(i)).join('')
   let pres
