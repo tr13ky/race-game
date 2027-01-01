@@ -351,15 +351,15 @@ function netVoteOpen(seat){const V=NET.vote;return V&&G&&V.g===G&&V.open[seat]||
 function netVoteClamp(u,v,seat){
   v=v&&typeof v==='object'?v:{};const fist=u.fist||0;
   const amt=Math.max(0,Math.min(fist,intIn(v.amt,0,1e9)?v.amt:0));let rem=fist-amt;const locs=[];
-  if(Array.isArray(v.locs))for(const i of v.locs.slice(0,6))if(intIn(i,0,G.districts.length-1)&&!locs.includes(i)&&(u.locs||[]).includes(i)&&rem>=localCost()){locs.push(i);rem-=localCost()}
+  if(Array.isArray(v.locs))for(const i of v.locs.slice(0,6))if(intIn(i,0,G.districts.length-1)&&!locs.includes(i)&&(u.locs||[]).includes(i)&&rem>=localCost(locs.length)){rem-=localCost(locs.length);locs.push(i)}
   const store=u.canStore?Math.max(0,Math.min(rem,intIn(v.store,0,1e9)?v.store:0)):0;
   const cand=G.players.length===2?seat:(intIn(v.cand,0,G.players.length-1)?v.cand:seat);
   return {cand,amt,locs,store};
 }
 // what one player may do with their votes (the same numbers election() works out for them)
 function netVoteInfo(p){
-  const fist=(G.fist&&G.fist[p.idx])||0,locs=G.districts.map((_,i)=>controller(i)===p.idx?i:-1).filter(i=>i>=0),amt=Math.max(0,fist-localCost()*locs.length);
-  return {fist,cand:p.idx,amt,locs,canStore:G.districts.flatMap(d=>d.cards).some(c=>c.owner===p.idx&&c.faceUp&&staysEntrenched(c)),plan:locs.slice(0,Math.floor((fist-amt)/localCost())),store:0};
+  const fist=(G.fist&&G.fist[p.idx])||0,locs=G.districts.map((_,i)=>controller(i)===p.idx?i:-1).filter(i=>i>=0),amt=Math.max(0,fist-localTotal(locs.length));
+  return {fist,cand:p.idx,amt,locs,canStore:G.districts.flatMap(d=>d.cards).some(c=>c.owner===p.idx&&c.faceUp&&staysEntrenched(c)),plan:locs.slice(0,localMax(fist-amt,locs.length)),store:0};
 }
 function netVoteStart(){
   const V=NET.vote={g:G,round:G.round,open:{},ans:{}},people=G.players.filter(p=>!p.ai);

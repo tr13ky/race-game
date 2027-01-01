@@ -1,5 +1,5 @@
 #!/usr/bin/env node
-// The two election rules: a local election costs 1 held vote, an overthrow needs all 3 Districts. Also the vote defaults (human,
+// The two election rules: a local election costs 1 held vote (1, 2, then 3 with the Debug choice), an overthrow needs all 3 Districts. Also the vote defaults (human,
 // online) and the old rules a player-made puzzle from before the change keeps. Usage: node cardtests/election-rules.cjs <codeDir>
 const fs=require('fs'),path=require('path'),os=require('os');
 const {chromium}=require('./pw.cjs');
@@ -22,7 +22,7 @@ async function tests(){
     try{await election()}finally{window.step=realStep}return asked};
   const locals=i=>G.log.filter(l=>l.startsWith(G.players[i].name+' wins a local election')).length;
 
-  T('the price is 1 vote',LOCAL_ELECTION_COST===1&&localCost()===1);
+  T('the price is 1 vote',localCost()===1&&localCost(2)===1&&localTotal(3)===3);
   // ---- local elections ----
   board(2,[0,1,null]);await elect([1,0],[[0]]);
   T('1 held vote wins a local election: +1 VP',G.players[0].vp===1&&locals(0)===1,[G.players[0].vp,G.log.slice(0,5)]);
@@ -38,6 +38,30 @@ async function tests(){
     board(np,[0,1,2]);await elect([1,1,1,0],[[0,1,2],[0,1,2],[0,1,2]]);
     T(np+' players: each wins only the District they control, 1 vote each',G.players.slice(0,3).every(p=>p.vp===1)&&(np<4||G.players[3].vp===0),G.players.map(p=>p.vp));
   }
+  // ---- the Debug choice: 1, 2, then 3 votes ----
+  const rise=(np,ctl)=>{board(np,ctl);G.localRising=true};
+  rise(2,[null,null,null]);
+  T('rising: the price is 1, 2, 3',String([0,1,2].map(n=>localCost(n)))==='1,2,3'&&localCost()===1&&localTotal(3)===6&&String([0,1,2,3,5,6,9].map(v=>localMax(v,3)))==='0,1,1,2,2,3,3');
+  // three Districts: 6 votes buy all three, 5 two (2 left over), 3 two, 2 one
+  for(const [votes,wins,left] of [[6,3,0],[5,2,2],[3,2,0],[2,1,1]]){
+    rise(2,[0,0,0]);G.overthrew=null;
+    const keep=G.districts[0].cards[0];keep.keep=true;   // marked Entrenched: leftover votes go on it
+    const realOver=wouldOverthrow;window.wouldOverthrow=()=>false;
+    try{await elect([votes,0],[[0,1,2]])}finally{window.wouldOverthrow=realOver}
+    T('rising: '+votes+' votes: '+wins+' local elections, '+left+' left over',keep.votes===left&&locals(0)===wins&&G.players[0].vp===wins,[G.overthrew,keep.votes,locals(0),G.players[0].vp]);
+  }
+  rise(3,[0,0,1]);await elect([3,1,0],[[0,1],[2]]);
+  T('rising: each player is priced separately',locals(0)===2&&locals(1)===1,[locals(0),locals(1)]);
+  await elect([3,1,0],[[0,1],[2]]);
+  T('rising: the price starts again at the next Election',locals(0)===4&&locals(1)===2,[locals(0),locals(1)]);
+  // ---- the Debug choice: the base price ----
+  const base=(b,r)=>{board(2,[0,0,0]);G.localBase=b;G.localRising=r};
+  const prices=()=>String([0,1,2].map(n=>localCost(n)));
+  base(2,false);
+  T('base 2: 2 votes each',prices()==='2,2,2'&&localTotal(3)===6,prices());
+  base(2,true);
+  T('base 2, rising: 2, 3, 4',prices()==='2,3,4'&&localTotal(3)===9,prices());
+  for(const b of [0,6,2.5,'3',null]){base(b,false);T('base '+JSON.stringify(b)+' counts as 1',prices()==='1,1,1',prices())}
   // ---- overthrow ----
   const over=(np,ctl)=>{board(np,ctl);return G.players.map(p=>wouldOverthrow(p))};
   T('2-0 with an empty third District is not an overthrow',!over(2,[0,0,null]).some(x=>x));
@@ -64,6 +88,20 @@ async function tests(){
       &&String(netVoteClamp({...a,fist:2},{cand:0,amt:0,locs:[0,1,2],store:0},0).locs)==='0,1',[a,b]);
     G.fist=null;
   }
+  rise(2,[0,0,0]);const rprompts=[];
+  window.choose=async(t,o)=>{rprompts.push(o.map(x=>({label:x.label,loc:x.loc})));return o[0].value};
+  try{await elect([6,0])}finally{window.choose=realChoose}
+  T('rising: 3-0, one local election per District for 6 votes in all',G.players[0].vp===5&&locals(0)===3&&rprompts.length===3,[G.players[0].vp,rprompts]);
+  T('rising: the prompts say 1, 2, then 3 votes',rprompts.every((q,n)=>q.length===3-n&&q.every(o=>o.label.includes('('+(n+1)+' vote'+(n?'s':'')+': +1 VP')&&o.loc!=null)),rprompts);
+  for(const np of [2,3,4]){
+    rise(np,[0,0,1]);const asked=await elect([3,1,0,0],[]);
+    T('rising: '+np+' players: default split keeps 1 + 2 votes for two controlled Districts',asked[0].amt===0&&String(asked[0].plan)==='0,1'&&asked[1].amt===0&&String(asked[1].plan)==='2',asked);
+    rise(np,[0,0,0]);G.districts[2].cards[0].owner=1;G.fist=[1,3,0,0];const a=netVoteInfo(G.players[0]),b=netVoteInfo(G.players[1]);
+    T('rising: '+np+' players online: default split and clamp use the rising price',a.amt===0&&String(a.plan)==='0'&&b.amt===2&&String(b.plan)==='2'
+      &&String(netVoteClamp({...a,fist:2},{cand:0,amt:0,locs:[0,1,2],store:0},0).locs)==='0'
+      &&String(netVoteClamp({...a,fist:3},{cand:0,amt:0,locs:[0,1,2],store:0},0).locs)==='0,1',[a,b]);
+    G.fist=null;
+  }
   // ---- a player-made puzzle from before the change ----
   board(2,[0,0,null]);G.oldRules=true;
   T('old rules: 2 votes, and 2 more Districts overthrow',localCost()===2&&wouldOverthrow(G.players[0]));
@@ -72,7 +110,7 @@ async function tests(){
   board(2,[0,1,null]);G.oldRules=true;await elect([1,0],[[0]]);
   T('old rules: 1 vote is not enough',G.players[0].vp===0);
   board(2,[null,null,null]);
-  T('a new game is back on the current rules',!G.oldRules&&localCost()===1);
+  T('a new game is back on the current rules',!G.oldRules&&!G.localRising&&!G.localBase&&localCost(2)===1);
   return out;
 }
 
