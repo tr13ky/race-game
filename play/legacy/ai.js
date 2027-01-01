@@ -401,7 +401,7 @@ async function aiStep(mode,p){
   try{
     if(mode==='lay')await aiLay(p);
     else if(mode==='activate')await aiActivate(p);
-    else if(mode==='vote'){const f=G.ui.fist||0;if(typeof isRL==='function'&&isRL(p)&&typeof rlVote==='function'){const amt=rlVote(p,f);G.actor=prev;endStep({cand:p.idx,amt});return}pickStrat(p);const w={...p.ai.w,...sMods(p)};let keep=0;{let gt=presCommit(p,f);if(gt!=null){if(f>=2&&typeof ismctsShouldRun==='function'&&ismctsShouldRun(p,'vote')&&typeof ismctsPickVote==='function')gt=ismctsPickVote(p,f,gt);G.actor=prev;endStep({cand:p.idx,amt:gt});return}}if(f>=2&&G.districts.some((_,i)=>controller(i)===p.idx)&&Math.random()<(w.gLocal??w.local))keep=localCost()*Math.max(1,Math.round(Math.floor(f/localCost())*(w.gLocal??0.5)*(1-(w.gPres??0.5)*0.5)));G.actor=prev;endStep({cand:p.idx,amt:Math.max(0,f-keep)});return}
+    else if(mode==='vote'){const f=G.ui.fist||0;if(typeof isRL==='function'&&isRL(p)&&typeof rlVote==='function'){const amt=rlVote(p,f);G.actor=prev;endStep({cand:p.idx,amt});return}pickStrat(p);const w={...p.ai.w,...sMods(p)};let keep=0;{let gt=presCommit(p,f);if(gt!=null){if(f>=2&&typeof ismctsShouldRun==='function'&&ismctsShouldRun(p,'vote')&&typeof ismctsPickVote==='function')gt=ismctsPickVote(p,f,gt);G.actor=prev;endStep({cand:p.idx,amt:gt});return}}if(f>=2&&G.districts.some((_,i)=>controller(i)===p.idx)&&Math.random()<(w.gLocal??w.local))keep=localTotal(Math.max(1,Math.round(localMax(f,G.districts.length)*(w.gLocal??0.5)*(1-(w.gPres??0.5)*0.5))));G.actor=prev;endStep({cand:p.idx,amt:Math.max(0,f-keep)});return}
     else if(mode==='buy'){G.actor=prev;endStep(aiBuy(p));return}
   }finally{G.actor=prev}
   if(G.ui.mode===mode&&G.ui.p===p.idx)endStep();
@@ -752,7 +752,7 @@ Avoided cards: ${esc(Object.entries(AI_DATA.w.cv||{}).sort((a,b)=>a[1]-b[1]).sli
 
 // President commit as a small zero-sum game against the opponent with the most picked-up votes:
 // each side splits its votes between President (2 VP to the higher total, ties by popularity) and
-// local elections (localCost() votes = 1 VP, once per District it controls). Solved by fictitious play; the AI
+// local elections (1 VP each, once per District it controls; each one costs more than the last, see localCost). Solved by fictitious play; the AI
 // samples its commit from the resulting mixed strategy, so it sometimes holds votes back for locals.
 function presCommit(p,f){
   if(!G.fist||f<=0)return null;
@@ -770,8 +770,8 @@ function presCommit(p,f){
   const hasPresPayoff=q=>inPlayCards(q).some(c=>['assassinate','ice','mk-ultra','operative','phase-end-police'].includes(c.id))||q.hand.some(c=>['assassinate','ice','mk-ultra','operative','phase-end-police'].includes(c.id));
   const pPresBonus=presW&&hasPresPayoff(p)?0.8*presW:0;
   const oPresBonus=presW&&hasPresPayoff(o)?0.8*presW:0;
-  const holdBest=(rem,cDist,bankRate)=>{let best=0;const maxL=Math.min(cDist,Math.floor(rem/localCost()));
-    for(let k=0;k<=maxL;k++){const v=k+(rem-localCost()*k)*bankRate;if(v>best)best=v}return best};
+  const holdBest=(rem,cDist,bankRate)=>{let best=0;const maxL=localMax(rem,cDist);
+    for(let k=0;k<=maxL;k++){const v=k+(rem-localTotal(k))*bankRate;if(v>best)best=v}return best};
   const pay=(a,b)=>{
     const winA=a>b||(a===b&&p.pop>o.pop),winB=b>a||(a===b&&o.pop>p.pop);
     const pBank=(pOtherEnt||(!winA&&pProt>0))?0.55:0;

@@ -186,10 +186,13 @@ const ICON={money:'icons/money.png',vote:'icons/vote.png',pop:'icons/pop.png',at
 const ic=k=>`<img class="ic" src="${ICON[k]}" alt="${k}">`;
 const VP_DEFAULT=15; // VP needed to win, chosen on the setup screen (Colin: default 15)
 const vpWin=()=>(typeof G!=='undefined'&&G&&G.vpWin)||VP_DEFAULT;
-const LOCAL_ELECTION_COST=1; // held votes a local election costs
-// G.oldRules is set only for a player-made puzzle published before this price (see position.js): it keeps 2 votes, and
+// Held votes a local election costs: the base, G.localBase (a Debug menu choice, 1 to 5; anything else counts as 1). G.localRising
+// (a second one, off by default): each further one a player wins in the same Election costs 1 more (n = how many they already won in it).
+// G.oldRules is set only for a player-made puzzle published before the 1-vote price (see position.js): it keeps 2 votes each, and
 // an overthrow with 2 more Districts than anyone else.
-const localCost=()=>typeof G!=='undefined'&&G&&G.oldRules?2:LOCAL_ELECTION_COST;
+const localCost=(n=0)=>{const g=typeof G!=='undefined'&&G||{},b=g.localBase;return g.oldRules?2:(Number.isInteger(b)&&b>=1&&b<=5?b:1)+(g.localRising?n:0)};
+const localTotal=k=>{let t=0;for(let n=0;n<k;n++)t+=localCost(n);return t}; // the price of k local elections together
+const localMax=(votes,most)=>{let k=0;while(k<most&&localTotal(k+1)<=votes)k++;return k}; // how many of at most `most` the votes pay for
 const overthrowNeed=others=>G.oldRules?others+2:G.districts.length; // Districts needed to overthrow; others = the most any opponent controls
 const votesText=n=>`${n} vote${n===1?'':'s'}`;
 // Policies (text, colour, corporation yield, rules) are data: data/policies.js (POLICIES, NO_POLICY, PFAC); their abilities run through the same rule machinery as cards (engine.js).
@@ -588,10 +591,10 @@ async function placeLeftoverVotes(p){
 }
 // Combined election panel: President commit + held votes (local elections, votes stored on cards) in one place. Reads the DOM, so it works the same for a guest.
 function voteRead(){const u=G.ui,fist=u.fist||0;const amt=Math.max(0,Math.min(fist,parseInt(($('#amt')||{}).value)||0));const locs=[...document.querySelectorAll('.vloc:checked')].map(x=>+x.value);const se=$('#vstore');const store=se?Math.max(0,parseInt(se.value)||0):0;return {fist,amt,locs,store}}
-function voteUpd(){if(!G||!G.ui||G.ui.mode!=='vote')return;const r=voteRead();let left=r.fist-r.amt-localCost()*r.locs.length-r.store;const l=$('#vleft');if(l){l.textContent=left;l.style.color=left<0?'#e66':''}G.ui.amt=r.amt;G.ui.plan=r.locs;G.ui.store=r.store;
-  document.querySelectorAll('.vloc').forEach(x=>{x.disabled=!x.checked&&left<localCost()})}
-function voteAdj(w,d){const e=$(w==='amt'?'#amt':'#vstore');if(!e)return;const r=voteRead();const left=r.fist-r.amt-localCost()*r.locs.length-r.store;const v=(parseInt(e.value)||0)+d;if(v<0||(d>0&&left<1))return;e.value=v;voteUpd()}
-function commitVotes(){if(!G||!G.ui||G.ui.mode!=='vote')return;const r=voteRead();let left=r.fist-r.amt;const locs=[];for(const i of r.locs)if(left>=localCost()){locs.push(i);left-=localCost()}const store=Math.min(r.store,left);endStep({cand:G.ui.cand,amt:r.amt,locs,store})}
+function voteUpd(){if(!G||!G.ui||G.ui.mode!=='vote')return;const r=voteRead();let left=r.fist-r.amt-localTotal(r.locs.length)-r.store;const l=$('#vleft');if(l){l.textContent=left;l.style.color=left<0?'#e66':''}G.ui.amt=r.amt;G.ui.plan=r.locs;G.ui.store=r.store;
+  document.querySelectorAll('.vloc').forEach(x=>{x.disabled=!x.checked&&left<localCost(r.locs.length);const lb=x.parentElement,c=lb&&lb.querySelector('.vcost');if(!c)return;const price=votesText(localCost(x.checked?r.locs.indexOf(+x.value):r.locs.length));c.textContent=price;lb.title=`Local election: ${price}, +1 VP and a policy`})}
+function voteAdj(w,d){const e=$(w==='amt'?'#amt':'#vstore');if(!e)return;const r=voteRead();const left=r.fist-r.amt-localTotal(r.locs.length)-r.store;const v=(parseInt(e.value)||0)+d;if(v<0||(d>0&&left<1))return;e.value=v;voteUpd()}
+function commitVotes(){if(!G||!G.ui||G.ui.mode!=='vote')return;const r=voteRead();let left=r.fist-r.amt;const locs=[];for(const i of r.locs){const c=localCost(locs.length);if(left>=c){locs.push(i);left-=c}}const store=Math.min(r.store,left);endStep({cand:G.ui.cand,amt:r.amt,locs,store})}
 function endStep(v){if(G.busy)return;const d=G.ui.done;G.ui={mode:'idle'};d(v)}
 async function busy(fn){G.busy=true;render();try{await fn();await flushPending()}finally{G.busy=false;render()}}
 
@@ -727,9 +730,9 @@ async function election(){
     commits=[];
     for(const p of order(G.president)){
       await handoff(p,`Secretly commit votes for President. You have ${fist[p.idx]} vote(s).`);
-      const myLocs=ctl.map((c,i)=>c===p.idx?i:-1).filter(i=>i>=0);const amt0=Math.max(0,fist[p.idx]-localCost()*myLocs.length);
+      const myLocs=ctl.map((c,i)=>c===p.idx?i:-1).filter(i=>i>=0);const amt0=Math.max(0,fist[p.idx]-localTotal(myLocs.length));
       const canStore=G.districts.flatMap(d=>d.cards).some(c=>c.owner===p.idx&&c.faceUp&&staysEntrenched(c));
-      commits[p.idx]=await step('vote',p,{fist:fist[p.idx],cand:p.idx,amt:amt0,locs:myLocs,canStore,plan:myLocs.slice(0,Math.floor((fist[p.idx]-amt0)/localCost())),store:0});
+      commits[p.idx]=await step('vote',p,{fist:fist[p.idx],cand:p.idx,amt:amt0,locs:myLocs,canStore,plan:myLocs.slice(0,localMax(fist[p.idx]-amt0,myLocs.length)),store:0});
     }
     G.viewer=null;
     const tally=P.map(()=>0);
@@ -742,23 +745,23 @@ async function election(){
     if(top.length===1)winner=top[0];else log('Nobody wins the presidency. The current President stays for turn order.');
   }
   if(winner){G.president=winner.idx;fireEvent('becamePresident',{d:-1,owner:winner.idx,by:winner.idx});winner.vp+=2;log(`${winner.name} becomes President and gains 2 VP.`);if(typeof triggerAvatarElectionWin==='function')triggerAvatarElectionWin(winner,'pres');speak(winner.idx,'vp');render();await offerPolicy(winner,null)}
-  // Held votes: each player spends them in any order on local elections (localCost() votes each, once per District they control) or puts them on their cards in play.
+  // Held votes: each player spends them in any order on local elections (localCost(n) votes each, once per District they control) or puts them on their cards in play.
   for(const p of order(G.president)){
     const held=new Set();const pl=commits[p.idx];
     if(pl&&pl.locs){// the human's combined plan: local elections first, then votes stored on cards, the rest are dropped
       G.actor=p.idx;
-      for(const i of pl.locs){if(G.over)break;if(ctl[i]!==p.idx||held.has(i)||fist[p.idx]<localCost())continue;held.add(i);fist[p.idx]-=localCost();p.vp+=1;log(`${p.name} wins a local election in ${G.districts[i].name}: +1 VP.`);if(typeof triggerAvatarElectionWin==='function')triggerAvatarElectionWin(p,'local');speak(p.idx,'election');render();await offerPolicy(p,i)}
+      for(const i of pl.locs){if(G.over)break;if(ctl[i]!==p.idx||held.has(i)||fist[p.idx]<localCost(held.size))continue;fist[p.idx]-=localCost(held.size);held.add(i);p.vp+=1;log(`${p.name} wins a local election in ${G.districts[i].name}: +1 VP.`);if(typeof triggerAvatarElectionWin==='function')triggerAvatarElectionWin(p,'local');speak(p.idx,'election');render();await offerPolicy(p,i)}
       await placeLeftoverVotes(p);
       fist[p.idx]=0;continue}
     while(fist[p.idx]>0&&!G.over){
       const mine=G.districts.flatMap(d=>d.cards).filter(c=>c.owner===p.idx&&c.faceUp&&staysEntrenched(c));
-      const locs=G.districts.map((_,i)=>i).filter(i=>ctl[i]===p.idx&&!held.has(i)&&fist[p.idx]>=localCost());
+      const locs=G.districts.map((_,i)=>i).filter(i=>ctl[i]===p.idx&&!held.has(i)&&fist[p.idx]>=localCost(held.size));
       if(!locs.length){await placeLeftoverVotes(p);break}// nothing but cards left: every vote must be stored (no dropping)
-      const opts=locs.map(i=>({label:`Local election in ${G.districts[i].name} (${votesText(localCost())}: +1 VP, draw a policy)`,value:{loc:i},loc:i,primary:true}))
+      const opts=locs.map(i=>({label:`Local election in ${G.districts[i].name} (${votesText(localCost(held.size))}: +1 VP, draw a policy)`,value:{loc:i},loc:i,primary:true}))
         .concat(mine.map(c=>({label:`Put 1 vote on ${esc(def(c).name)} in ${G.districts[districtOf(c)].name} (Entrenched)`,value:c})));
       G.actor=p.idx;const t=await choose(`${esc(p.name)}: you have ${fist[p.idx]} held vote(s). Spend them on local elections or put them on your Entrenched cards in play (you cannot drop them).`,opts,{ai:{kind:'voteSpend'}});
       if(!t){await placeLeftoverVotes(p);break}
-      if(t.loc!=null){const i=t.loc;held.add(i);fist[p.idx]-=localCost();p.vp+=1;log(`${p.name} wins a local election in ${G.districts[i].name}: +1 VP.`);if(typeof triggerAvatarElectionWin==='function')triggerAvatarElectionWin(p,'local');speak(p.idx,'election');render();await offerPolicy(p,i);continue}
+      if(t.loc!=null){const i=t.loc;fist[p.idx]-=localCost(held.size);held.add(i);p.vp+=1;log(`${p.name} wins a local election in ${G.districts[i].name}: +1 VP.`);if(typeof triggerAvatarElectionWin==='function')triggerAvatarElectionWin(p,'local');speak(p.idx,'election');render();await offerPolicy(p,i);continue}
       t.votes++;fist[p.idx]--;log(`${p.name} stores a vote on ${def(t).name}.`);render();
     }
   }
@@ -1237,7 +1240,7 @@ function renderMe(){
       <span class="vnum"><button onclick="voteAdj('amt',-1)" aria-label="Fewer votes">&minus;</button><input id="amt" type="number" min="0" max="${u.fist}" value="${u.amt}" oninput="voteUpd()" aria-label="Votes to commit"><button onclick="voteAdj('amt',1)" aria-label="More votes">+</button></span>
       <button class="primary" id="mainBtn" title="Space or Enter" onclick="commitVotes()">Commit votes</button></div>
     <div class="vrow vheld"><span>You have <b>${u.fist}</b> vote(s). Left to hold: <b id="vleft">0</b></span>
-      ${lc.map(i=>`<label title="Local election: ${votesText(localCost())}, +1 VP and a policy"><input type="checkbox" class="vloc" value="${i}" ${(u.plan||[]).includes(i)?'checked':''} onchange="voteUpd()"> Local election in ${esc(G.districts[i].name)} (${votesText(localCost())})</label>`).join('')}
+      ${lc.map(i=>{const pl=u.plan||[],at=pl.indexOf(i),price=votesText(localCost(at<0?pl.length:at));return `<label title="Local election: ${price}, +1 VP and a policy"><input type="checkbox" class="vloc" value="${i}" ${at>=0?'checked':''} onchange="voteUpd()"> Local election in ${esc(G.districts[i].name)} (<span class="vcost">${price}</span>)</label>`}).join('')}
       ${u.canStore?`<span class="vnum" title="Put held votes on your Entrenched cards in play, 1 vote each"><span>Store on card:</span><button onclick="voteAdj('store',-1)" aria-label="Fewer stored">&minus;</button><input id="vstore" type="number" min="0" value="${u.store||0}" oninput="voteUpd()" aria-label="Votes to store on cards"><button onclick="voteAdj('store',1)" aria-label="More stored">+</button></span>`:''}</div></div>`;
     btns='';setTimeout(voteUpd,0)}
   else if(u.mode==='buy'){msg=`You have <b>$${p.money}</b>. Click a card in the shop to buy it (it goes on top of your deck), or press Done buying.`;btns=`<button onclick="toggleDrawer('shopDrawer',true)" title="Shop (S)">Open shop</button><button class="primary" id="mainBtn" title="Done buying (D, Space or Enter)" onclick="endStep(null)">Done buying</button>`}

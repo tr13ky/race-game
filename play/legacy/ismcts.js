@@ -262,6 +262,9 @@ function cloneSearchState(g) {
     president: g.president,
     round: g.round,
     vpWin: g.vpWin,
+    localRising: g.localRising, // price of a local election (core.js localCost)
+    localBase: g.localBase,
+    oldRules: g.oldRules,
     // campaign: the feature flags hold in rollouts; the shop slots are copied because simulated buys sell them
     campaign: g.campaign ? { ...g.campaign, slots: g.campaign.slots.map(s => ({ ...s })), cards: g.campaign.cards.slice() } : undefined,
     sim: true,
@@ -561,8 +564,8 @@ function _simFastPresCommit(p, f) {
   const VW = typeof vpWin === 'function' ? vpWin() : 12;
   const pNeed = VW - p.vp, oNeed = VW - o.vp;
   const holdBest = (rem, cDist) => {
-    const k = Math.min(cDist, Math.floor(rem / localCost()));
-    return k + (rem - localCost() * k) * 0.25;
+    const k = localMax(rem, cDist);
+    return k + (rem - localTotal(k)) * 0.25;
   };
   const pay = (a, b) => {
     const winA = a > b || (a === b && p.pop > o.pop);
@@ -764,9 +767,9 @@ function _simElectionStep(forcedCommits) {
     winner.vp += 2;
   }
   for (const p of order(G.president)) {
-    for (let di = 0; di < G.districts.length; di++) {
-      if (ctl[di] === p.idx && fist[p.idx] >= localCost()) {
-        fist[p.idx] -= localCost();
+    for (let di = 0, won = 0; di < G.districts.length; di++) {
+      if (ctl[di] === p.idx && fist[p.idx] >= localCost(won)) {
+        fist[p.idx] -= localCost(won++);
         p.vp += 1;
       }
     }
@@ -1449,7 +1452,7 @@ function ismctsPickVote(p, fistAmt, presRec) {
   const ctlN = G.districts.filter((_, d) => controller(d) === p.idx).length;
   const maxOppFist = Math.max(0, ...G.players.filter(q => q !== p).map(q => (G.fist && G.fist[q.idx]) || 0));
   const candSet = new Set([0, fistAmt, presRec != null ? presRec : fistAmt]);
-  for (let k = 1; k <= ctlN && localCost() * k <= fistAmt; k++) candSet.add(Math.max(0, fistAmt - localCost() * k));
+  for (let k = 1; k <= localMax(fistAmt, ctlN); k++) candSet.add(fistAmt - localTotal(k));
   if (maxOppFist > 0 && maxOppFist <= fistAmt) {
     candSet.add(maxOppFist);
     if (maxOppFist + 1 <= fistAmt) candSet.add(maxOppFist + 1);
