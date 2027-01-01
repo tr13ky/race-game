@@ -96,6 +96,14 @@ function action(rs, me, owners, district) {
     default: return byOwner('Target')
   }
 }
+// what a target has that can be copied (engine.js PRIM.activate): { act, pe }, null for a player or District
+function abilitiesOf(k) {
+  if (typeof k === 'string') return k[0] === 'c' ? { act: true, pe: false } : null      // a corporation: only Activates
+  const c = k != null && R().findCard(k); if (!c) return null
+  if (c.silenced) return { act: false, pe: false }
+  const d = R().def(c)
+  return { act: !!(d.act || g_('entryActs')(c).length || g_('grantedActs')(g_('factionsOf')(c), c).length), pe: (d.rule?.abilities || []).some(a => a.on === 'phaseEnd') }
+}
 function ownerOf(k) {
   const G = R().G
   if (typeof k === 'number') { const c = R().findCard(k); return c ? c.owner : null }
@@ -108,12 +116,13 @@ const polOf = (x, name) => {
   if (!name.startsWith('pol:')) return null
   return x.polD != null ? x.polD : R().G.districts.findIndex(d => d.policy && String(d.policy.id) === name.slice(4))
 }
+const locOf = (x, rs) => locate((rs && origin.get(rs)) || x.curStep)
 // One target of one step. key: the engine's arrow key (null = still choosing: owners come from the valid targets).
 function info(x, rs, key, owners, district) {
-  const loc = locate((rs && origin.get(rs)) || x.curStep), e = clauseFor(loc)
+  const loc = locOf(x, rs), e = clauseFor(loc)
   const name = loc ? loc.name : cardName(x)
   const a = action(rs, x.p.idx, (key != null ? [ownerOf(key)] : owners || []).filter(o => o != null), district || (typeof key === 'string' && key[0] === 'd'))
-  if (e?.label) Object.assign(a, { lb: e.label, tone: e.tone, ic: null })
+  if (e?.label) Object.assign(a, { lb: typeof e.label === 'function' ? e.label(abilitiesOf(key)) : e.label, tone: e.tone, ic: null })
   if (e?.citizen && typeof key === 'number') { const c = R().findCard(key); if (c && g_('factionsOf')(c).includes('Citizen')) a.lb = e.citizen }
   return { name, pol: polOf(x, name), m: e ? e.m : lineOf(name, x.ab), lb: a.lb, ic: a.ic || null, tone: a.tone }
 }
@@ -160,6 +169,11 @@ function annotate() {
       const owners = [...(t.kind === 'card' && t.ok ? t.ok : [])].map(ownerOf).concat(Object.keys(t.okC || {}).map(k => ownerOf('c' + k)), [...(t.okP || [])])
       t.aim = { ...info(x, x.prim, null, owners, t.kind === 'district'), stk: (G.stack || []).indexOf(x.stk) }
       if (x.polD != null && t.src == null) t.aim.polD = x.polD
+      // a label that depends on the target: one for each thing that can be clicked, for the arrow under the pointer (aim.js)
+      if (typeof clauseFor(locOf(x, x.prim))?.label === 'function') {
+        const keys = [...(t.kind === 'card' && t.ok ? t.ok : [])].filter(publicKey).concat(Object.keys(t.okC || {}).map(k => 'c' + k))
+        t.aim.lbs = Object.fromEntries(keys.map(k => [k, info(x, x.prim, k).lb]))
+      }
     }
   }
   for (const e of G.stack || []) e.aim = (e.tg || []).map(k => e.__rec && e.__rec[k] ? { ...e.__rec[k] } : null)

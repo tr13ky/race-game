@@ -187,7 +187,8 @@ export class Aim {
       })
       if (it.pick && t.pointer && !window.__overDrawer) {
         const over = this.hoverTarget(G)
-        arrows.push({ src: it.src, n, f, to: over || { ...t.pointer, r: 0 }, a: it.aim, pick: true, idle: !over, id: 'pick' })
+        const lb = it.aim?.lbs?.[over?.key]      // the label for what is under the pointer, where it differs per target
+        arrows.push({ src: it.src, n, f, to: over || { ...t.pointer, r: 0 }, a: lb ? { ...it.aim, lb } : it.aim, pick: true, idle: !over, id: 'pick' })
       }
     })
     arrows.sort((a, b) => (a.n === focus) - (b.n === focus))      // the bright arrows are drawn last, on top
@@ -212,11 +213,11 @@ export class Aim {
     const near = q => !!q && Math.hypot(p.x - q.x, p.y - q.y) <= q.r
     if (T.kind === 'card') {
       const v = [...t.views.values()].filter(v => v.spec?.tgt && v.visible && inside(v)).sort((a, b) => b.zIndex - a.zIndex)[0]
-      if (v) return t.boundsOf(v)
+      if (v) return { ...t.boundsOf(v), key: v.card.uid }
     }
     for (const k of Object.keys(T.okC || {})) {
       const [d, i] = k.split(',').map(Number), box = t.stripObjs?.[d]?.corps?.[i]
-      if (inside(box)) return t.boundsOf(box)
+      if (inside(box)) return { ...t.boundsOf(box), key: 'c' + k }
     }
     for (const i of T.okP || []) { const q = t.targetPoint('p' + i); if (near(q)) return q }
     if (T.kind === 'card') for (const pl of G.players) for (const z of ['deck', 'discard', 'classified', 'purged']) {

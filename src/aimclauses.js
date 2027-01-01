@@ -5,8 +5,12 @@
 // Values: an exact piece of the printed text, or [piece, label, tone] where the engine step alone does not say what happens to the
 // target. { m, label, tone, unsure } flags a mapping that is not spelled out by the text. A step with no entry (or a piece that is not
 // found, e.g. after a card edit) falls back to the whole line of the ability (aimstate.js).
+// A label may be a function of what the target has, { act, pe } (null: no target yet); aimstate.js calls it for each target.
 // reports/arrow-text/mapping.md is generated from this table.
 const all = null   // the printed text does not say this step: highlight everything
+
+// Crisis Actor copies whatever the target has of the two
+const copyLabel = k => 'Copy ' + (k?.act && !k.pe ? 'Activate' : k?.pe && !k.act ? 'Phase End' : k?.act && k.pe ? 'Activate + Phase End' : 'Activate / Phase End')
 
 export const CLAUSES = {
   '5G Tower': { '0.0.0': 'Move target card', '0.0.1': ['or {corp}', 'Move', 'good'] },
@@ -33,7 +37,7 @@ export const CLAUSES = {
   'Chemtrails': { '0.0': 'Move target unit you control', '0.1': 'and target unit another player controls.' },
   'Chinese Businesswoman': { '1.0': 'Create a {corp}.' },
   'Clockwork Elves': { '0.0': "Play a card from the top card of each player's deck under your control", '0.1': 'any number of cards from your hand.' },
-  'Crisis Actor': { '0.0': ['Target Conspiracy here, its controller copies all of its Activates and Phase End abilities.', 'Copy', 'good'] },
+  'Crisis Actor': { '0.0': ['Target Conspiracy here, its controller copies all of its Activates and Phase End abilities.', copyLabel, 'good'] },
   'DD': { '0.0': 'remove 1 {vote} from target card here' },
   'Dark Money': { '0.0': 'Target player gains 3 {money}.' },
   'Deepfake': { '2.0': ['Copy target activate of a non parasite.', 'Copy', 'good'] },
