@@ -86,9 +86,10 @@ S['the type follows the current policy, both ways']=F(`
   out.push(['Progressive',grantedActs([G.districts[0].policy.f]).length,1]);
   H.policy(/Classified cards played here/,0);const r=await click(first);out.push(['changed away: no menu',[r.err,r.seen.filter(s=>/^Corporation in/.test(s)).length,k.used],[null,0,true]]);
   k.used=false;blue();const r2=await click(pick(/Student Activist grants/));out.push(['changed back: offered',[r2.err,G.players[0].pop,k.used,H.logged(/granted Activate/)],[null,2,true,true]])`);
-S['not a card: your corporation does not satisfy UFC Announcer']=F(`
-  H.reset();H.policy(/Classified cards played here/,0);const u=H.put('UFC Announcer',0,0);corp();
-  const r=await H.run(H.act(u),()=>undefined);out.push(['no error',r.err,null],['no new corporation',G.districts[0].corps.length,1])`);
+S['UFC Announcer: your own corporation in a Conspiracy District is a Conspiracy you control']=F(`
+  const go=async(policy,owner)=>{H.reset();policy();const u=H.put('UFC Announcer',0,0);corp(owner);const r=await H.run(H.act(u),()=>undefined);return [r.err,G.districts[0].corps.length]};
+  const purple=()=>H.policy(/Classified cards played here/,0);
+  out.push(['yours, purple: creates one',await go(purple,0),[null,2]],["opponent's",await go(purple,1),[null,1]],['blue District',await go(()=>blue(),0),[null,1]])`);
 S['bots take the granted draw on a corporation, and keep the resource otherwise']=F(`
   H.reset();G.players[1].ai=makeAI('hard');blue();H.put('Dove',0,1);G.players[1].deck=[mk(slug('Voter'),1)];const k=corp(1);G.ui={mode:'activate',p:1};
   let r=await H.run(()=>aiActivate(G.players[1]),()=>undefined);out.push(['no error',r.err,null],['drew',G.players[1].hand.length,1],['used',k.used,true]);

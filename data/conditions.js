@@ -32,7 +32,7 @@ const COND_ALIASES={
   popNonPos:{label:'Your popularity is 0 or less',e:cm(V('me.pop'),'<=',0)},
   popExtreme5:{label:'Your popularity is below -5 or above +5',e:{or:[cm(V('me.pop'),'<',-5),cm(V('me.pop'),'>',5)]}},
   controlOtherFascist:{label:'You control another Fascist in play',e:cm(CT({owner:'me',faction:'Fascist',notSelf:true}),'>=',1)},
-  controlConspiracyHere:{label:'You control another Conspiracy here',e:cm(CT({where:'hereOnly',owner:'me',faction:'Conspiracy',notSelf:true}),'>=',1)},
+  controlConspiracyHere:{label:'You control another Conspiracy here',e:cm(CT({where:'hereOnly',owner:'me',faction:'Conspiracy',notSelf:true,corps:true}),'>=',1)},
   oppGainedVP:{label:'An opponent gained VP this turn',e:cm(V('opp.vpGained'),'>',0)},
   youGainedVP:{label:'You gained VP this turn',e:cm(V('me.vpGained'),'>',0)},
   moneyLt3:{label:'You have less than $3',e:cm(V('me.money'),'<',3)},
