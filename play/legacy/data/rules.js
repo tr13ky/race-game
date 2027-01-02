@@ -30,7 +30,11 @@ const pickTwo=(...o)=>({...pick(...o),n:2});
 // Buy box (bottom-right of the card art): effect that happens when the card is bought.
 const buyAb=()=>({on:'bought',do:[st('toZone',{tgt:'self',zone:'discard'})]});
 const buyPurge=()=>({on:'bought',do:[st('purge',{tgt:T('card','any','me',{zones:['play','hand','discard'],optional:true})})]});
+const OTHER=()=>T('card','any','any',{notSelf:true});
 const R={
+'AI OVERLORDS':{abilities:[when('gainVotes','here',[st('playAI',{who:'evBy',n:'evAmount'})],{notSelf:false,outsideElection:true}),pers('entrench','everyFaction',{faction:'Parasite'})]},
+'Canvasser':{votes:1,votesIf:'notPresident',abilities:[when('gainVotes','here',[st('pop',{n:'evAmount',who:'me'})],{notSelf:false}),when('entersVotes','here',[st('pop',{n:'evAmount',who:'me'})],{notSelf:false})]},
+'Foreign Advisory':{abilities:[buyAb(),{on:'zone',to:['discard'],onlyCleanup:true,if:'noPresPolicy',do:[st('vp',{n:1})]}]},
 '5G Tower':{entX:1,abilities:[act(pick(['Move target card',st('move',{tgt:T('card')})],['Move target corporation',st('moveCorp',{})]),st('money',{n:1,who:'me'}))]},
 'Adderall':{votes:1,abilities:[act(st('moveUnitOrCorp',{}))]},
 'Adrenochrome':{abilities:[act(pick(['Purge the top card of your deck',st('purge',{tgt:T('card','any','me',{zones:['top']})})],['Purge a unit you control',st('purge',{tgt:T('unit','any','me')})]),st('atk',{on:'myUnits',n:'lastAtk',if:'did'}))]},
@@ -71,7 +75,7 @@ const R={
 'Ex CEO':{abilities:[buyAb(),enter(byD([corp(2)],[st('destroyCorp',{where:'any',owner:'any'}),st('votes',{n:2,on:'self',if:'did'})],[st('purge',{tgt:T('card','any','any',{faction:'Parasite'})}),st('atk',{on:'myUnits',n:1})]))]},
 'Exorcist':{abilities:[pe(st('play',{tgt:T('card','any','any',{zones:['purge']}),where:'here',ctl:'you'}))]},
 'Fast Food':{abilities:[act(corp())]},
-'Feminist':{abilities:[act(st('votes',{n:'popGained3',on:'self'}))]},
+'Feminist':{abilities:[actPay('pop',10,st('vp',{n:1}))]},
 'Fentanyl':{votes:1,abilities:[buyAb(),when('targeted','mine',[st('purge',{tgt:'last',may:true})],{once:true,onYes:true,cardsOnly:true})]},
 'Fish Ins':{abilities:[buyAb(),onDis(st('toZone',{tgt:'self',zone:'hand'})),actIf('controlHere',st('draw',{n:1,who:'me'}))]},
 'Florida Man':{abilities:[buyAb(),{...onDP(st('playSelf',{})),byEffect:true}]},
@@ -95,7 +99,7 @@ const R={
 'Israel':{abilities:[buyAb(),act(st('votes',{n:2,on:'self'})),when('activated','mine',[st('manipulate',{n:2})],{faction:'Conspiracy'})]},
 'Lame Stream Media':{abilities:[act(corp(),st('pop',{n:'count:allCorps::1:',who:'me'}))]},
 'Lizard':{entrenched:'always',abilities:[when('activated','mine',[st('votes',{n:1,on:'self'})],{faction:'Conspiracy'})]},
-'M.E.T.A':{abilities:[act(corp(2)),actPay('money',2,st('votes',{n:1,on:'self'}))]},
+'M.E.T.A':{abilities:[act(corp(2)),actIf('corps9',st('winGame',{}))]},
 'Macro Plastics':{abilities:[act(corp(1,'each'))]},
 'Mail in Voting':{votes:10,abilities:[]},
 'Masons':{abilities:[act(st('forEachDistrict',{do:[byD([st('manipulate',{n:5,if:'units3Here'})],[st('corp',{n:1,where:'here',if:'units3Here'})],[st('classifyTop',{n:2,if:'units3Here'})])]}))]},
@@ -135,7 +139,7 @@ const R={
 'Semi-Auto Assault Rifle':{abilities:[actIf('controlHere',st('kill',{tgt:T('unit')})),pers('enterAtk','district',{n:1,faction:'Fascist'})]},
 'Shadow':{abilities:[act(st('manipulate',{n:1}))]},
 'Silence':{abilities:[act(st('silence',{tgt:T('card','any','opp',{zones:['play','discard','purge']})}),st('purgeSelf',{}))]},
-'Space Laser':{abilities:[act(pickTwo(['Move',st('move',{tgt:T('card')})],['Classify',st('toZone',{tgt:T('card'),zone:'classified'})],["Top of controller's deck",st('toZone',{tgt:T('card'),zone:'top',to:'controller'})]))]},
+'Space Laser':{abilities:[act(pickTwo(['Move',st('move',{tgt:OTHER()})],['Classify',st('toZone',{tgt:OTHER(),zone:'classified'})],["Top of controller's deck",st('toZone',{tgt:OTHER(),zone:'top',to:'controller'})]))]},
 'State-Assigned Body':{abilities:[ALLT,act(st('playTop',{where:'choose'}))]},
 'Student Activist':{abilities:[grant('Progressive',st('pop',{n:2,who:'me'}))]},
 'Subversive Socialist':{abilities:[pers('votesPlus','self',{n:1,if:'popNonNeg'}),pers('atkSet','self',{n:4,if:'popNonPos'})]},

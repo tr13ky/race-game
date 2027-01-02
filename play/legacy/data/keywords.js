@@ -58,7 +58,7 @@ const KEYWORDS={
   playSelf:{label:'Play this card into a District',params:[],steps:[{a:'play',tgt:'self',where:'choose'}],hidden:true},
   playFromHand:{label:'Play cards from your hand (99 = any number)',params:[KP.n],steps:[{a:'play',tgt:{kind:'card',where:'any',owner:'me',zones:['hand']},n:'$n',where:'choose'}],hidden:true},
   // create
-  playAI:{label:'Play a token card (an AI): it activates',params:[KP.who],steps:[{a:'createCard',to:'play',who:'$who'}]},
+  playAI:{label:'Play a token card (an AI): it activates',params:[KP.who],steps:[{a:'createCard',to:'play',who:'$who',n:'$n'}]},
   copyCard:{label:'Create a copy of target card in your discard',params:[KP.tgt],steps:[{a:'target',tgt:'$tgt',what:'is copied',silent:true},{a:'createCard',copy:'last',to:'discard',who:'me',if:'did'}]},
   corp:{label:'Create corporations',params:[KP.n,['where','whereCorp','Where']],steps:[{a:'createCorp',n:'$n',where:'$where'}]},
   // info

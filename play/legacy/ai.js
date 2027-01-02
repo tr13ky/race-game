@@ -504,6 +504,7 @@ async function aiLay(p){
 async function aiActivate(p){
   const w=p.ai.w;
   for(let guard=0;guard<30;guard++){
+    if(await aiWinNow(p))return;
     const cs=G.districts.flatMap(d=>d.cards).filter(c=>c.owner===p.idx&&c.faceUp&&(!c.activated||ownLeftNow(c)||extraLeft(c)>0)&&!c.silenced&&def(c).act&&c.__skipR!==G.round&&actPayable(c,p));
     if(!cs.length)break;
     const isManip=c=>JSON.stringify((def(c).rule&&def(c).rule.abilities)||[]).includes('manipulate');

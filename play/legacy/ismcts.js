@@ -289,6 +289,8 @@ function cloneSearchState(g) {
     overthrew: g.overthrew ? { ...g.overthrew } : null,
     fist: g.fist ? g.fist.slice() : null,
     noTgtUnits: !!g.noTgtUnits,
+    presPolicy: !!g.presPolicy,
+    aiSpawn: g.aiSpawn ? { ...g.aiSpawn } : undefined,
     xUsed: g.xUsed ? { ...g.xUsed } : {},
     oppPat: g.oppPat ? g.oppPat.map(op => ({
       layD: op.layD ? op.layD.slice() : [0, 0, 0],
@@ -697,6 +699,8 @@ function _simFastActivate() {
                 p.vp += st.n;
                 if (p.vp >= vpWin()) { G.over = true; G.winner = p.idx; return; }
               }
+            } else if (st.a === 'winGame') {
+              if (cond(ab.if, { p, card: c, d: di })) { G.over = true; G.winner = p.idx; return; }
             } else if (st.a === 'manipulate') {
               const tc = topCard(p);
               if (tc && ((def(tc).rule && def(tc).rule.votes) || 0) === 0 && (def(tc).atk || 0) <= 1 && (tc.id === 'intern' || tc.id === 'hoa' || tc.id === 'ai')) {
@@ -894,6 +898,7 @@ function _simPlayFullRound() {
   if (G.over || G.round >= 40) { if (!G.over && G.round >= 40) { G.over = true; G.winner = null; } return; }
   G.round++;
   G.phase = 'Upkeep';
+  G.presPolicy = false;
   for (const p of G.players) {
     drawCards(p, 5);
     p.net = 0; p.upHit = false; p.downHit = false; p.popDirty = false;
