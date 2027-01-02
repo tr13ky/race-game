@@ -143,7 +143,7 @@ async function main() {
   // ---------- a phase button that is not redrawn yet (slow computer) ----------
   // The engine ends the Activate step by itself (auto-pass) and the vote starts before the table draws its next frame: a click on the
   // old "Done activating" must not end the vote step with no votes (it crashed the count and froze the game).
-  await t.openPuzzle(PUZZLES.findIndex(p => p.id === 'second-act'))
+  await t.openPuzzle(PUZZLES.findIndex(p => p.id === 'landing-party'))
   await wait(1500)
   const done = await textAt(pg, '^Done activating$')
   // auto-pass only fires with nothing left to activate, so no "unused activations" question: turn that question off here

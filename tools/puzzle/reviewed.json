@@ -8,7 +8,7 @@
  "dark-money": "Activate: Target player gains 3 {money}.",
  "dd": "Activate: If you control this District, remove 1 {vote} from target card here; if you did, gain +2 {vote}.",
  "dove": "Progressives have Activate: Target player draws a card. This is the only Activate ability this card may use this turn if used.\nActivate: Move.",
- "feminist": "Activate: Gain +1 {vote} for every 3 {pop} gained this turn.",
+ "feminist": "Activate Pay 10 {pop}: Gain 1 VP.",
  "fox": "Activate: Up to two other target Fascist units gain +1 {atk}.",
  "freedom-fighter": "Activate: Kill target unit or {corp} the president controls.",
  "hawk": "Activate: Remove 1 {vote} from a card here.\nActivate: Move.\nEntrenched 1",
