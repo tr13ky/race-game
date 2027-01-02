@@ -43,7 +43,7 @@ Education Camp|-2||1|Fascist Foreigner
 Ex CEO|-3|1|3|Corporate Fascist Foreigner
 Exorcist|0|3|2|Fascist
 Fast Food|-1||1|Corporate|retired=1
-Feminist|0|2|1|Progressive Citizen
+Feminist|1|2|1|Progressive Citizen
 Fentanyl|-2||0|Foreigner Conspiracy
 Fish Ins|-3|2|3|Foreigner Citizen
 Florida Man|2|1|1|Foreigner
@@ -152,7 +152,10 @@ Luigi|2|3|2|Child
 Paranoia|1||3|Cabal Parasite|retired=1
 Insurance CEO|-3|0|2|Corporate
 Militia|-1|2|0|Citizen|campaign=1
-PEPE|4|2|2|Child`;
+PEPE|4|2|2|Child
+Foreign Advisory|-2|3|2|Foreigner
+AI OVERLORDS|0|1|5|Progressive Parasite
+Canvasser|0|2|2|Progressive`;
 
 const PCOLORS=['#e5533d','#3d8fe5','#3fc46c','#e5c33d'];
 const DISTRICT_NAMES=['Capital','Heartland','Coast']; // GUESS
@@ -236,7 +239,7 @@ function atkOf(c){if(!isUnit(c))return 0;const pa=persistAtk(c);let v=(pa.set!=n
    EVERY place that adds Attack goes through gainAtk; Attack from a continuous bonus of another card (doubling, +N) is turned into votes by campSync.
    c.campVotes = votes on the card that came from this (they stay; they are not Panther's "+1 Attack per vote"); c.campGot = continuous bonus already converted. */
 function atkToVotes(c){return !!(G&&G.districts&&isUnit(c))&&typeof distMods==='function'&&distMods('atkToVotes',districtOf(c)).length>0}
-function campGain(c,n){c.votes+=n;c.campVotes=(c.campVotes||0)+n;log(`${def(c).name} would gain ${n} Attack and gains ${n} vote(s) instead (${def(distMods('atkToVotes',districtOf(c))[0][0]).name}).`)}
+function campGain(c,n){c.campVotes=(c.campVotes||0)+n;log(`${def(c).name} would gain ${n} Attack and gains ${n} vote(s) instead (${def(distMods('atkToVotes',districtOf(c))[0][0]).name}).`);addVotes(c,n)}
 // Returns true when the card's Attack counter really changed.
 function gainAtk(c,n){if(n>0&&inPlay(c)&&atkToVotes(c)){campGain(c,n);return false}c.atkMod+=n;return true}
 function campSync(){if(!G||!G.districts)return;for(const D of G.districts)for(const c of D.cards){if(!c.faceUp||!atkToVotes(c))continue;
@@ -292,6 +295,7 @@ function onPlayed(c,d){
   const ex=entXOf(def(c).rule);if(ex)c.entX=Math.max(c.entX||0,ex);if(typeof applyEntrenchGrants==='function')applyEntrenchGrants();
   SFX_CARD=c;try{fireEvent('played',{card:c,by:c.owner})}finally{SFX_CARD=null}
   if(c.__from==null)c.__from='hand';zoneMoved(c,'play');
+  votesEntered(c); // (before the enter hooks: votes they add are gains)
   onEnterHere(c,d); // District rules (enter hook): policies like "Units played here gain +1 Attack"
 }
 function canPlayHere(p,d){return canPlayLimit(p,d)}
@@ -301,7 +305,7 @@ async function placeVotes(p,n,why,cur){// cur: policy-sourced vote, placed with 
     let t;
     if(!p.ai&&!G.sim){render();popBonusToast(p,'up',{cursorOnly:!cur});try{t=await chooseCard(`${esc(p.name)}: place 1 vote${why?' ('+why+')':''} on one of your cards in play.`,c=>c.owner===p.idx&&c.faceUp,{bare:true,kw:'Vote'})}finally{popTagClear()}}
     else t=await chooseCard(`${esc(p.name)}: place 1 vote${why?' ('+why+')':''} on one of your cards in play.`,c=>c.owner===p.idx&&c.faceUp,{auto:true});
-    if(t){t.votes++;log(`${p.name} places a vote on ${def(t).name}${why?' ('+why+')':''}.`)}else{log(`${p.name} has no card in play, so the vote${why?' ('+why+')':''} is lost.`);break}
+    if(t){log(`${p.name} places a vote on ${def(t).name}${why?' ('+why+')':''}.`);addVotes(t,1)}else{log(`${p.name} has no card in play, so the vote${why?' ('+why+')':''} is lost.`);break}
   }}finally{G.actor=a0}
 }
 async function placeAtk(p,n,why){
@@ -373,7 +377,7 @@ async function popBonus(p,kind,net){
   try{
   if(kind==='up'){
     const t=await chooseCard(`${esc(p.name)} has net popularity +${net} this turn: place 1 vote on any card in play.`,c=>c.faceUp&&(G.players.length>2||c.owner===p.idx),{bare:true,kw:'Vote'});   // R15: 1v1: only your own cards
-    if(t){t.votes++;log(`Net popularity ${fmtNet(net)} this turn: ${p.name} gains +1 vote, placed on ${cardLabel(t)}.`)}else log(`Net popularity ${fmtNet(net)} this turn: ${p.name} gains +1 vote, but has no card in play for it, so it is lost.`)
+    if(t){log(`Net popularity ${fmtNet(net)} this turn: ${p.name} gains +1 vote, placed on ${cardLabel(t)}.`);addVotes(t,1)}else log(`Net popularity ${fmtNet(net)} this turn: ${p.name} gains +1 vote, but has no card in play for it, so it is lost.`)
   }else{
     const t=await chooseCard(`${esc(p.name)} has net popularity ${fmtNet(net)} this turn: place +1 Attack on any unit in play.`,c=>c.faceUp&&isUnit(c)&&(G.players.length>2||c.owner===p.idx),{bare:true,kw:'+1 Attack'});
     if(t){if(gainAtk(t,1))log(`Net popularity ${fmtNet(net)} this turn: ${p.name} gains +1 Attack, placed on ${cardLabel(t)}.`)}else log(`Net popularity ${fmtNet(net)} this turn: ${p.name} gains +1 Attack, but there is no unit in play.`);
@@ -584,10 +588,10 @@ async function placeLeftoverVotes(p){
   const elig=()=>G.districts.flatMap(d=>d.cards).filter(c=>c.owner===p.idx&&c.faceUp&&staysEntrenched(c));
   let mine=elig();const n0=G.fist[p.idx];if(n0<=0)return;
   if(!mine.length){log(`${p.name} has no Entrenched card to hold ${n0} leftover vote(s), so they are lost.`);G.fist[p.idx]=0;return}
-  if(mine.length===1){const t=mine[0];t.votes=(t.votes||0)+n0;G.fist[p.idx]=0;log(`${p.name}: ${n0} leftover vote(s) placed on ${def(t).name}.`);render();return}
+  if(mine.length===1){const t=mine[0];G.fist[p.idx]=0;log(`${p.name}: ${n0} leftover vote(s) placed on ${def(t).name}.`);addVotes(t,n0);render();return}
   while(G.fist[p.idx]>0&&!G.over){mine=elig();if(!mine.length){log(`${p.name} has no Entrenched card left for ${G.fist[p.idx]} leftover vote(s), so they are lost.`);G.fist[p.idx]=0;break}
     G.actor=p.idx;const t=await choose(`${esc(p.name)}: put a leftover vote on which card? (${G.fist[p.idx]} left, you cannot drop them)`,mine.map(c=>({label:`${esc(def(c).name)} in ${G.districts[districtOf(c)].name}`,value:c})),{ai:{kind:'voteSpend'}});
-    t.votes=(t.votes||0)+1;G.fist[p.idx]--;log(`${p.name} stores a vote on ${def(t).name}.`);render()}
+    G.fist[p.idx]--;log(`${p.name} stores a vote on ${def(t).name}.`);addVotes(t,1);render()}
 }
 // Combined election panel: President commit + held votes (local elections, votes stored on cards) in one place. Reads the DOM, so it works the same for a guest.
 function voteRead(){const u=G.ui,fist=u.fist||0;const amt=Math.max(0,Math.min(fist,parseInt(($('#amt')||{}).value)||0));const locs=[...document.querySelectorAll('.vloc:checked')].map(x=>+x.value);const se=$('#vstore');const store=se?Math.max(0,parseInt(se.value)||0):0;return {fist,amt,locs,store}}
@@ -630,6 +634,7 @@ function revealAll(){const P=G.players;const sum=P.map(()=>0);
 async function playRound(){
   const P=G.players;
   G.phase='Upkeep';log(`— Turn ${G.round}: ${G.players[G.president].name} —`);
+  G.presPolicy=false;
   P.forEach(p=>{drawCards(p,5);p.hit10=false;p.net=0;p.upHit=false;p.downHit=false;p.popDirty=false;p.vpStart=p.vp;p.popStart=p.pop;p.upop=p.pop});
   for(let i=0;i<G.districts.length;i++)await runDistrictTrigger(i,'turnStart',P[0]); // policy / card rules: "at the start of turn"
   await flushPending();if(G.over)return;
@@ -770,10 +775,10 @@ async function election(){
       G.actor=p.idx;const t=await choose(`${esc(p.name)}: you have ${fist[p.idx]} held vote(s). Spend them on local elections or put them on your Entrenched cards in play (you cannot drop them).`,opts,{ai:{kind:'voteSpend'}});
       if(!t)break;
       if(t.loc!=null){const i=t.loc;fist[p.idx]-=localCost(held.size);held.add(i);p.vp+=1;log(`${p.name} wins a local election in ${G.districts[i].name}: +1 VP.`);if(typeof triggerAvatarElectionWin==='function')triggerAvatarElectionWin(p,'local');speak(p.idx,'election');render();won[p.idx].push(i);continue}
-      t.votes++;fist[p.idx]--;log(`${p.name} stores a vote on ${def(t).name}.`);render();
+      fist[p.idx]--;log(`${p.name} stores a vote on ${def(t).name}.`);addVotes(t,1);render();
     }
   }
-  G.actor=null;
+  G.actor=null;await flushPending();
   const checkWin=async()=>{
     const top=P.filter(p=>p.vp>=vpWin());if(!top.length)return false;
     const best=[...top].sort((a,b)=>b.vp-a.vp||b.pop-a.pop)[0];
@@ -785,7 +790,7 @@ async function election(){
     const planned=!!(commits[p.idx]&&commits[p.idx].locs);
     if(planned||won[p.idx].length)G.actor=p.idx;
     for(const i of won[p.idx]){if(G.over)break;await offerPolicy(p,i)}
-    await placeLeftoverVotes(p);
+    await placeLeftoverVotes(p);await flushPending();
     if(planned)fist[p.idx]=0;
   }
   if(!G.over&&await checkWin())return;
@@ -806,7 +811,8 @@ async function offerPolicy(p,district){
   // Humans: a small docked prompt (title + the new policy + Discard); the District is picked by clicking it on the board (pick.districts). Bots answer from opts as before.
   const v=await choose(`${esc(p.name)} draws a policy`,opts,{html,ai:{kind:'policy',policy:pol},pick:{districts:district==null?G.districts.map((_,i)=>i):[district],policy:pol}});
   if(v==null||v<0){G.policyDiscard.push(pol);log(`${p.name} discards the policy ${pol.name}.`);return}
-  const D=G.districts[v];if(!D.policy.none)G.policyDiscard.push(D.policy);D.policy=pol;fillSlots();log(`${p.name} enacts "${policyText(pol)}" in ${D.name}.`);render();
+  const D=G.districts[v];if(!D.policy.none)G.policyDiscard.push(D.policy);D.policy=pol;if(district==null)G.presPolicy=true; // (Foreign Advisory) only the President's own policy counts
+  fillSlots();log(`${p.name} enacts "${policyText(pol)}" in ${D.name}.`);render();
 }
 async function buyPhase(){
   if(G.campaign&&!G.campaign.features.shop)return;
@@ -892,7 +898,7 @@ const actShort=t=>t.replace(/^(You must activate this\. |If [^,]*, you must acti
 // Every Activate a card has right now, own and granted alike: {key, text, by, used}. Own abilities are used once each per turn (unless exclusive); a granted one is that card's only Activate that turn.
 function actEntries(c,loose){const out=[];if(!actBase(c,loose))return out;const al=actList(c);const multi=al.length>1;
   const ownOK=actsLeftOn(c)&&c.grantRound!==G.round&&!c.grantUsed;
-  if(def(c).act)al.forEach((a,i)=>out.push({key:i,text:abilityText(a),by:null,unaffordable:!canPay(G.players[c.owner],a.pay),used:!ownOK||!canPay(G.players[c.owner],a.pay)||(multi&&!!((c.usedAct&&c.usedAct[i])||c.exclUsed)&&!(extraLeft(c)>0))}));
+  if(def(c).act)al.forEach((a,i)=>out.push({key:i,text:abilityText(a),by:null,unaffordable:!canPay(G.players[c.owner],a.pay),used:!ownOK||!canPay(G.players[c.owner],a.pay)||!actOpen(c,a,G.players[c.owner])||(multi&&!!((c.usedAct&&c.usedAct[i])||c.exclUsed)&&!(extraLeft(c)>0))}));
   grantedActs(factionsOf(c),c).forEach(([s,a],gi)=>out.push({key:'g'+gi,text:'Activate: '+(a.do||[]).map(stepText).join(', then '),by:def(s).name,used:!!c.activated||c.grantRound===G.round}));
   return out}
 function canQuickAct(c){return actEntries(c).some(e=>!e.used)}
@@ -952,7 +958,7 @@ async function applyTool(c,v){
   if(typeof v==='string'&&v.startsWith('act:')){c.__actPick=+v.slice(4);v='act'}
   if(typeof v==='string'&&v.startsWith('grant:')){const g=grantedActs(factionsOf(c),c)[+v.slice(6)];if(g&&!c.activated&&!c.grantUsed)await useGranted(c,g[0],g[1],p);return}
   switch(v){
-    case 'act':if(def(c).act&&!actPayable(c,p,c.__actPick)){log(`${p.name} can't pay for ${def(c).name}'s Activate.`);c.__actPick=null;break}if(!p.ai)hintDone('activate');{const u=p.ai?null:undoPoint(p,c);if(c.activated&&!ownLeftNow(c))useExtraAct(c);c.activated=true;c.acts=(c.acts||0)+1;log(`${p.name} activates ${def(c).name}.`);fireEvent('activated',{card:c,by:p.idx});if(def(c).act)await def(c).act({p,card:c,d:districtOf(c),undo:u})}break;
+    case 'act':if(def(c).act&&!actPayable(c,p,c.__actPick)){log(`${p.name} can't use ${def(c).name}'s Activate right now.`);c.__actPick=null;break}if(!p.ai)hintDone('activate');{const u=p.ai?null:undoPoint(p,c);if(c.activated&&!ownLeftNow(c))useExtraAct(c);c.activated=true;c.acts=(c.acts||0)+1;log(`${p.name} activates ${def(c).name}.`);fireEvent('activated',{card:c,by:p.idx});if(def(c).act)await def(c).act({p,card:c,d:districtOf(c),undo:u})}break;
     case 'a+':c.atkMod++;log(`${cardLabel(c)}: +1 Attack.`);break;
     case 'a-':c.atkMod--;log(`${cardLabel(c)}: -1 Attack.`);break;
     case 'v+':c.votes++;log(`${cardLabel(c)}: +1 vote.`);break;

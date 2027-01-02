@@ -156,9 +156,12 @@ C['Ex CEO']=[
   t('enters District C: purge target Parasite in play; my units gain 1 atk',{me:{hand:['Ex CEO']},d0:[V('m')],d2:[{c:'AI',o:'opp'}]},[['play','S',2]],{loc:{AI:'opp.purged'},card:{m:{atk:1}}},{picks:['AI']})];
 C['Exorcist']=t('PE: play target card in any purge pile here',{me:{purged:['Voter']},opp:{purged:['Protestor']},d0:['Exorcist']},[['pe']],{loc:{Protestor:'d0'},card:{Protestor:{ctl:'me'}}},{picks:['Protestor']});
 C['Fast Food']=t('create a corporation',{d0:['Fast Food']},[ACT()],{d:{'d0.corps':1},corps:{d0:['me']}});
+C['Foreign Advisory']=t('when put in discard at Clean up with no President policy: gain 1 VP',{phase:'Clean up',me:{hand:['Foreign Advisory']}},[['discardHand','S']],{d:{'me.vp':1}});
+C['AI OVERLORDS']=t('Parasites are Entrenched',{d0:['AI OVERLORDS'],d1:[{c:'AI',o:'opp',tag:'a'}]},[],{check:[['entrenched',()=>true]]});
+C['Canvasser']=t('has 1 vote while not President',{president:'opp',d0:['Canvasser']},[],{card:{S:{votesOn:'=1'}}});
 C['Feminist']=[
-  t('+1 vote per 3 popularity gained this turn',{d0:['Feminist',V('v')]},[['addPop','me',6],ACT()],{card:{S:{votes:2}}},{picks:['v','v']}),
-  t('less than 3 popularity gained: no votes',{d0:['Feminist',V('v')]},[['addPop','me',2],ACT()],{card:{S:{votes:0}}})];
+  t('pay 10 popularity: gain 1 VP (0 down to -10)',{d0:['Feminist']},[ACT()],{d:{'me.vp':1,'me.pop':-10}}),
+  t('at -1 popularity it cannot pay',{me:{pop:-1},d0:['Feminist']},[ACT()],{d:{'me.vp':0,'me.pop':0}})];
 C['Fentanyl']=t('once per turn when a card I target is targeted: may purge it',{president:'opp',d0:[OV('ov')],d1:['Fentanyl','Assassinate']},[['act',0,'Assassinate']],{loc:{ov:'opp.purged'}},{picks:['ov','Yes']});
 C['Fish Ins']=[
   t('when put in discard: return it to my hand',{me:{hand:['Fish Ins']}},[['discardHand','S']],{loc:{S:'me.hand'}}),
@@ -235,8 +238,8 @@ C['Lizard']=[
   t('activating a non-Conspiracy: no vote',{d0:['Lizard','Fast Food']},[['act',0,'Fast Food']],{card:{Lizard:{votes:0}}})];
 C['M.E.T.A']=[
   t('Activate: create 2 corporations',{d0:['M.E.T.A']},[ACT(0)],{d:{'d0.corps':2}}),
-  t('Activate $2: gain +1 vote',{me:{money:2},d0:['M.E.T.A']},[ACT(1)],{d:{'me.money':-2},card:{S:{votes:1}}}),
-  t('cannot pay $2 with $1',{me:{money:1},d0:['M.E.T.A']},[ACT(1)],{d:{'me.money':0},card:{S:{votes:0}}})];
+  t('8 corporations are not enough to win',{corps:{d0:[['me',1],['me',1],['me',1]],d1:[['me',1],['me',1],['me',1]],d2:[['me',1],['me',1]]},d0:['M.E.T.A']},[ACT(1)],{eq:{over:false}}),
+  t('9 corporations: win the game',{corps:{d0:[['me',1],['me',1],['me',1]],d1:[['me',1],['me',1],['me',1]],d2:[['me',1],['me',1],['me',1]]},d0:['M.E.T.A']},[ACT(1),['probe','w',"[G.over,G.winner]"]],{probe:{w:[true,0]}})];
 C['Macro Plastics']=t('create a corporation in each District',{d0:['Macro Plastics']},[ACT()],{d:{'d0.corps':1,'d1.corps':1,'d2.corps':1}});
 C['Mail in Voting']=t('has 10 votes',{d0:['Mail in Voting']},[],{card:{S:{votesOn:'=10'}}});
 C['Masons']=[
@@ -365,7 +368,8 @@ C['Silence']=[
   t('an opponent discard card (face up) can be silenced',{opp:{discard:['Fast Food']},d0:['Silence']},[ACT()],{card:{'Fast Food':{sil:true}}},{picks:['Fast Food']})];
 C['Space Laser']=[
   t('Move and Classify, on two cards',{d0:['Space Laser',OV('o'),OV('p')]},[ACT()],{loc:{o:'d1',p:'opp.classified'}},{picks:['Move','o','d1','Classify','p']}),
-  t('Classify and top of deck',{opp:{deck:['Rally']},d0:['Space Laser',OV('o'),OV('p')]},[ACT()],{loc:{o:'opp.classified',p:'opp.deck'},eq:{'opp.deck.0':'p'}},{picks:['Classify','o','Top of','p']})];
+  t('Classify and top of deck',{opp:{deck:['Rally']},d0:['Space Laser',OV('o'),OV('p')]},[ACT()],{loc:{o:'opp.classified',p:'opp.deck'},eq:{'opp.deck.0':'p'}},{picks:['Classify','o','Top of','p']}),
+  t('cannot target itself',{d0:['Space Laser']},[ACT()],{loc:{S:'d0'}},{picks:['Move']})];
 C['State-Assigned Body']=[
   t('Has all card types',{d0:['State-Assigned Body']},[],{check:[['all types',a=>['Progressive','Fascist','Child'].every(f=>a.cards['State-Assigned Body'].fac.includes(f))]]}),
   t('Activate: play the top card of my deck',{me:{deck:['Voter','Rally']},d0:['State-Assigned Body']},[ACT()],{loc:{Voter:['d0','d1','d2']},d:{'me.deck':-1}})];

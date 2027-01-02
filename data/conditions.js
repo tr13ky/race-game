@@ -2,7 +2,7 @@
 //   number | {v:'path'} | {count:{owner,where,kind,faction,notFaction,notSelf,corps,zone,sum}} | {cmp:[a,op,b]} | {eq:[a,b]} | {and:[..]} | {or:[..]} | {not:e}
 //   | {rank:'me.vp',is:'lowest'|'highest',ties:true} | {fac:'Citizen',of:'last'|'this'}      (any value object may add: atLeast, atMost, mul, div, add)
 //   paths ({v:..}): me.money/pop/vp/net/vpGained/idx/handN/hasTop (you have a card on top of your deck; reshuffles your discard pile first if the deck is empty)/controlled/president/wouldOverthrow/canOverthrow/overthrew, opp.vp/vpGained (sum), oppMax.pop,
-//   game.round/president/districts, here.ctl, this.votes/atk/acts/entrenched/leftAtk/printedAtk/prev.votes/prev.atk/prev.since, last.name/prev.votes, val, did, var:<name>.
+//   game.round/president/districts/presPolicy, ev.amount, here.ctl, this.votes/atk/acts/entrenched/leftAtk/printedAtk/prev.votes/prev.atk/prev.since, last.name/prev.votes, val, did, var:<name>.
 //   count: owner me|opp|any; where any|here|hereOnly|there; kind card|unit; faction/notFaction may be 'var:<name>'; corps true = cards and corporations, 'only' = corporations;
 //   zone play|hand|deck|discard|purge|classified (your own piles); sum:'val' adds up corporation sizes.
 // The OLD spellings stay valid everywhere as aliases: condition names (COND_ALIASES), amount names (NUM_ALIASES) and 'count:what:cmp:n:faction' strings (COUNT_ALIASES).
@@ -27,6 +27,8 @@ const COND_ALIASES={
   units3Here:{label:'Exactly 3 units here',e:cm(CT({where:'hereOnly',kind:'unit'}),'=',3)},
   noEnemyHere:{label:'No enemy units here',e:cm(CT({where:'hereOnly',kind:'unit',owner:'opp'}),'=',0)},
   selfEnt:{label:'This card is Entrenched',e:V('this.entrenched')},
+  corps9:{label:'You have 9 corporations',e:cm(CT({corps:'only',owner:'me'}),'>=',9)},
+  noPresPolicy:{label:'The President did not enact a policy this turn',e:{not:V('game.presPolicy')}},
   popNeg:{label:'Your popularity is negative',e:cm(V('me.pop'),'<',0)},
   popNonNeg:{label:'Your popularity is 0 or more',e:cm(V('me.pop'),'>=',0)},
   popNonPos:{label:'Your popularity is 0 or less',e:cm(V('me.pop'),'<=',0)},
@@ -75,6 +77,7 @@ const COUNT_ALIASES={
 const COUNT_CMP={'>=':'at least','<=':'at most','=':'exactly','>':'more than','<':'less than'};
 // Named amounts ("n":'oppVP3').
 const NUM_ALIASES={
+  evAmount:{label:'The amount in the event (votes gained)',e:V('ev.amount')},
   prevVotes:{label:'Votes this card had when it last left play',e:V('this.prev.votes')},
   prevAtk:{label:'Attack this card had when it last left play',e:V('this.prev.atk')},
   lastPrevVotes:{label:'Votes that card had when it last left play',e:V('last.prev.votes')},

@@ -73,6 +73,6 @@ const LOOP=()=>probe('rev',`const ch=window.choose,cc=window.chooseCard;let n=0;
     await applyTool(A.tags.V2,"act");await flushPending();const same=n-first;
     G.round++;await applyTool(A.tags.V3,'act');await flushPending();return [first,same,n-first-same>0]}finally{window.choose=ch;window.chooseCard=cc}`);
 const P3=[{c:'Protestor',tag:'V1'},{c:'Protestor',tag:'V2'},{c:'Protestor',tag:'V3'}];
-C['Space Laser']=[t('D5 alone: Classifies itself, one reveal a turn, and again next turn',{me:{classified:[{c:'Space Laser',tag:'L'}]},d0:P3},[LOOP()],{probe:{rev:[1,0,true]}},{subject:'V1'}),
+C['Space Laser']=[t('D5 alone: cannot target itself, so it stays in play after its one reveal',{me:{classified:[{c:'Space Laser',tag:'L'}]},d0:P3},[LOOP()],{probe:{rev:[1,0,false]}},{subject:'V1'}),
   t('D5 with Redact: one reveal each a turn',{me:{classified:[{c:'Space Laser',tag:'L'},{c:'Redact',tag:'R'}]},d0:P3},[LOOP()],{probe:{rev:[2,0,true]}},{subject:'V1'})];
 C['Redact']=C['Redact'].concat([t('D5 two Redacts: one reveal each a turn',{me:{classified:[{c:'Redact',tag:'R1'},{c:'Redact',tag:'R2'}]},d0:P3},[LOOP()],{probe:{rev:[2,0,true]}},{subject:'V1'})]);

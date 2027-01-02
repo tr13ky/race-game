@@ -3,6 +3,7 @@ Adderall|Has 1 {vote}.\nActivate: Move target unit or {corp} you control.
 Adrenochrome|Activate: Purge the top card of your deck or a unit you control; your units gain {atk} equal to its {atk}.
 AI|Activate: Discard a card from hand, Gain 2 {money}.
 AI Creative Cosiety|Activate: Create a {corp}. Each player plays an AI.
+AI OVERLORDS|Outside of election phase whenever a card here gains a {vote} that player plays that many AI.\n\nParasites have Entrenched.
 AI Polycule|Activate: Play two AI.\nParasites are Progressive in addition to their other types.
 Alcohol|Has 1 {vote}.\nActivate: Trigger Phase end abilities and Activate another card you control. Purge it.
 Alien|Activate: Put target card in any zone on the top of its controller's deck.
@@ -38,10 +39,11 @@ Education Camp|If a unit here would gain {atk} instead it gains that many {vote}
 Ex CEO|When this enters a District, Activate:\nDistrict A: Create 2 {corp}.\nDistrict B: Destroy a {corp}; gain +2 {vote}.\nDistrict C: Purge target Parasite in play; each of your units gain 1 {atk}.
 Exorcist|Phase End: Play target card in any purge pile here.
 Fast Food|Activate: Create a {corp}.
-Feminist|Activate: Gain +1 {vote} for every 3 {pop} gained this turn.
+Feminist|Activate Pay 10 {pop}: Gain 1 VP.
 Fentanyl|Has 1 {vote}.\nOnce per turn when a card is targeted by a card you control you may Purge it.
 Fish Ins|When put in Discard: Return it to your hand.\nActivate: If you control this District draw a card.
 Florida Man|When purged or put in discard from a card effect: Play it.
+Foreign Advisory|When put in discard at Clean up: If the President did not enact a policy this turn, gain 1 VP.
 Foreign AIds|When put in discard: Target player plays an AI.\n{atk} is equal to the number of cards in your discard.
 FOX|Activate: Up to two other target Fascist units gain +1 {atk}.
 Freedom Fighter|Activate: Kill target unit or {corp} the president controls.
@@ -62,7 +64,7 @@ Internet Forum Consultant|Activate: Target two other units here. One gains +1 {v
 Israel|Activate: Gain 2 {vote}.\nWhenever you activate a Conspiracy, Manipulate 2.
 Lame Stream Media|Activate: Create a {corp}. Gain {pop} equal to the number of {corp} in play.
 Lizard|Whenever you activate a Conspiracy, gain +1 {vote}.\nEntrenched
-M.E.T.A|Activate: Create 2 {corp}.\nActivate 2 {money}: Gain +1 {vote}.
+M.E.T.A|Activate: Create 2 {corp}.\nActivate: Win the game if you have 9 {corp}.
 Macro Plastics|Activate: Create a {corp} in each District.
 Mail in Voting|Has 10 {vote}.
 Masons|Activate - For each District, if there are exactly 3 units:\nDistrict A: Manipulate 5.\nDistrict B: Create a {corp}.\nDistrict C: Classify the top 2 cards of your deck.
@@ -102,10 +104,11 @@ Self Insert|Has all card types\nActivate: Return all other cards in play to thei
 Semi-Auto Assault Rifle|Activate: If you control this District, kill target unit.\nFascists played here gain +1 {atk}.
 Shadow|Activate: Manipulate 1 (Look at the top card of your deck you may discard it).
 Silence|Activate: Target card in any zone loses all abilities until end of turn. Purge this card.
-Space Laser|Activate: Choose two targeting cards in play-\n Move\n Classify\n Put it to top of controller's deck
+Space Laser|Activate: Choose two targeting other cards in play-\n Move\n Classify\n Put it to top of controller's deck
 State-Assigned Body|Has all card types.\nActivate: Play the top card of your deck.
 Student Activist|Progressives have Activate: Gain 2 {pop}. This is the only Activate ability this card may use this turn if used.
 Subversive Socialist|Has 1 {vote} if you have 0 or more {pop}.\nHas 4 {atk} if you have 0 or less {pop}.
+Canvasser|Has 1 {vote} if you are not the President.\n\nWhenever a card here gains {vote} or enters with {vote}, gain 1 {pop} for each {vote}.
 Confederate Statue|Phase End: If there are no enemy units here, gain 1 VP.\nEntrenched 1
 Synthetic Flock|When this enters a District, Activate:\nDistrict A: Gain 1 {money}.\nDistrict B: Gain 1 {atk}.\nDistrict C: Gain 2 {pop}.\nActivate: Move.\nEntrenched: If an opponent gained VP this turn.
 T.A.R.O.T. W.I.T.C.H.|Activate: Name a card, then reveal the top card of your deck. If it's the named card, play it.\nYou may Activate a second time.

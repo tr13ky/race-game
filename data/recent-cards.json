@@ -2,6 +2,11 @@
   "_note": "Cards changed, added or fixed recently. Testing mode (ui/src/testmode.js) deals every card listed here into your opening hand. Add a new group at the top when you change more cards. Names must match the card names in data/rules.js exactly.",
   "groups": [
     {
+      "date": "2027-01-02",
+      "label": "3 new cards, 3 changed",
+      "cards": ["Foreign Advisory", "AI OVERLORDS", "Canvasser", "Feminist", "M.E.T.A", "Space Laser"]
+    },
+    {
       "date": "2026-12-31",
       "label": "13 card changes",
       "cards": ["Russian Bot", "Battle Droid", "Space Laser", "Deepfake", "Foreign AIds", "Q", "Israel", "Prophecy", "Moon", "Panther", "Round Earth", "Antifa", "Macro Plastics Holding Red-40"]

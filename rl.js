@@ -1838,6 +1838,7 @@ const _rlNetChoice=p=>{if(!isRL(p)||(typeof _ismInSearch!=='undefined'&&_ismInSe
     if(!_rlNetChoice(p))return _aa(p);
     const w=p.ai.w;
     for(let guard=0;guard<30;guard++){
+      if(await aiWinNow(p))return;
       const cs=G.districts.flatMap(d=>d.cards).filter(c=>c.owner===p.idx&&c.faceUp&&(!c.activated||ownLeftNow(c)||extraLeft(c)>0)&&!c.silenced&&def(c).act&&c.__skipR!==G.round&&actPayable(c,p));
       if(!cs.length)break;
       const actPri=c=>{const js=JSON.stringify((def(c).rule&&def(c).rule.abilities)||[]);if(js.includes('manipulate'))return 4;if(js.includes('"money"')||js.includes('"res":"money"'))return 3;if(js.includes('massZone')||c.id==='voter-id'||c.id==='info-radio-host')return 0;if(js.includes('playFromHand'))return 2.5;if(js.includes('"pay"'))return 1;return 2};
